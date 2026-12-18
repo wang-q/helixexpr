@@ -89,7 +89,7 @@ pub(super) fn read_program<'s>(
             just("=>"),
         ))
         .to_slice(),
-        one_of("().%+-*/<>=;,[]|{}:").to_slice(),
+        one_of("!().%+-*/<>=;,[]|{}:").to_slice(),
     ))
     .map_with(
         |s, e: &mut chumsky::input::MapExtra<'_, '_, &str, extra::Err<Simple<char>>>| {

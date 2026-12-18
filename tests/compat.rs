@@ -194,3 +194,27 @@ fn consecutive_pluses_are_arithmetic() {
         );
     }
 }
+
+#[test]
+fn diagnostic_spans_in_original_utf8_source() {
+    for (source, kind, span, token) in [
+        (r#""中"; "abc" / 2"#, Type, 13..14, "/"),
+        (r#""中"; range(0,3,0)"#, Domain, 7..12, "range"),
+        (
+            r#""中"; replace_nth([1],2,3)"#,
+            Bounds,
+            7..18,
+            "replace_nth",
+        ),
+    ] {
+        let error = both(source).unwrap_err();
+        assert_eq!(&source[error.span.clone()], token);
+        assert_eq!(error, Error { kind, span });
+    }
+    for (source, span) in [("!", 0..1), ("!true", 0..1), (r#""中"; !true"#, 7..8)] {
+        let expected = Error { kind: Syntax, span };
+        assert_eq!(both(source).unwrap_err(), expected);
+        assert_eq!(helix_expr::ast::parse(source).unwrap_err(), expected);
+    }
+    assert_eq!(both(r#""!" != "中" // !"#), Ok(Bool(true)));
+}

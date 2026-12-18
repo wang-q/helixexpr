@@ -215,7 +215,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("-1.5e6", Ok(Float(-1500000.0))),
             ("-42", Ok(Int(-42))),
             ("-3.14", Ok(Float(-3.14))),
-            ("!true", Err((Syntax, 1..2))),
+            ("!true", Err((Syntax, 0..1))),
             ("", Err((Syntax, 0..0))),
             ("\"hello\".upper()", Ok(Text("HELLO".into()))),
             ("\"hello\".replace(\"l\", \"x\")", Ok(Text("hexxo".into()))),
