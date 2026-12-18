@@ -5,8 +5,7 @@ pub fn parse(source: &str) -> Result<Expression<'_>, Error> {
     parse_with_functions(source, &[])
 }
 
-/// Register host call signatures. Local lambdas take precedence over hosts,
-/// and explicit host functions take precedence over built-ins.
+/// Register host call signatures. Explicit hosts take precedence over built-ins.
 pub fn parse_with_functions<'s>(
     source: &'s str,
     functions: &[(&str, usize)],
@@ -285,7 +284,11 @@ impl<'s> Reader<'s, '_> {
         // Arguments may shadow the callee for subsequent expressions.
         let method = !args.is_empty() && !pipeline;
         let scope = self.scope.len();
-        let callee = self.lookup(name, scope);
+        let callee = if name.starts_with('@') {
+            Some(self.reference(name, span.clone(), scope)?)
+        } else {
+            None
+        };
         let outer = self.pipe;
         if pipeline {
             self.pipe = Pipe::Implicit
@@ -296,9 +299,7 @@ impl<'s> Reader<'s, '_> {
             self.expect("(")?;
             ")"
         };
-        let conditional = name == "if"
-            && !matches!(callee, Some(Binding::Lambda(_)))
-            && (self.host_arity)("if").is_none();
+        let conditional = name == "if" && (self.host_arity)("if").is_none();
         // In a piped if, two written arguments are branches. With three, the
         // first is the condition even when the placeholder occurs later.
         let written_condition = conditional && pipeline && {
@@ -358,11 +359,12 @@ impl<'s> Reader<'s, '_> {
         name: &'s str,
         span: Range<usize>,
         mut args: Vec<Id>,
-        callee: Option<Binding>,
+        callee: Option<Id>,
         scope: usize,
     ) -> Result<Id, Error> {
-        if let Some(Binding::Lambda(id)) = callee {
-            if !matches!(self.expr.terms[id].node, Node::Lambda(_, n, _) if n == args.len())
+        if let Some(id) = callee {
+            if let Node::Lambda(_, n, _) = self.expr.terms[id].node
+                && n != args.len()
             {
                 return Err(Error {
                     kind: Kind::Arity,
@@ -674,6 +676,9 @@ impl<'s> Reader<'s, '_> {
                 self.expect("}")?;
                 self.push(Node::Record(fields), span)?
             }
+            _ if word.starts_with('@') && self.word() == "(" => {
+                self.call(word, span, vec![], false, depth)?
+            }
             _ if word.starts_with('@') => {
                 self.reference(word, span, self.scope.len())?
             }
@@ -753,7 +758,7 @@ impl<'s> Reader<'s, '_> {
             } else if matches!(op, "|" | ".") {
                 let name = self.word();
                 let loc = self.span();
-                if !ident(name) {
+                if !(ident(name) || op == "|" && name.starts_with('@')) {
                     return Err(self.err(Kind::Syntax));
                 }
                 self.i += 1;
@@ -772,7 +777,7 @@ impl<'s> Reader<'s, '_> {
     }
 }
 
-/// Accepted argument counts for a built-in, before host or local overrides.
+/// Accepted argument counts for a built-in, before host overrides.
 pub fn builtin_arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
     Some(match name {
         "md5" | "sha256" | "base64" | "unbase64" => 1..=1,

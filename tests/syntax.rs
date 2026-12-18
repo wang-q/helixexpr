@@ -52,9 +52,9 @@ fn syntax_precedes_function_lookup_and_preserves_named_bindings() {
 #[test]
 fn lambda_arity_is_independent_of_higher_order_calls() {
     for (src, want) in [
-        ("(()=>42) as @f; f()", 42),
-        ("((x)=>@x+1) as @inc; inc(2)", 3),
-        ("((a,b,c)=>@a+@b*@c) as @f; f(1,2,3)", 7),
+        ("(()=>42) as @f; @f()", 42),
+        ("((x)=>@x+1) as @inc; @inc(2)", 3),
+        ("((a,b,c)=>@a+@b*@c) as @f; @f(1,2,3)", 7),
     ] {
         let p = helix_expr::parse(src).unwrap().bind(&[]).unwrap();
         for q in [&p, &p.optimized()] {

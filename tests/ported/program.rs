@@ -188,7 +188,7 @@ fn row_state_is_an_explicit_input() {
 #[test]
 fn lambda_capture_and_shadowing() {
     for (src, expected) in [
-        ("1 as @x; (n=>@n+@x) as @add; 9 as @x; add(3)", Int(4)),
+        ("1 as @x; (n=>@n+@x) as @add; 9 as @x; @add(3)", Int(4)),
         ("type(x=>@x)", Text("lambda".into())),
         (
             "map([1,2],x=>map([10],x=>@x))",

@@ -15,12 +15,12 @@ fn binding_is_an_expression() {
         ),
         ("('hi' as @s).upper(); @s", Text("hi".into())),
         ("3 as @a as @b; @a+@b", Int(6)),
-        ("10 as @x; (n=>@n+@x) as @f; 'text' as @x; f(1)", Int(11)),
+        ("10 as @x; (n=>@n+@x) as @f; 'text' as @x; @f(1)", Int(11)),
         ("10 as @x; map([1,2],x=>@x+1 as @x); @x", Int(10)),
         ("1 as @x; if(true,2 as @x,1/0 as @x); @x", Int(1)),
         ("false and (1/0 as @x); true", Bool(true)),
-        ("(x=>@x+1) as @f; f(3 as @f); @f", Int(3)),
-        ("(x=>@x+1) as @f; (x=>f(@x)*2) as @f; f(3)", Int(8)),
+        ("(x=>@x+1) as @f; @f(3 as @f); @f", Int(3)),
+        ("(x=>@x+1) as @f; (x=>@f(@x)*2) as @f; @f(3)", Int(8)),
         (
             "1 as @a; [@a, 'text' as @a, @a]",
             List(vec![Int(1), Text("text".into()), Text("text".into())]),
@@ -83,4 +83,54 @@ fn intermediate_value_runs_once() {
         );
         assert_eq!(calls, 1);
     }
+}
+
+#[test]
+fn lambda_variables_never_replace_named_functions() {
+    for (source, want) in [
+        (
+            "(x=>@x*2) as @abs; [abs(-3),@abs(-3),(-3).abs(),-3 | abs()]",
+            List(vec![Int(3), Int(-6), Int(3), Int(3)]),
+        ),
+        ("((c,a,b)=>@a) as @if; if(true,1,int('bad'))", Int(1)),
+        ("(x=>@x*2) as @f; @f as @g; 3 | @g()", Int(6)),
+        ("((a,b)=>@a-@b) as @f; 2 | @f(5,_)", Int(3)),
+    ] {
+        let p = parse(source).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]), Ok(want.clone()), "{source}");
+        }
+    }
+    for (source, kind, token) in [
+        ("(x=>@x) as @f; f(3)", UnknownName, "f"),
+        ("(x=>@x) as @f; 3 | f()", UnknownName, "f"),
+        ("(x=>@x) as @f; (3).f()", UnknownName, "f"),
+        ("(x=>@x) as @倍; @倍()", Arity, "@倍"),
+        ("@missing(3)", UnknownName, "@missing"),
+        ("1 as @f; @f(3)", Type, "@f"),
+        ("((c,a,b)=>@a) as @if; @if(true,1,int('bad'))", Type, "int"),
+    ] {
+        let err = parse(source)
+            .and_then(|e| e.bind(&[]))
+            .and_then(|p| p.eval(&[]))
+            .unwrap_err();
+        assert_eq!(err.kind, kind);
+        assert_eq!(&source[err.span], token);
+    }
+    let p = parse_with_functions(
+        "(x=>@x*2) as @width; [width(3),@width(3)]",
+        &[("width", 1)],
+    )
+    .unwrap()
+    .bind(&[])
+    .unwrap();
+    assert_eq!(
+        p.eval_with(&[], &mut |_, _| Ok(Int(10))),
+        Ok(List(vec![Int(10), Int(6)]))
+    );
+    for source in ["@01(3)", "3 | @01()"] {
+        assert_eq!(helix_expr::ast::parse(source).unwrap_err().kind, Syntax);
+        assert_eq!(parse(source).unwrap_err().kind, Syntax);
+    }
+    assert_eq!(helix_expr::ast::parse("@f(3)").unwrap().format(), "@f(3)");
 }

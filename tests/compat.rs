@@ -90,7 +90,7 @@ fn captured_rows() {
         both("(x=>@x*@x) as @square; [2,3] | map(@square)"),
         Ok(List(vec![Int(4), Int(9)]))
     );
-    assert_eq!(both("(x=>@x*@x) as @square; square(5)"), Ok(Int(25)));
+    assert_eq!(both("(x=>@x*@x) as @square; @square(5)"), Ok(Int(25)));
 }
 
 #[test]

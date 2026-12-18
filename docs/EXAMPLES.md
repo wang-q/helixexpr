@@ -85,7 +85,7 @@ map([1,2,3], x => @x + @offset)
 10 as @x;
 (n => @n + @x) as @f;
 20 as @x;
-[f(1), @x]
+[@f(1), @x]
 ```
 
 ### [Bind in a pipeline](https://wang-q.github.io/helixexpr/#bind)
@@ -261,14 +261,14 @@ map(@rows, r => fmt("%(): %()", @r:name, @r:n))
   | join(", ")
 ```
 
-### [Named function](https://wang-q.github.io/helixexpr/#lambda)
+### [Call a bound lambda](https://wang-q.github.io/helixexpr/#lambda)
 
-声明时写形参，函数体内加 @。调用函数直接写函数名。
+参数声明写裸名字，引用参数和调用绑定的 Lambda 都带 `@`。
 
 ```helixexpr
 (x => @x * @x) as @square;
 // Apply twice
-square(square(3))
+@square(@square(3))
 ```
 
 ## Rosetta Code
