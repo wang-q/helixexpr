@@ -15,3 +15,6 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 test-case = "3.3"
+
+[workspace]
+members = ["cli"]

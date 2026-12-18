@@ -911,6 +911,12 @@ impl fmt::Display for Value {
 }
 
 impl Value {
+    /// Format a value with the same representation and size limit as str().
+    pub fn expression_text(&self) -> Result<String, Kind> {
+        let mut budget = crate::LIMIT;
+        stringify(self, &mut budget)
+    }
+
     pub(crate) fn has_function(&self) -> bool {
         match self {
             Lambda(_) => true,

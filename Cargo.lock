@@ -168,6 +168,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hxe"
+version = "0.0.0"
+dependencies = [
+ "helix-expr",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

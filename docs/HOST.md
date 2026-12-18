@@ -58,3 +58,5 @@ fn main() {
 ```
 
 更多接口见[宿主调用](LANGUAGE.md#宿主调用)。需要逐行累计时，可先在浏览器运行[首行基准示例](https://wang-q.github.io/helixexpr/#row-baseline)。
+
+宿主可调用 `Value::expression_text()`，按表达式 `str()` 的规则输出集合和标量，超限返回错误。

@@ -2,7 +2,19 @@
 
 项目之间的依赖和脚本迁移边界见 [hxe 与 tva 的分工](PROJECTS.md)。
 
-本文是实现前的设计。当前库的用法见[接入指南](HOST.md)。脚本文件只包含一段 HelixExpr 源码，可以用分号连接多个表达式。换行不触发求值，也不引入循环或赋值语句。
+## 当前可用
+
+在仓库根目录运行以下命令，两次都输出 6。脚本可以读取环境变量，请只运行可信源码。
+
+```sh
+cargo run --locked -p hxe -- -E '2 as @x; @x * 3'
+printf '%s\n' '2 as @x; @x * 3' > target/example.hxe
+cargo run --locked -p hxe -- -F target/example.hxe
+```
+
+目前支持单次求值、eval 和 skip-null 模式、标准环境、帮助及版本查询。下文中的表格输入、跨行处理、文件输出和其余模式属于后续设计。
+
+当前库的用法见[接入指南](HOST.md)。脚本文件只包含一段 HelixExpr 源码，可以用分号连接多个表达式。换行不触发求值，也不引入循环或赋值语句。
 
 ## TVA 的迁移范围
 
