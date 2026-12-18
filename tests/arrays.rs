@@ -1,0 +1,163 @@
+use helix_expr::{
+    Error,
+    Kind::*,
+    Value::{self, *},
+    parse,
+};
+
+fn both(src: &str) -> Result<Value, Error> {
+    let p = parse(src)?.bind(&[])?;
+    let r = p.eval(&[]);
+    assert_eq!(r, p.optimized().eval(&[]), "{src}");
+    r
+}
+
+#[test]
+fn slices() {
+    for src in ["slice(1,2)", "item(1,2)", "slice(1.5,2)"] {
+        assert_eq!(both(src).unwrap_err().kind, Type);
+    }
+    for (src, expected) in [
+        ("slice([1,2,3],1,3)", vec![Int(2), Int(3)]),
+        ("[1,2,3] | slice(2)", vec![Int(3)]),
+        ("slice([1],2)", vec![]),
+        ("slice([1,2],1,0)", vec![]),
+        ("slice([1],0,10)", vec![Int(1)]),
+    ] {
+        assert_eq!(both(src), Ok(List(expected)));
+    }
+    assert_eq!(both("slice([1],-1)").unwrap_err().kind, Bounds);
+    assert_eq!(both("slice([1],0.1)").unwrap_err().kind, Type);
+}
+
+#[test]
+fn reductions() {
+    for (src, n) in [
+        ("reduce([1,2,3],0,(acc,x)=>@acc+@x)", 6),
+        ("let add=(a,b)=>@a+@b; [1,2] | reduce(10,@add)", 13),
+        ("let sub=(a,b)=>@a-@b; sub(8,3)", 5),
+        ("reduce([],7,(a,b)=>1/0)", 7),
+        ("let x=10; reduce([{v:3},{v:4}],@x,(x,r)=>@x+@r:v)+@x", 27),
+        ("reduce([[1,2],[3]],0,(a,x)=>reduce(@x,@a,(s,x)=>@s+@x))", 6),
+    ] {
+        assert_eq!(both(src), Ok(Int(n)), "{src}");
+    }
+    assert_eq!(both("reduce([],0,(a,a)=>@a)").unwrap_err().kind, Duplicate);
+    assert_eq!(both("reduce([],0,x=>@x)").unwrap_err().kind, Arity);
+    assert_eq!(both("map([],(a,b)=>@a)").unwrap_err().kind, Arity);
+}
+
+#[test]
+fn statistics() {
+    for (src, v) in [
+        ("sum([])", Int(0)),
+        ("mean([])", Null),
+        ("sum([1,2,3])", Int(6)),
+        ("mean([1,2,3])", Float(2.)),
+        ("mean([9007199254740993,-9007199254740992])", Float(0.5)),
+        ("sum([1,2.5])", Float(3.5)),
+        ("mean([1,2.5])", Float(1.75)),
+        ("let r={xs:[3,2,1]}; min(@r:xs)", Int(1)),
+        ("max([1,2.5])", Float(2.5)),
+        ("min([])", Null),
+        (
+            "max([9007199254740993,9007199254740992.0])",
+            Int(9007199254740993),
+        ),
+    ] {
+        assert_eq!(both(src), Ok(v), "{src}");
+    }
+    for src in ["mean([1,null])", "sum(['1'])", "max(['1'])", "min([null])"] {
+        assert_eq!(both(src).unwrap_err().kind, Type);
+    }
+    assert_eq!(
+        both("sum([9223372036854775807,1])").unwrap_err().kind,
+        Overflow
+    );
+    let p = parse("sum(@xs)").unwrap().bind(&["xs"]).unwrap();
+    assert_eq!(p.eval(&[List(vec![Int(1), Int(2)])]), Ok(Int(3)));
+}
+
+#[test]
+fn array_operations_share_input_rules() {
+    for (expr, want) in [
+        ("slice(@xs,1)", List(vec![Int(3)])),
+        ("sum(@xs)", Int(5)),
+        ("mean(@xs)", Float(2.5)),
+        ("min(@xs)", Int(2)),
+        ("max(@xs)", Int(3)),
+        ("reduce(@xs,1,(a,x)=>@a*@x)", Int(6)),
+        (
+            "fmt('%(2) %() %%',first(@xs),last(@xs))",
+            Text("3 2 %".into()),
+        ),
+    ] {
+        for src in [
+            expr.to_owned(),
+            expr.replace("@xs", "@row:xs"),
+            expr.replace("@xs", "[2,3]"),
+        ] {
+            let xs = List(vec![Int(2), Int(3)]);
+            let args = [xs.clone(), Record([("xs".into(), xs)].into())];
+            let p = parse(&src).unwrap().bind(&["xs", "row"]).unwrap();
+            for program in [&p, &p.optimized()] {
+                assert_eq!(program.eval(&args), Ok(want.clone()), "{src}");
+            }
+        }
+    }
+}
+
+#[test]
+fn explicit_format_arguments() {
+    assert_eq!(
+        both("fmt('%[2] %{1} %()', '001', '中文')"),
+        Ok(Text("中文 001 001".into()))
+    );
+    for (expr, kind) in [
+        ("fmt()", Arity),
+        ("fmt('%()')", Arity),
+        ("fmt('%(0)',2)", Bounds),
+        ("fmt('%(x)',1)", Syntax),
+        ("fmt('%(@x)',1)", Syntax),
+        ("fmt('%')", Syntax),
+        ("fmt('%()',[])", Type),
+    ] {
+        assert_eq!(
+            both(expr).unwrap_err(),
+            Error { kind, span: 0..3 },
+            "{expr}"
+        );
+    }
+}
+
+#[test]
+fn failures_keep_the_operator_location_across_input_sources() {
+    for (expr, kind, token) in [
+        ("slice(@xs,-1)", Bounds, "slice"),
+        ("sum(@xs)", Type, "sum"),
+        ("mean(@xs)", Type, "mean"),
+        ("min(@xs)", Type, "min"),
+        ("max(@xs)", Type, "max"),
+        ("reduce(@xs,0,(a,x)=>@a+@x)", Type, "+"),
+        ("fmt('%(2)',first(@xs))", Arity, "fmt"),
+    ] {
+        for input in ["@xs", "@row:xs", "[1,null]"] {
+            let src = expr.replace("@xs", input);
+            let xs = List(vec![Int(1), Null]);
+            let args = [xs.clone(), Record([("xs".into(), xs)].into())];
+            let p = parse(&src).unwrap().bind(&["xs", "row"]).unwrap();
+            let at = src.find(token).unwrap();
+            let loc = at..at + token.len();
+            for program in [&p, &p.optimized()] {
+                assert_eq!(
+                    program.eval(&args).unwrap_err(),
+                    Error {
+                        kind,
+                        span: loc.clone()
+                    },
+                    "{src}"
+                );
+            }
+        }
+    }
+}

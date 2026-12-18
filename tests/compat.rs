@@ -1,0 +1,157 @@
+use helix_expr::{
+    Error,
+    Kind::*,
+    Value::{self, *},
+    parse,
+};
+
+fn both(s: &str) -> Result<Value, Error> {
+    let p = parse(s)?.bind(&[])?;
+    let r = p.eval(&[]);
+    assert_eq!(r, p.optimized().eval(&[]), "{s}");
+    r
+}
+
+// Perl t/op/pow.t 29-44 and tva tests/cli_expr_docs.rs.
+#[test]
+fn arithmetic() {
+    for (s, v) in [
+        ("2 ** 3 ** 2", Int(512)),
+        ("-3**2", Int(-9)),
+        ("(-3)**2", Int(9)),
+        ("-3**0", Int(-1)),
+        ("(-3)**0", Int(1)),
+        ("2**-2", Float(0.25)),
+        ("10%3", Int(1)),
+        ("-5%3", Int(-2)),
+        ("5.5%2", Float(1.5)),
+        ("1+2**3*4", Int(33)),
+        ("(-2)**63", Int(i64::MIN)),
+    ] {
+        assert_eq!(both(s), Ok(v), "{s}");
+    }
+    for (s, k) in [
+        ("1%0", DivisionByZero),
+        ("2**63", Overflow),
+        ("0**-1", DivisionByZero),
+        ("(-1)**0.5", Domain),
+        ("1***2", Syntax),
+    ] {
+        assert_eq!(both(s).unwrap_err().kind, k, "{s}");
+    }
+    assert_eq!(both("@半径").unwrap_err().span, 0..7);
+    assert_eq!(both("false and 2**63 > 1"), Ok(Bool(false)));
+    assert_eq!(both("2 ** 63").unwrap_err().span, 2..4);
+}
+
+#[test]
+fn strings() {
+    for (s, v) in [
+        (r#""a" ++ 1 + 2"#, Text("a3".into())),
+        ("1 ++ 2 + 3", Text("15".into())),
+        (r#""001" ne 1"#, Bool(true)),
+        ("10 lt 2", Bool(true)),
+        ("2 ge 2", Bool(true)),
+        ("q(abc) eq 'abc'", Bool(true)),
+        ("q(a // b) // hi\n ++ q(c)", Text("a // bc".into())),
+        ("let equal=3; @equal", Int(3)),
+        ("[3,2,1].sort().first()", Int(1)),
+    ] {
+        assert_eq!(both(s), Ok(v), "{s}");
+    }
+    assert_eq!(both("1 lt 2 eq true").unwrap_err().kind, Syntax);
+}
+
+// Perl t/op/closure.t and tva LambdaValue.captured_vars.
+#[test]
+fn captured_rows() {
+    let p = parse("let base=@price*2; x => map([1,2], y => @x+@y+@base+@price)")
+        .unwrap()
+        .bind(&["price"])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let first = program.capture(&[Int(10)]).unwrap();
+        let second = program.capture(&[Int(20)]).unwrap();
+        assert_eq!(second.call(Int(1)), Ok(List(vec![Int(62), Int(63)])));
+        assert_eq!(first.call(Int(1)), Ok(List(vec![Int(32), Int(33)])));
+        assert_eq!(first.call(Int(2)), Ok(List(vec![Int(33), Int(34)])));
+    }
+    assert_eq!(
+        both("let square=x=>@x*@x; [2,3] | map(@square)"),
+        Ok(List(vec![Int(4), Int(9)]))
+    );
+    assert_eq!(both("let square=x=>@x*@x; square(5)"), Ok(Int(25)));
+}
+
+#[test]
+fn budget_matches() {
+    let p = parse("map(@data,x=>@x+(1+2))")
+        .unwrap()
+        .bind(&["data"])
+        .unwrap();
+    let args = [List(vec![Int(1); 130000])];
+    let err = p.eval(&args).unwrap_err();
+    assert_eq!(err.kind, Limit);
+    assert_eq!(p.optimized().eval(&args), Err(err));
+}
+
+#[test]
+fn unused_columns_are_not_captured() {
+    let p = parse("let base=@price+1; x=>@x+@base")
+        .unwrap()
+        .bind(&["price", "unused"])
+        .unwrap();
+    let c = p.capture(&[Int(4), Text("x".repeat(1_000_001))]).unwrap();
+    assert_eq!(c.call(Int(1)), Ok(Int(6)));
+}
+
+#[test]
+fn sort_once_per_row_and_borrow_columns() {
+    let n = 4096;
+    let p = helix_expr::parse_with_functions(
+        "sort_by(@rows,i=>key(item(@keys,@i)))",
+        &[("key", 1)],
+    )
+    .unwrap()
+    .bind(&["rows", "keys"])
+    .unwrap();
+    let args = [
+        List((0..n).map(Int).collect()),
+        List((0..n).rev().map(Int).collect()),
+    ];
+    for program in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let sorted = program
+            .eval_with(&args, &mut |_, v| {
+                calls += 1;
+                Ok(v[0].clone())
+            })
+            .unwrap();
+        assert_eq!(calls, n);
+        assert_eq!(sorted, args[1]);
+    }
+}
+
+#[test]
+fn host_failure_points_to_call() {
+    let p = helix_expr::parse_with_functions("local(1) + 2", &[("local", 1)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(
+            program.eval_with(&[], &mut |_, _| Err(Domain)),
+            Err(Error {
+                kind: Domain,
+                span: 0..5
+            })
+        );
+        assert_eq!(
+            program.eval_with(&[], &mut |_, _| Ok(Float(f64::NAN))),
+            Err(Error {
+                kind: NonFinite,
+                span: 0..5
+            })
+        );
+    }
+}
