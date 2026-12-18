@@ -60,7 +60,7 @@ pub(super) fn compare(a: &Value, b: &Value) -> Result<Ordering, Kind> {
     })
 }
 
-// Membership and deduplication share numeric equality, including nested values.
+// Equality, membership and deduplication share numeric equality, including nested values.
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
 enum Key<'a> {
     Integer(i64),
@@ -400,7 +400,6 @@ pub(super) fn apply(
             items.reverse();
             return Ok(List(items));
         }
-        ("**", [a, b]) => return power(a, b),
         ("++", [a, b]) => return Ok(Text(text(a)? + &text(b)?)),
         ("eq" | "ne" | "lt" | "le" | "gt" | "ge", [a, b]) => {
             let order = text(a)?.cmp(&text(b)?);
@@ -687,13 +686,15 @@ pub(super) fn apply(
         }
         _ => {}
     }
-    let [a, b] = args else { return Err(Kind::Type) };
+    Err(Kind::Type)
+}
+
+pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
+    if name == "**" {
+        return power(a, b);
+    }
     if matches!(name, "==" | "!=") {
-        let eq = match (a, b) {
-            (Bool(x), Bool(y)) => x == y,
-            (Null, Null) => true,
-            _ => compare(a, b)?.is_eq(),
-        };
+        let eq = key(a) == key(b);
         return Ok(Bool(eq == (name == "==")));
     }
     match name {

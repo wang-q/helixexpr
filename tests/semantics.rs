@@ -136,9 +136,24 @@ fn limits_and_boundaries() {
 fn null_is_distinct_from_zero_and_empty_text() {
     assert_eq!(both("null == null"), Ok(Bool(true)));
     assert_eq!(both("first([]) == null"), Ok(Bool(true)));
-    for expr in ["null == 0", "null == ''", "null + 1"] {
-        assert_eq!(both(expr).unwrap_err().kind, Type, "{expr}");
+    for expr in [
+        "null == 0",
+        "null == ''",
+        "true == 1",
+        "[9007199254740993] == [9007199254740992.0]",
+    ] {
+        assert_eq!(both(expr), Ok(Bool(false)), "{expr}");
     }
+    assert_eq!(both("null + 1").unwrap_err().kind, Type);
+    assert_eq!(
+        both("map([null,1,''],x=>@x==null)"),
+        Ok(List(vec![Bool(true), Bool(false), Bool(false)]))
+    );
+    assert_eq!(both("[{a:[1.0]}] == [{a:[1]}]"), Ok(Bool(true)));
+    assert_eq!(
+        both("(x=>1/0) as @f; [type(@f),is_list(@f)]"),
+        Ok(List(vec![Text("lambda".into()), Bool(false)]))
+    );
 }
 
 #[test]

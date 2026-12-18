@@ -71,8 +71,13 @@ pub(super) fn pattern(
         ("regex_extract", group) => {
             let i = match group {
                 [] => 0,
-                [Int(i)] if *i < 0 => return Err(Kind::Bounds),
-                [Int(i)] => usize::try_from(*i).unwrap_or(usize::MAX),
+                [v] => {
+                    let i = super::value::position(v)?;
+                    if i < 0 {
+                        return Err(Kind::Bounds);
+                    }
+                    usize::try_from(i).unwrap_or(usize::MAX)
+                }
                 _ => return Err(Kind::Type),
             };
             Ok(re

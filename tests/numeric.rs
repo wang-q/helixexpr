@@ -170,3 +170,26 @@ fn non_finite_table_fields_fail_before_math() {
     }
     assert_eq!(run("pow(-1,'9007199254740993')"), Ok(Float(-1.0)));
 }
+
+#[test]
+fn invalid_binary_arguments_are_not_arithmetic() {
+    for src in [
+        "starts_with(1,2)",
+        "ends_with(1,2)",
+        "truncate(1,2)",
+        "slice(1,2)",
+    ] {
+        let p = parse(src).unwrap().bind(&[]).unwrap();
+        let end = src.find('(').unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(
+                q.eval(&[]),
+                Err(Error {
+                    kind: Type,
+                    span: 0..end
+                }),
+                "{src}"
+            );
+        }
+    }
+}

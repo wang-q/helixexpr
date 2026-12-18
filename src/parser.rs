@@ -11,6 +11,20 @@ pub fn parse_with_functions<'s>(
     source: &'s str,
     functions: &[(&str, usize)],
 ) -> Result<Expression<'s>, Error> {
+    parse_with_registry(source, |name| {
+        functions
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|&(_, n)| n..=n)
+    })
+}
+
+/// Resolve host functions at parse time. The range includes both endpoints.
+/// Return None for names that should use the built-in implementation.
+pub fn parse_with_registry(
+    source: &str,
+    lookup: impl Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
+) -> Result<Expression<'_>, Error> {
     let digits = one_of('0'..='9').repeated().at_least(1);
     let decimal = digits
         .clone()
@@ -18,7 +32,7 @@ pub fn parse_with_functions<'s>(
         .then(
             one_of("eE")
                 .then(one_of("+-").or_not())
-                .then(digits)
+                .then(digits.clone())
                 .or_not(),
         )
         .to_slice();
@@ -30,9 +44,21 @@ pub fn parse_with_functions<'s>(
                 .repeated(),
         )
         .to_slice();
+    let quoted = choice((
+        just("'")
+            .then(none_of("'").repeated())
+            .then(just("'"))
+            .to_slice(),
+        just('"')
+            .then(none_of("\"").repeated())
+            .then(just('"'))
+            .to_slice(),
+    ));
     let token = choice((
         decimal,
-        just('@').then(name).to_slice(),
+        just('@')
+            .then(choice((name, digits.to_slice(), quoted)))
+            .to_slice(),
         just("q(")
             .then(
                 choice((
@@ -43,16 +69,9 @@ pub fn parse_with_functions<'s>(
             )
             .then(just(')'))
             .to_slice(),
-        just("'")
-            .then(none_of("'").repeated())
-            .then(just("'"))
-            .to_slice(),
+        quoted,
         just("//").then(none_of("\n").repeated()).to_slice(),
         name,
-        just('"')
-            .then(none_of("\"").repeated())
-            .then(just('"'))
-            .to_slice(),
         choice((
             just("++"),
             just("**"),
@@ -100,7 +119,7 @@ pub fn parse_with_functions<'s>(
         }
     }
     let mut p = Reader {
-        functions,
+        host_arity: &lookup,
         tokens,
         pairs,
         i: 0,
@@ -148,7 +167,7 @@ enum Pipe {
 }
 
 struct Reader<'s, 'f> {
-    functions: &'f [(&'f str, usize)],
+    host_arity: &'f dyn Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
     tokens: Vec<(&'s str, Range<usize>)>,
     pairs: Vec<usize>,
     i: usize,
@@ -260,7 +279,7 @@ impl<'s> Reader<'s, '_> {
         };
         let conditional = name == "if"
             && !matches!(callee, Some(Binding::Lambda(_)))
-            && !self.functions.iter().any(|(n, _)| *n == "if");
+            && (self.host_arity)("if").is_none();
         // In a piped if, two written arguments are branches. With three, the
         // first is the condition even when the placeholder occurs later.
         let written_condition = conditional && pipeline && {
@@ -321,9 +340,9 @@ impl<'s> Reader<'s, '_> {
             return self.push(Node::Call("apply", args), span);
         }
         if name != "["
-            && let Some((_, arity)) = self.functions.iter().find(|(n, _)| *n == name)
+            && let Some(arity) = (self.host_arity)(name)
         {
-            if args.len() != *arity {
+            if !arity.contains(&args.len()) {
                 return Err(Error {
                     kind: Kind::Arity,
                     span,
@@ -531,8 +550,19 @@ impl<'s> Reader<'s, '_> {
                 self.expect("}")?;
                 self.push(Node::Record(fields), span)?
             }
+            _ if word.starts_with('@') && word.as_bytes()[1].is_ascii_digit() => {
+                let index = word[1..].parse().map_err(|_| Error {
+                    kind: Kind::Overflow,
+                    span: span.clone(),
+                })?;
+                self.push(Node::Column(index), span)?
+            }
             _ if word.starts_with('@') => {
-                let name = &word[1..];
+                let name = if word[1..].starts_with(['\'', '"']) {
+                    &word[2..word.len() - 1]
+                } else {
+                    &word[1..]
+                };
                 match self.lookup(name) {
                     Some(Binding::Lambda(id)) => id,
                     Some(Binding::Slot(slot)) => self.push(Node::Slot(slot), span)?,
@@ -594,6 +624,7 @@ impl<'s> Reader<'s, '_> {
                 let name = self
                     .word()
                     .strip_prefix('@')
+                    .filter(|s| s.starts_with(|c: char| c.is_alphabetic() || c == '_'))
                     .ok_or_else(|| self.err(Kind::Syntax))?;
                 self.i += 1;
                 let binding = if matches!(self.expr.terms[left].node, Node::Lambda(..)) {

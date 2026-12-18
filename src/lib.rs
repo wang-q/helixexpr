@@ -16,7 +16,7 @@ mod format;
 mod parser;
 mod transform;
 mod value;
-pub use parser::{parse, parse_with_functions};
+pub use parser::{parse, parse_with_functions, parse_with_registry};
 pub use value::Value;
 pub use value::Value as Number;
 
@@ -45,6 +45,7 @@ type Id = usize;
 enum Node<'s> {
     Literal(Value),
     Name(&'s str),
+    Column(usize),
     Slot(usize),
     Bind(usize, Id),
     Record(Vec<(&'s str, Id)>),
@@ -90,21 +91,49 @@ pub struct Program<'s> {
 impl<'s> Expression<'s> {
     /// Resolve all input names, including references in unselected branches.
     pub fn bind(&self, names: &[&str]) -> Result<Program<'s>, Error> {
+        self.resolve(None, names)
+    }
+
+    /// Evaluate with the original row at slot zero, followed by the columns
+    /// in header order and then extra host inputs such as the file name.
+    pub fn bind_row(
+        &self,
+        headers: &[&str],
+        extra: &[&str],
+    ) -> Result<Program<'s>, Error> {
+        self.resolve(Some(headers), extra)
+    }
+
+    fn resolve(
+        &self,
+        headers: Option<&[&str]>,
+        extra: &[&str],
+    ) -> Result<Program<'s>, Error> {
+        let offset = usize::from(headers.is_some());
+        let columns = headers.unwrap_or_default();
+        let arity = offset + columns.len() + extra.len();
         let mut expr = self.clone();
-        let mut used = vec![false; names.len()];
+        let mut used = vec![false; arity];
         for term in &mut expr.terms {
-            if let Node::Name(name) = term.node {
-                let slot = names
-                    .iter()
-                    .position(|&n| n == name)
-                    .ok_or_else(|| term.error(Kind::UnknownName))?;
-                used[slot] = true;
-                term.node = Node::Slot(expr.locals + slot);
-            }
+            let slot = match term.node {
+                Node::Name(name) => {
+                    offset
+                        + columns
+                            .iter()
+                            .chain(extra)
+                            .position(|&n| n == name)
+                            .ok_or_else(|| term.error(Kind::UnknownName))?
+                }
+                Node::Column(i) if headers.is_some() && i <= columns.len() => i,
+                Node::Column(_) => return Err(term.error(Kind::Bounds)),
+                _ => continue,
+            };
+            used[slot] = true;
+            term.node = Node::Slot(expr.locals + slot);
         }
         Ok(Program {
             expr,
-            arity: names.len(),
+            arity,
             used: used
                 .iter()
                 .enumerate()
@@ -169,6 +198,12 @@ impl Closure<'_> {
 }
 
 impl Program<'_> {
+    /// Sorted, distinct input slots referenced by any branch of the program.
+    /// Keep the full input length and pass Null for unused slots.
+    pub fn input_indices(&self) -> &[usize] {
+        &self.used
+    }
+
     /// Fold only successful constant scalar calls. Keep failing operations lazy.
     pub fn optimized(&self) -> Self {
         let mut copy = self.clone();
@@ -359,9 +394,19 @@ fn evaluate(
             charge(&result, 0, budget).map_err(|kind| t.error(kind))?;
             return Ok(result);
         }
-        Node::Name(_) => unreachable!(),
+        Node::Name(_) | Node::Column(_) => unreachable!(),
         Node::Call(name, args) => (*name, args),
     };
+    if let [arg] = args.as_slice()
+        && matches!(terms[*arg].node, Node::Lambda(..))
+    {
+        match name {
+            "type" => return Ok(Text("lambda".into())),
+            "is_null" | "is_int" | "is_float" | "is_numeric" | "is_string"
+            | "is_list" | "is_bool" => return Ok(Bool(false)),
+            _ => {}
+        }
+    }
     // A row lookup should copy one value, not the entire column per row.
     if matches!(name, "item" | "nth")
         && let Node::Slot(slot) = terms[args[0]].node
@@ -390,6 +435,11 @@ fn evaluate(
     }
     let mut arg = |i: usize| evaluate(terms, args[i], slots, budget, host);
     match name {
+        "+" | "-" | "*" | "/" | "%" | "**" | "==" | "!=" | "<" | ">" | "<=" | ">="
+            if args.len() == 2 =>
+        {
+            value::binary(name, &arg(0)?, &arg(1)?).map_err(|k| t.error(k))
+        }
         "pipe" => {
             arg(0)?;
             arg(1)

@@ -45,5 +45,5 @@ fn tva_regressions() {
             assert_eq!(result, expected, "{source}");
         }
     });
-    assert_eq!(count, 893);
+    assert_eq!(count, 895);
 }

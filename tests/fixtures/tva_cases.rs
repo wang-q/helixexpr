@@ -583,7 +583,12 @@ fn regex(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         check(source, Err(Domain));
     }
     check(r"regex_extract('hello 123','(\d+)','group')", Err(Type));
-    check(r"regex_extract('hello 123 world','(\d+)',1.0)", Err(Type)); // tva: "123"
+    check(
+        r"regex_extract('hello 123 world','(\d+)',1.0)",
+        Ok(Text("123".into())),
+    );
+    check("regex_extract('abc','(a)(b)',1.49)", Ok(Text("a".into())));
+    check("regex_extract('abc','(a)(b)',1.5)", Ok(Text("b".into())));
 }
 
 fn dates(check: &mut impl FnMut(&str, Result<Value, Kind>)) {

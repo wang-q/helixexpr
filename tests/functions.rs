@@ -106,6 +106,8 @@ fn text_codecs_and_patterns() {
         ("regex_match('a','[')", Domain, "regex_match"),
         ("regex_match(1,2)", Type, "regex_match"),
         ("regex_extract('x','.',-1)", Bounds, "regex_extract"),
+        ("regex_extract('x','.',-0.5)", Bounds, "regex_extract"),
+        ("regex_extract('x','.',1e30)", Overflow, "regex_extract"),
         (
             "regex_replace(join(range(2000),''),'',join(range(2000),''))",
             Limit,

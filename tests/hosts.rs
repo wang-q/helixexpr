@@ -55,3 +55,131 @@ fn row_bindings() {
         }
     }
 }
+
+#[test]
+fn row_positions_are_independent_of_shadowing_and_headers() {
+    let e = parse(r#"@price*2 as @price; [@price,@1,@0,@"unit cost",@'1',@__index,map([1],x=>@x+@1)]"#).unwrap();
+    for (headers, fields, first) in [
+        (["price", "unit cost", "1"], [10, 20, 30], 10),
+        (["unit cost", "1", "price"], [20, 30, 10], 20),
+    ] {
+        let p = e.bind_row(&headers, &["__index"]).unwrap();
+        let raw = Text(format!("{:03}\t{}\t{}", fields[0], fields[1], fields[2]));
+        let input = [
+            raw.clone(),
+            Int(fields[0]),
+            Int(fields[1]),
+            Int(fields[2]),
+            Int(4),
+        ];
+        let expected = List(vec![
+            Int(20),
+            Int(first),
+            raw,
+            Int(20),
+            Int(30),
+            Int(4),
+            List(vec![Int(first + 1)]),
+        ]);
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&input), Ok(expected.clone()));
+        }
+    }
+}
+
+#[test]
+fn invalid_column_references() {
+    use helix_expr::Kind::*;
+    for s in ["1 as @1", "1 as @'name'", "@1abc", "@-1"] {
+        assert_eq!(parse(s).unwrap_err().kind, Syntax, "{s}");
+    }
+    for (s, kind) in [("@2", Bounds), ("@'单价'", UnknownName)] {
+        let e = parse(s)
+            .unwrap()
+            .bind_row(&["price"], &["__index"])
+            .unwrap_err();
+        assert_eq!((e.kind, e.span), (kind, 0..s.len()));
+    }
+    assert_eq!(parse("@1").unwrap().bind(&["1"]).unwrap_err().kind, Bounds);
+    assert_eq!(
+        parse("@999999999999999999999999").unwrap_err().kind,
+        Overflow
+    );
+}
+
+#[test]
+fn host_arity_ranges_and_lazy_output() {
+    use helix_expr::{Kind, parse_with_registry};
+    let registry = |name: &str| match name {
+        "print" | "eprint" => Some(1..=usize::MAX),
+        "pair" => Some(1..=2),
+        _ => None,
+    };
+    for source in ["print()", "pair(1,2,3)", "eprint()"] {
+        let e = parse_with_registry(source, registry).unwrap_err();
+        assert_eq!(
+            (e.kind, e.span),
+            (Kind::Arity, 0..source.find('(').unwrap())
+        );
+    }
+    let p = parse_with_registry("if(false,eprint(1),print('a',1,[2,3]))", registry)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for q in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let v = q.eval_with(&[], &mut |name, args| {
+            calls += 1;
+            assert_eq!(name, "print");
+            assert_eq!(
+                args,
+                &[Text("a".into()), Int(1), List(vec![Int(2), Int(3)])]
+            );
+            Ok(args.last().unwrap().clone())
+        });
+        assert_eq!(calls, 1);
+        assert_eq!(v, Ok(List(vec![Int(2), Int(3)])));
+    }
+}
+
+#[test]
+fn row_accumulator_is_owned_by_the_caller() {
+    let e = parse("[@__index,@__file,default(@__sum,0)+@1 as @__sum]").unwrap();
+    let p = e.bind_row(&["n"], &["__index", "__file", "__sum"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        let mut total = Null;
+        for (i, file, n, sum) in [
+            (1, "a.tsv", 10, 10),
+            (2, "a.tsv", 20, 30),
+            (3, "b.tsv", 30, 60),
+        ] {
+            let file = Text(file.into());
+            let List(row) = q
+                .eval(&[Text(n.to_string()), Int(n), Int(i), file.clone(), total])
+                .unwrap()
+            else {
+                panic!("expected a row")
+            };
+            assert_eq!(row, [Int(i), file, Int(sum)]);
+            total = row[2].clone();
+        }
+    }
+}
+
+#[test]
+fn row_projection_follows_each_header_order() {
+    let tree = parse("if(@flag,@score+@score,@1)").unwrap();
+    for (headers, wanted) in [
+        (["score", "flag", "notes"], vec![1, 2]),
+        (["notes", "flag", "score"], vec![1, 2, 3]),
+    ] {
+        let p = tree.bind_row(&headers, &["__file"]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.input_indices(), wanted);
+        }
+    }
+    let p = parse("@0").unwrap().bind_row(&["x"], &[]).unwrap();
+    assert_eq!(p.input_indices(), [0]);
+    let p = parse("@y").unwrap().bind(&["x", "y"]).unwrap();
+    assert_eq!(p.input_indices(), [1]);
+}
