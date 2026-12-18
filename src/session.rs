@@ -140,6 +140,62 @@ impl<'s> Session<'s> {
             .map(|i| &self.state[i])
     }
 
+    /// Decode referenced byte fields and commit only successful evaluations.
+    pub fn eval_fields(
+        &mut self,
+        fields: &[&[u8]],
+        index: i64,
+        file: &str,
+    ) -> Result<Value, Error> {
+        self.eval_fields_with(fields, index, file, &mut no_host)
+    }
+
+    /// Like eval_fields, with a host callback. Invalid UTF-8 reports Type.
+    pub fn eval_fields_with(
+        &mut self,
+        fields: &[&[u8]],
+        index: i64,
+        file: &str,
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
+        let p = &self.program;
+        if fields.len() + 1 + self.names.len() != p.arity {
+            return Err(Error {
+                kind: Kind::Arity,
+                span: 0..p.expr.len,
+            });
+        }
+        let mut values = vec![Value::Null; fields.len()];
+        let mut row = String::new();
+        for &i in &p.used {
+            if i > fields.len() {
+                continue;
+            }
+            let error = |kind| {
+                p.expr
+                    .terms
+                    .iter()
+                    .find(|t| matches!(t.node,Node::Slot(slot) if slot==p.expr.locals+i))
+                    .expect("referenced input")
+                    .error(kind)
+            };
+            let decode =
+                |field| std::str::from_utf8(field).map_err(|_| error(Kind::Type));
+            if i == 0 {
+                for (n, field) in fields.iter().enumerate() {
+                    if n > 0 {
+                        row.push('\t')
+                    }
+                    row.push_str(decode(field)?);
+                }
+            } else {
+                values[i - 1] =
+                    Value::parse_field(decode(fields[i - 1])?).map_err(error)?;
+            }
+        }
+        self.eval_with(&row, &values, index, file, host)
+    }
+
     pub fn eval(
         &mut self,
         row: &str,

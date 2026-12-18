@@ -12,7 +12,11 @@ printf '%s\n' '2 as @x; @x * 3' > target/example.hxe
 cargo run --locked -p hxe -- -F target/example.hxe
 ```
 
-目前支持单次求值、eval 和 skip-null 模式、标准环境、帮助及版本查询。下文中的表格输入、跨行处理、文件输出和其余模式属于后续设计。
+支持单次求值、标准环境、内联行、标准输入、多文件、表头和五种输出模式。当前写标准输出，-o 尚未实现。以下命令保留第二行。
+
+```sh
+printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- --mode filter -E '@2 > 5' -
+```
 
 当前库的用法见[接入指南](HOST.md)。脚本文件只包含一段 HelixExpr 源码，可以用分号连接多个表达式。换行不触发求值，也不引入循环或赋值语句。
 
@@ -65,7 +69,7 @@ TVA 的全局 --help-expr 对应语言帮助。原生 filter、select 等命令�
 - `@0` 按字段顺序用制表符连接已解码字段，不读取原始行末的 CR。被引用的列与 `@0` 必须是合法 UTF-8，否则按输入解码错误停止；未引用的原始字段在保留原行的模式中可以按原字节写出。
 - 表头和脚本必须按 UTF-8 读取；`-d` 只改变输入拆分，不改变 `@0` 和输出使用制表符的约定。
 
-公共库为 `Session` 增加接受原始字段行的入口（拟用 `eval_fields` 和接受宿主回调的 `eval_fields_with`，共享字段转换和会话提交逻辑，行为对齐 `Program::eval_row`）：由库按已绑定槽位只转换引用列，并把字段转换错误映射回对应源码范围。CLI 不自行复制 `Session` 的持久名字识别、绑定和提交逻辑。该入口属于公共 API 变更，需同步补充 `LANGUAGE.md`、`HOST.md` 和测试。
+公共库为 `Session` 增加接受原始字段行的入口（使用 `eval_fields` 和接受宿主回调的 `eval_fields_with`，共享字段转换和会话提交逻辑，行为对齐 `Program::eval_row`）：由库按已绑定槽位只转换引用列，并把字段转换错误映射回对应源码范围。CLI 不自行复制 `Session` 的持久名字识别、绑定和提交逻辑。该入口属于公共 API 变更，需同步补充 `LANGUAGE.md`、`HOST.md` 和测试。
 
 ## 标准环境与输出通道
 

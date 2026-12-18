@@ -7,3 +7,4 @@ publish = false
 
 [dependencies]
 helix-expr = { path = ".." }
+helixtsv = "0.2.1"

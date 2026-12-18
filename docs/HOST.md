@@ -60,3 +60,7 @@ fn main() {
 更多接口见[宿主调用](LANGUAGE.md#宿主调用)。需要逐行累计时，可先在浏览器运行[首行基准示例](https://wang-q.github.io/helixexpr/#row-baseline)。
 
 宿主可调用 `Value::expression_text()`，按表达式 `str()` 的规则输出集合和标量，超限返回错误。
+
+## 字节字段求值
+
+`Session::eval_fields` 接受按列分开的字节切片、全局行号和文件名。`eval_fields_with` 另外接受宿主回调。字段数必须等于绑定宽度。未引用的字段不解码，引用 `@0` 时逐列检查 UTF-8 并用制表符连接。

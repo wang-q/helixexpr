@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod table;
 use helix_expr::{
     Error, Value, parse_with_registry,
     standard::{self, Channel, Environment},
@@ -9,7 +10,11 @@ use std::{
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const HELP: &str = "Usage: hxe (-E EXPR | -F FILE) [--mode eval|skip-null]
+const HELP: &str = "Usage: hxe (-E EXPR | -F FILE) [--mode eval|skip-null|filter|extend|mutate] [FILE ...]
+  -H, --header     Read column names from each file
+  -d, --delimiter  Input separator (default TAB)
+  --row ROW        Inline comma-separated row (repeatable)
+  --colnames LIST  Inline column names. Use - for standard input instead of FILE
   -E, --expr       Evaluate an expression
   -F, --expr-file  Read a UTF-8 script
   --help-expr      Show expression syntax
@@ -39,39 +44,45 @@ fn evaluate(source: &str, skip: bool) -> Result<(), String> {
             .map_err(diagnostic)?
     };
     if !skip || !result.is_null() {
-        let values = match &result {
-            Value::List(items) if !items.is_empty() => items.as_slice(),
-            value => std::slice::from_ref(value),
-        };
-        let mut row = String::new();
-        for (i, value) in values.iter().enumerate() {
-            let field = value
-                .expression_text()
-                .map_err(|kind| format!("{kind:?}"))?;
-            if field.contains(['\n', '\r', '\t']) {
-                return Err("Invalid output field".into());
-            }
-            if i > 0 {
-                row.push('\t');
-            }
-            row.push_str(&field);
-        }
+        let row = render(&result)?.join("\t");
         writeln!(out, "{row}").map_err(|e| e.to_string())?;
     }
     out.flush().map_err(|e| e.to_string())
 }
 
+fn render(value: &Value) -> Result<Vec<String>, String> {
+    let values = match value {
+        Value::List(items) if !items.is_empty() => items.as_slice(),
+        v => std::slice::from_ref(v),
+    };
+    values
+        .iter()
+        .map(|v| {
+            let text = v.expression_text().map_err(|e| format!("{e:?}"))?;
+            if text.contains(['\n', '\r', '\t']) {
+                return Err("Invalid output field".into());
+            }
+            Ok(text)
+        })
+        .collect()
+}
+
 fn run() -> Result<(), (u8, String)> {
     let mut args = std::env::args_os().skip(1);
+    let count = args.len();
     let mut source = None;
-    let mut skip = None;
+    let mut input = table::Input::default();
+    let mut mode = None;
+    let mut positional = false;
     let usage = || (2, HELP.to_string());
     while let Some(flag) = args.next() {
         let flag = flag.to_str().ok_or_else(usage)?;
+        if positional {
+            input.files.push(flag.into());
+            continue;
+        }
         match flag {
-            "--help" | "--version" | "--help-expr"
-                if source.is_none() && skip.is_none() && args.len() == 0 =>
-            {
+            "--help" | "--version" | "--help-expr" if count == 1 => {
                 let text = match flag {
                     "--version" => concat!("hxe ", env!("CARGO_PKG_VERSION")),
                     "--help-expr" => {
@@ -88,15 +99,49 @@ fn run() -> Result<(), (u8, String)> {
                     args.next().ok_or_else(usage)?,
                 ));
             }
-            "--mode" if skip.is_none() => {
-                skip = Some(match args.next().as_deref().and_then(|a| a.to_str()) {
-                    Some("eval") => false,
-                    Some("skip-null") => true,
+            "--" => positional = true,
+            "-H" | "--header" if !input.header => input.header = true,
+            "--row" | "--colnames" | "-d" | "--delimiter" | "--mode" => {
+                let arg = args
+                    .next()
+                    .and_then(|v| v.into_string().ok())
+                    .ok_or_else(usage)?;
+                match flag {
+                    "--row" => input.rows.push(arg),
+                    "--colnames" if input.names.is_none() => input.names = Some(arg),
+                    "--mode"
+                        if mode.is_none()
+                            && matches!(
+                                arg.as_str(),
+                                "eval" | "skip-null" | "filter" | "extend" | "mutate"
+                            ) =>
+                    {
+                        mode = Some(arg)
+                    }
+                    "-d" | "--delimiter"
+                        if input.delim.is_none()
+                            && arg.len() == 1
+                            && arg != "\r"
+                            && arg != "\n" =>
+                    {
+                        input.delim = Some(arg.as_bytes()[0])
+                    }
                     _ => return Err(usage()),
-                })
+                }
             }
+            "-" => input.files.push(flag.into()),
+            _ if !flag.starts_with('-') => input.files.push(flag.into()),
             _ => return Err(usage()),
         }
+    }
+    let mode = mode.as_deref().unwrap_or("eval");
+    let single = input.files.is_empty() && input.rows.is_empty();
+    if input.files.iter().filter(|v| *v == "-").count() > 1
+        || input.names.is_some() && input.rows.is_empty()
+        || !input.rows.is_empty() && (!input.files.is_empty() || input.header)
+        || single && (input.header || !matches!(mode, "eval" | "skip-null"))
+    {
+        return Err(usage());
     }
     let (file, arg) = source.ok_or_else(usage)?;
     let text = if file {
@@ -106,7 +151,12 @@ fn run() -> Result<(), (u8, String)> {
         arg.into_string()
             .map_err(|_| (2, "Expected UTF-8 expression".into()))?
     };
-    evaluate(&text, skip.unwrap_or(false)).map_err(|e| (1, e))
+    if single {
+        evaluate(&text, mode == "skip-null")
+    } else {
+        table::execute(input, &text, mode)
+    }
+    .map_err(|e| (1, e))
 }
 
 fn main() -> ExitCode {

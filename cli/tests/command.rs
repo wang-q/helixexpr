@@ -67,3 +67,89 @@ fn output_modes() {
     assert_eq!(out.stdout, b"1\n3\n");
     assert_eq!(out.stderr, b"2\n");
 }
+
+#[test]
+fn inline_table() {
+    let out = run(&[
+        "-E",
+        "[@__index,@x*2]",
+        "--colnames",
+        "x,y",
+        "--row",
+        " 3, 5",
+        "--row",
+        "4,7",
+    ]);
+    assert_eq!(out.stdout, b"1\t6\n2\t8\n");
+}
+
+#[test]
+fn modes() {
+    for (mode, expr, expected) in [
+        ("filter", "@x > 0", "003\tA\n"),
+        ("extend", "@x+1", "003\tA\t4\n"),
+        ("mutate", "@x+1 as @x", "4\tA\n"),
+    ] {
+        let out = run(&[
+            "--mode",
+            mode,
+            "-E",
+            expr,
+            "--row",
+            "003,A",
+            "--colnames",
+            "x,y",
+        ]);
+        assert_eq!(out.stdout, expected.as_bytes(), "{out:?}");
+    }
+}
+
+#[test]
+fn reordered_files_share_session() {
+    let dir = std::env::temp_dir().join(format!("hxe-files-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let a = dir.join("a");
+    let b = dir.join("b");
+    std::fs::write(&a, b"x\ty\r\n003\tA\r\n").unwrap();
+    std::fs::write(&b, b"y\tx\nB\t4").unwrap();
+    let args = [
+        "-H",
+        "--mode",
+        "extend",
+        "-E",
+        "@__index as @n",
+        a.to_str().unwrap(),
+        b.to_str().unwrap(),
+    ];
+    let out = run(&args);
+    assert_eq!(out.stdout, b"x\ty\tn\n003\tA\t1\n4\tB\t2\n", "{out:?}");
+    std::fs::write(&b, b"y\tx\nB").unwrap();
+    let out = run(&args);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("b:2:"));
+    assert_eq!(out.stdout, b"x\ty\tn\n003\tA\t1\n");
+    std::fs::remove_file(a).unwrap();
+    std::fs::remove_file(b).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn stdin_keeps_unreferenced_bytes() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(["-d", ",", "--mode", "filter", "-E", "@2 > 5", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"a,3\n\xff,007\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    assert_eq!(out.stdout, b"\xff\t007\n");
+}
