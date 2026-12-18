@@ -11,8 +11,8 @@ helixexpr is a standalone Rust expression engine derived from tva expr.
 It carries forward tva's general-purpose language and functions, replaces
 the Pest parser with Chumsky, and reworks evaluation to preserve numeric
 precision and fix inconsistencies in the original implementation.
-See the [migration principles](docs/MIGRATION.md#项目定位与迁移原则) for how
-tva and HelixLang extend the engine.
+See the [design principles](docs/DESIGN.md) for the pure expression core,
+evaluation order, and the responsibilities of tva and HelixLang.
 
 The crate is named
 `helix-expr` and is currently unpublished. Both hosts still use their own
