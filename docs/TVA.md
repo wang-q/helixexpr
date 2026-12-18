@@ -8,7 +8,7 @@ TVA 先在 83703c8 统一按表头解析字段，随后在 467f59c、e828dc8 将
 
 | 环节 | TVA 的做法 | hxe 的实现和验收 |
 | --- | --- | --- |
-| 参数 | header_args_with_columns 只提供能识别列名的两种模式 | -H 与 --header-hash1 互斥。沿用 get_delimiter 对文字 `\t` 的处理，同时拒绝 CR 和 LF |
+| 参数 | header_args_with_columns 只提供能识别列名的两种模式 | 沿用 header_args 的四种互斥模式，另两种按 sort 处理元数据。沿用 get_delimiter 对文字 `\t` 的处理，同时拒绝 CR 和 LF |
 | 输入 | raw_reader 区分标准输入、普通文件和多成员 gzip | 逐文件打开，避免一次持有全部文件。仅显式 stdin 读取管道，见[决策记录](DESIGN.md#为什么显式指定-stdin) |
 | 表头 | select 使用 read_header_mode，按列名输出一次 | 直接用 HelixTSV。跳过注释和无列名的注释文件，保留数据区井号。用读取器位置标出物理行 |
 | 换文件 | select 跳过后续表头 | hxe 每个文件重新绑定。保留原字段的模式按首表顺序回写，用列名索引避免逐列线性搜索 |

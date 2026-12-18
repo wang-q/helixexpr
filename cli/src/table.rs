@@ -63,7 +63,12 @@ pub fn execute(
     dest: &mut Output,
 ) -> Result<(), String> {
     let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
-    let tree = (input.header.is_some() || mode == "mutate")
+    let named_header = matches!(
+        input.header,
+        Some(helixtsv::HeaderMode::FirstLine | helixtsv::HeaderMode::HashLines1)
+    );
+    let mut metadata_written = false;
+    let tree = (named_header || mode == "mutate")
         .then(|| ast::parse(source))
         .transpose()
         .map_err(diagnostic)?;
@@ -72,7 +77,7 @@ pub fn execute(
             .as_ref()
             .and_then(ast::Expr::get_mutate_target)
             .ok_or("Expected final as @column binding")?;
-        if input.header.is_none() && input.names.is_none() {
+        if !named_header && input.names.is_none() {
             return Err("Expected named input".into());
         }
         Some(name)
@@ -106,11 +111,24 @@ pub fn execute(
             let info = r
                 .read_header_mode(mode)
                 .map_err(|e| format!("{file}: {e}"))?;
-            let Some(names) = info.as_ref().and_then(|h| h.column_names_line()) else {
-                continue;
-            };
-            line = r.position().1 as usize - 1;
-            header = Some(names.to_vec());
+            line = r.position().1 as usize;
+            if named_header {
+                let Some(names) = info.as_ref().and_then(|h| h.column_names_line())
+                else {
+                    continue;
+                };
+                line -= 1;
+                header = Some(names.to_vec());
+            } else if !metadata_written && let Some(info) = info {
+                for bytes in info.lines() {
+                    let writer = dest.open()?;
+                    writer
+                        .write_all(bytes)
+                        .and_then(|_| writer.write_all(b"\n"))
+                        .map_err(|e| e.to_string())?;
+                }
+                metadata_written = !info.lines().is_empty();
+            }
         }
         let mut width = None;
         let mut order = vec![];
@@ -138,8 +156,8 @@ pub fn execute(
             };
             let mut process = || -> Result<(), String> {
                 if width.is_none() {
-                    let named = input.header.is_some() || input.names.is_some();
-                    let names: Vec<String> = if input.header.is_some() {
+                    let named = named_header || input.names.is_some();
+                    let names: Vec<String> = if named_header {
                         fields
                             .iter()
                             .map(|f| {
@@ -175,7 +193,7 @@ pub fn execute(
                             Some(Session::new(&expr, &refs, &[]).map_err(diagnostic)?)
                     }
                     order = (0..names.len()).collect();
-                    if input.header.is_some() {
+                    if named_header {
                         let keep = matches!(mode, "extend" | "filter" | "mutate");
                         if first.is_empty() {
                             first = names.clone();

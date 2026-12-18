@@ -631,3 +631,27 @@ fn hash_header_and_delimiter() {
         Some(2)
     );
 }
+
+#[test]
+fn metadata_headers() {
+    for args in [&["--header-hash"][..], &["--header-lines", "1"]] {
+        let mut flags = vec!["-E", "[@1,@__index]"];
+        flags.extend_from_slice(args);
+        let out = piped(&flags, b"#one\na\n#late\n");
+        assert_eq!(out.stdout, b"#one\na\t1\n#late\t2\n");
+        flags.push("-H");
+        flags.push("stdin");
+        assert_eq!(run(&flags).status.code(), Some(2));
+    }
+    assert_eq!(
+        run(&["--header-lines", "0", "-E", "1", "stdin"])
+            .status
+            .code(),
+        Some(2)
+    );
+    assert_eq!(
+        piped(&["--header-lines", "3", "-E", "1"], b"a\nb").stdout,
+        b"a\nb\n"
+    );
+    assert_eq!(piped(&["--header-hash", "-E", "@1"], b"x\n").stdout, b"x\n");
+}

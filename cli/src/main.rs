@@ -83,12 +83,15 @@ fn run() -> Result<(), (u8, String)> {
  .arg(Arg::new("script").short('F').long("expr-file").value_parser(clap::value_parser!(PathBuf)).help("Read a UTF-8 script"))
  .arg(Arg::new("syntax").long("help-expr").action(ArgAction::SetTrue).exclusive(true).help("Show expression syntax"))
  .group(ArgGroup::new("source").args(["expr","script","syntax"]).multiple(false))
- .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","header","hash1","delimiter","dest","output-mode"]).help("Check syntax and function arity without running"))
+ .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","headers","delimiter","dest","output-mode"]).help("Check syntax and function arity without running"))
  .arg(Arg::new("files").num_args(0..).help("Script when -E/-F is absent, then data files (.gz supported) or stdin"))
- .arg(Arg::new("hash1").long("header-hash1").action(ArgAction::SetTrue).requires("files").conflicts_with("header").help("Skip leading # comments and use the next line as column names"))
+ .group(ArgGroup::new("headers").args(["header","hash1","hash","lines"]).multiple(false))
+ .arg(Arg::new("hash").long("header-hash").action(ArgAction::SetTrue).requires("files").help("Treat leading # lines as metadata"))
+ .arg(Arg::new("lines").long("header-lines").value_name("N").requires("files").value_parser(clap::value_parser!(usize)).help("Treat the first N lines as metadata"))
+ .arg(Arg::new("hash1").long("header-hash1").action(ArgAction::SetTrue).requires("files").help("Skip leading # comments and use the next line as column names"))
  .arg(Arg::new("header").short('H').long("header").action(ArgAction::SetTrue).requires("files").help("Read column names from each file"))
  .arg(Arg::new("delimiter").short('d').long("delimiter").requires("files").help("ASCII field separator (default TAB, also accepts \\t)"))
- .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).conflicts_with_all(["header","hash1","delimiter"]).help("Comma-separated inline row (repeatable)"))
+ .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).conflicts_with_all(["headers","delimiter"]).help("Comma-separated inline row (repeatable)"))
  .arg(Arg::new("names").short('n').long("colnames").requires("row").help("Comma-separated inline column names"))
  .arg(Arg::new("dest").short('o').long("outfile").value_parser(clap::value_parser!(PathBuf)).help("Write results and print output here (default stdout)"))
  .arg(Arg::new("mode").short('m').long("mode").value_parser(["eval","filter","extend","mutate","skip-null"]).help("Output mode (default eval)"))
@@ -133,7 +136,14 @@ fn run() -> Result<(), (u8, String)> {
         files: m.remove_many("files").into_iter().flatten().collect(),
         rows: m.remove_many("row").into_iter().flatten().collect(),
         names: m.remove_one("names"),
-        header: if m.get_flag("header") {
+        header: if let Some(&n) = m.get_one::<usize>("lines") {
+            if n == 0 {
+                return Err((2, "--header-lines must be positive".into()));
+            }
+            Some(helixtsv::HeaderMode::LinesN(n))
+        } else if m.get_flag("hash") {
+            Some(helixtsv::HeaderMode::HashLines)
+        } else if m.get_flag("header") {
             Some(helixtsv::HeaderMode::FirstLine)
         } else if m.get_flag("hash1") {
             Some(helixtsv::HeaderMode::HashLines1)
