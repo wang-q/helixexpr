@@ -134,3 +134,30 @@ fn lambda_variables_never_replace_named_functions() {
     }
     assert_eq!(helix_expr::ast::parse("@f(3)").unwrap().format(), "@f(3)");
 }
+
+#[test]
+fn nested_capture_preserves_outer_lambda_and_row_inputs() {
+    let p=parse("100 as @x; (n=>@n+@price) as @f; (x=>map([1],y=>[@f(@x+@y),@1,@__index,@__file,9 as @x,@x])) as @g; 0 as @price; @g").unwrap()
+        .bind_row(&["price"],&["__index","__file"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        let capture = |n, i, file: &str| {
+            q.capture(&[Null, Int(n), Int(i), Text(file.into())])
+                .unwrap()
+        };
+        let a = capture(10, 1, "a");
+        let b = capture(20, 2, "b");
+        for (c, n, i, file) in [(&b, 20, 2, "b"), (&a, 10, 1, "a")] {
+            assert_eq!(
+                c.call(Int(2)),
+                Ok(List(vec![List(vec![
+                    Int(n + 3),
+                    Int(n),
+                    Int(i),
+                    Text(file.into()),
+                    Int(9),
+                    Int(9)
+                ])]))
+            );
+        }
+    }
+}

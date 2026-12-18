@@ -192,7 +192,8 @@ pub struct Closure<'a> {
     terms: &'a [Term<'a>],
     slot: usize,
     body: Id,
-    slots: Vec<Value>,
+    slot_count: usize,
+    slots: Vec<(usize, Value)>,
 }
 impl Closure<'_> {
     pub fn call(&self, arg: Value) -> Result<Value, Error> {
@@ -200,7 +201,10 @@ impl Closure<'_> {
     }
 
     pub fn call_with(&self, arg: Value, host: &mut Host<'_>) -> Result<Value, Error> {
-        let mut slots: Vec<_> = self.slots.iter().map(Cow::Borrowed).collect();
+        let mut slots = vec![Cow::Borrowed(&Value::Null); self.slot_count];
+        for (index, value) in &self.slots {
+            slots[*index] = Cow::Borrowed(value);
+        }
         slots[self.slot] = Cow::Owned(arg);
         let mut budget = LIMIT;
         evaluate(self.terms, self.body, &mut slots, &mut budget, host)
@@ -282,15 +286,20 @@ impl Program<'_> {
                 _ => {}
             }
         }
+        // Parameters and body-local slots start empty. Null is implicit on restore.
+        let slot_count = slots.len();
         let slots = slots
             .into_iter()
             .zip(keep)
-            .map(|(v, retain)| if retain { v.into_owned() } else { Value::Null })
+            .enumerate()
+            .filter(|(_, (v, retain))| *retain && !matches!(v.as_ref(), Value::Null))
+            .map(|(index, (v, _))| (index, v.into_owned()))
             .collect();
         Ok(Closure {
             terms: &self.expr.terms,
             slot,
             body,
+            slot_count,
             slots,
         })
     }
@@ -637,5 +646,25 @@ impl Program<'_> {
             };
         }
         self.eval_with(&inputs, host)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stored_closure_keeps_only_referenced_values() {
+        let p = parse("@1 as @unused; x=>if(@x,@1000,null)")
+            .unwrap()
+            .bind_row(&vec![""; 1000], &[])
+            .unwrap();
+        let mut inputs = vec![Value::Null; 1001];
+        inputs[1] = Value::Text("unused".into());
+        inputs[1000] = Value::Int(7);
+        let c = p.capture(&inputs).unwrap();
+        assert_eq!(c.slots.len(), 1);
+        assert_eq!(c.call(Value::Bool(true)), Ok(Value::Int(7)));
+        assert_eq!(c.call(Value::Bool(false)), Ok(Value::Null));
     }
 }

@@ -113,3 +113,22 @@ fn seed_validation_and_read_only_inputs() {
     let mut s = Session::new(&e, &[], &[("__seed", Int(9))]).unwrap();
     assert_eq!(s.eval("", &[], 1, "a"), Ok(Int(9)));
 }
+
+#[test]
+fn closures_read_the_binding_visible_at_definition() {
+    let expr =
+        parse("(x=>@x+@__sum) as @f; @__sum+20 as @__sum; [@f(1),@__sum]").unwrap();
+    for optimized in [false, true] {
+        let mut s = Session::new(&expr, &[], &[("__sum", Int(100))]).unwrap();
+        if optimized {
+            s = s.optimized();
+        }
+        for (i, old) in [(1, 100), (2, 120)] {
+            assert_eq!(
+                s.eval("", &[], i, "a"),
+                Ok(List(vec![Int(old + 1), Int(old + 20)]))
+            );
+            assert_eq!(s.get("__sum"), Some(&Int(old + 20)));
+        }
+    }
+}
