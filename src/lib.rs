@@ -15,6 +15,7 @@ use std::ops::Range;
 pub mod ast;
 mod format;
 mod parser;
+pub mod standard;
 mod transform;
 mod value;
 pub use parser::{
@@ -31,6 +32,7 @@ pub enum Kind {
     UnknownName,
     Arity,
     DivisionByZero,
+    Io,
     Type,
     Domain,
     Duplicate,
@@ -586,6 +588,15 @@ impl Program<'_> {
     /// Supply fields in header order to a program bound with bind_row
     /// without extra host inputs. Slot zero contains the tab-joined row.
     pub fn eval_row(&self, fields: &[&str]) -> Result<Value, Error> {
+        self.eval_row_with(fields, &mut no_host)
+    }
+
+    /// Infer referenced fields and dispatch registered calls to the supplied host.
+    pub fn eval_row_with(
+        &self,
+        fields: &[&str],
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
         if self.row_width != Some(fields.len()) {
             return Err(Error {
                 kind: Kind::Arity,
@@ -608,6 +619,6 @@ impl Program<'_> {
                 })?
             };
         }
-        self.eval(&inputs)
+        self.eval_with(&inputs, host)
     }
 }

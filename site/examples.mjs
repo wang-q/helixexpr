@@ -19,4 +19,8 @@ mean(@xs)`},
   {name: "Format text", source: `"001" as @id;
 
 fmt("%[2] %{1} %()", @id, "中文")`},
+  {name: "Output", source: `eprint("Doubling each value");
+[1, 2, 3]
+  | map(x => print(@x * 2))
+  | sum()`},
 ];

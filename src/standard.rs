@@ -1,0 +1,116 @@
+//! Opt-in environment functions for trusted expressions. Plain parse stays pure.
+use crate::{Kind, Value, Value::*, value};
+use std::io::{self, Write};
+use std::ops::RangeInclusive;
+
+pub fn arity(name: &str) -> Option<RangeInclusive<usize>> {
+    Some(match name {
+        "print" | "eprint" => 1..=usize::MAX,
+        "env" => 1..=1,
+        "now" | "version" | "cwd" | "platform" => 0..=0,
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    Stdout,
+    Stderr,
+}
+
+type Sink<'a> = dyn FnMut(Channel, &str) -> io::Result<()> + 'a;
+
+/// Create one per run. The output budget is shared by both channels.
+pub struct Environment<'a> {
+    version: &'a str,
+    write: Box<Sink<'a>>,
+    remaining: usize,
+}
+
+impl<'a> Environment<'a> {
+    /// The sink receives one complete message, including its final newline.
+    pub fn new(
+        version: &'a str,
+        write: impl FnMut(Channel, &str) -> io::Result<()> + 'a,
+    ) -> Self {
+        Self {
+            version,
+            write: Box::new(write),
+            remaining: crate::LIMIT,
+        }
+    }
+
+    pub fn native(version: &'a str) -> Self {
+        Self::new(version, |channel, line| match channel {
+            Channel::Stdout => io::stdout().lock().write_all(line.as_bytes()),
+            Channel::Stderr => io::stderr().lock().write_all(line.as_bytes()),
+        })
+    }
+
+    /// Use with parse_with_registry and Program::eval_with.
+    pub fn call(&mut self, name: &str, args: &[Value]) -> Result<Value, Kind> {
+        if !arity(name).ok_or(Kind::UnknownName)?.contains(&args.len()) {
+            return Err(Kind::Arity);
+        }
+        match name {
+            "version" => Ok(Text(self.version.into())),
+            "platform" => Ok(Text(
+                if cfg!(target_family = "wasm") {
+                    "wasm"
+                } else {
+                    std::env::consts::OS
+                }
+                .into(),
+            )),
+            "now" => Ok(DateTime(std::time::SystemTime::now().into())),
+            "env" => {
+                let Text(key) = &args[0] else {
+                    return Err(Kind::Type);
+                };
+                #[cfg(target_family = "wasm")]
+                {
+                    let _ = key;
+                    Ok(Null)
+                }
+                #[cfg(not(target_family = "wasm"))]
+                {
+                    Ok(std::env::var(key).map(Text).unwrap_or(Null))
+                }
+            }
+            "cwd" => {
+                #[cfg(target_family = "wasm")]
+                {
+                    Ok(Null)
+                }
+                #[cfg(not(target_family = "wasm"))]
+                {
+                    Ok(std::env::current_dir()
+                        .map(|p| Text(p.to_string_lossy().into_owned()))
+                        .unwrap_or(Null))
+                }
+            }
+            "print" | "eprint" => {
+                let channel = if name == "print" {
+                    Channel::Stdout
+                } else {
+                    Channel::Stderr
+                };
+                // Count one separator per argument, including the final newline.
+                let mut remaining =
+                    self.remaining.checked_sub(args.len()).ok_or(Kind::Limit)?;
+                let mut line = String::new();
+                for (i, v) in args.iter().enumerate() {
+                    if i > 0 {
+                        line.push(' ');
+                    }
+                    line.push_str(&value::stringify(v, &mut remaining)?);
+                }
+                line.push('\n');
+                (self.write)(channel, &line).map_err(|_| Kind::Io)?;
+                self.remaining = remaining;
+                Ok(args.last().unwrap().clone())
+            }
+            _ => Err(Kind::UnknownName),
+        }
+    }
+}

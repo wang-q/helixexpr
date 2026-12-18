@@ -45,13 +45,26 @@ export function evaluate(module, source) {
   }});
   instance.exports._start();
   output += decoder.decode();
-  const [header, value] = output.split("\n");
+  const events = [];
+  let offset = 0;
+  while (output.startsWith("stdout ", offset) || output.startsWith("stderr ", offset)) {
+    const start = output.indexOf("\n", offset) + 1;
+    const [channel, size] = output.slice(offset, start - 1).split(" ");
+    const end = start + Number(size);
+    if (!start || !Number.isSafeInteger(end) || end <= start || end > output.length) {
+      throw new Error("Invalid output frame");
+    }
+    events.push([channel, output.slice(start, end)]);
+    offset = end;
+  }
+  const extra = events.length ? {events} : {};
+  const [header, value] = output.slice(offset).split("\n");
   if (header.startsWith("Error ")) {
     const [, error, a, b] = header.split(" ");
     // Rust spans count bytes. DOM text selections count UTF-16 code units.
     const index = n => decoder.decode(input.subarray(0, Number(n))).length;
-    return {error, start: index(a), end: index(b)};
+    return {error, start: index(a), end: index(b), ...extra};
   }
   if (!header || value === undefined) throw new Error("Invalid evaluator response");
-  return {type: header, value};
+  return {type: header, value, ...extra};
 }

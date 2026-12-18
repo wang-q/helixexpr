@@ -128,6 +128,15 @@ fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
     }
 }
 
+pub(super) fn stringify(v: &Value, budget: &mut usize) -> Result<String, Kind> {
+    if matches!(v, List(_) | Record(_)) {
+        return super::format::structured(v, budget);
+    }
+    let s = output_text(v)?;
+    *budget = budget.checked_sub(s.len()).ok_or(Kind::Limit)?;
+    Ok(s.into_owned())
+}
+
 fn text(v: &Value) -> Result<String, Kind> {
     Ok(match v {
         DateTime(dt) => dt.to_rfc3339(),
@@ -418,14 +427,7 @@ pub(super) fn apply(
             return super::transform::apply(name, args, budget);
         }
         ("range", _) => return range(args, budget),
-        ("str", [v @ (List(_) | Record(_))]) => {
-            return super::format::structured(v, budget).map(Text);
-        }
-        ("str", [v]) => {
-            let s = output_text(v)?;
-            *budget = budget.checked_sub(s.len()).ok_or(Kind::Limit)?;
-            return Ok(Text(s.into_owned()));
-        }
+        ("str", [v]) => return stringify(v, budget).map(Text),
         (
             "upper" | "lower" | "trim" | "first" | "last" | "sort" | "reverse"
             | "unique" | "flatten" | "join" | "slice" | "nth" | "replace_nth"

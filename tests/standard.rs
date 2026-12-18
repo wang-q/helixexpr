@@ -1,0 +1,128 @@
+use helix_expr::{
+    Kind,
+    Value::*,
+    parse_with_registry,
+    standard::{self, Channel::*, Environment},
+};
+
+#[test]
+fn standard_calls_are_lazy_and_ordered() {
+    for (src, want, events) in [
+        (
+            "[1,2,3] | map(x=>print(@x*2)) | sum()",
+            Int(12),
+            vec![(Stdout, "2\n"), (Stdout, "4\n"), (Stdout, "6\n")],
+        ),
+        (
+            "print(eprint('中'),null,[1,2])",
+            List(vec![Int(1), Int(2)]),
+            vec![(Stderr, "中\n"), (Stdout, "中  [1,2]\n")],
+        ),
+        ("if(false,eprint(1),version())", Text("test".into()), vec![]),
+        ("false and print(1)", Bool(false), vec![]),
+        ("print(null)", Null, vec![(Stdout, "\n")]),
+    ] {
+        let p = parse_with_registry(src, standard::arity)
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+        for q in [&p, &p.optimized()] {
+            let mut seen = vec![];
+            let mut env = Environment::new("test", |ch, line: &str| {
+                seen.push((ch, line.to_owned()));
+                Ok(())
+            });
+            assert_eq!(
+                q.eval_with(&[], &mut |n, a| env.call(n, a)),
+                Ok(want.clone())
+            );
+            drop(env);
+            assert_eq!(
+                seen,
+                events
+                    .iter()
+                    .map(|(ch, s)| (*ch, s.to_string()))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
+#[test]
+fn native_environment() {
+    let mut env = Environment::native("host");
+    let source = "[version(),platform(),env('CARGO_PKG_NAME'),env('HELIXEXPR_MISSING_TEST_VAR'),cwd(),type(now())]";
+    let p = parse_with_registry(source, standard::arity)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let expected = List(vec![
+        Text("host".into()),
+        Text(std::env::consts::OS.into()),
+        Text(env!("CARGO_PKG_NAME").into()),
+        Null,
+        Text(
+            std::env::current_dir()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        Text("datetime".into()),
+    ]);
+    assert_eq!(
+        p.optimized().eval_with(&[], &mut |n, a| env.call(n, a)),
+        Ok(expected)
+    );
+    assert!(matches!(env.call("now", &[]), Ok(DateTime(_))));
+    assert_eq!(env.call("env", &[Int(1)]), Err(Kind::Type));
+    assert_eq!(env.call("print", &[]), Err(Kind::Arity));
+    assert_eq!(env.call("other", &[]), Err(Kind::UnknownName));
+}
+
+#[test]
+fn output_errors_and_budget() {
+    let mut env = Environment::new("host", |_, _: &str| {
+        Err(std::io::ErrorKind::BrokenPipe.into())
+    });
+    let p = parse_with_registry("1 + print(2)", standard::arity)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for q in [&p, &p.optimized()] {
+        let err = q.eval_with(&[], &mut |n, a| env.call(n, a)).unwrap_err();
+        assert_eq!((err.kind, err.span), (Kind::Io, 4..9));
+    }
+    let mut env = Environment::new("host", |_, _: &str| Ok(()));
+    assert_eq!(
+        env.call("print", &[Text("x".repeat(1_000_000))]),
+        Err(Kind::Limit)
+    );
+}
+
+#[test]
+fn row_inputs_and_custom_clock() {
+    let p = parse_with_registry("print(@price*2,now())", standard::arity)
+        .unwrap()
+        .bind_row(&["price"], &[])
+        .unwrap();
+    for q in [&p, &p.optimized()] {
+        let mut lines = String::new();
+        let mut env = Environment::new("test", |_, s| {
+            lines.push_str(s);
+            Ok(())
+        });
+        let instant = DateTime("2024-02-29T00:00:00Z".parse().unwrap());
+        for price in ["2", "3"] {
+            let result = q.eval_row_with(&[price], &mut |name, args| match name {
+                "now" => Ok(instant.clone()),
+                _ => env.call(name, args),
+            });
+            assert_eq!(result, Ok(instant.clone()));
+        }
+        drop(env);
+        assert_eq!(
+            lines,
+            "4 2024-02-29T00:00:00+00:00\n6 2024-02-29T00:00:00+00:00\n"
+        );
+    }
+}

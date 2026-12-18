@@ -1,15 +1,7 @@
 // Deterministic host implementations. No environment, clock or terminal access.
 use super::*;
 use helix_expr::parse_with_registry;
-use std::ops::RangeInclusive;
-pub(super) fn signature(name: &str) -> Option<RangeInclusive<usize>> {
-    Some(match name {
-        "print" | "eprint" => 1..=usize::MAX,
-        "env" => 1..=1,
-        "now" | "version" | "cwd" | "platform" => 0..=0,
-        _ => return None,
-    })
-}
+pub(super) use helix_expr::standard::arity as signature;
 fn invoke(name: &str, args: &[Value]) -> Result<Value, Kind> {
     let vars = (1..=args.len())
         .map(|i| format!("@{i}"))

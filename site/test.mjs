@@ -5,10 +5,19 @@ import {evaluate} from "./engine.mjs";
 import {examples} from "./examples.mjs";
 
 const wasm = await WebAssembly.compile(await readFile(process.argv[2]));
-assert.equal(examples.length, 5);
+assert.equal(examples.length, 6);
 for (const [i, value] of ["[0, 3, 10]", '["002", "001", "003"]', "14", "0.5", '"中文 001 001"'].entries()) {
   assert.equal(evaluate(wasm, examples[i].source).value, value);
 }
+assert.deepEqual(evaluate(wasm, examples[5].source), {
+  type:"Int", value:"12", events:[["stderr","Doubling each value\n"],["stdout","2\n"],["stdout","4\n"],["stdout","6\n"]]
+});
+assert.equal(evaluate(wasm, "[platform(),env('HOME'),cwd(),type(now())]").value, '["wasm", null, null, "datetime"]');
+assert.equal(evaluate(wasm, "version()").type, "Text");
+assert.deepEqual(evaluate(wasm, "if(false,print(0),1)"), {type:"Int", value:"1"});
+assert.deepEqual(evaluate(wasm, 'print("😀\\nError 0"); int(NaN)').events, [["stdout","😀\nError 0\n"]]);
+assert.equal(evaluate(wasm, "print()").error, "Arity");
+assert.equal(evaluate(wasm, "env(1)").error, "Type");
 assert.deepEqual(evaluate(wasm, "9007199254740993"), {type:"Int", value:"9007199254740993"});
 assert.deepEqual(evaluate(wasm, "3 as @半径;\n@半径 % false"), {error:"Type", start:14, end:15});
 assert.equal(evaluate(wasm, "[1%0, 1.0%0, 0%0, 5%2, 5.0%2]").value, "[NaN, NaN, NaN, 1, 1.0]");

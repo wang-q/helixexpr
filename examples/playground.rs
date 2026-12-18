@@ -1,6 +1,6 @@
 //! A single expression on stdin, with a typed result or byte range on stdout.
 #![forbid(unsafe_code)]
-use helix_expr::{Value, parse};
+use helix_expr::{Value, parse_with_registry, standard, standard::Environment};
 use std::io::{self, Read};
 
 fn display(value: &Value) -> String {
@@ -29,9 +29,27 @@ fn display(value: &Value) -> String {
 fn main() -> io::Result<()> {
     let mut source = String::new();
     io::stdin().read_to_string(&mut source)?;
-    match parse(&source)
+    let version = env!("CARGO_PKG_VERSION");
+    #[cfg(not(target_family = "wasm"))]
+    let mut env = Environment::native(version);
+    // Length-prefix messages in DOM string units so arbitrary text cannot
+    // be mistaken for a result header or another output channel.
+    #[cfg(target_family = "wasm")]
+    let mut env = Environment::new(version, |channel, line| {
+        use std::io::Write;
+        let tag = match channel {
+            standard::Channel::Stdout => "stdout",
+            standard::Channel::Stderr => "stderr",
+        };
+        write!(
+            io::stdout().lock(),
+            "{tag} {}\n{line}",
+            line.encode_utf16().count()
+        )
+    });
+    match parse_with_registry(&source, standard::arity)
         .and_then(|tree| tree.bind(&[]))
-        .and_then(|p| p.eval(&[]))
+        .and_then(|p| p.eval_with(&[], &mut |n, a| env.call(n, a)))
     {
         Ok(v) => {
             let kind = match v {

@@ -29,6 +29,8 @@ function sync() {
 }
 
 function show(label, value, message, error = false) {
+  get("console").hidden = true;
+  get("messages").textContent = "";
   type.textContent = label;
   result.textContent = value;
   status.textContent = message;
@@ -81,6 +83,14 @@ function start(autoRun) {
         source.scrollTop = Math.max(0, lines.length - 3) * 26;
       };
     } else show(data.type, data.value, "Evaluated locally · WebAssembly");
+    if (data.events?.length) {
+      const messages = get("messages");
+      messages.textContent = data.events.map(([channel, text]) =>
+        channel + "  " + text.slice(0, -1).replaceAll("\n", "\n        ") + "\n"
+      ).join("");
+      get("console").hidden = false;
+      messages.scrollTop = 0;
+    }
   };
 }
 

@@ -28,6 +28,19 @@ assert_eq!(program.eval(&[positions, Int(180000000)]),
            Ok(List(vec![Int(0), Int(3), Int(10)])));
 ```
 
+The playground shows `print` and `eprint` in call order, separately from the result.
+Browser calls to `env` and `cwd` return `null`. Plain `parse` keeps environment
+functions disabled. For trusted native expressions, enable the standard environment
+to read process variables and write to stdout and stderr.
+
+```rust
+use helix_expr::{parse_with_registry, standard};
+
+let p = parse_with_registry("print(version())", standard::arity).unwrap().bind(&[]).unwrap();
+let mut env = standard::Environment::native(env!("CARGO_PKG_VERSION"));
+p.eval_with(&[], &mut |name, args| env.call(name, args)).unwrap();
+```
+
 Run `cargo test` without either host checkout. See the
 [language guide](docs/LANGUAGE.md) for syntax, values and diagnostics.
 See the [tva migration checklist](docs/MIGRATION.md) for coverage and differences.
