@@ -1,4 +1,4 @@
-// Boundary cases inspired by Perl 5.42.0 t/op, evaluated under HelixExpr rules.
+// Boundary cases inspired by Perl 5.42.0 t/op and t/re, evaluated under HelixExpr rules.
 use helix_expr::{
     Value::{self, *},
     parse,
@@ -15,5 +15,7 @@ fn check(src: &str, expected: Value) {
 mod format;
 #[path = "perl/order.rs"]
 mod order;
+#[path = "perl/regex.rs"]
+mod regex;
 #[path = "perl/text.rs"]
 mod text;

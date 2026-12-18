@@ -36,3 +36,14 @@ fn substr(src: &str, want: &str) {
 fn contains(src: &str, want: bool) {
     check(src, Bool(want));
 }
+
+// op/lc.t: a single scalar can expand in either direction.
+#[test_case("upper('aß中')","ASS中"; "sharp s")]
+#[test_case("upper('ﬃ')","FFI"; "ligature")]
+#[test_case("lower('İ')","i\u{307}"; "dotted i")]
+#[test_case("lower('A\0B')","a\0b"; "embedded nul")]
+#[test_case("lower('ΟΣ')","ος"; "final sigma")]
+#[test_case("lower('ΟΣΑ')","οσα"; "medial sigma")]
+fn unicode_case(src: &str, want: &str) {
+    check(src, Text(want.into()));
+}
