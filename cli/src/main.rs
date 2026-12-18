@@ -150,10 +150,8 @@ fn run() -> Result<(), (u8, String)> {
     if !input.files.is_empty() && (!input.rows.is_empty() || m.get_flag("check")) {
         return Err((2, "Unexpected data files with --row or --check".into()));
     }
-    for file in &mut input.files {
-        if file == "-" {
-            *file = "stdin".into()
-        }
+    if input.files.iter().any(|file| file == "-") {
+        return Err((2, "Use stdin for standard input".into()));
     }
     let single = input.files.is_empty() && input.rows.is_empty();
     if single
@@ -167,9 +165,11 @@ fn run() -> Result<(), (u8, String)> {
         return Err((2, "Repeated stdin".into()));
     }
 
-    let dest = m
-        .remove_one::<PathBuf>("dest")
-        .filter(|p| p.as_os_str() != "stdout" && p.as_os_str() != "-");
+    let dest = m.remove_one::<PathBuf>("dest");
+    if dest.as_ref().is_some_and(|p| p.as_os_str() == "-") {
+        return Err((2, "Use stdout for standard output".into()));
+    }
+    let dest = dest.filter(|p| p.as_os_str() != "stdout");
     let text = if let Some(path) = &script {
         std::fs::read_to_string(path)
             .map_err(|e| (1, format!("{}: {e}", path.display())))?

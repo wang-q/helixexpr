@@ -138,7 +138,7 @@ fn stdin_keeps_unreferenced_bytes() {
     use std::io::Write;
     use std::process::Stdio;
     let mut child = Command::new(env!("CARGO_BIN_EXE_hxe"))
-        .args(["-d", ",", "--mode", "filter", "-E", "@2 > 5", "-"])
+        .args(["-d", ",", "--mode", "filter", "-E", "@2 > 5", "stdin"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -281,7 +281,7 @@ fn invalid_options() {
         &["--mode", "s"],
         &["-d", "\n"],
         &["-d", "\r"],
-        &["-", "-"],
+        &["stdin", "stdin"],
         &["--colnames", "x"],
         &["--row", "1", "-H"],
     ] {
@@ -296,7 +296,7 @@ fn piped(args: &[&str], data: &[u8]) -> Output {
     use std::process::Stdio;
     let mut child = Command::new(env!("CARGO_BIN_EXE_hxe"))
         .args(args)
-        .arg("-")
+        .arg("stdin")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -502,12 +502,12 @@ fn mode_switches() {
 fn exclusive_modes() {
     for a in ["-f", "-a", "-u", "-s"] {
         for b in ["-f", "-a", "-u", "-s", "--mode=filter", "-meval"] {
-            let out = run(&[a, b, "-F", "missing.hxe", "-"]);
+            let out = run(&[a, b, "-F", "missing.hxe", "stdin"]);
             assert_eq!(out.status.code(), Some(2), "{a} {b}");
             assert!(out.stdout.is_empty());
         }
     }
-    let out = run(&["-faE", "true", "-"]);
+    let out = run(&["-faE", "true", "stdin"]);
     assert!(String::from_utf8_lossy(&out.stderr).contains("cannot be used"));
 }
 
@@ -517,7 +517,7 @@ fn stream_names() {
         piped(&["-E", "@__file", "-o", "stdout"], b"1\n").stdout,
         b"stdin\n"
     );
-    assert_eq!(run(&["-E", "1", "stdin", "-"]).status.code(), Some(2));
+    assert_eq!(run(&["-E", "1", "stdin", "stdin"]).status.code(), Some(2));
     let d = std::env::temp_dir().join(format!("streams-{}", std::process::id()));
     std::fs::create_dir(&d).unwrap();
     std::fs::write(d.join("stdin"), "7\n").unwrap();
@@ -594,4 +594,17 @@ fn compressed_members() {
     std::fs::write(&path, &data).unwrap();
     assert_eq!(run(&args).status.code(), Some(1));
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn reject_dash_streams() {
+    for (args, hint) in [
+        (vec!["-E", "1", "-"], "stdin"),
+        (vec!["-E", "1", "-o", "-"], "stdout"),
+    ] {
+        let out = run(&args);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(hint));
+    }
 }
