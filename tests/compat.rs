@@ -28,16 +28,30 @@ fn arithmetic() {
         ("-5%3", Int(-2)),
         ("5.5%2", Float(1.5)),
         ("1+2**3*4", Int(33)),
+        ("2**63", Float(2f64.powi(63))),
+        ("3**34", Int(16677181699666569)),
+        ("2**1024", Float(f64::INFINITY)),
+        ("(-2)**9007199254740993", Float(f64::NEG_INFINITY)),
+        ("(-1)**9007199254740993", Int(-1)),
+        ("sum([9223372036854775807,1,-1])", Int(i64::MAX)),
+        ("sum([-9223372036854775808,-1,1])", Int(i64::MIN)),
+        (
+            "mean([9223372036854775807,1,-9223372036854775808])",
+            Float(0.0),
+        ),
+        ("min(2.0,3)", Float(2.0)),
+        ("max(2.0,2)", Float(2.0)),
+        ("max(2,2.0)", Int(2)),
         ("(-2)**63", Int(i64::MIN)),
     ] {
         assert_eq!(both(s), Ok(v), "{s}");
     }
-    for (s, k) in [("2**63", Overflow), ("1***2", Syntax)] {
+    for (s, k) in [("9223372036854775807*2", Overflow), ("1***2", Syntax)] {
         assert_eq!(both(s).unwrap_err().kind, k, "{s}");
     }
     assert_eq!(both("@半径").unwrap_err().span, 0..7);
     assert_eq!(both("false and 2**63 > 1"), Ok(Bool(false)));
-    assert_eq!(both("2 ** 63").unwrap_err().span, 2..4);
+    assert_eq!(both("9223372036854775807 * 2").unwrap_err().span, 20..21);
 }
 
 #[test]

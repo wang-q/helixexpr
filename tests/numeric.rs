@@ -94,7 +94,7 @@ fn table_numbers_keep_integer_digits() {
     for (src, expected) in [
         ("min('10','5')", Int(5)),
         ("min(null,'5.0',true)", Int(1)),
-        ("max(null,2.0)", Int(2)),
+        ("max(null,2.0)", Float(2.0)),
         ("min(1,[2])", Int(1)),
         (
             "max('9007199254740993',9007199254740992.0)",

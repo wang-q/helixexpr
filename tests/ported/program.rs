@@ -110,6 +110,7 @@ fn fold_constants_in_expressions() {
         ("[2*3,1+2]", List(vec![Int(6), Int(3)])),
         ("abs(1-3)", Int(2)),
         ("1+2 | abs()", Int(3)),
+        ("2**1000", Float(2f64.powi(1000))),
         ("2 | pow(_,1+2)", Float(8.)),
         ("2 | max(1+3)", Int(4)),
         ("(-3).abs()", Int(3)),
@@ -118,7 +119,7 @@ fn fold_constants_in_expressions() {
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
     }
-    for (src, k) in [("int(NaN)", Kind::Domain), ("2**1000", Kind::Overflow)] {
+    for (src, k) in [("int(NaN)", Kind::Domain), ("2**62 * 2", Kind::Overflow)] {
         assert_eq!(eval_expr(src, &[], None), Err(k));
     }
     let p = parse("@x.trim()")

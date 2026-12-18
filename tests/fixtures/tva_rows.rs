@@ -445,7 +445,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("-3.5", Ok(Float(-3.5))),
             ("10/3*3", Ok(Float(10.0))),
             ("10%3", Ok(Int(1))),
-            ("2 ** 64", Err((Overflow, 2..4))),
+            ("2 ** 64", Ok(Float(2f64.powi(64)))),
             ("2.5+3", Ok(Float(5.5))),
             ("2.0-1", Ok(Float(1.0))),
             ("1+2.5", Ok(Float(3.5))),

@@ -202,15 +202,11 @@ fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
     if let (Int(x), Int(y)) = (a, b)
         && *y >= 0
     {
-        if *y > u32::MAX as i64 {
-            return match x {
-                0 => Ok(Int(0)),
-                1 => Ok(Int(1)),
-                -1 => Ok(Int(if y % 2 == 0 { 1 } else { -1 })),
-                _ => Err(Kind::Overflow),
-            };
+        // For huge exponents only 0 and ±1 fit. Keep parity for negative bases.
+        let exp = u32::try_from(*y).unwrap_or(u32::MAX - 1 + (*y % 2) as u32);
+        if let Some(result) = x.checked_pow(exp) {
+            return Ok(Int(result));
         }
-        return x.checked_pow(*y as u32).map(Int).ok_or(Kind::Overflow);
     }
     let (x, y) = (number(a)?, number(b)?);
     // Preserve integer exponent parity above 2^53.
@@ -317,23 +313,18 @@ fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
         return Ok(best.clone());
     }
     if items.iter().all(|x| matches!(x, Int(_))) {
-        if name == "mean" {
-            // Sum before rounding so large opposite integers can cancel exactly.
-            let sum: i128 = items
-                .iter()
-                .map(|x| match x {
-                    Int(n) => i128::from(*n),
-                    _ => unreachable!(),
-                })
-                .sum();
-            return Ok(Float(sum as f64 / items.len() as f64));
-        }
-        let mut sum = 0i64;
-        for x in items {
-            let Int(i) = x else { unreachable!() };
-            sum = sum.checked_add(*i).ok_or(Kind::Overflow)?;
-        }
-        return Ok(Int(sum));
+        let sum: i128 = items
+            .iter()
+            .map(|x| match x {
+                Int(n) => i128::from(*n),
+                _ => unreachable!(),
+            })
+            .sum();
+        return if name == "mean" {
+            Ok(Float(sum as f64 / items.len() as f64))
+        } else {
+            i64::try_from(sum).map(Int).map_err(|_| Kind::Overflow)
+        };
     }
     let mut sum = compensated_sum(items, 1.0)?;
     let count = items.len() as f64;
@@ -746,17 +737,13 @@ pub(super) fn apply(
                 if value.is_nan()
                     || best == Null
                     || (!best.is_nan()
-                        && compare(&value, &best)?.is_lt() == (name == "min"))
+                        && match name {
+                            "min" => compare(&value, &best)?.is_lt(),
+                            _ => compare(&value, &best)?.is_gt(),
+                        })
                 {
                     best = value;
                 }
-            }
-            if let Float(x) = best
-                && x.fract() == 0.0
-                && x >= i64::MIN as f64
-                && x < -(i64::MIN as f64)
-            {
-                return Ok(Int(x as i64));
             }
             return Ok(best);
         }
