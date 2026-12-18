@@ -56,7 +56,7 @@ TVA 的全局 --help-expr 对应语言帮助。原生 filter、select 等命令�
 
 ## 依赖与仓库布局
 
-- `hxe` 是独立的 `hxe` crate 和二进制，放在仓库的 `cli/` 下并作为根 workspace 的成员；它只依赖 `helix-expr`（路径依赖）和 `helixtsv = "0.2.1"`，不依赖同级的 TVA 或 HelixTSV 工作区路径。其余参数解析和写出使用标准库，不引入额外依赖。
+- `hxe` 是独立的 `hxe` crate 和二进制，放在仓库的 `cli/` 下并作为根 workspace 的成员；运行时只依赖 `helix-expr`（路径依赖）和 `helixtsv = "0.2.1"`，不依赖同级的 TVA 或 HelixTSV 工作区路径。其余参数解析和写出使用标准库，测试复用工作区已有的 test-case。
 - `helix-expr` 库保持不依赖 `helixtsv`；表格、文件、表头和跨行状态仍只由 CLI 宿主管理。网页演示的 wasm 和站点构建不编译 CLI，也不加载 TSV 读取器。
 - `helix-expr` 的 `Cargo.toml` 增加 workspace 成员声明，`Cargo.lock` 记录 `helixtsv` 及其传递依赖。CI 的格式、clippy、测试按 workspace 全部成员执行，`--locked` 检查覆盖 CLI；`python3 tools/pages.py` 仍只构建库、wasm 和站点。单独检出仓库即可构建库和 CLI，不要求旁边存在其他仓库。
 
@@ -104,7 +104,7 @@ TVA 的全局 --help-expr 对应语言帮助。原生 filter、select 等命令�
 
 ## 顺序执行与多文件
 
-命令启动时解析一次。没有位置参数且没有 `--row` 时使用普通绑定求值一次，不启用会话，`@__index` 和 `@__file` 未绑定并报 `UnknownName`。
+命令启动时编译一次可执行表达式。生成表头或检查 mutate 目标时，另读一次保留源码写法的语法树。换行和换文件均不重新解析。没有位置参数且没有 `--row` 时使用普通绑定求值一次，不启用会话，`@__index` 和 `@__file` 未绑定并报 `UnknownName`。
 
 内联行和表格文件使用一个命令级 `Session`。会话初值按[迁移规则](MIGRATION.md#跨行变量的初值)由缺失的顶层 `@__` 目标补 `null`；每次成功求值提交全部顶层绑定，失败不提交。跳过输出的行仍提交。`Session` 的初值只来自脚本目标，不读取进程环境。
 
@@ -132,4 +132,13 @@ TVA 的全局 --help-expr 对应语言帮助。原生 filter、select 等命令�
 | 输出边界 | CLI 新增用例 | 检查布尔文本、重复生成列名、追加列冲突、原始字段含制表符时无半行输出，以及多行累计超过预算仍成功、单次超限失败 |
 | 示例与格式 | cli_expr_fmt.rs、cli_expr_docs.rs、cli_expr_docs_functions.rs、cli_expr_docs_rosetta.rs | 逐例核对新语法、数值显示、标准输出和退出状态，迁移差异关联到语言规则 |
 
-首批进程回归已迁入 `cli/tests/command.rs`。保留 cli_expr.rs 的五条基础运算和一条按列名计算用例，以及 cli_expr_global_var.rs 中的累计加法、乘法。使用长选项传入内联记录，按完整输出字节断言。
+## 迁移与复核记录
+
+TVA 的七份测试在 `cli/tests/` 保留同名文件，使用本仓库的测试数据，直接启动 hxe。按独立运行的用例计数，cli_expr 59 条、docs 61 条、docs_functions 107 条、docs_rosetta 28 条、fmt 26 条、global_var 8 条、headers 1 条，共 290 条。首批八条已归回对应文件。
+
+- 按[语言手册](LANGUAGE.md)改写旧脚本。Lambda 参数引用带 @，拼接用 concat，管道省略占位符时自动插入首参。两条旧管道错例改验结果。未声明的跨行名字报 UnknownName。
+- 三条短模式用例改用长模式，另测拒绝旧别名。按紧凑文本比较嵌套集合。整行引用用 split 还原列，多行歌词交给 print，避免把控制字符写入单个结果字段。
+- `command.rs` 单独检查输出保护、行号、原始字节、失败后输出、跨命令隔离、列宽和预算。单次求值本身也有资源上限，可能早于输出预算报 Limit。
+- 复核修复了单列替换和普通求值把 null 写成空文本的问题。空文件也会检查 mutate 绑定及列名来源。已写出的 print 内容在后续失败时保留。
+
+在仓库根目录运行 `cargo test --workspace --locked` 验证库和 CLI。单独检查命令行使用 `cargo test -p hxe --locked`。

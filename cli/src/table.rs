@@ -38,7 +38,22 @@ pub fn execute(
     dest: &mut Output,
 ) -> Result<(), String> {
     let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
-    let tree = ast::parse(source).map_err(diagnostic)?;
+    let tree = (input.header || mode == "mutate")
+        .then(|| ast::parse(source))
+        .transpose()
+        .map_err(diagnostic)?;
+    let mutation = if mode == "mutate" {
+        let name = tree
+            .as_ref()
+            .and_then(ast::Expr::get_mutate_target)
+            .ok_or("Expected final as @column binding")?;
+        if !input.header && input.names.is_none() {
+            return Err("Expected named input".into());
+        }
+        Some(name)
+    } else {
+        None
+    };
     let mut session: Option<Session> = None;
 
     let mut index = 0;
@@ -99,14 +114,11 @@ pub fn execute(
                         unique(&names)?
                     }
                     width = Some(names.len());
-                    if mode == "mutate" {
-                        let name = tree
-                            .get_mutate_target()
-                            .ok_or("Expected final as @column binding")?;
+                    if let Some(name) = &mutation {
                         target = Some(
                             names
                                 .iter()
-                                .position(|v| v == &name)
+                                .position(|v| v == name)
                                 .ok_or("Unknown mutation target")?,
                         );
                     }
@@ -124,6 +136,7 @@ pub fn execute(
                             first = names.clone();
                             let mut labels = if keep { names.clone() } else { vec![] };
                             if !matches!(mode, "filter" | "mutate") {
+                                let tree = tree.as_ref().expect("header expression");
                                 let mut added = tree.header_names(&names);
                                 if added.is_empty() {
                                     added.push(tree.header_name(&names))
@@ -175,7 +188,7 @@ pub fn execute(
                 }
                 let mut output = vec![];
                 let replacement = if target.is_some() {
-                    value.expression_text().map_err(|e| format!("{e:?}"))?
+                    field_text(&value)?
                 } else {
                     String::new()
                 };

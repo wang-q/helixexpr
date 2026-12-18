@@ -189,6 +189,7 @@ version = "0.0.0"
 dependencies = [
  "helix-expr",
  "helixtsv",
+ "test-case",
 ]
 
 [[package]]

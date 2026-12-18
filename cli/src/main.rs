@@ -59,16 +59,18 @@ fn render(value: &Value) -> Result<Vec<String>, String> {
         Value::List(items) if !items.is_empty() => items.as_slice(),
         v => std::slice::from_ref(v),
     };
-    values
-        .iter()
-        .map(|v| {
-            let text = v.expression_text().map_err(|e| format!("{e:?}"))?;
-            if text.contains(['\n', '\r', '\t']) {
-                return Err("Invalid output field".into());
-            }
-            Ok(text)
-        })
-        .collect()
+    values.iter().map(field_text).collect()
+}
+
+fn field_text(value: &Value) -> Result<String, String> {
+    if value.is_null() {
+        return Ok("null".into());
+    }
+    let text = value.expression_text().map_err(|e| format!("{e:?}"))?;
+    if text.contains(['\n', '\r', '\t']) {
+        return Err("Invalid output field".into());
+    }
+    Ok(text)
 }
 
 fn run() -> Result<(), (u8, String)> {

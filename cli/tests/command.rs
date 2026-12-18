@@ -193,57 +193,6 @@ fn outfile_protects_sources_and_preserves_output_order() {
     std::fs::remove_dir(dir).unwrap();
 }
 
-macro_rules! expr_case {
- ($name:ident,$expr:literal,$expected:literal $(,$arg:literal)*)=>{
- #[test]
- fn $name(){
- let out=run(&["-E",$expr $(,$arg)*]);
- assert!(out.status.success(),"{out:?}");
- assert_eq!(out.stdout,$expected.as_bytes());
- }
- }
-}
-expr_case!(simple_arithmetic, "10 + 20", "30\n");
-expr_case!(numeric_function, "abs(-5)", "5\n");
-expr_case!(min_function, "min(10, 5, 3)", "3\n");
-expr_case!(power_operator, "2 ** 10", "1024\n");
-expr_case!(modulo_operator, "10 % 3", "1\n");
-expr_case!(
-    test_expr_with_colnames_and_row,
-    "@price * @qty",
-    "200\n",
-    "--colnames",
-    "price,qty",
-    "--row",
-    "100,2"
-);
-expr_case!(
-    accumulator_sum,
-    "default(@__sum, 0) + @value as @__sum",
-    "10\n30\n60\n",
-    "--colnames",
-    "value",
-    "--row",
-    "10",
-    "--row",
-    "20",
-    "--row",
-    "30"
-);
-expr_case!(
-    accumulator_product,
-    "default(@__total, 1) * @value as @__total",
-    "5\n15\n30\n",
-    "--colnames",
-    "value",
-    "--row",
-    "5",
-    "--row",
-    "3",
-    "--row",
-    "2"
-);
-
 #[cfg(unix)]
 #[test]
 fn symlink_conflict() {
@@ -277,4 +226,158 @@ fn write_failure() {
     let out = run(&["-E", "1", "-o", "/dev/full"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(!out.stderr.is_empty());
+}
+
+#[test]
+fn table_channels_and_state() {
+    let out = run(&[
+        "--row",
+        "1",
+        "--row",
+        "2",
+        "-E",
+        "print(@__file); eprint(@__index); null",
+    ]);
+    assert_eq!(out.stdout, b"<inline>\nnull\n<inline>\nnull\n");
+    assert_eq!(out.stderr, b"1\n2\n");
+    let out = run(&[
+        "--row",
+        "1",
+        "--row",
+        "2",
+        "--mode",
+        "filter",
+        "-E",
+        "default(@__sum,0)+@1 as @__sum; @__sum>2",
+    ]);
+    assert_eq!(out.stdout, b"2\n");
+    let out = run(&["--row", "x", "-E", "print(42); @1 + 1"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.starts_with(b"42\n"));
+}
+#[test]
+fn replacement_is_one_field() {
+    for (expr, expected) in [("null as @x", "null\n"), ("[1,2] as @x", "[1,2]\n")] {
+        assert_eq!(
+            run(&[
+                "--colnames",
+                "x",
+                "--row",
+                "1",
+                "--mode",
+                "mutate",
+                "-E",
+                expr
+            ])
+            .stdout,
+            expected.as_bytes()
+        );
+    }
+}
+#[test]
+fn invalid_options() {
+    for args in [
+        &["-m", "s"][..],
+        &["--mode", "s"],
+        &["-d", "\n"],
+        &["-d", "\r"],
+        &["-", "-"],
+        &["--colnames", "x"],
+        &["--row", "1", "-H"],
+    ] {
+        let mut all = vec!["-E", "1"];
+        all.extend_from_slice(args);
+        assert_eq!(run(&all).status.code(), Some(2));
+    }
+}
+
+fn piped(args: &[&str], data: &[u8]) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(args)
+        .arg("-")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut writer = child.stdin.take().unwrap();
+    let bytes = data.to_vec();
+    let sender = std::thread::spawn(move || writer.write_all(&bytes));
+    let result = child.wait_with_output().unwrap();
+    sender.join().unwrap().unwrap();
+    result
+}
+
+#[test]
+fn header_checks() {
+    for (args, data, expected) in [
+        (&["-H", "-E", "@1"][..], &b"x\tx\n"[..], &b""[..]),
+        (&["-H", "-E", "[@1,@1]"], b"x\n", b""),
+        (&["-H", "--mode", "extend", "-E", "@1"], b"x\n", b""),
+        (&["-H", "-E", "@1"], b"x\n1\t2\n", b"x\n"),
+        (&["-H", "-E", "@1"], b"x\ty\n1\n", b"x\n"),
+        (
+            &["--mode", "filter", "-d", ",", "-E", "true"],
+            b"a,b\tc\n",
+            b"",
+        ),
+    ] {
+        let out = piped(args, data);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert_eq!(out.stdout, expected);
+    }
+    let out = piped(&["-H", "-E", "@1"], b"x\n");
+    assert_eq!(out.stdout, b"x\n");
+    assert!(out.status.success());
+}
+
+#[test]
+fn output_limit_resets_for_each_record() {
+    let mut row = vec![b'a'; 200000];
+    row.push(b'\n');
+    let out = piped(&["-E", "print(@1); 1"], &row.repeat(6));
+    assert!(out.status.success(), "{:?}", out.stderr);
+    assert_eq!(out.stdout.len(), 6 * (row.len() + 2));
+    let out = piped(
+        &[
+            "-E",
+            "print(@1); print(@1); print(@1); print(@1); print(@1); print(@1); 1",
+        ],
+        &row,
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Limit"));
+    assert!(out.stdout.starts_with(&row));
+}
+
+#[test]
+fn empty_and_variable_width_inputs() {
+    assert_eq!(
+        piped(&["--mode", "mutate", "-E", "1"], b"").status.code(),
+        Some(1)
+    );
+    let out = piped(&["-H", "-E", "split(@1,',') as @parts"], b"x\na\nb,c\n");
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"parts\na\n");
+    let out = piped(&["-E", "split(@1,',')"], b"a\nb,c\n");
+    assert_eq!(out.stdout, b"a\nb\tc\n");
+}
+
+#[test]
+fn independent_commands_start_fresh() {
+    for _ in 0..2 {
+        let out = run(&[
+            "--row",
+            "1",
+            "--row",
+            "2",
+            "--mode",
+            "skip-null",
+            "-E",
+            "default(@__sum,0)+@1 as @__sum; if(@__index==1,null,@__sum)",
+        ]);
+        assert_eq!(out.stdout, b"3\n");
+    }
 }
