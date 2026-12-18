@@ -204,7 +204,7 @@ fn environment_lookup() {
         .unwrap()
         .bind(&[])
         .unwrap()
-        .eval_with(&[], &mut |_, _| panic!("unexpected callback"))
+        .eval_with(&[], &mut |name, args| invoke(name, args))
         .unwrap_err();
     assert_eq!(e.kind, Kind::Type);
 }

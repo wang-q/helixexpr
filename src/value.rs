@@ -5,6 +5,7 @@ use std::fmt;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
+    Lambda(super::Function),
     Int(i64),
     Float(f64),
     Bool(bool),
@@ -89,6 +90,7 @@ fn key(v: &Value) -> Key<'_> {
             Key::Fields(row.iter().map(|(k, v)| (k.as_str(), key(v))).collect())
         }
         Null => Key::Null,
+        Lambda(_) => unreachable!("function keys rejected before comparison"),
     }
 }
 
@@ -462,6 +464,11 @@ pub(super) fn apply(
     mut values: Vec<Value>,
     budget: &mut usize,
 ) -> Result<Value, Kind> {
+    if matches!(name, "unique" | "contains" | "str" | "fmt")
+        && values.iter().any(Value::has_function)
+    {
+        return Err(Kind::Type);
+    }
     let args = values.as_slice();
     match (name, args) {
         ("md5" | "sha256" | "base64" | "unbase64" | "strptime" | "strftime", _) => {
@@ -807,7 +814,7 @@ pub(super) fn apply(
                             consider(x)?;
                         }
                     }
-                    DateTime(_) => continue,
+                    DateTime(_) | Lambda(_) => continue,
                     v => consider(scalar(&v)?)?,
                 }
             }
@@ -831,6 +838,9 @@ pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
         return power(a, b);
     }
     if matches!(name, "==" | "!=") {
+        if a.has_function() || b.has_function() {
+            return Err(Kind::Type);
+        }
         let eq = equal(a, b);
         return Ok(Bool(eq == (name == "==")));
     }
@@ -878,6 +888,7 @@ pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Lambda(_) => f.write_str("<lambda>"),
             Value::Null => write!(f, "null"),
             Value::Bool(b) => write!(f, "{b}"),
             Value::Int(i) => write!(f, "{i}"),
@@ -894,6 +905,15 @@ impl fmt::Display for Value {
 }
 
 impl Value {
+    pub(crate) fn has_function(&self) -> bool {
+        match self {
+            Lambda(_) => true,
+            List(xs) => xs.iter().any(Self::has_function),
+            Record(xs) => xs.values().any(Self::has_function),
+            _ => false,
+        }
+    }
+
     /// Infer a table field without converting out-of-range integers to floats.
     /// Pass identifiers as Text directly to keep leading zeroes.
     pub fn parse_field(s: &str) -> Result<Self, Kind> {
@@ -950,6 +970,7 @@ impl Value {
     }
     pub fn type_name(&self) -> &'static str {
         match self {
+            Lambda(_) => "lambda",
             DateTime(_) => "datetime",
             Null => "null",
             Bool(_) => "bool",
@@ -970,7 +991,7 @@ impl Value {
     }
     pub(super) fn check_key(&self) -> Result<(), Kind> {
         match self {
-            Record(_) => Err(Kind::Type),
+            Record(_) | Lambda(_) => Err(Kind::Type),
             List(xs) => xs.iter().try_for_each(Self::check_key),
             _ => Ok(()),
         }
@@ -983,7 +1004,7 @@ impl Value {
             Text(_) => 3,
             List(_) => 4,
             DateTime(_) => 5,
-            Record(_) => unreachable!(),
+            Record(_) | Lambda(_) => unreachable!(),
         };
         rank(self)
             .cmp(&rank(other))

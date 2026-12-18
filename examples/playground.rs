@@ -11,6 +11,7 @@ fn display(value: &Value) -> String {
         Value::Float(n) => format!("{n:?}"),
         Value::Bool(b) => b.to_string(),
         Value::Text(s) => format!("{s:?}"),
+        Value::Lambda(_) => "<lambda>".into(),
         Value::Null => "null".into(),
         Value::List(xs) => format!(
             "[{}]",
@@ -58,6 +59,7 @@ fn main() -> io::Result<()> {
                 Value::Float(_) => "Float",
                 Value::Bool(_) => "Bool",
                 Value::Text(_) => "Text",
+                Value::Lambda(_) => "Lambda",
                 Value::Null => "Null",
                 Value::List(_) => "List",
                 Value::Record(_) => "Record",

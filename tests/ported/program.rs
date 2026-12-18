@@ -255,7 +255,6 @@ fn functions_reject_non_data_arguments() {
     for src in [
         "strftime(x=>@x,'%Y')",
         "pow(x=>@x,2)",
-        "[x=>@x]",
         "(x=>@x)==(x=>@x)",
         "sort_by([1],x=>{k:@x})",
     ] {
@@ -357,13 +356,7 @@ fn lambda_values_are_syntax_and_callable_closures() {
     let tree = helix_expr::ast::parse("x=>@x+1").unwrap();
     assert_eq!(tree.clone(), tree);
     assert_eq!(tree.format(), "x => @x + 1");
-    for src in [
-        "if(x=>@x,1,2)",
-        "(x=>@x)<(x=>@x)",
-        "[x=>@x]",
-        "[[x=>@x]]",
-        "fmt('%()',x=>@x)",
-    ] {
+    for src in ["if(x=>@x,1,2)", "(x=>@x)<(x=>@x)", "fmt('%()',x=>@x)"] {
         assert_eq!(eval_expr(src, &[], None), Err(Kind::Type), "{src}");
     }
     let p = parse("x=>@x+@inc").unwrap().bind(&["inc"]).unwrap();

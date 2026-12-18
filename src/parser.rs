@@ -134,7 +134,7 @@ pub(super) fn read_program<'s>(
         pipe: Pipe::Outside,
         scope: Vec::new(),
         expr: Expression {
-            terms: vec![],
+            terms: Arc::default(),
             steps: vec![],
             persistent: vec![],
             result: 0,
@@ -220,7 +220,7 @@ impl<'s> Reader<'s, '_> {
         self.i += 1;
         Ok(())
     }
-    fn push(&mut self, node: Node<'s>, span: Range<usize>) -> Result<Id, Error> {
+    fn push(&mut self, node: Node, span: Range<usize>) -> Result<Id, Error> {
         let depth = match &node {
             Node::Call(_, args) | Node::Host(_, args) | Node::Format(args, _) => {
                 args.iter()
@@ -254,8 +254,11 @@ impl<'s> Reader<'s, '_> {
         let id = self.expr.terms.len();
         // Cache a literal pattern at its call site. Dead branches never compile it.
         let pattern = match &node {
-            Node::Call("regex_match" | "regex_extract" | "regex_replace", args)
+            Node::Call(name, args)
                 if matches!(
+                    name.as_str(),
+                    "regex_match" | "regex_extract" | "regex_replace"
+                ) && matches!(
                     self.expr.terms[args[1]].node,
                     Node::Literal(Value::Text(_))
                 ) =>
@@ -264,7 +267,7 @@ impl<'s> Reader<'s, '_> {
             }
             _ => None,
         };
-        self.expr.terms.push(Term {
+        Arc::make_mut(&mut self.expr.terms).push(Term {
             pattern,
             node,
             span,
@@ -341,7 +344,7 @@ impl<'s> Reader<'s, '_> {
             } else {
                 ast::CallStyle::Ordinary
             };
-            return self.push(Node::Host(name, args), span);
+            return self.push(Node::Host(name.into(), args), span);
         }
         if pipeline
             && let Pipe::Explicit(slot) = std::mem::replace(&mut self.pipe, outer)
@@ -349,7 +352,7 @@ impl<'s> Reader<'s, '_> {
             let left = args.remove(0);
             let binding = self.push(Node::Bind(slot, left), span.clone())?;
             let call = self.finish_call(name, span.clone(), args, callee, scope)?;
-            return self.push(Node::Call("pipe", vec![binding, call]), span);
+            return self.push(Node::Call("pipe".into(), vec![binding, call]), span);
         }
         self.finish_call(name, span, args, callee, scope)
     }
@@ -372,7 +375,7 @@ impl<'s> Reader<'s, '_> {
                 });
             }
             args.insert(0, id);
-            return self.push(Node::Call("apply", args), span);
+            return self.push(Node::Call("apply".into(), args), span);
         }
         if name != "["
             && let Some(arity) = (self.host_arity)(name)
@@ -383,10 +386,10 @@ impl<'s> Reader<'s, '_> {
                     span,
                 });
             }
-            return self.push(Node::Host(name, args), span);
+            return self.push(Node::Host(name.into(), args), span);
         }
         if name == "[" {
-            return self.push(Node::Call("list", args), span);
+            return self.push(Node::Call("list".into(), args), span);
         }
         let arity = builtin_arity(name).ok_or_else(|| Error {
             kind: Kind::UnknownName,
@@ -459,7 +462,7 @@ impl<'s> Reader<'s, '_> {
                 return self.push(Node::Format(args, explicit), span);
             }
         }
-        self.push(Node::Call(name, args), span)
+        self.push(Node::Call(name.into(), args), span)
     }
 
     fn reference(
@@ -497,7 +500,7 @@ impl<'s> Reader<'s, '_> {
         match self.lookup(name, scope) {
             Some(Binding::Lambda(id)) => Ok(id),
             Some(Binding::Slot(slot)) => self.push(Node::Slot(slot), span),
-            None => self.push(Node::Name(name), span),
+            None => self.push(Node::Name(name.into()), span),
         }
     }
 
@@ -596,7 +599,7 @@ impl<'s> Reader<'s, '_> {
             }
             "-" | "+" | "not" => {
                 let x = self.read(if word == "not" { 4 } else { 8 }, depth + 1)?;
-                self.push(Node::Call(word, vec![x]), span)?
+                self.push(Node::Call(word.into(), vec![x]), span)?
             }
             "Inf" => self.push(Node::Literal(Value::Float(f64::INFINITY)), span)?,
             "NaN" => self.push(Node::Literal(Value::Float(f64::NAN)), span)?,
@@ -666,7 +669,7 @@ impl<'s> Reader<'s, '_> {
                         }
                         self.i += 1;
                         self.expect(":")?;
-                        fields.push((key, self.read(0, depth + 1)?));
+                        fields.push((key.into(), self.read(0, depth + 1)?));
                         if self.word() != "," {
                             break;
                         }
@@ -753,7 +756,7 @@ impl<'s> Reader<'s, '_> {
                 self.scope.push((name, binding));
             } else if op == ":" {
                 let key = self.field_name()?;
-                left = self.push(Node::Field(left, key), self.span())?;
+                left = self.push(Node::Field(left, key.into()), self.span())?;
                 self.i += 1;
             } else if matches!(op, "|" | ".") {
                 let name = self.word();
@@ -770,7 +773,7 @@ impl<'s> Reader<'s, '_> {
                 if matches!(op, "and" | "or") {
                     self.scope.truncate(before);
                 }
-                left = self.push(Node::Call(op, vec![left, rhs]), at)?;
+                left = self.push(Node::Call(op.into(), vec![left, rhs]), at)?;
             }
         }
         Ok(left)

@@ -425,7 +425,7 @@ impl Builder {
         self.nodes[id].take().unwrap()
     }
 
-    pub(super) fn add(&mut self, node: &Node<'_>, token: &str, last: &str) {
+    pub(super) fn add(&mut self, node: &Node, token: &str, last: &str) {
         let expr = match node {
             Node::Literal(v) => match v {
                 Value::Int(x) => Expr::Int(*x),
@@ -436,9 +436,9 @@ impl Builder {
                 _ => unreachable!(),
             },
             Node::Name(name) if token.starts_with("@__") => {
-                Expr::GlobalVar((*name).into())
+                Expr::GlobalVar(name.clone())
             }
-            Node::Name(name) => Expr::col_name(*name),
+            Node::Name(name) => Expr::col_name(name),
             Node::Column(n) => Expr::col_idx(*n),
             Node::Slot(_) if token == "_" => Expr::Underscore,
             Node::Slot(i) => {
@@ -460,13 +460,13 @@ impl Builder {
             Node::Record(fields) => Expr::Record(
                 fields
                     .iter()
-                    .map(|&(name, id)| (name.into(), self.take(id)))
+                    .map(|(name, id)| (name.clone(), self.take(*id)))
                     .collect(),
             ),
-            Node::Field(id, key) => Expr::Field(Box::new(self.take(*id)), (*key).into()),
+            Node::Field(id, key) => Expr::Field(Box::new(self.take(*id)), key.clone()),
             Node::Call(op, ids) => match ids.as_slice() {
                 [id] => Expr::unary(
-                    match *op {
+                    match op.as_str() {
                         "+" => UnaryOp::Pos,
                         "-" => UnaryOp::Neg,
                         "not" => UnaryOp::Not,

@@ -11,6 +11,9 @@
 //! ```
 #![forbid(unsafe_code)]
 use std::borrow::Cow;
+use std::sync::Arc;
+mod function;
+pub use function::Function;
 use std::ops::Range;
 pub mod ast;
 mod format;
@@ -49,29 +52,29 @@ pub struct Error {
 
 type Id = usize;
 #[derive(Clone, Debug)]
-enum Node<'s> {
+enum Node {
     Literal(Value),
-    Name(&'s str),
+    Name(String),
     Column(usize),
     Slot(usize),
     Bind(usize, Id),
-    Record(Vec<(&'s str, Id)>),
-    Field(Id, &'s str),
-    Call(&'s str, Vec<Id>),
-    Host(&'s str, Vec<Id>),
+    Record(Vec<(String, Id)>),
+    Field(Id, String),
+    Call(String, Vec<Id>),
+    Host(String, Vec<Id>),
     Format(Vec<Id>, usize),
     Lambda(usize, usize, Id),
 }
 
 #[derive(Clone, Debug)]
-struct Term<'s> {
-    node: Node<'s>,
+struct Term {
+    node: Node,
     span: Range<usize>,
     depth: usize,
     folded: Option<(Value, usize)>,
     pattern: Option<Box<transform::Pattern>>,
 }
-impl Term<'_> {
+impl Term {
     fn error(&self, kind: Kind) -> Error {
         Error {
             kind,
@@ -82,7 +85,7 @@ impl Term<'_> {
 
 #[derive(Clone, Debug)]
 pub struct Expression<'s> {
-    terms: Vec<Term<'s>>,
+    terms: Arc<Vec<Term>>,
     steps: Vec<Id>,
     persistent: Vec<(Id, &'s str, Range<usize>)>,
     result: Id,
@@ -124,9 +127,9 @@ impl<'s> Expression<'s> {
         let arity = offset + columns.len() + extra.len();
         let mut expr = self.clone();
         let mut used = vec![false; arity];
-        for term in &mut expr.terms {
+        for term in Arc::make_mut(&mut expr.terms) {
             let slot = match term.node {
-                Node::Name(name) => {
+                Node::Name(ref name) => {
                     offset
                         + columns
                             .iter()
@@ -172,6 +175,12 @@ fn charge(v: &Value, depth: usize, budget: &mut usize) -> Result<(), Kind> {
             }
             1
         }
+        Value::Lambda(f) => {
+            if depth + f.capture_depth() > 96 {
+                return Err(Kind::Limit);
+            }
+            1
+        }
         Value::Text(s) => s.len() + 1,
         _ => 1,
     };
@@ -189,7 +198,7 @@ const LIMIT: usize = 1_000_000;
 
 /// A stored one-argument lambda with an immutable snapshot of the defining row.
 pub struct Closure<'a> {
-    terms: &'a [Term<'a>],
+    terms: &'a Arc<Vec<Term>>,
     slot: usize,
     body: Id,
     slot_count: usize,
@@ -226,7 +235,7 @@ impl Program<'_> {
             let mut budget = LIMIT;
             if let Node::Call(name, args) = &terms[i].node
                 && !matches!(
-                    *name,
+                    name.as_str(),
                     "list" | "map" | "filter" | "sort_by" | "range" | "split"
                 )
                 && args.iter().all(|&a| {
@@ -235,7 +244,7 @@ impl Program<'_> {
                 })
                 && let Ok(v) = evaluate(terms, i, &mut [], &mut budget, &mut no_host)
             {
-                terms[i].folded = Some((v, LIMIT - budget));
+                Arc::make_mut(terms)[i].folded = Some((v, LIMIT - budget));
             }
         }
         copy
@@ -261,46 +270,18 @@ impl Program<'_> {
     }
 
     pub fn capture(&self, inputs: &[Value]) -> Result<Closure<'_>, Error> {
-        let (slots, _) = self.prepare(inputs, &mut no_host)?;
+        let (slots, mut budget) = self.prepare(inputs, &mut no_host)?;
         let t = &self.expr.terms[self.expr.result];
         let Node::Lambda(slot, 1, body) = t.node else {
             return Err(t.error(Kind::Type));
         };
-        // Walk only the result lambda, excluding inputs used by earlier expressions.
-        let mut keep = vec![false; slots.len()];
-        let mut seen = vec![false; self.expr.terms.len()];
-        let mut todo = vec![body];
-        while let Some(i) = todo.pop() {
-            if std::mem::replace(&mut seen[i], true) {
-                continue;
-            }
-            match &self.expr.terms[i].node {
-                Node::Slot(i) => keep[*i] = true,
-                Node::Call(_, args) | Node::Host(_, args) | Node::Format(args, _) => {
-                    todo.extend(args)
-                }
-                Node::Bind(_, body)
-                | Node::Lambda(_, _, body)
-                | Node::Field(body, _) => todo.push(*body),
-                Node::Record(fields) => todo.extend(fields.iter().map(|(_, id)| *id)),
-                _ => {}
-            }
-        }
-        // Parameters and body-local slots start empty. Null is implicit on restore.
-        let slot_count = slots.len();
-        let slots = slots
-            .into_iter()
-            .zip(keep)
-            .enumerate()
-            .filter(|(_, (v, retain))| *retain && !matches!(v.as_ref(), Value::Null))
-            .map(|(index, (v, _))| (index, v.into_owned()))
-            .collect();
+        let captures = function::captures(&self.expr.terms, body, &slots, &mut budget)?;
         Ok(Closure {
             terms: &self.expr.terms,
             slot,
             body,
-            slot_count,
-            slots,
+            slot_count: slots.len(),
+            slots: captures,
         })
     }
 
@@ -357,14 +338,28 @@ impl Program<'_> {
 }
 
 fn evaluate(
-    terms: &[Term<'_>],
+    terms: &Arc<Vec<Term>>,
     id: Id,
     slots: &mut [Cow<'_, Value>],
     budget: &mut usize,
     host: &mut Host<'_>,
 ) -> Result<Value, Error> {
+    run(terms, id, slots, budget, host, 0)
+}
+
+fn run(
+    terms: &Arc<Vec<Term>>,
+    id: Id,
+    slots: &mut [Cow<'_, Value>],
+    budget: &mut usize,
+    host: &mut Host<'_>,
+    depth: usize,
+) -> Result<Value, Error> {
     use Value::*;
     let t = &terms[id];
+    if depth > 96 {
+        return Err(t.error(Kind::Limit));
+    }
     // Replay the original subtree near exhaustion to preserve the failing span.
     if let Some((v, cost)) = &t.folded
         && *budget >= *cost
@@ -376,7 +371,7 @@ fn evaluate(
     let (name, args) = match &t.node {
         Node::Literal(v) => return Ok(v.clone()),
         Node::Bind(slot, child) => {
-            let value = evaluate(terms, *child, slots, budget, host)?;
+            let value = run(terms, *child, slots, budget, host, depth + 1)?;
             charge(&value, 0, budget).map_err(|k| t.error(k))?;
             slots[*slot] = Cow::Owned(value.clone());
             return Ok(value);
@@ -388,11 +383,14 @@ fn evaluate(
         }
         Node::Record(fields) => {
             let mut row = std::collections::BTreeMap::new();
-            for &(key, child) in fields {
+            for (key, child) in fields {
                 *budget = budget
                     .checked_sub(key.len())
                     .ok_or_else(|| t.error(Kind::Limit))?;
-                row.insert(key.to_owned(), evaluate(terms, child, slots, budget, host)?);
+                row.insert(
+                    key.to_owned(),
+                    run(terms, *child, slots, budget, host, depth + 1)?,
+                );
             }
             return Ok(Record(row));
         }
@@ -405,20 +403,24 @@ fn evaluate(
                 let Record(row) = slots[slot].as_ref() else {
                     return Err(t.error(Kind::Type));
                 };
-                let v = row.get(*key).ok_or_else(|| t.error(Kind::UnknownName))?;
+                let v = row.get(key).ok_or_else(|| t.error(Kind::UnknownName))?;
                 charge(v, 0, budget).map_err(|k| t.error(k))?;
                 return Ok(v.clone());
             }
-            let Record(mut row) = evaluate(terms, *base, slots, budget, host)? else {
+            let Record(mut row) = run(terms, *base, slots, budget, host, depth + 1)?
+            else {
                 return Err(t.error(Kind::Type));
             };
-            return row.remove(*key).ok_or_else(|| t.error(Kind::UnknownName));
+            return row.remove(key).ok_or_else(|| t.error(Kind::UnknownName));
         }
-        Node::Lambda(..) => return Err(t.error(Kind::Type)),
+        Node::Lambda(slot, n, body) => {
+            return Function::capture(terms, (*slot, *n, *body), slots, budget)
+                .map(Lambda);
+        }
         Node::Format(args, explicit) => {
             let values = args
                 .iter()
-                .map(|&i| evaluate(terms, i, slots, budget, host))
+                .map(|&i| run(terms, i, slots, budget, host, depth + 1))
                 .collect::<Result<Vec<_>, _>>()?;
             let (args, captures) = values.split_at(*explicit);
             return value::format_args(args, captures, budget).map_err(|k| t.error(k));
@@ -426,14 +428,14 @@ fn evaluate(
         Node::Host(name, args) => {
             let values = args
                 .iter()
-                .map(|&i| evaluate(terms, i, slots, budget, host))
+                .map(|&i| run(terms, i, slots, budget, host, depth + 1))
                 .collect::<Result<Vec<_>, _>>()?;
             let result = host(name, &values).map_err(|kind| t.error(kind))?;
             charge(&result, 0, budget).map_err(|kind| t.error(kind))?;
             return Ok(result);
         }
         Node::Name(_) | Node::Column(_) => unreachable!(),
-        Node::Call(name, args) => (*name, args),
+        Node::Call(name, args) => (name.as_str(), args),
     };
     if let [arg] = args.as_slice()
         && matches!(terms[*arg].node, Node::Lambda(..))
@@ -454,7 +456,7 @@ fn evaluate(
         *budget = budget
             .checked_sub(1)
             .ok_or_else(|| terms[args[0]].error(Kind::Limit))?;
-        let i = evaluate(terms, args[1], slots, budget, host)?;
+        let i = run(terms, args[1], slots, budget, host, depth + 1)?;
         let list = match slots[slot].as_ref() {
             List(xs) => xs,
             Null if name == "nth" => return Ok(Null),
@@ -468,7 +470,16 @@ fn evaluate(
         charge(selected, 0, budget).map_err(|kind| t.error(kind))?;
         return Ok(selected.clone());
     }
-    let mut arg = |i: usize| evaluate(terms, args[i], slots, budget, host);
+    let mut arg = |i: usize| run(terms, args[i], slots, budget, host, depth + 1);
+    let callback = |n: usize, v: Value| -> Result<Function, Error> {
+        let Lambda(f) = v else {
+            return Err(t.error(Kind::Type));
+        };
+        if f.arity() != n {
+            return Err(t.error(Kind::Arity));
+        }
+        Ok(f)
+    };
     match name {
         "+" | "-" | "*" | "/" | "%" | "**" | "==" | "!=" | "<" | ">" | "<=" | ">="
             if args.len() == 2 =>
@@ -480,7 +491,11 @@ fn evaluate(
             arg(1)
         }
         "if" | "and" | "or" => {
-            let b = value::truthy(&arg(0)?);
+            let first = arg(0)?;
+            if matches!(first, Lambda(_)) {
+                return Err(t.error(Kind::Type));
+            }
+            let b = value::truthy(&first);
             if name == "if" {
                 return arg(if b { 1 } else { 2 });
             }
@@ -491,7 +506,11 @@ fn evaluate(
         }
         "apply" => {
             let Node::Lambda(slot, _, body) = terms[args[0]].node else {
-                return Err(t.error(Kind::Type));
+                let f = callback(args.len() - 1, arg(0)?)?;
+                let values = (1..args.len())
+                    .map(&mut arg)
+                    .collect::<Result<Vec<_>, _>>()?;
+                return f.invoke(values, budget, host, depth);
             };
             let values = (1..args.len())
                 .map(&mut arg)
@@ -499,7 +518,7 @@ fn evaluate(
             for (i, v) in values.into_iter().enumerate() {
                 slots[slot + i] = Cow::Owned(v);
             }
-            evaluate(terms, body, slots, budget, host)
+            run(terms, body, slots, budget, host, depth + 1)
         }
         "reduce" => {
             let items = match arg(0)? {
@@ -509,12 +528,16 @@ fn evaluate(
             };
             let mut acc = arg(1)?;
             let Node::Lambda(slot, _, body) = terms[args[2]].node else {
-                return Err(t.error(Kind::Type));
+                let f = callback(2, arg(2)?)?;
+                for item in items {
+                    acc = f.invoke(vec![acc, item], budget, host, depth)?;
+                }
+                return Ok(acc);
             };
             for item in items {
                 slots[slot] = Cow::Owned(acc);
                 slots[slot + 1] = Cow::Owned(item);
-                acc = evaluate(terms, body, slots, budget, host)?;
+                acc = run(terms, body, slots, budget, host, depth + 1)?;
             }
             Ok(acc)
         }
@@ -525,22 +548,34 @@ fn evaluate(
                 Null => return Ok(Null),
                 _ => return Err(t.error(Kind::Type)),
             };
-            let Node::Lambda(slot, _, body) = terms[args[1]].node else {
-                return Err(t.error(Kind::Type));
+            let dynamic = if matches!(terms[args[1]].node, Node::Lambda(..)) {
+                None
+            } else {
+                Some(callback(1, arg(1)?)?)
             };
             let mut out = Vec::new();
             let mut keyed: Vec<(Value, Value)> = Vec::new();
             let mut rejected = Vec::new();
             for (index, v) in items.into_iter().enumerate() {
-                slots[slot] = Cow::Owned(v);
-                let result = evaluate(terms, body, slots, budget, host)?;
-                let mut original = || {
-                    std::mem::replace(&mut slots[slot], Cow::Owned(Null)).into_owned()
+                let (result, original) = if let Some(f) = &dynamic {
+                    charge(&v, 0, budget).map_err(|k| t.error(k))?;
+                    (f.invoke(vec![v.clone()], budget, host, depth)?, v)
+                } else {
+                    let Node::Lambda(slot, _, body) = terms[args[1]].node else {
+                        unreachable!()
+                    };
+                    slots[slot] = Cow::Owned(v);
+                    let result = run(terms, body, slots, budget, host, depth + 1)?;
+                    (
+                        result,
+                        std::mem::replace(&mut slots[slot], Cow::Owned(Null))
+                            .into_owned(),
+                    )
                 };
                 match name {
                     "sort_by" => {
                         result.check_key().map_err(|k| t.error(k))?;
-                        keyed.push((result, original()));
+                        keyed.push((result, original));
                     }
                     "map" => out.push(result),
                     "flat_map" => match result {
@@ -548,13 +583,13 @@ fn evaluate(
                         other => out.push(other),
                     },
                     // tva partition accepts only literal true in the first group.
-                    "partition" if result != Bool(true) => rejected.push(original()),
-                    "partition" => out.push(original()),
+                    "partition" if result != Bool(true) => rejected.push(original),
+                    "partition" => out.push(original),
                     "filter_index" if value::truthy(&result) => {
                         out.push(Int(index as i64))
                     }
                     "filter_index" => {}
-                    _ if value::truthy(&result) => out.push(original()),
+                    _ if value::truthy(&result) => out.push(original),
                     "take_while" => break,
                     _ => {}
                 }

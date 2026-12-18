@@ -15,14 +15,6 @@ fn tva_regressions() {
         });
         if let Err(e) = &actual {
             let span = match (e.kind, source.split_once('(')) {
-                (_, Some((f, args)))
-                    if args.starts_with("x=>")
-                        || (matches!(f, "pow" | "min" | "max")
-                            && args.contains(",x=>")) =>
-                {
-                    let start = source.find("x=>").unwrap();
-                    start..start + 1
-                }
                 (_, Some((function, _))) => 0..function.len(),
                 _ => {
                     let op = source

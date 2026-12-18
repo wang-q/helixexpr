@@ -1,0 +1,78 @@
+use helix_expr::{Kind::*, Value::*, parse};
+
+#[test]
+fn pass_return_select_and_store_functions() {
+    for (src, want) in [
+        ("map([1,2],first([x=>@x*2]))", List(vec![Int(2), Int(4)])),
+        (
+            "map([1,2],if(true,x=>@x*2,x=>@x+1))",
+            List(vec![Int(2), Int(4)]),
+        ),
+        ("((f,x)=>@f(@x)) as @apply; @apply((n=>@n+1),3)", Int(4)),
+        ("(a=>(x=>@a+@x)) as @make; @make(10) as @f; @f(5)", Int(15)),
+        (
+            "map([10,20],a=>(x=>@x+@a)) as @fs; {add:first(@fs)} as @ops; @ops:add as @f; [@f(1),map([1,2],last(@fs))]",
+            List(vec![Int(11), List(vec![Int(21), Int(22)])]),
+        ),
+        (
+            "(f=>(x=>@f(@f(@x)))) as @twice; @twice(x=>@x*2) as @quad; @quad(3)",
+            Int(12),
+        ),
+        ("reduce([2,3],1,first([(a,b)=>@a*@b]))", Int(6)),
+        ("type(first([x=>int('bad')]))", Text("lambda".into())),
+        ("filter([1,2],first([x=>@x>1]))", List(vec![Int(2)])),
+    ] {
+        let p = parse(src).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]), Ok(want.clone()), "{src}");
+        }
+    }
+}
+
+#[test]
+fn dynamic_errors() {
+    for (src, kind) in [
+        ("map([],first([(x,y)=>@x]))", Arity),
+        ("first([x=>@x]) as @f; @f()", Arity),
+        ("first([1]) as @f; @f(2)", Type),
+        ("[x=>@x]==[x=>@x]", Type),
+        ("sort([x=>@x])", Type),
+        ("unique([x=>@x])", Type),
+    ] {
+        let p = parse(src).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]).unwrap_err().kind, kind, "{src}");
+        }
+    }
+}
+
+#[test]
+fn function_outlives_source_and_can_be_passed_to_another_program() {
+    let value = {
+        let src = String::from("a=>(x=>@x+@a)");
+        let Lambda(make) = parse(&src).unwrap().bind(&[]).unwrap().eval(&[]).unwrap()
+        else {
+            panic!()
+        };
+        make.call(vec![Int(9)]).unwrap()
+    };
+    let p = parse("@f(3)").unwrap().bind(&["f"]).unwrap();
+    assert_eq!(p.eval(&[value]), Ok(Int(12)));
+}
+
+#[test]
+fn self_application_is_bounded() {
+    let p = parse("(f=>@f(@f)) as @loop; @loop(@loop)")
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    assert_eq!(p.eval(&[]).unwrap_err().kind, Limit);
+}
+
+#[test]
+fn session_rejects_nested_functions_before_committing() {
+    let e = parse("1 as @__n; [x=>@x] as @__fs; 2").unwrap();
+    let mut s = helix_expr::Session::new(&e, &[], &[]).unwrap();
+    assert_eq!(s.eval("", &[], 1, "a").unwrap_err().kind, Type);
+    assert_eq!(s.get("__n"), Some(&Null));
+}

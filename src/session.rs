@@ -23,6 +23,12 @@ impl<'s> Session<'s> {
     ) -> Result<Self, Error> {
         let mut values = BTreeMap::new();
         for &(name, ref value) in initial {
+            if value.has_function() {
+                return Err(Error {
+                    kind: Kind::Type,
+                    span: 0..source.len,
+                });
+            }
             if !name.starts_with("__") {
                 return Err(Error {
                     kind: Kind::UnknownName,
@@ -176,6 +182,13 @@ impl<'s> Session<'s> {
             host,
         )?;
         let result = evaluate(&e.terms, e.result, &mut slots, &mut budget, host)?;
+        if self
+            .exports
+            .iter()
+            .any(|&(slot, _)| slots[slot].has_function())
+        {
+            return Err(e.terms[e.result].error(Kind::Type));
+        }
         // Move completed locals out before releasing the borrowed input state.
         let updates = self
             .exports

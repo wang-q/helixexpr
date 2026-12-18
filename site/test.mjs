@@ -35,6 +35,8 @@ assert.equal(evaluate(wasm, "[1, 2, 3] | sum()").value, "6");
 assert.equal(evaluate(wasm, "3 as @x; @x ** 2").value, "9");
 assert.equal(evaluate(wasm, "{x:1.0, y:[null,true]}").value, '{"x": 1.0, "y": [null, true]}');
 
+assert.equal(evaluate(wasm, "(f=>@f(@f)) as @loop; @loop(@loop)").error, "Limit");
+assert.equal(evaluate(wasm, "map([1,2], first([x=>@x*2]))").value, "[2, 4]");
 const catalog = JSON.parse(await readFile(process.argv[3], "utf8"));
 const expected = JSON.parse(await readFile(new URL("./expected.json", import.meta.url), "utf8"));
 expected.bottles = Array.from({length:99}, (_, i) =>

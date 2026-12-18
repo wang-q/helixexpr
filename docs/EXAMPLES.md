@@ -271,6 +271,16 @@ map(@rows, r => fmt("%(): %()", @r:name, @r:n))
 @square(@square(3))
 ```
 
+### [Return a closure](https://wang-q.github.io/helixexpr/#return-closure)
+
+每次调用生成一个保存不同偏移量的匿名函数。把它们放进数组，再分别调用。
+
+```helixexpr
+(a => (x => @x + @a)) as @make;
+[@make(10), @make(20)] as @fs;
+map(@fs, f => @f(1))
+```
+
 ## Rosetta Code
 
 ### [Hello World](https://wang-q.github.io/helixexpr/#hello)
