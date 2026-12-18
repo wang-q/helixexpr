@@ -83,11 +83,12 @@ fn run() -> Result<(), (u8, String)> {
  .arg(Arg::new("script").short('F').long("expr-file").value_parser(clap::value_parser!(PathBuf)).help("Read a UTF-8 script"))
  .arg(Arg::new("syntax").long("help-expr").action(ArgAction::SetTrue).exclusive(true).help("Show expression syntax"))
  .group(ArgGroup::new("source").args(["expr","script","syntax"]).multiple(false))
- .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","header","delimiter","dest","output-mode"]).help("Check syntax and function arity without running"))
+ .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","header","hash1","delimiter","dest","output-mode"]).help("Check syntax and function arity without running"))
  .arg(Arg::new("files").num_args(0..).help("Script when -E/-F is absent, then data files (.gz supported) or stdin"))
+ .arg(Arg::new("hash1").long("header-hash1").action(ArgAction::SetTrue).requires("files").conflicts_with("header").help("Skip leading # comments and use the next line as column names"))
  .arg(Arg::new("header").short('H').long("header").action(ArgAction::SetTrue).requires("files").help("Read column names from each file"))
- .arg(Arg::new("delimiter").short('d').long("delimiter").requires("files").help("ASCII field separator (default TAB)"))
- .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).conflicts_with_all(["header","delimiter"]).help("Comma-separated inline row (repeatable)"))
+ .arg(Arg::new("delimiter").short('d').long("delimiter").requires("files").help("ASCII field separator (default TAB, also accepts \\t)"))
+ .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).conflicts_with_all(["header","hash1","delimiter"]).help("Comma-separated inline row (repeatable)"))
  .arg(Arg::new("names").short('n').long("colnames").requires("row").help("Comma-separated inline column names"))
  .arg(Arg::new("dest").short('o').long("outfile").value_parser(clap::value_parser!(PathBuf)).help("Write results and print output here (default stdout)"))
  .arg(Arg::new("mode").short('m').long("mode").value_parser(["eval","filter","extend","mutate","skip-null"]).help("Output mode (default eval)"))
@@ -124,6 +125,7 @@ fn run() -> Result<(), (u8, String)> {
         .to_owned();
     let delim = match m.get_one::<String>("delimiter") {
         None => None,
+        Some(d) if d == r"\t" => Some(b'\t'),
         Some(d) if d.len() == 1 && d != "\r" && d != "\n" => Some(d.as_bytes()[0]),
         _ => return Err((2, "Expected one ASCII delimiter other than CR or LF".into())),
     };
@@ -131,7 +133,13 @@ fn run() -> Result<(), (u8, String)> {
         files: m.remove_many("files").into_iter().flatten().collect(),
         rows: m.remove_many("row").into_iter().flatten().collect(),
         names: m.remove_one("names"),
-        header: m.get_flag("header"),
+        header: if m.get_flag("header") {
+            Some(helixtsv::HeaderMode::FirstLine)
+        } else if m.get_flag("hash1") {
+            Some(helixtsv::HeaderMode::HashLines1)
+        } else {
+            None
+        },
         delim,
     };
     let mut script = m.remove_one::<PathBuf>("script");
@@ -155,7 +163,7 @@ fn run() -> Result<(), (u8, String)> {
     }
     let single = input.files.is_empty() && input.rows.is_empty();
     if single
-        && (input.header
+        && (input.header.is_some()
             || input.delim.is_some()
             || !matches!(mode.as_str(), "eval" | "skip-null"))
     {

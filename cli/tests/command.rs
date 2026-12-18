@@ -608,3 +608,26 @@ fn reject_dash_streams() {
         assert!(String::from_utf8_lossy(&out.stderr).contains(hint));
     }
 }
+
+#[test]
+fn hash_header_and_delimiter() {
+    let args = ["--header-hash1", "-d", r"\t", "-E", "[@x,@y]"];
+    for (data, want) in [
+        ("#a\n#b\nx\ty\n1\t2\n", "x\ty\n1\t2\n"),
+        ("#only\n", ""),
+        ("x\ty\n#d\t2\n", "x\ty\n#d\t2\n"),
+    ] {
+        let out = piped(&args, data.as_bytes());
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, want.as_bytes());
+    }
+    let out = piped(&["--header-hash1", "-d", ",", "-E", "@x"], b"#a\nx,y\n1\n");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("stdin:3:"));
+    assert_eq!(
+        run(&["-H", "--header-hash1", "-E", "1", "stdin"])
+            .status
+            .code(),
+        Some(2)
+    );
+}

@@ -1,34 +1,59 @@
 use super::*;
 use helix_expr::{Session, ast};
 use helixtsv::TsvReader;
-use std::{collections::HashSet, io::Read};
+use std::{collections::HashMap, io::Read};
 
 #[derive(Default)]
 pub struct Input {
     pub files: Vec<String>,
     pub rows: Vec<String>,
     pub names: Option<String>,
-    pub header: bool,
+    pub header: Option<helixtsv::HeaderMode>,
     pub delim: Option<u8>,
 }
 
-fn write_line(out: &mut Output, fields: &[&[u8]]) -> Result<(), String> {
+fn write_line(
+    bytes: &mut Vec<u8>,
+    out: &mut Output,
+    fields: &[&[u8]],
+) -> Result<(), String> {
     if fields
         .iter()
         .any(|f| f.iter().any(|b| matches!(b, b'\r' | b'\n' | b'\t')))
     {
         return Err("Invalid output field".into());
     }
-    let mut bytes = fields.join(&b'\t');
+    bytes.clear();
+    for (i, f) in fields.iter().enumerate() {
+        if i > 0 {
+            bytes.push(b'\t')
+        }
+        bytes.extend_from_slice(f)
+    }
     bytes.push(b'\n');
-    out.open()?.write_all(&bytes).map_err(|e| e.to_string())
+    out.open()?.write_all(bytes).map_err(|e| e.to_string())
 }
 
-fn unique(names: &[String]) -> Result<(), String> {
-    if names.iter().collect::<HashSet<_>>().len() != names.len() {
-        return Err("Duplicate column name".into());
+fn columns(names: &[String]) -> Result<HashMap<&str, usize>, String> {
+    let mut map = HashMap::with_capacity(names.len());
+    for (i, name) in names.iter().enumerate() {
+        if map.insert(name.as_str(), i).is_some() {
+            return Err("Duplicate column name".into());
+        }
     }
-    Ok(())
+    Ok(map)
+}
+
+fn raw_reader(file: &str) -> io::Result<Box<dyn Read>> {
+    if file == "stdin" {
+        return Ok(Box::new(io::stdin()));
+    }
+    let reader = std::fs::File::open(file)?;
+    if file.ends_with(".gz") {
+        Ok(Box::new(flate2::read::MultiGzDecoder::new(reader)))
+    } else {
+        Ok(Box::new(reader))
+    }
 }
 
 pub fn execute(
@@ -38,7 +63,7 @@ pub fn execute(
     dest: &mut Output,
 ) -> Result<(), String> {
     let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
-    let tree = (input.header || mode == "mutate")
+    let tree = (input.header.is_some() || mode == "mutate")
         .then(|| ast::parse(source))
         .transpose()
         .map_err(diagnostic)?;
@@ -47,7 +72,7 @@ pub fn execute(
             .as_ref()
             .and_then(ast::Expr::get_mutate_target)
             .ok_or("Expected final as @column binding")?;
-        if !input.header && input.names.is_none() {
+        if input.header.is_none() && input.names.is_none() {
             return Err("Expected named input".into());
         }
         Some(name)
@@ -59,50 +84,62 @@ pub fn execute(
     let mut index = 0;
     let mut first: Vec<String> = vec![];
     let mut expected = None;
+    let mut buffer = Vec::new();
+    let delimiter = input.delim.unwrap_or(b'\t');
     let inline = !input.rows.is_empty();
-    let files = if inline {
-        vec!["<inline>".to_string()]
-    } else {
-        input.files.clone()
-    };
+    let files = input
+        .files
+        .iter()
+        .map(String::as_str)
+        .chain(inline.then_some("<inline>"));
     for file in files {
-        let stream: Box<dyn Read> = if inline {
-            Box::new(io::empty())
-        } else if file == "stdin" {
-            Box::new(io::stdin())
+        let mut reader = if inline {
+            None
         } else {
-            let reader =
-                std::fs::File::open(&file).map_err(|e| format!("{file}: {e}"))?;
-            if file.ends_with(".gz") {
-                Box::new(flate2::read::MultiGzDecoder::new(reader))
-            } else {
-                Box::new(reader)
-            }
+            Some(TsvReader::new(
+                raw_reader(file).map_err(|e| format!("{file}: {e}"))?,
+            ))
         };
-        let mut reader = TsvReader::new(stream);
+        let mut line = 0;
+        let mut header = None;
+        if let (Some(mode), Some(r)) = (input.header, reader.as_mut()) {
+            let info = r
+                .read_header_mode(mode)
+                .map_err(|e| format!("{file}: {e}"))?;
+            let Some(names) = info.as_ref().and_then(|h| h.column_names_line()) else {
+                continue;
+            };
+            line = r.position().1 as usize - 1;
+            header = Some(names.to_vec());
+        }
         let mut width = None;
         let mut order = vec![];
         let mut target = None;
-        let mut line = 0;
+
         loop {
             line += 1;
             let row;
-            let fields: Vec<&[u8]> = if inline {
+            let names_line = header.take();
+            let fields: Vec<&[u8]> = if let Some(names) = &names_line {
+                names.split(|b| *b == delimiter).collect()
+            } else if inline {
                 let Some(text) = input.rows.get(line - 1) else {
                     break;
                 };
                 text.split(',').map(|s| s.trim().as_bytes()).collect()
             } else {
                 row = reader
-                    .next_row(input.delim.unwrap_or(b'\t'))
+                    .as_mut()
+                    .unwrap()
+                    .next_row(delimiter)
                     .map_err(|e| format!("{file}:{line}: {e}"))?;
                 let Some(ref r) = row else { break };
                 r.iter().collect()
             };
             let mut process = || -> Result<(), String> {
                 if width.is_none() {
-                    let named = input.header || input.names.is_some();
-                    let names: Vec<String> = if input.header {
+                    let named = input.header.is_some() || input.names.is_some();
+                    let names: Vec<String> = if input.header.is_some() {
                         fields
                             .iter()
                             .map(|f| {
@@ -116,15 +153,17 @@ pub fn execute(
                     } else {
                         vec![String::new(); fields.len()]
                     };
-                    if named {
-                        unique(&names)?
-                    }
+                    let positions = if named {
+                        columns(&names)?
+                    } else {
+                        HashMap::new()
+                    };
                     width = Some(names.len());
                     if let Some(name) = &mutation {
                         target = Some(
-                            names
-                                .iter()
-                                .position(|v| v == name)
+                            positions
+                                .get(name.as_str())
+                                .copied()
                                 .ok_or("Unknown mutation target")?,
                         );
                     }
@@ -136,7 +175,7 @@ pub fn execute(
                             Some(Session::new(&expr, &refs, &[]).map_err(diagnostic)?)
                     }
                     order = (0..names.len()).collect();
-                    if input.header {
+                    if input.header.is_some() {
                         let keep = matches!(mode, "extend" | "filter" | "mutate");
                         if first.is_empty() {
                             first = names.clone();
@@ -150,8 +189,9 @@ pub fn execute(
                                 expected = Some(added.len());
                                 labels.extend(added);
                             }
-                            unique(&labels)?;
+                            columns(&labels)?;
                             write_line(
+                                &mut buffer,
                                 dest,
                                 &labels.iter().map(String::as_bytes).collect::<Vec<_>>(),
                             )?;
@@ -160,9 +200,9 @@ pub fn execute(
                                 return Err("Incompatible header".into());
                             }
                             for (slot, name) in order.iter_mut().zip(&first) {
-                                *slot = names
-                                    .iter()
-                                    .position(|v| v == name)
+                                *slot = positions
+                                    .get(name.as_str())
+                                    .copied()
                                     .ok_or("Incompatible header")?
                             }
                         }
@@ -185,7 +225,7 @@ pub fn execute(
                     session
                         .as_mut()
                         .unwrap()
-                        .eval_fields_with(&fields, index, &file, &mut |name, args| {
+                        .eval_fields_with(&fields, index, file, &mut |name, args| {
                             env.call(name, args)
                         })
                         .map_err(diagnostic)?
@@ -218,7 +258,7 @@ pub fn execute(
                     }
                     output.extend(rendered.iter().map(String::as_bytes));
                 }
-                write_line(dest, &output)
+                write_line(&mut buffer, dest, &output)
             };
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
         }
