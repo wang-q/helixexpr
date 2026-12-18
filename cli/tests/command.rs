@@ -891,3 +891,126 @@ fn invalid_mutation_keeps_file_and_runs_print() {
     }
     std::fs::remove_file(path).unwrap();
 }
+
+#[test_case::test_case("direct")]
+#[test_case::test_case("hard")]
+#[cfg_attr(unix, test_case::test_case("symbolic"))]
+fn redirected_stdin_is_protected(alias: &str) {
+    use std::fs;
+    let input =
+        std::env::temp_dir().join(format!("hxe-stdin-{alias}-{}", std::process::id()));
+    let dest = input.with_extension("alias");
+    let bytes = b"1\n".repeat(600001);
+    fs::write(&input, &bytes).unwrap();
+    let path = match alias {
+        "hard" => {
+            fs::hard_link(&input, &dest).unwrap();
+            &dest
+        }
+        #[cfg(unix)]
+        "symbolic" => {
+            std::os::unix::fs::symlink(&input, &dest).unwrap();
+            &dest
+        }
+        _ => &input,
+    };
+    let out = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(["-E", "if(@__index == 1,print(1),0); @1", "stdin", "-o"])
+        .arg(path)
+        .stdin(fs::File::open(&input).unwrap())
+        .output()
+        .unwrap();
+    let after = fs::read(&input).unwrap();
+    if path != &input {
+        fs::remove_file(path).unwrap();
+    }
+    fs::remove_file(input).unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Output conflicts"));
+    assert!(after == bytes);
+}
+
+#[test_case::test_case(&["-E","@\"\""],"1\n",""; "no header")]
+#[test_case::test_case(&["-H","-E","@''"],"x\n1\t2\n","\n"; "wide record")]
+#[test_case::test_case(&["-n","x","-r","1,2","-E","@''"],"",""; "inline wider than names")]
+fn unnamed_fields_have_no_empty_label(args: &[&str], data: &str, head: &str) {
+    let out = piped(args, data.as_bytes());
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(out.stdout, head.as_bytes());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("UnknownName at bytes 0..3"));
+}
+
+#[test]
+fn explicit_empty_label_and_anonymous_tail() {
+    let out = piped(&["-H", "-E", "[@'',@3]"], b"x\t\n1\t2\t3\n");
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stdout.ends_with(b"\n2\t3\n"));
+}
+
+#[test_case::test_case("z\ty\n3\t4\n","Incompatible header","1\n"; "incompatible")]
+#[test_case::test_case("y\tx\n3\n","Missing mutation field","1\n3\n"; "short reordered row")]
+fn mutation_error_order(second: &str, error: &str, prints: &str) {
+    let dir = std::env::temp_dir().join(format!(
+        "hxe-order-{}-{}",
+        second.len(),
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let first = "x\ty\n1\t2\n";
+    std::fs::write(dir.join("a"), first).unwrap();
+    std::fs::write(dir.join("b"), second).unwrap();
+    for file in [true, false] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_hxe"));
+        cmd.current_dir(&dir)
+            .args(["-HuE", "print(@1); @1 as @x", "a", "b"]);
+        if file {
+            cmd.args(["-o", "out"]);
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(error),
+            "{out:?}"
+        );
+        if file {
+            assert_eq!(std::fs::read_to_string(dir.join("out")).unwrap(), first);
+            assert_eq!(out.stdout, prints.as_bytes());
+        } else {
+            assert_eq!(out.stdout, format!("{prints}{first}").as_bytes());
+        }
+        assert_eq!(std::fs::read_to_string(dir.join("a")).unwrap(), first);
+        assert_eq!(std::fs::read_to_string(dir.join("b")).unwrap(), second);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test_case::test_case(&["-c","--help"])]
+#[test_case::test_case(&["--version","-c","-E","("])]
+#[test_case::test_case(&["-ch"])]
+#[test_case::test_case(&["-Vc"])]
+fn check_conflicts_with_information(args: &[&str]) {
+    let out = run(args);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--check"));
+}
+
+#[test]
+fn prebinding_precedes_print() {
+    let out = piped(&["-E", "print(1); @2"], b"1\n");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Bounds at bytes 10..12"));
+}
+
+#[test]
+fn short_help_stays_brief_and_long_help_has_examples() {
+    for flag in ["-h", "--help"] {
+        let out = run(&[flag]);
+        assert!(out.status.success());
+        let help = String::from_utf8(out.stdout).unwrap();
+        assert!(help.contains("--check"));
+        assert_eq!(help.contains("Examples:"), flag == "--help");
+    }
+}

@@ -68,6 +68,10 @@ fn field_text(value: &Value) -> Result<String, String> {
 fn run() -> Result<(), (u8, String)> {
     use clap::{Arg, ArgAction, ArgGroup, Command};
     let mut cmd = Command::new("hxe").version(VERSION)
+ .disable_help_flag(true).disable_version_flag(true)
+ .arg(Arg::new("brief").short('h').action(ArgAction::SetTrue).conflicts_with("check").help("Print short help"))
+ .arg(Arg::new("help").long("help").action(ArgAction::SetTrue).conflicts_with("check").help("Print help"))
+ .arg(Arg::new("version").long("version").short('V').action(ArgAction::SetTrue).conflicts_with("check").help("Print version"))
  .about("Evaluate a trusted expression once or per record. Use stdin for standard input.")
  .after_long_help(r#"Input:
   With no data source, evaluate once. To read a pipe, specify stdin.
@@ -126,7 +130,17 @@ See --help-headers and --help-expr."#)
                 .help(desc),
         );
     }
-    let mut m = cmd.get_matches();
+    let mut m = cmd.get_matches_mut();
+    if m.get_flag("brief") {
+        return cmd.print_help().map_err(|e| (1, e.to_string()));
+    }
+    if m.get_flag("help") {
+        return cmd.print_long_help().map_err(|e| (1, e.to_string()));
+    }
+    if m.get_flag("version") {
+        return write!(io::stdout().lock(), "{}", cmd.render_version())
+            .map_err(|e| (1, e.to_string()));
+    }
     if m.get_flag("help-headers") {
         return writeln!(io::stdout().lock(),"Choose one header mode per command:\n  -H, --header      First line names the columns.\n  --header-hash1    Skip leading # comments, then read names.\n  --header-hash     Preserve leading # metadata.\n  --header-lines N  Preserve N metadata lines.\nRead headers per file and output once. Duplicate names resolve to the first occurrence. Filter, extend and mutate restore the first file’s column order.").map_err(|e|(1,e.to_string()));
     }
@@ -246,7 +260,13 @@ See --help-headers and --help-expr."#)
             sources.push(path);
         }
     }
-    let mut output = Output::new(dest.as_deref(), sources, m.get_flag("line-buffered"));
+    let reads_stdin = input.rows.is_empty() && input.files.iter().any(|f| f == "stdin");
+    let mut output = Output::new(
+        dest.as_deref(),
+        sources,
+        reads_stdin,
+        m.get_flag("line-buffered"),
+    );
     output
         .check_sources()
         .map_err(|e| (if output.conflict { 2 } else { 1 }, e.to_string()))?;

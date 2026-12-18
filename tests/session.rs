@@ -173,3 +173,52 @@ fn quoted_columns_rebind_without_capturing_stream_state() {
         );
     }
 }
+
+#[test]
+fn empty_name_requires_a_label() {
+    let e = helix_expr::eval_row("@''", &["42"], None).unwrap_err();
+    assert_eq!(e.kind, Kind::UnknownName);
+    assert_eq!(e.span, 0..3);
+    assert_eq!(
+        helix_expr::eval_row("@''", &["42"], Some(&[""])),
+        Ok(Int(42))
+    );
+}
+
+#[test]
+fn rebind_anonymous_fields_and_keep_state() {
+    let source = "default(@__sum,0)+@2 as @__sum; [@'',@__sum,@__index,@__file]";
+    let e = parse(source).unwrap();
+    for optimized in [false, true] {
+        let mut s = Session::new_with_width(&e, &[""], 2, &[]).unwrap();
+        if optimized {
+            s = s.optimized();
+        }
+        assert_eq!(
+            s.eval_fields(&[b"3", b"5"], 1, "a"),
+            Ok(List(vec![Int(3), Int(5), Int(1), Text("a".into())]))
+        );
+        let err = s.rebind_with_width(&["x", "y", ""], 2).unwrap_err();
+        assert_eq!(err.kind, Kind::UnknownName);
+        assert_eq!(&source[err.span], "@''");
+        assert_eq!(
+            s.eval_fields(&[b"4", b"1"], 2, "b"),
+            Ok(List(vec![Int(4), Int(6), Int(2), Text("b".into())]))
+        );
+        s.rebind_with_width(&["x", ""], 3).unwrap();
+        assert_eq!(
+            s.eval_fields(&[b"4", b"7", b"8"], 3, "c"),
+            Ok(List(vec![Int(7), Int(13), Int(3), Text("c".into())]))
+        );
+    }
+}
+
+#[test]
+fn unrepresentable_width_is_an_error() {
+    let e = parse("1").unwrap();
+    let mut s = Session::new(&e, &[], &[]).unwrap();
+    assert_eq!(
+        s.rebind_with_width(&[], usize::MAX).unwrap_err().kind,
+        Kind::Limit
+    );
+}

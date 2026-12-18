@@ -33,6 +33,17 @@ impl<'s> Session<'s> {
         headers: &[&str],
         initial: &[(&str, Value)],
     ) -> Result<Self, Error> {
+        Self::new_with_width(source, headers, headers.len(), initial)
+    }
+
+    /// Bind the first `width` fields of a row. Fields beyond the supplied
+    /// names have positions only. An explicit empty name remains addressable.
+    pub fn new_with_width(
+        source: &Expression<'s>,
+        headers: &[&str],
+        width: usize,
+        initial: &[(&str, Value)],
+    ) -> Result<Self, Error> {
         let mut values = BTreeMap::new();
         let mut budget = crate::LIMIT;
         for &(name, ref value) in initial {
@@ -97,7 +108,7 @@ impl<'s> Session<'s> {
             names.push(name.to_owned());
             state.push(value);
         }
-        let program = Self::bind(source, headers, &names)?;
+        let program = Self::bind(source, headers, width, &names)?;
         Ok(Self {
             source: source.clone(),
             program,
@@ -112,10 +123,12 @@ impl<'s> Session<'s> {
     fn bind(
         source: &Expression<'s>,
         headers: &[&str],
+        width: usize,
         names: &[String],
     ) -> Result<Program<'s>, Error> {
         source.resolve(
             Some(headers),
+            width,
             &names.iter().map(String::as_str).collect::<Vec<_>>(),
             true,
         )
@@ -130,7 +143,16 @@ impl<'s> Session<'s> {
 
     /// Change the input schema without resetting the stream.
     pub fn rebind(&mut self, headers: &[&str]) -> Result<(), Error> {
-        let p = Self::bind(&self.source, headers, &self.names)?;
+        self.rebind_with_width(headers, headers.len())
+    }
+
+    /// Change names and physical row width together, preserving committed state.
+    pub fn rebind_with_width(
+        &mut self,
+        headers: &[&str],
+        width: usize,
+    ) -> Result<(), Error> {
+        let p = Self::bind(&self.source, headers, width, &self.names)?;
         self.program = if self.optimized { p.optimized() } else { p };
         Ok(())
     }

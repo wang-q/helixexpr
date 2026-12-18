@@ -7,6 +7,25 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
+def diagnostic(stderr):
+    # Compare categories across the two diagnostic formats. Unknown failures
+    # must be inspected, even if both commands have the same exit status.
+    for category, markers in [
+        ("syntax", (b"Failed to parse expression", b"Syntax at bytes")),
+        ("bounds", (b"Column index ", b"Bounds at bytes")),
+        ("column", (b"Column '", b"UnknownName at bytes")),
+        ("header", (b"Incompatible header",)),
+        ("width", (b"Row width differs",)),
+        ("target", (b"mutate target column", b"Unknown mutation target", b"Missing mutation field")),
+        ("type", (b"Type error:", b"Type at bytes")),
+        ("delimiter", (b"delimiter must be", b"Expected a single-byte delimiter")),
+        ("open", (b"No such file or directory", b"os error 2")),
+    ]:
+        if any(marker in stderr for marker in markers):
+            return category
+    raise RuntimeError(f"Unclassified error: {stderr!r}")
+
+
 def run(cmd, data, dest):
     if dest is not None:
         dest.unlink(missing_ok=True)
@@ -14,7 +33,9 @@ def run(cmd, data, dest):
     proc = subprocess.run(cmd, input=data, capture_output=True, timeout=10)
     if proc.returncode not in (0, 1):
         raise RuntimeError(f"{cmd}: {proc.returncode}: {proc.stderr!r}")
-    return proc.returncode, proc.stdout, dest.read_bytes() if dest else None
+    result = dest.read_bytes() if dest and dest.exists() else None
+    status = diagnostic(proc.stderr) if proc.returncode else proc.stderr
+    return proc.returncode, proc.stdout, result, status
 
 
 def expressions():
@@ -104,12 +125,38 @@ def boundaries():
         yield ["-H", "-E", expr, "stdin"], b"x\t__sum\n1\t42\n", None
 
 
+def combinations(root):
+    for expr in ('@""', "@''"):
+        for opts, data in [
+            (["stdin"], b"1\n"),
+            (["-H", "stdin"], b"x\n1\t2\n"),
+            (["-H", "stdin"], b"x\t\n1\t2\n"),
+            (["-r", "1,2", "-n", "x"], b""),
+            (["-r", "1,2", "-n", "x,"], b""),
+        ]:
+            yield ["-E", expr, *opts], data, None
+    for expr in ["@1 as @x + 1", "@1 as @x > 0", "@1 as @x.upper()",
+                 "@1 | abs() + 1", "(@1 as @x) + 1", "(@1 | abs()) + 1",
+                 "@1 as @x | abs()", "print(1); @2", "print(1); @x"]:
+        yield ["-E", expr, "stdin"], b"1\n", None
+    a, b = root / "a", root / "b"
+    a.write_bytes(b"x\ty\n1\t2\n")
+    for right in [b"y\tz\n3\t4\n", b"y\tx\n3\n", b"y\tx\n3\t4\n"]:
+        b.write_bytes(right)
+        for dest in (None, root / "out"):
+            yield ["-H", "-m", "u", "-E", "print(@1); @1 as @x", str(a), str(b)], b"", dest
+
+
 def language_difference(args, old, new):
+    # Session binds the entire program before executing the first print.
+    if args[1] in ("print(1); @2", "print(1); @x"):
+        reason = "bounds" if args[1].endswith("@2") else "column"
+        return old == (1, b"1\n", None, reason) and new == (1, b"", None, reason)
     # Only the compact nested-list representation may differ.
     if args[-1] not in ("[[1,2],3]", "[[1,2],3] as @x"):
         return False
     text = old[1].replace(b"[Int(1), Int(2)]", b"[1,2]")
-    return old[0] == 0 and text != old[1] and new == (0, text, None)
+    return old[0] == 0 and not old[3] and text != old[1] and new == (0, text, None, b"")
 
 
 def main():
@@ -121,19 +168,23 @@ def main():
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         for name, group in [("expressions", expressions()), ("files", files(root)),
-                            ("redirected", redirected(root)), ("boundaries", boundaries())]:
-            equal = known = 0
+                            ("redirected", redirected(root)), ("boundaries", boundaries()),
+                            ("combinations", combinations(root))]:
+            success = errors = known = 0
             for args, data, dest in group:
                 old = run([opts.tva, "expr", *args], data, dest)
                 new = run([opts.hxe, *args], data, dest)
                 if old == new:
-                    equal += 1
+                    if old[0]:
+                        errors += 1
+                    else:
+                        success += 1
                 elif language_difference(args, old, new):
                     known += 1
                 else:
                     failed += 1
                     print(f"{args} stdin={data!r} TVA={old!r} hxe={new!r}")
-            print(f"{name}: {equal} identical, {known} language differences")
+            print(f"{name}: {success} matching successes, {errors} matching failures, {known} language differences")
     if failed:
         raise SystemExit(f"{failed} unexpected differences")
 

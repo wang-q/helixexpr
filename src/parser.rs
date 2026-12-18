@@ -728,6 +728,7 @@ impl<'s> Reader<'s, '_> {
                 });
             }
         };
+        let mut pipeline = false;
         let mut bound = false;
         let mut compared = false;
         loop {
@@ -747,9 +748,11 @@ impl<'s> Reader<'s, '_> {
             if prec < min {
                 break;
             }
-            if (prec == 4 && compared) || (op == "as" && bound) {
+            if (pipeline && prec > 1) || (prec == 4 && compared) || (op == "as" && bound)
+            {
                 return Err(self.err(Kind::Syntax));
             }
+            pipeline = prec == 1;
             compared = prec == 4;
             let at = self.span();
             self.i += 1;

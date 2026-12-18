@@ -189,7 +189,7 @@ pub fn execute(
                     if let Some(name) = &mutation {
                         target = names.iter().position(|v| v == name);
                         // Defer the error until evaluation, without truncating the file.
-                        if target.is_none() && dest.is_file() {
+                        if first.is_empty() && target.is_none() && dest.is_file() {
                             return Ok(());
                         }
                     }
@@ -214,17 +214,19 @@ pub fn execute(
                     return Ok(());
                 }
                 if width != Some(fields.len()) {
-                    let mut refs: Vec<_> = names
+                    let refs: Vec<_> = names
                         .iter()
                         .take(fields.len())
                         .map(String::as_str)
                         .collect();
-                    refs.resize(fields.len(), "");
                     if let Some(s) = &mut session {
-                        s.rebind(&refs).map_err(diagnostic)?;
+                        s.rebind_with_width(&refs, fields.len())
+                            .map_err(diagnostic)?;
                     } else {
-                        session =
-                            Some(Session::new(&expr, &refs, &[]).map_err(diagnostic)?);
+                        session = Some(
+                            Session::new_with_width(&expr, &refs, fields.len(), &[])
+                                .map_err(diagnostic)?,
+                        );
                     }
                     width = Some(fields.len());
                 }
@@ -256,14 +258,14 @@ pub fn execute(
                     render(&value)?
                 };
                 if matches!(mode, "filter" | "mutate" | "extend") {
-                    if order.as_ref().is_some_and(|o| o.len() != fields.len()) {
-                        return Err("Row width differs from reordered header".into());
-                    }
                     if mutation.is_some() && target.is_none() {
                         return Err("Unknown mutation target".into());
                     }
                     if !inline && target.is_some_and(|i| i >= fields.len()) {
                         return Err("Missing mutation field".into());
+                    }
+                    if order.as_ref().is_some_and(|o| o.len() != fields.len()) {
+                        return Err("Row width differs from reordered header".into());
                     }
                     for j in 0..fields.len() {
                         let i = order.as_ref().map_or(j, |o| o[j]);

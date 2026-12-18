@@ -7,6 +7,7 @@ use std::{
 pub struct Output<'a> {
     path: Option<&'a Path>,
     sources: Vec<&'a Path>,
+    reads_stdin: bool,
     pub conflict: bool,
     line_buffered: bool,
     writer: Option<Box<dyn Write>>,
@@ -16,11 +17,13 @@ impl<'a> Output<'a> {
     pub fn new(
         path: Option<&'a Path>,
         sources: Vec<&'a Path>,
+        reads_stdin: bool,
         line_buffered: bool,
     ) -> Self {
         Self {
             path,
             sources,
+            reads_stdin,
             conflict: false,
             line_buffered,
             writer: None,
@@ -68,6 +71,8 @@ impl<'a> Output<'a> {
         self.check_identity(&target)?;
         #[cfg(not(unix))]
         if target.is_file() {
+            #[cfg(windows)]
+            self.check_stdin(path)?;
             let canonical = path.canonicalize()?;
             for src in &self.sources {
                 if src.canonicalize()? == canonical {
@@ -78,9 +83,7 @@ impl<'a> Output<'a> {
                     use std::os::windows::fs::OpenOptionsExt;
                     // A read handle also detects aliases of read-only files.
                     let _read = File::open(path)?;
-                    if let Err(e) =
-                        File::options().access_mode(0).share_mode(6).open(src)
-                    {
+                    if let Err(e) = File::options().read(true).share_mode(6).open(src) {
                         if e.raw_os_error() == Some(32) {
                             return self.reject();
                         }
@@ -100,10 +103,37 @@ impl<'a> Output<'a> {
     #[cfg(unix)]
     fn check_identity(&mut self, target: &std::fs::Metadata) -> io::Result<()> {
         use std::os::unix::fs::MetadataExt;
+        if self.reads_stdin && target.is_file() {
+            use std::os::fd::AsFd;
+            let file = File::from(io::stdin().as_fd().try_clone_to_owned()?);
+            let input = file.metadata()?;
+            if (target.dev(), target.ino()) == (input.dev(), input.ino()) {
+                return self.reject();
+            }
+        }
         for src in &self.sources {
             let input = src.metadata()?;
             if (target.dev(), target.ino()) == (input.dev(), input.ino()) {
                 return self.reject();
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    fn check_stdin(&mut self, path: &Path) -> io::Result<()> {
+        use std::os::windows::{fs::OpenOptionsExt, io::AsHandle};
+        if self.reads_stdin {
+            let file = File::from(io::stdin().as_handle().try_clone_to_owned()?);
+            // Pipes and consoles have no regular file metadata. An existing
+            // read handle prevents opening the same file without read sharing.
+            if file.metadata().is_ok_and(|m| m.is_file())
+                && let Err(e) = File::options().read(true).share_mode(6).open(path)
+            {
+                if e.raw_os_error() == Some(32) {
+                    return self.reject();
+                }
+                return Err(e);
             }
         }
         Ok(())
@@ -120,6 +150,10 @@ impl<'a> Output<'a> {
         let target = file.metadata()?;
         #[cfg(unix)]
         self.check_identity(&target)?;
+        #[cfg(windows)]
+        if target.is_file() {
+            self.check_stdin(path)?;
+        }
         #[cfg(not(unix))]
         for src in &self.sources {
             #[cfg(windows)]

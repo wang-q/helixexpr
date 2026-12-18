@@ -183,3 +183,29 @@ fn single_binding_per_pipe_expression() {
         );
     }
 }
+
+#[test_case::test_case("1 as @x + 1", 8)]
+#[test_case::test_case("1 as @x > 0", 8)]
+#[test_case::test_case("1 as @x.upper()", 7)]
+#[test_case::test_case("1 | abs() + 1", 10)]
+#[test_case::test_case("1 | abs().abs()", 9)]
+#[test_case::test_case("1 as @名 | abs() and true", 18)]
+fn pipe_and_binding_need_grouping(source: &str, start: usize) {
+    let err = parse(source).unwrap_err();
+    assert_eq!(err.kind, Syntax);
+    assert_eq!(err.span.start, start);
+    assert_eq!(helix_expr::ast::parse(source).unwrap_err(), err);
+}
+
+#[test]
+fn grouped_pipeline_operands() {
+    for source in [
+        "(1 as @x) + 1",
+        "(1 | abs()) + 1",
+        "1 | abs() as @x | abs(); @x + 1",
+    ] {
+        let p = parse(source).unwrap().bind(&[]).unwrap();
+        assert_eq!(p.eval(&[]), Ok(Int(2)));
+        assert_eq!(p.optimized().eval(&[]), Ok(Int(2)));
+    }
+}

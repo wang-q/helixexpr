@@ -105,7 +105,7 @@ pub struct Program<'s> {
 impl<'s> Expression<'s> {
     /// Resolve all input names, including references in unselected branches.
     pub fn bind(&self, names: &[&str]) -> Result<Program<'s>, Error> {
-        self.resolve(None, names, false)
+        self.resolve(None, 0, names, false)
     }
 
     /// Evaluate with the original row at slot zero, followed by the columns
@@ -115,33 +115,41 @@ impl<'s> Expression<'s> {
         headers: &[&str],
         extra: &[&str],
     ) -> Result<Program<'s>, Error> {
-        self.resolve(Some(headers), extra, false)
+        self.resolve(Some(headers), headers.len(), extra, false)
     }
 
     fn resolve(
         &self,
         headers: Option<&[&str]>,
+        width: usize,
         extra: &[&str],
         session: bool,
     ) -> Result<Program<'s>, Error> {
         let offset = usize::from(headers.is_some());
         let columns = headers.unwrap_or_default();
-        let arity = offset + columns.len() + extra.len();
+        let columns = &columns[..columns.len().min(width)];
+        let limit = || Error {
+            kind: Kind::Limit,
+            span: 0..self.len,
+        };
+        let arity = width.checked_add(offset + extra.len()).ok_or_else(limit)?;
         let mut expr = self.clone();
-        let mut used = vec![false; arity];
+        let mut used = Vec::new();
+        used.try_reserve_exact(arity).map_err(|_| limit())?;
+        used.resize(arity, false);
         for term in Arc::make_mut(&mut expr.terms) {
             let slot = match term.node {
                 Node::QuotedColumn(ref name) => {
                     offset
                         + headers
-                            .unwrap_or(extra)
+                            .map_or(extra, |_| columns)
                             .iter()
                             .position(|&n| n == name)
                             .ok_or_else(|| term.error(Kind::UnknownName))?
                 }
                 Node::Name(ref name) if session && name.starts_with("__") => {
                     offset
-                        + columns.len()
+                        + width
                         + extra
                             .iter()
                             .position(|&n| n == name)
@@ -151,11 +159,13 @@ impl<'s> Expression<'s> {
                     offset
                         + columns
                             .iter()
-                            .chain(extra)
                             .position(|&n| n == name)
+                            .or_else(|| {
+                                extra.iter().position(|&n| n == name).map(|i| width + i)
+                            })
                             .ok_or_else(|| term.error(Kind::UnknownName))?
                 }
-                Node::Column(i) if headers.is_some() && i <= columns.len() => i,
+                Node::Column(i) if headers.is_some() && i <= width => i,
                 Node::Column(_) => return Err(term.error(Kind::Bounds)),
                 _ => continue,
             };
@@ -165,7 +175,7 @@ impl<'s> Expression<'s> {
         Ok(Program {
             expr,
             arity,
-            row_width: headers.filter(|_| extra.is_empty()).map(<[_]>::len),
+            row_width: headers.filter(|_| extra.is_empty()).map(|_| width),
             used: used
                 .iter()
                 .enumerate()
@@ -664,14 +674,12 @@ pub fn eval_row(
     fields: &[&str],
     headers: Option<&[&str]>,
 ) -> Result<Value, Error> {
-    let blank;
-    let names = if let Some(headers) = headers {
-        headers
-    } else {
-        blank = vec![""; fields.len()];
-        &blank
+    let expr = parse(source)?;
+    let program = match headers {
+        Some(names) => expr.bind_row(names, &[])?,
+        None => expr.resolve(Some(&[]), fields.len(), &[], false)?,
     };
-    parse(source)?.bind_row(names, &[])?.eval_row(fields)
+    program.eval_row(fields)
 }
 
 impl Program<'_> {

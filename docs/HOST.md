@@ -66,3 +66,10 @@ fn main() {
 ## 字节字段求值
 
 `Session::eval_fields` 接受按列分开的字节切片、全局行号和文件名。`eval_fields_with` 另外接受宿主回调。字段数必须等于绑定宽度。未引用的字段不解码，引用 `@0` 时逐列检查 UTF-8 并用制表符连接。
+
+
+## 行宽与列名
+
+行宽固定且每列有名字时使用 `Session::new` 和 `rebind`。记录长度可变时使用 `Session::new_with_width(&expr, headers, width, initial)` 和 `rebind_with_width(headers, width)`。width 是当前记录的实际字段数，headers 只传已有的名字。无表头时传 `&[]`，用空字符串补齐会声明可由 `@""` 读取的列。
+
+例如表头为 `["x"]`、行宽为 2 时，第二列可用 `@2` 读取。下一行只有一列时，引用 `@2` 的程序重新绑定失败。失败后旧绑定和已提交的状态保持不变，hxe 遇到此错误即停止。
