@@ -373,3 +373,13 @@ HelixLang 的 `crates/expr-check/tests/shared/errors-cases.tsv` 和 `errors-rows
 
 修改数据后运行 `UPDATE_TVA_ENTRIES=1 cargo test --test tva_cases --test tva_rows entry_list_matches_fixtures`，
 核对生成的入口清单。增删用例时同步检查数量断言和联测统计，随后重新运行完整测试。
+
+## Perl 边界用例
+
+[独立测试](../tests/perl.rs)借鉴 Perl 5.42.0 的 `t/op/`，按本语言规范编写预期。运行 `cargo test --test perl` 可检查优化前后的结果，无须安装 Perl。这组用例单独统计，不计入 tva 迁移数。
+
+| 参考文件 | 检查范围 |
+| --- | --- |
+| split.t、split_unicode.t、substr.t、index.t | [文本](../tests/perl/text.rs)中的空字段、Unicode 标量、NUL 和区间交集。搜索通过 contains 检查是否匹配 |
+| sort.t、pow.t、arith2.t | [排序与数值](../tests/perl/order.rs)中的相同键、公共前缀、指数奇偶、整数边界与极小浮点数 |
+| sprintf.t | [格式化](../tests/perl/format.rs)中的符号、进制前缀、宽度、精度和字符计数 |
