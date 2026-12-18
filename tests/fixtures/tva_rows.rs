@@ -370,7 +370,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("-5*3", Ok(Int(-15))),
             ("-5/2", Ok(Float(-2.5))),
             ("-5%2", Ok(Int(-1))),
-            ("5%0", Err((DivisionByZero, 1..2))),
+            ("5%0", Ok(Float(f64::NAN))),
             ("5.5%2.0", Ok(Float(1.5))),
             ("5.5%0.0", Ok(Float(f64::NAN))),
             ("2 ** (-1)", Ok(Float(0.5))),

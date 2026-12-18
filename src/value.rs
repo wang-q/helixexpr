@@ -748,7 +748,7 @@ pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
             "+" => x.checked_add(*y),
             "-" => x.checked_sub(*y),
             "*" => x.checked_mul(*y),
-            "%" if *y == 0 => return Err(Kind::DivisionByZero),
+            "%" if *y == 0 => return Ok(Float(f64::NAN)),
             "%" => x.checked_rem(*y),
             _ => unreachable!(),
         }

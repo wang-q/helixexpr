@@ -98,7 +98,7 @@ fn test_division_by_zero() {
 }
 #[test]
 fn test_modulo_by_zero() {
-    assert_eq!(Value::Int(10) % Value::Int(0), Err(Kind::DivisionByZero));
+    assert!((Value::Int(10) % Value::Int(0)).unwrap().is_nan());
     assert!((Value::Float(10.) % Value::Float(0.)).unwrap().is_nan());
 }
 #[test]
@@ -203,7 +203,7 @@ fn test_value_modulo() {
 fn test_value_modulo_by_zero() {
     let a = Value::Int(10);
     let b = Value::Int(0);
-    assert!(matches!(a.modulo(&b), Err(Kind::DivisionByZero)));
+    assert!(a.modulo(&b).unwrap().is_nan());
 
     let a = Value::Float(10.0);
     let b = Value::Float(0.0);
@@ -376,7 +376,7 @@ fn test_rem_trait() {
 
     let a = Value::Int(10);
     let b = Value::Int(0);
-    assert_eq!(a % b, Err(Kind::DivisionByZero));
+    assert!((a % b).unwrap().is_nan());
 }
 #[test]
 fn test_add_trait() {

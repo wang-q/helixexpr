@@ -61,9 +61,9 @@ fn diagnostics() {
         ("9223372036854775807 + 1", Overflow, 20..21),
         ("-(-9223372036854775808)", Overflow, 0..1),
         ("9223372036854775808", Overflow, 0..19),
-        ("@x % 0", DivisionByZero, 3..4),
-        ("@半径 % -0", DivisionByZero, 8..9),
-        ("1%0 + 2%0", DivisionByZero, 1..2),
+        ("@x % false", Type, 3..4),
+        ("@半径 % false", Type, 8..9),
+        ("1%false + 2%false", Type, 1..2),
     ] {
         let error = parse(src)
             .and_then(|tree| tree.bind(&["x", "半径"]))

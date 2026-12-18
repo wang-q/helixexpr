@@ -307,7 +307,7 @@ fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 // Use first([…]) to test placeholders inside binary expressions.
 fn runtime(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("10 / 0", Ok(Float(f64::INFINITY)));
-    check("10 % 0", Err(DivisionByZero));
+    check("10 % 0", Ok(Float(f64::NAN)));
     check("\"hello\" eq \"hello\"", Ok(Bool(true)));
     check("\"hello\" ne \"world\"", Ok(Bool(true)));
     check("\"apple\" lt \"banana\"", Ok(Bool(true)));

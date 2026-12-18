@@ -69,7 +69,7 @@ fn numeric_and_defaults() {
         ("round(1e30)", Overflow, "round"),
         ("sin('invalid')", Type, "sin"),
         ("min()", Arity, "min"),
-        ("default(1,1%0)", DivisionByZero, "%"),
+        ("default(1,1%false)", Type, "%"),
     ] {
         fails(source, kind, token)
     }

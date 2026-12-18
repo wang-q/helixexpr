@@ -22,6 +22,8 @@ fn arithmetic() {
         ("-3**0", Int(-1)),
         ("(-3)**0", Int(1)),
         ("2**-2", Float(0.25)),
+        ("9007199254740993%2", Int(1)),
+        ("5%2", Int(1)),
         ("10%3", Int(1)),
         ("-5%3", Int(-2)),
         ("5.5%2", Float(1.5)),
@@ -30,11 +32,7 @@ fn arithmetic() {
     ] {
         assert_eq!(both(s), Ok(v), "{s}");
     }
-    for (s, k) in [
-        ("1%0", DivisionByZero),
-        ("2**63", Overflow),
-        ("1***2", Syntax),
-    ] {
+    for (s, k) in [("2**63", Overflow), ("1***2", Syntax)] {
         assert_eq!(both(s).unwrap_err().kind, k, "{s}");
     }
     assert_eq!(both("@半径").unwrap_err().span, 0..7);

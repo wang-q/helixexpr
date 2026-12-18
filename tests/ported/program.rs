@@ -118,7 +118,7 @@ fn fold_constants_in_expressions() {
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
     }
-    for (src, k) in [("1%0", Kind::DivisionByZero), ("2**1000", Kind::Overflow)] {
+    for (src, k) in [("int(NaN)", Kind::Domain), ("2**1000", Kind::Overflow)] {
         assert_eq!(eval_expr(src, &[], None), Err(k));
     }
     let p = parse("@x.trim()")
@@ -329,7 +329,7 @@ fn runtime_values_and_calls() {
     }
     for (src, kind) in [
         ("", Kind::Syntax),
-        ("1%0", Kind::DivisionByZero),
+        ("int(NaN)", Kind::Domain),
         ("-'a'", Kind::Type),
         ("1+'x'", Kind::Type),
         ("true<3", Kind::Type),
