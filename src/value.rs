@@ -49,6 +49,33 @@ pub(super) fn compare(a: &Value, b: &Value) -> Result<Ordering, Kind> {
     })
 }
 
+// Membership and deduplication share numeric equality, including nested values.
+#[derive(Eq, PartialEq, Ord, PartialOrd)]
+enum Key<'a> {
+    Integer(i64),
+    FloatBits(u64),
+    Boolean(bool),
+    String(&'a str),
+    Array(Vec<Key<'a>>),
+    Fields(Vec<(&'a str, Key<'a>)>),
+    Null,
+}
+
+fn key(v: &Value) -> Key<'_> {
+    match v {
+        Int(n) => Key::Integer(*n),
+        Float(f) if mixed(*f as i64, *f).is_eq() => Key::Integer(*f as i64),
+        Float(f) => Key::FloatBits(f.to_bits()),
+        Bool(b) => Key::Boolean(*b),
+        Text(s) => Key::String(s),
+        List(xs) => Key::Array(xs.iter().map(key).collect()),
+        Record(row) => {
+            Key::Fields(row.iter().map(|(k, v)| (k.as_str(), key(v))).collect())
+        }
+        Null => Key::Null,
+    }
+}
+
 fn text(v: &Value) -> Result<String, Kind> {
     Ok(match v {
         Text(s) => s.clone(),
@@ -294,7 +321,86 @@ pub(super) fn apply(
         ("sin_deg", [v]) => return finite(number(v)?.to_radians().sin()),
         ("sin_rad", [v]) => return finite(number(v)?.sin()),
         ("count" | "len", [List(v)]) => return Ok(Int(v.len() as i64)),
-        ("len", [Text(v)]) => return Ok(Int(v.chars().count() as i64)),
+        ("type", [v]) => {
+            return Ok(Text(
+                match v {
+                    Null => "null",
+                    Bool(_) => "bool",
+                    Int(_) => "int",
+                    Float(_) => "float",
+                    Text(_) => "string",
+                    List(_) => "list",
+                    Record(_) => "record",
+                }
+                .into(),
+            ));
+        }
+        ("is_null", [v]) => return Ok(Bool(matches!(v, Null))),
+        ("is_bool", [v]) => return Ok(Bool(matches!(v, Bool(_)))),
+        ("is_int", [v]) => return Ok(Bool(matches!(v, Int(_)))),
+        ("is_float", [v]) => return Ok(Bool(matches!(v, Float(_)))),
+        ("is_numeric", [v]) => return Ok(Bool(matches!(v, Int(_) | Float(_)))),
+        ("is_string", [v]) => return Ok(Bool(matches!(v, Text(_)))),
+        ("is_list", [v]) => return Ok(Bool(matches!(v, List(_)))),
+        ("unique", [List(items)]) => {
+            let mut seen = std::collections::BTreeSet::new();
+            return Ok(List(
+                items
+                    .iter()
+                    .filter(|v| seen.insert(key(v)))
+                    .cloned()
+                    .collect(),
+            ));
+        }
+        ("contains", [List(items), v]) => {
+            let target = key(v);
+            return Ok(Bool(items.iter().any(|item| key(item) == target)));
+        }
+        ("contains", [Text(s), Text(part)]) => return Ok(Bool(s.contains(part))),
+        ("starts_with", [Text(s), Text(part)]) => return Ok(Bool(s.starts_with(part))),
+        ("ends_with", [Text(s), Text(part)]) => return Ok(Bool(s.ends_with(part))),
+        ("wordcount", [Text(s)]) => return Ok(Int(s.split_whitespace().count() as i64)),
+        ("substr", [Text(s), Int(start), Int(len)]) => {
+            if *start < 0 || *len < 0 {
+                return Err(Kind::Bounds);
+            }
+            let start = usize::try_from(*start).unwrap_or(usize::MAX);
+            let len = usize::try_from(*len).unwrap_or(usize::MAX);
+            return Ok(Text(s.chars().skip(start).take(len).collect()));
+        }
+        ("truncate", [Text(s), Int(len), rest @ ..]) => {
+            let suffix = match rest {
+                [] => "...",
+                [Text(s)] => s.as_str(),
+                _ => return Err(Kind::Type),
+            };
+            if *len < 0 {
+                return Err(Kind::Bounds);
+            }
+            let len = usize::try_from(*len).unwrap_or(usize::MAX);
+            if s.chars().count() <= len {
+                return Ok(Text(s.clone()));
+            }
+            let mut out: String = s
+                .chars()
+                .take(len.saturating_sub(suffix.chars().count()))
+                .collect();
+            out.push_str(suffix);
+            return Ok(Text(out));
+        }
+        ("replace", [Text(s), Text(from), Text(to)]) => {
+            // Bound the expanded result before allocating, including empty patterns.
+            let n = s.matches(from).count();
+            let size = (s.len() - n * from.len())
+                .checked_add(n.checked_mul(to.len()).ok_or(Kind::Limit)?)
+                .ok_or(Kind::Limit)?;
+            *budget = budget.checked_sub(size).ok_or(Kind::Limit)?;
+            return Ok(Text(s.replace(from, to)));
+        }
+        ("contains" | "starts_with" | "ends_with" | "truncate", _) => {
+            return Err(Kind::Type);
+        }
+        ("len" | "char_len", [Text(v)]) => return Ok(Int(v.chars().count() as i64)),
         ("is_empty", [List(v)]) => return Ok(Bool(v.is_empty())),
         ("is_empty", [Text(v)]) => return Ok(Bool(v.is_empty())),
         ("nth", [List(v), Int(i)]) => return Ok(item(v, *i).cloned().unwrap_or(Null)),

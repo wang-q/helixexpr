@@ -9,14 +9,14 @@
 | `abs` | 已有 |
 | `base64` | 待迁移 |
 | `ceil` | 待迁移 |
-| `char_len` | 待迁移 |
+| `char_len` | 数组与文本 |
 | `concat` | 数组第一批 |
-| `contains` | 待迁移 |
+| `contains` | 数组与文本 |
 | `cos` | 待迁移 |
 | `cwd` | 宿主 |
 | `default` | 待迁移 |
 | `drop` | 数组第一批 |
-| `ends_with` | 待迁移 |
+| `ends_with` | 数组与文本 |
 | `env` | 宿主 |
 | `eprint` | 宿主 |
 | `exp` | 待迁移 |
@@ -31,14 +31,14 @@
 | `grouped` | 数组第一批 |
 | `if` | 已有 |
 | `int` | 待迁移 |
-| `is_bool` | 待迁移 |
+| `is_bool` | 类型判断 |
 | `is_empty` | 数组第一批 |
-| `is_float` | 待迁移 |
-| `is_int` | 待迁移 |
-| `is_list` | 待迁移 |
-| `is_null` | 待迁移 |
-| `is_numeric` | 待迁移 |
-| `is_string` | 待迁移 |
+| `is_float` | 类型判断 |
+| `is_int` | 类型判断 |
+| `is_list` | 类型判断 |
+| `is_null` | 类型判断 |
+| `is_numeric` | 类型判断 |
+| `is_string` | 类型判断 |
 | `join` | 已有 |
 | `last` | 已有 |
 | `len` | 已有 |
@@ -60,7 +60,7 @@
 | `regex_extract` | 待迁移 |
 | `regex_match` | 待迁移 |
 | `regex_replace` | 待迁移 |
-| `replace` | 待迁移 |
+| `replace` | 数组与文本 |
 | `replace_nth` | 数组第一批 |
 | `reverse` | 已有 |
 | `round` | 待迁移 |
@@ -71,21 +71,21 @@
 | `sort_by` | 已有 |
 | `split` | 已有 |
 | `sqrt` | 已有 |
-| `starts_with` | 待迁移 |
+| `starts_with` | 数组与文本 |
 | `strftime` | 待迁移 |
 | `strptime` | 待迁移 |
-| `substr` | 待迁移 |
+| `substr` | 数组与文本 |
 | `take` | 数组第一批 |
 | `take_while` | 数组第一批 |
 | `tan` | 待迁移 |
 | `trim` | 已有 |
-| `truncate` | 待迁移 |
-| `type` | 待迁移 |
+| `truncate` | 数组与文本 |
+| `type` | 类型判断 |
 | `unbase64` | 待迁移 |
-| `unique` | 待迁移 |
+| `unique` | 数组与文本 |
 | `upper` | 已有 |
 | `version` | 宿主 |
-| `wordcount` | 待迁移 |
+| `wordcount` | 数组与文本 |
 | `zip` | 数组第一批 |
 
 ## 数组第一批
@@ -98,3 +98,16 @@ Lambda 参数引用去掉 `@`，比较数组时按元素核对，忽略 CLI 的�
 把其他值转成文本，或接受非布尔谓词。公共库对这些输入报 `Type`。
 `take` 和 `drop` 用 Unicode 标量计数，tva 旧实现按字节切分。
 `replace_nth` 越界报 `Bounds`，tva 旧实现报类型错误。
+
+## 数组与文本
+
+tva 的 `unique` 和数组版 `contains` 按显示文本比较。公共库区分数字与文本，
+保留文本编号；整数和浮点数按数值比较。数组与记录逐层比较。
+`substr` 和 `truncate` 与 `take` 一样按 Unicode 标量计数。负的起点和长度报
+`Bounds`。`truncate` 接受两个或三个参数，后缀长于上限时仍完整保留。
+文本函数要求文本输入。与 tva 的隐式转换有关的旧脚本需单独核对。
+
+## 类型判断
+
+`type` 和七个类型判断函数沿用 tva 对共同值类型的命名和判据。
+公共库另有记录，`type({x:1})` 得 `"record"`。日期值与可作为普通值传递的函数尚未迁移。

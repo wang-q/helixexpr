@@ -37,6 +37,24 @@
 | `flat_map([1,2],x=>[@x,@x])` | List | `[1, 1, 2, 2]` |
 | `take_while([1,2,1],x=>@x<2)` | List | `[1]` |
 | `filter_index([1,2,3],x=>@x>1)` | List | `[1, 2]` |
+| `unique([1,1.0,"1",1])` | List | `[1, "1"]` |
+| `contains([1,2],2)` | Bool | `true` |
+| `contains("中文","文")` | Bool | `true` |
+| `starts_with("sample.tsv","sample")` | Bool | `true` |
+| `ends_with("sample.tsv",".tsv")` | Bool | `true` |
+| `replace("a,b,c",",","/")` | Text | `"a/b/c"` |
+| `wordcount("中文　English")` | Int | `2` |
+| `char_len("中😀")` | Int | `2` |
+| `substr("a中😀b",1,2)` | Text | `"中😀"` |
+| `truncate("中文示例",3,"…")` | Text | `"中文…"` |
+| `type({x:1})` | Text | `"record"` |
+| `is_null(nth([],0))` | Bool | `true` |
+| `is_int(1.0)` | Bool | `false` |
+| `is_float(1.0)` | Bool | `true` |
+| `is_numeric("001")` | Bool | `false` |
+| `is_bool(false)` | Bool | `true` |
+| `is_string("001")` | Bool | `true` |
+| `is_list([])` | Bool | `true` |
 | `abs(-42)` | Int | `42` |
 | `sqrt(16)` | Float | `4.0` |
 | `trim("  hello  ")` | Text | `"hello"` |

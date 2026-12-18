@@ -46,6 +46,25 @@ fn invalid_sequences() {
     for (s, kind) in [
         ("range()", Arity),
         ("zip([])", Arity),
+        ("type()", Arity),
+        ("is_numeric(1,2)", Arity),
+        ("unique(null)", Type),
+        ("contains(1,2)", Type),
+        ("starts_with(1,2)", Type),
+        ("ends_with(1,2)", Type),
+        ("wordcount([])", Type),
+        ("char_len([])", Type),
+        ("substr('中',-1,1)", Bounds),
+        ("substr('a',0,-1)", Bounds),
+        ("truncate('中',-1)", Bounds),
+        ("truncate(1,2)", Type),
+        ("truncate('a',2,1)", Type),
+        ("truncate('a',2,'',1)", Arity),
+        ("replace(1,2,3)", Type),
+        (
+            "replace(join(range(1000),''),'',join(range(1000),''))",
+            Limit,
+        ),
         ("concat()", Arity),
         ("zip([],1)", Type),
         ("concat([],1)", Type),
@@ -135,6 +154,71 @@ fn sequence_transforms() {
         (
             "flat_map([1,2],x=>if(@x==1,@x,[@x,@x]))",
             List(vec![Int(1), Int(2), Int(2)]),
+        ),
+    ] {
+        let p = parse(source).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]), Ok(expected.clone()), "{source}");
+        }
+    }
+}
+
+#[test]
+fn membership_and_text() {
+    for (source, expected) in [
+        (
+            "unique([1,1.0,'1',true,null,null,1])",
+            List(vec![Int(1), Text("1".into()), Bool(true), Null]),
+        ),
+        ("unique([0.0,-0.0,0])", List(vec![Float(0.0)])),
+        (
+            "unique([9007199254740993,9007199254740992.0]) | len()",
+            Int(2),
+        ),
+        ("unique([{x:[1]},{x:[1.0]}]) | len()", Int(1)),
+        ("contains([1],'1')", Bool(false)),
+        ("contains([[1]],[1.0])", Bool(true)),
+        ("contains([],null)", Bool(false)),
+        ("contains('中文','文')", Bool(true)),
+        ("starts_with('中文','中')", Bool(true)),
+        ("ends_with('中文','中')", Bool(false)),
+        ("char_len('中😀')", Int(2)),
+        ("wordcount(' a　中  b ')", Int(3)),
+        ("substr('a中😀b',1,2)", Text("中😀".into())),
+        ("substr('abc',1,9223372036854775807)", Text("bc".into())),
+        ("substr('abc',5,2)", Text("".into())),
+        ("truncate('hello world',5)", Text("he...".into())),
+        ("truncate('中文😀',2,'…')", Text("中…".into())),
+        ("truncate('abc',2)", Text("...".into())),
+        ("truncate('abc',3)", Text("abc".into())),
+        ("replace('中😀','','-')", Text("-中-😀-".into())),
+        ("replace('aaa','aa','x')", Text("xa".into())),
+    ] {
+        let p = parse(source).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]), Ok(expected.clone()), "{source}");
+        }
+    }
+}
+
+#[test]
+fn inspect_types_without_coercion() {
+    for (source, expected) in [
+        (
+            "map([null,true,1,1.0,'1',[],{x:1}],x=>type(@x))",
+            List(
+                ["null", "bool", "int", "float", "string", "list", "record"]
+                    .map(|s| Text(s.into()))
+                    .to_vec(),
+            ),
+        ),
+        (
+            "[is_null(null),is_bool(true),is_int(1),is_float(1.0),is_string('001'),is_list([]),is_numeric(1),is_numeric(1.0)]",
+            List(vec![Bool(true); 8]),
+        ),
+        (
+            "[is_null(''),is_bool(1),is_int(1.0),is_float(1),is_string(1),is_list({x:1}),is_numeric('001'),is_numeric(false)]",
+            List(vec![Bool(false); 8]),
         ),
     ] {
         let p = parse(source).unwrap().bind(&[]).unwrap();

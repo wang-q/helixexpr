@@ -255,7 +255,12 @@ impl<'s> Reader<'s, '_> {
         let arity = match name {
             "[" => return self.push(Node::Call("list", args), span),
             "range" => args.len().clamp(1, 3),
-            "split" | "join" => 2,
+            "split" | "join" | "contains" | "starts_with" | "ends_with" => 2,
+            "truncate" => args.len().clamp(2, 3),
+            "substr" | "replace" => 3,
+            "type" | "is_null" | "is_int" | "is_float" | "is_numeric" | "is_bool"
+            | "is_string" | "is_list" => 1,
+            "unique" | "char_len" | "wordcount" => 1,
             "trim" | "lower" | "upper" | "reverse" => 1,
             "fmt" | "concat" => args.len().max(1),
             "zip" => args.len().max(2),
