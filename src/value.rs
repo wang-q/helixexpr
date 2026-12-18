@@ -464,6 +464,11 @@ pub(super) fn apply(
     mut values: Vec<Value>,
     budget: &mut usize,
 ) -> Result<Value, Kind> {
+    if let ("str", [v @ Lambda(_)]) = (name, values.as_slice()) {
+        let s = v.to_string();
+        *budget = budget.checked_sub(s.len()).ok_or(Kind::Limit)?;
+        return Ok(Text(s));
+    }
     if matches!(name, "unique" | "contains" | "str" | "fmt")
         && values.iter().any(Value::has_function)
     {
@@ -791,7 +796,7 @@ pub(super) fn apply(
         ("min" | "max", _) => {
             let mut best = Null;
             let mut consider = |value: Value| -> Result<(), Kind> {
-                if matches!(value, Null) {
+                if matches!(value, Null | Lambda(_)) {
                     return Ok(());
                 }
                 number(&value)?;

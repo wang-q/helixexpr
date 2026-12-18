@@ -121,3 +121,53 @@ fn postfix_calls() {
     );
     assert_eq!(calls, 1);
 }
+
+#[test]
+fn function_data_operations() {
+    let prefix = "(x=>int('坏')) as @f; ";
+    for (expr, want) in [
+        ("if(@f,1,int('bad'))", Int(1)),
+        ("@f or int('bad')", Bool(true)),
+        ("@f and @f", Bool(true)),
+        ("not @f", Bool(false)),
+        ("type(default(@f,0))", Text("lambda".into())),
+        ("filter([1],x=>@f)", List(vec![Int(1)])),
+        ("str(@f)", Text("<lambda>".into())),
+        ("first(sort_by([{k:2,f:@f},{k:1,f:@f}],r=>@r:k)):k", Int(1)),
+        ("min([@f,2])", Int(2)),
+        ("max([@f,2])", Int(2)),
+    ] {
+        let src = format!("{prefix}{expr}");
+        let p = parse(&src).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]), Ok(want.clone()), "{expr}");
+        }
+    }
+}
+
+#[test]
+fn function_conversion_and_comparison_errors() {
+    let prefix = "(x=>'坏') as @f; ";
+    for expr in [
+        "@f == @f",
+        "@f < @f",
+        "@f lt @f",
+        "int(@f)",
+        "upper(@f)",
+        "contains([@f],1)",
+        "unique([{f:@f}])",
+        "sort_by([1],x=>@f)",
+    ] {
+        let src = format!("{prefix}{expr}");
+        let p = parse(&src).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            let e = q.eval(&[]).unwrap_err();
+            assert_eq!(e.kind, Type, "{expr}");
+            let token = expr.split_once('(').map_or_else(
+                || expr.split_whitespace().nth(1).unwrap(),
+                |(name, _)| name,
+            );
+            assert_eq!(&src[e.span], token, "{expr}");
+        }
+    }
+}

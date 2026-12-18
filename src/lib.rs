@@ -492,9 +492,6 @@ fn run(
         }
         "if" | "and" | "or" => {
             let first = arg(0)?;
-            if matches!(first, Lambda(_)) {
-                return Err(t.error(Kind::Type));
-            }
             let b = value::truthy(&first);
             if name == "if" {
                 return arg(if b { 1 } else { 2 });
