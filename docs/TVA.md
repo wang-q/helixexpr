@@ -4,7 +4,7 @@
 
 ## 先确定列，再处理记录
 
-TVA 先在 83703c8 统一按表头解析字段，随后在 467f59c、e828dc8 将不同命令迁到 FieldResolver。7d0bde3 又集中处理分隔符。对应到 hxe，参数只解析一次，列名索引每个文件建立一次，行循环只使用已确定的列号。表达式的名字仍由 Session 绑定。TVA 的字段范围和排除列表属于选列语法，不引入表达式解析器。
+TVA 先在 83703c8 统一按表头解析字段，随后在 467f59c、e828dc8 将不同命令迁到 FieldResolver。7d0bde3 又集中处理分隔符。对应到 hxe，参数只解析一次，换文件或行宽变化时重新绑定，行循环只使用已确定的列号。表达式的名字仍由 Session 绑定。TVA 的字段范围和排除列表属于选列语法，不引入表达式解析器。
 
 | 环节 | TVA 的做法 | hxe 的实现和验收 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ TVA 先在 83703c8 统一按表头解析字段，随后在 467f59c、e828dc8 将
 
 ## 对照方法
 
-取 tests/cli_select.rs 的 hash1_select_by_name、hash1_no_column_names 等用例，比较以下两条命令的输出。输入包含多行注释、列名和数据时，两者都只输出选中的列名和数据。另测注释之后列宽错误的物理行号及自定义分隔符。
+取 tests/cli_select.rs 的 hash1_select_by_name、hash1_no_column_names 等用例，比较以下两条命令的输出。输入包含多行注释、列名和数据时，两者都只输出选中的列名和数据。另测注释之后缺少引用列错误的物理行号及自定义分隔符。
 
 ```sh
 tva select --header-hash1 -f x,y data.tsv
@@ -25,3 +25,7 @@ hxe --header-hash1 -E '[@x,@y]' data.tsv
 ```
 
 样例应使用普通文本或无前导零的整数。hxe 对引用字段推断类型，select 保留原字节。原字节保留另用 filter 验证。
+
+## expr 兼容性复核
+
+按 5cd509f 的 src/cmd_tva/expr.rs 复核参数优先级、空上下文、重名列重排和写出。固定行宽会阻止处理可选尾列，单值索引会丢掉同名列，统一重定向会把 print 混入结果文件。具体规则见 [CLI](CLI.md)，回归用例在 cli/tests/command.rs。

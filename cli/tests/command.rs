@@ -35,12 +35,7 @@ fn script_preserves_ranges() {
 
 #[test]
 fn usage_errors() {
-    for args in [
-        &[][..],
-        &["-E"],
-        &["-E", "1", "-F", "x"],
-        &["--mode", "filter", "-E", "1"],
-    ] {
+    for args in [&[][..], &["-E"]] {
         assert_eq!(run(args).status.code(), Some(2));
     }
 }
@@ -128,6 +123,11 @@ fn reordered_files_share_session() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("b:2:"));
     assert_eq!(out.stdout, b"x\ty\tn\n003\tA\t1\n");
+    std::fs::write(&a, b"x\tx\ty\n1\t2\t3\n").unwrap();
+    std::fs::write(&b, b"x\ty\tx\n4\t5\t6\n").unwrap();
+    let out = run(&args);
+    assert!(out.status.success());
+    assert_eq!(out.stdout, b"x\tx\ty\tn\n1\t2\t3\t1\n4\t6\t5\t2\n");
     std::fs::remove_file(a).unwrap();
     std::fs::remove_file(b).unwrap();
     std::fs::remove_dir(dir).unwrap();
@@ -173,14 +173,14 @@ fn outfile_protects_sources_and_preserves_output_order() {
     assert_eq!(std::fs::read(&data).unwrap(), b"007\n");
     let result = run(&["-F", &s, "--outfile", &o]);
     assert!(result.status.success());
-    assert_eq!(result.stdout, b"");
+    assert_eq!(result.stdout, b"1\n");
     assert_eq!(result.stderr, b"2\n");
     for args in [
         vec!["-E", "(", "-o", &o],
         vec!["-E", "@missing", &d, "-o", &o],
     ] {
         assert_eq!(run(&args).status.code(), Some(1));
-        assert_eq!(std::fs::read(&output).unwrap(), b"1\n3\n");
+        assert_eq!(std::fs::read(&output).unwrap(), b"3\n");
     }
     assert!(run(&["-E", "@1", &d, "-o", &o]).status.success());
     assert_eq!(std::fs::read(&output).unwrap(), b"7\n");
@@ -276,15 +276,7 @@ fn replacement_is_one_field() {
 }
 #[test]
 fn invalid_options() {
-    for args in [
-        &["-m", "s"][..],
-        &["--mode", "s"],
-        &["-d", "\n"],
-        &["-d", "\r"],
-        &["stdin", "stdin"],
-        &["--colnames", "x"],
-        &["--row", "1", "-H"],
-    ] {
+    for args in [&["-d", ""][..], &["-d", "\n"], &["-d", "\r"]] {
         let mut all = vec!["-E", "1"];
         all.extend_from_slice(args);
         assert_eq!(run(&all).status.code(), Some(2));
@@ -313,19 +305,14 @@ fn piped(args: &[&str], data: &[u8]) -> Output {
 #[test]
 fn header_checks() {
     for (args, data, expected) in [
-        (&["-H", "-E", "@1"][..], &b"x\tx\n"[..], &b""[..]),
-        (&["-H", "-E", "[@1,@1]"], b"x\n", b""),
-        (&["-H", "--mode", "extend", "-E", "@1"], b"x\n", b""),
-        (&["-H", "-E", "@1"], b"x\n1\t2\n", b"x\n"),
-        (&["-H", "-E", "@1"], b"x\ty\n1\n", b"x\n"),
-        (
-            &["--mode", "filter", "-d", ",", "-E", "true"],
-            b"a,b\tc\n",
-            b"",
-        ),
+        (&["-H", "-E", "@1"][..], &b"x\tx\n"[..], &b"x\n"[..]),
+        (&["-H", "-E", "[@1,@1]"], b"x\n", b"x\tx\n"),
+        (&["-HaE", "@1"], b"x\n", b"x\tx\n"),
+        (&["-H", "-E", "@1"], b"x\n1\t2\n", b"x\n1\n"),
+        (&["-H", "-E", "@1"], b"x\ty\n1\n", b"x\n1\n"),
     ] {
         let out = piped(args, data);
-        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.status.success(), "{out:?}");
         assert_eq!(out.stdout, expected);
     }
     let out = piped(&["-H", "-E", "@1"], b"x\n");
@@ -359,8 +346,8 @@ fn empty_and_variable_width_inputs() {
         Some(1)
     );
     let out = piped(&["-H", "-E", "split(@1,',') as @parts"], b"x\na\nb,c\n");
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(out.stdout, b"parts\na\n");
+    assert!(out.status.success());
+    assert_eq!(out.stdout, b"parts\na\nb\tc\n");
     let out = piped(&["-E", "split(@1,',')"], b"a\nb,c\n");
     assert_eq!(out.stdout, b"a\nb\tc\n");
 }
@@ -416,7 +403,7 @@ fn first_output_validation() {
             .code(),
         Some(1)
     );
-    assert_eq!(std::fs::read(&output).unwrap(), b"1\n");
+    assert_eq!(std::fs::read(&output).unwrap(), b"keep\n");
     assert!(
         run(&["-o", o, "--mode", "skip-null", "-E", "null"])
             .status
@@ -463,8 +450,8 @@ fn read_only_aliases() {
 #[test]
 fn help_and_inline_delimiter() {
     assert_eq!(
-        run(&["--row", "1;2", "-d", ";", "-E", "@1"]).status.code(),
-        Some(2)
+        run(&["--row", "1;2", "-d", ";", "-E", "@1"]).stdout,
+        b"1;2\n"
     );
     let result = run(&["--help-expr"]);
     assert!(result.status.success());
@@ -517,7 +504,7 @@ fn stream_names() {
         piped(&["-E", "@__file", "-o", "stdout"], b"1\n").stdout,
         b"stdin\n"
     );
-    assert_eq!(run(&["-E", "1", "stdin", "stdin"]).status.code(), Some(2));
+    assert_eq!(piped(&["-E", "@1", "stdin"], b"x\n").stdout, b"x\n");
     let d = std::env::temp_dir().join(format!("streams-{}", std::process::id()));
     std::fs::create_dir(&d).unwrap();
     std::fs::write(d.join("stdin"), "7\n").unwrap();
@@ -621,7 +608,7 @@ fn hash_header_and_delimiter() {
         assert!(out.status.success(), "{out:?}");
         assert_eq!(out.stdout, want.as_bytes());
     }
-    let out = piped(&["--header-hash1", "-d", ",", "-E", "@x"], b"#a\nx,y\n1\n");
+    let out = piped(&["--header-hash1", "-d", ",", "-E", "@y"], b"#a\nx,y\n1\n");
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("stdin:3:"));
     assert_eq!(
@@ -654,4 +641,38 @@ fn metadata_headers() {
         b"a\nb\n"
     );
     assert_eq!(piped(&["--header-hash", "-E", "@1"], b"x\n").stdout, b"x\n");
+}
+
+#[test_case::test_case(&["-E","@0"], b"a\tb\nc\n", b"a\tb\nc\n" ; "whole rows")]
+#[test_case::test_case(&["-HaE","@x"], b"x\tx\na\tb\n", b"x\tx\tx\na\tb\ta\n" ; "duplicate labels")]
+#[test_case::test_case(&["-HE","[]"], b"x\na\n", b"\n[]\n" ; "empty labels")]
+#[test_case::test_case(&["-ma","-E","''"], b"a\n", b"a\n" ; "empty extension")]
+#[test_case::test_case(&["--line-buffered","-me","-E","@1"], b"\xff\n", b"\xef\xbf\xbd\n" ; "lossy field")]
+#[test_case::test_case(&["-HE","@2"], b"x\na\tb\n", b"@2\nb\n" ; "extra column")]
+#[test_case::test_case(&["-E","default(@__sum,0)+@1 as @__sum"], b"1\n2\tx\n3\n", b"1\n3\n6\n" ; "resize keeps state")]
+fn tva_rows(args: &[&str], data: &[u8], expected: &[u8]) {
+    let out = piped(args, data);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, expected);
+}
+
+#[test_case::test_case(&["-E","[@__index,@__file]"],"null\tnull\n"; "empty globals")]
+#[test_case::test_case(&["-E","@1","-F","missing","-r","a","-n","x,y","missing.tsv"],"a\n"; "precedence")]
+#[test_case::test_case(&["-mf","-E","true"],"\n"; "empty filter")]
+#[test_case::test_case(&["-mu","-E","1 as @x"],"1\n"; "empty mutate")]
+#[test_case::test_case(&["-ms","-E","null"],""; "skip null")]
+fn tva_options(args: &[&str], expected: &str) {
+    let out = run(args);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, expected.as_bytes());
+}
+
+#[test]
+fn header_help() {
+    let out = run(&["--help-headers"]);
+    assert!(out.status.success());
+    let help = String::from_utf8(out.stdout).unwrap();
+    for flag in ["--header-lines", "--header-hash", "--header-hash1", "-H"] {
+        assert!(help.contains(flag));
+    }
 }

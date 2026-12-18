@@ -3,7 +3,7 @@ mod output;
 mod table;
 use helix_expr::{
     Error, Value, parse_with_registry,
-    standard::{self, Channel, Environment},
+    standard::{self, Environment},
 };
 use output::Output;
 use std::path::{Path, PathBuf};
@@ -31,26 +31,27 @@ fn diagnostic(error: Error) -> String {
     )
 }
 
-fn evaluate(source: &str, skip: bool, output: &mut Output<'_>) -> Result<(), String> {
+fn evaluate(source: &str, mode: &str, output: &mut Output<'_>) -> Result<(), String> {
     let program = parse_with_registry(source, standard::arity)
-        .and_then(|expr| expr.bind(&[]))
+        .and_then(|expr| expr.bind_row(&[], &["__index", "__file"]))
         .map_err(diagnostic)?;
 
     let result = {
-        let mut env = Environment::new(VERSION, |channel, line| match channel {
-            Channel::Stdout => output
-                .open()
-                .map_err(io::Error::other)?
-                .write_all(line.as_bytes()),
-            Channel::Stderr => io::stderr().lock().write_all(line.as_bytes()),
-        });
+        let mut env = Environment::native(VERSION);
         program
-            .eval_with(&[], &mut |name, args| env.call(name, args))
+            .eval_with(
+                &[Value::Text("".into()), Value::Null, Value::Null],
+                &mut |name, args| env.call(name, args),
+            )
             .map_err(diagnostic)?
     };
-    if !skip || !result.is_null() {
+    if mode == "filter" {
+        if result.as_bool() {
+            output.line(b"\n")?;
+        }
+    } else if mode != "skip-null" || !result.is_null() {
         let row = render(&result)?.join("\t");
-        writeln!(output.open()?, "{row}").map_err(|e| e.to_string())?;
+        output.line(format!("{row}\n").as_bytes())?;
     }
     output.open()?.flush().map_err(|e| e.to_string())
 }
@@ -78,23 +79,24 @@ fn run() -> Result<(), (u8, String)> {
     use clap::{Arg, ArgAction, ArgGroup, Command};
     let mut cmd=Command::new("hxe").version(VERSION)
  .about("Evaluate a trusted expression once or per record. Use stdin for standard input.")
- .after_long_help("Examples:\n  hxe -E '2 + 3'\n  hxe -HaE '@price * @qty as @total' sales.tsv")
+ .after_long_help("Examples:\n  hxe -E '2 + 3'\n  hxe -HaE '@price * @qty as @total' sales.tsv\n  hxe -fE '@2 > 5' stdin\n  hxe -m e -E '@0' -r a,b\n-E takes precedence over -F. Inline rows take precedence over files.\nModes: e eval, f filter, a extend, u mutate, s skip-null. See --help-headers and --help-expr.")
  .arg(Arg::new("expr").short('E').long("expr").allow_hyphen_values(true).help("Evaluate an expression"))
  .arg(Arg::new("script").short('F').long("expr-file").value_parser(clap::value_parser!(PathBuf)).help("Read a UTF-8 script"))
  .arg(Arg::new("syntax").long("help-expr").action(ArgAction::SetTrue).exclusive(true).help("Show expression syntax"))
- .group(ArgGroup::new("source").args(["expr","script","syntax"]).multiple(false))
+ .arg(Arg::new("help-headers").long("help-headers").exclusive(true).action(ArgAction::SetTrue).help("Explain header handling"))
+ .arg(Arg::new("line-buffered").long("line-buffered").action(ArgAction::SetTrue).conflicts_with("check").help("Flush after each output line"))
  .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","headers","delimiter","dest","output-mode"]).help("Check syntax and function arity without running"))
  .arg(Arg::new("files").num_args(0..).help("Script when -E/-F is absent, then data files (.gz supported) or stdin"))
  .group(ArgGroup::new("headers").args(["header","hash1","hash","lines"]).multiple(false))
- .arg(Arg::new("hash").long("header-hash").action(ArgAction::SetTrue).requires("files").help("Treat leading # lines as metadata"))
- .arg(Arg::new("lines").long("header-lines").value_name("N").requires("files").value_parser(clap::value_parser!(usize)).help("Treat the first N lines as metadata"))
- .arg(Arg::new("hash1").long("header-hash1").action(ArgAction::SetTrue).requires("files").help("Skip leading # comments and use the next line as column names"))
- .arg(Arg::new("header").short('H').long("header").action(ArgAction::SetTrue).requires("files").help("Read column names from each file"))
- .arg(Arg::new("delimiter").short('d').long("delimiter").requires("files").help("ASCII field separator (default TAB, also accepts \\t)"))
- .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).conflicts_with_all(["headers","delimiter"]).help("Comma-separated inline row (repeatable)"))
- .arg(Arg::new("names").short('n').long("colnames").requires("row").help("Comma-separated inline column names"))
- .arg(Arg::new("dest").short('o').long("outfile").value_parser(clap::value_parser!(PathBuf)).help("Write results and print output here (default stdout)"))
- .arg(Arg::new("mode").short('m').long("mode").value_parser(["eval","filter","extend","mutate","skip-null"]).help("Output mode (default eval)"))
+ .arg(Arg::new("hash").long("header-hash").action(ArgAction::SetTrue).help("Treat leading # lines as metadata"))
+ .arg(Arg::new("lines").long("header-lines").value_name("N").value_parser(clap::value_parser!(usize)).help("Treat the first N lines as metadata"))
+ .arg(Arg::new("hash1").long("header-hash1").action(ArgAction::SetTrue).help("Skip leading # comments and use the next line as column names"))
+ .arg(Arg::new("header").short('H').long("header").action(ArgAction::SetTrue).help("Read column names from each file"))
+ .arg(Arg::new("delimiter").short('d').long("delimiter").help("ASCII field separator (default TAB, also accepts \\t)"))
+ .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).help("Comma-separated inline row (repeatable)"))
+ .arg(Arg::new("names").short('n').long("colnames").help("Comma-separated inline column names"))
+ .arg(Arg::new("dest").short('o').long("outfile").value_parser(clap::value_parser!(PathBuf)).help("Write results here (print stays on stdout) (default stdout)"))
+ .arg(Arg::new("mode").short('m').long("mode").value_parser(["eval","filter","extend","mutate","skip-null","e","f","a","u","s"]).help("Output mode (default eval)"))
  .group(ArgGroup::new("output-mode").args(["mode","filter","extend","mutate","skip-null"]).multiple(false));
     let switches = [
         ("filter", 'f', "Keep matching rows"),
@@ -111,13 +113,16 @@ fn run() -> Result<(), (u8, String)> {
         );
     }
     let mut m = cmd.get_matches();
+    if m.get_flag("help-headers") {
+        return writeln!(io::stdout().lock(),"Choose one header mode per command:\n  -H, --header      First line names the columns.\n  --header-hash1    Skip leading # comments, then read names.\n  --header-hash     Preserve leading # metadata.\n  --header-lines N  Preserve N metadata lines.\nRead headers per file and output once. Duplicate names resolve to the first occurrence. Filter, extend and mutate restore the first file’s column order.").map_err(|e|(1,e.to_string()));
+    }
     if m.get_flag("syntax") {
         return writeln!(io::stdout().lock(), "{SYNTAX}")
             .map_err(|e| (1, e.to_string()));
     }
-    let mode = m
-        .get_one::<String>("mode")
-        .map(String::as_str)
+    let mode = match m
+        .remove_one::<String>("mode")
+        .as_deref()
         .or_else(|| {
             switches
                 .iter()
@@ -125,7 +130,14 @@ fn run() -> Result<(), (u8, String)> {
                 .map(|s| s.0)
         })
         .unwrap_or("eval")
-        .to_owned();
+    {
+        "e" | "eval" => "eval",
+        "a" | "extend" => "extend",
+        "f" | "filter" => "filter",
+        "s" | "skip-null" => "skip-null",
+        "u" | "mutate" => "mutate",
+        _ => unreachable!(),
+    };
     let delim = match m.get_one::<String>("delimiter") {
         None => None,
         Some(d) if d == r"\t" => Some(b'\t'),
@@ -152,8 +164,11 @@ fn run() -> Result<(), (u8, String)> {
         },
         delim,
     };
-    let mut script = m.remove_one::<PathBuf>("script");
-    if script.is_none() && !m.contains_id("expr") {
+    let explicit_script = m.remove_one::<PathBuf>("script");
+    let mut script = explicit_script.clone();
+    if m.contains_id("expr") {
+        script = None;
+    } else if script.is_none() {
         if input.files.is_empty() {
             return Err((2, "Expected an expression or script".into()));
         }
@@ -165,24 +180,18 @@ fn run() -> Result<(), (u8, String)> {
     {
         return Err((2, "Expected a script file, not stdin".into()));
     }
-    if !input.files.is_empty() && (!input.rows.is_empty() || m.get_flag("check")) {
-        return Err((2, "Unexpected data files with --row or --check".into()));
+    if !input.files.is_empty() && m.get_flag("check") {
+        return Err((2, "Unexpected data files with --check".into()));
     }
     if input.files.iter().any(|file| file == "-") {
         return Err((2, "Use stdin for standard input".into()));
     }
+    if input.rows.is_empty() {
+        input.names = None;
+    } else {
+        input.header = None;
+    }
     let single = input.files.is_empty() && input.rows.is_empty();
-    if single
-        && (input.header.is_some()
-            || input.delim.is_some()
-            || !matches!(mode.as_str(), "eval" | "skip-null"))
-    {
-        return Err((2, format!("{mode} requires input")));
-    }
-    if input.files.iter().filter(|s| *s == "stdin").count() > 1 {
-        return Err((2, "Repeated stdin".into()));
-    }
-
     let dest = m.remove_one::<PathBuf>("dest");
     if dest.as_ref().is_some_and(|p| p.as_os_str() == "-") {
         return Err((2, "Use stdout for standard output".into()));
@@ -204,16 +213,24 @@ fn run() -> Result<(), (u8, String)> {
         .iter()
         .filter(|s| *s != "stdin")
         .map(Path::new)
-        .chain(script.as_deref())
+        .chain(script.as_deref().or(explicit_script.as_deref()))
         .collect();
-    let mut output = Output::new(dest.as_deref(), sources);
+    let mut output = Output::new(dest.as_deref(), sources, m.get_flag("line-buffered"));
     output
         .check_sources()
         .map_err(|e| (if output.conflict { 2 } else { 1 }, e.to_string()))?;
     let result = if single {
-        evaluate(&text, mode == "skip-null", &mut output)
+        if mode == "mutate"
+            && helix_expr::ast::parse(&text)
+                .map_err(|e| (1, diagnostic(e)))?
+                .get_mutate_target()
+                .is_none()
+        {
+            return Err((1, "Expected final as @column binding".into()));
+        }
+        evaluate(&text, mode, &mut output)
     } else {
-        table::execute(&input, &text, &mode, &mut output)
+        table::execute(&input, &text, mode, &mut output)
     };
     result.map_err(|e| (if output.conflict { 2 } else { 1 }, e))
 }

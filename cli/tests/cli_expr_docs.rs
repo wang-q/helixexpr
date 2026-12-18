@@ -220,14 +220,7 @@ fn test_variable_column_reference(expr: &str, expected: &str) {
 
 #[test]
 fn test_variable_column_entire_row() {
-    let (stdout, _) = run(&[
-        "--colnames",
-        "a,b,c",
-        "--row",
-        "1,2,3",
-        "-E",
-        "split(@0,'\t')",
-    ]);
+    let (stdout, _) = run(&["--colnames", "a,b,c", "--row", "1,2,3", "-E", "@0"]);
     assert!(
         stdout.contains("1") && stdout.contains("2"),
         "Expected row content for @0, got: {}",

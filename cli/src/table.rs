@@ -31,17 +31,21 @@ fn write_line(
         bytes.extend_from_slice(f)
     }
     bytes.push(b'\n');
-    out.open()?.write_all(bytes).map_err(|e| e.to_string())
+    out.line(bytes)
 }
 
-fn columns(names: &[String]) -> Result<HashMap<&str, usize>, String> {
-    let mut map = HashMap::with_capacity(names.len());
-    for (i, name) in names.iter().enumerate() {
-        if map.insert(name.as_str(), i).is_some() {
-            return Err("Duplicate column name".into());
-        }
+// Match each occurrence once, including duplicate labels (TVA expr).
+fn reorder(first: &[String], names: &[String]) -> Result<Vec<usize>, String> {
+    let mut positions = HashMap::new();
+    for (i, key) in names.iter().enumerate().rev() {
+        positions.entry(key).or_insert_with(Vec::new).push(i);
     }
-    Ok(map)
+    first
+        .iter()
+        .map(|key| positions.get_mut(key)?.pop())
+        .collect::<Option<Vec<_>>>()
+        .filter(|v| v.len() == names.len())
+        .ok_or_else(|| "Incompatible header".into())
 }
 
 fn raw_reader(file: &str) -> io::Result<Box<dyn Read>> {
@@ -68,14 +72,14 @@ pub fn execute(
         Some(helixtsv::HeaderMode::FirstLine | helixtsv::HeaderMode::HashLines1)
     );
     let mut metadata_written = false;
-    let tree = (named_header || mode == "mutate")
-        .then(|| ast::parse(source))
-        .transpose()
-        .map_err(diagnostic)?;
+    let tree = ast::parse(source).map_err(diagnostic)?;
+    let whole = matches!(
+        tree.last_expr(),
+        ast::Expr::ColumnRef(ast::ColumnRef::WholeRow)
+    );
     let mutation = if mode == "mutate" {
         let name = tree
-            .as_ref()
-            .and_then(ast::Expr::get_mutate_target)
+            .get_mutate_target()
             .ok_or("Expected final as @column binding")?;
         if !named_header && input.names.is_none() {
             return Err("Expected named input".into());
@@ -88,7 +92,7 @@ pub fn execute(
 
     let mut index = 0;
     let mut first: Vec<String> = vec![];
-    let mut expected = None;
+
     let mut buffer = Vec::new();
     let delimiter = input.delim.unwrap_or(b'\t');
     let inline = !input.rows.is_empty();
@@ -96,6 +100,7 @@ pub fn execute(
         .files
         .iter()
         .map(String::as_str)
+        .filter(|_| !inline)
         .chain(inline.then_some("<inline>"));
     for file in files {
         let mut reader = if inline {
@@ -121,19 +126,22 @@ pub fn execute(
                 header = Some(names.to_vec());
             } else if !metadata_written && let Some(info) = info {
                 for bytes in info.lines() {
-                    let writer = dest.open()?;
-                    writer
-                        .write_all(bytes)
-                        .and_then(|_| writer.write_all(b"\n"))
-                        .map_err(|e| e.to_string())?;
+                    buffer.clear();
+                    buffer.extend_from_slice(bytes);
+                    buffer.push(b'\n');
+                    dest.line(&buffer)?;
                 }
                 metadata_written = !info.lines().is_empty();
             }
         }
         let mut width = None;
-        let mut order = vec![];
+        let mut order = None;
+        let mut names: Vec<String> = input
+            .names
+            .as_deref()
+            .map(|s| s.split(',').map(|v| v.trim().to_owned()).collect())
+            .unwrap_or_default();
         let mut target = None;
-
         loop {
             line += 1;
             let row;
@@ -155,97 +163,86 @@ pub fn execute(
                 r.iter().collect()
             };
             let mut process = || -> Result<(), String> {
-                if width.is_none() {
-                    let named = named_header || input.names.is_some();
-                    let names: Vec<String> = if named_header {
-                        fields
-                            .iter()
-                            .map(|f| {
-                                std::str::from_utf8(f)
-                                    .map(String::from)
-                                    .map_err(|_| "Invalid UTF-8 header".to_string())
-                            })
-                            .collect::<Result<_, _>>()?
-                    } else if let Some(ref s) = input.names {
-                        s.split(',').map(|v| v.trim().to_owned()).collect()
-                    } else {
-                        vec![String::new(); fields.len()]
-                    };
-                    let positions = if named {
-                        columns(&names)?
-                    } else {
-                        HashMap::new()
-                    };
-                    width = Some(names.len());
+                if names_line.is_some() {
+                    names = fields
+                        .iter()
+                        .map(|f| String::from_utf8_lossy(f).into_owned())
+                        .collect();
+                    let keep = matches!(mode, "extend" | "filter" | "mutate");
                     if let Some(name) = &mutation {
                         target = Some(
-                            positions
-                                .get(name.as_str())
-                                .copied()
+                            names
+                                .iter()
+                                .position(|v| v == name)
                                 .ok_or("Unknown mutation target")?,
                         );
                     }
-                    let refs = names.iter().map(String::as_str).collect::<Vec<_>>();
-                    if let Some(s) = &mut session {
-                        s.rebind(&refs).map_err(diagnostic)?
-                    } else {
-                        session =
-                            Some(Session::new(&expr, &refs, &[]).map_err(diagnostic)?)
-                    }
-                    order = (0..names.len()).collect();
-                    if named_header {
-                        let keep = matches!(mode, "extend" | "filter" | "mutate");
-                        if first.is_empty() {
-                            first = names.clone();
-                            let mut labels = if keep { names.clone() } else { vec![] };
-                            if !matches!(mode, "filter" | "mutate") {
-                                let tree = tree.as_ref().expect("header expression");
-                                let mut added = tree.header_names(&names);
-                                if added.is_empty() {
-                                    added.push(tree.header_name(&names))
-                                }
-                                expected = Some(added.len());
-                                labels.extend(added);
-                            }
-                            columns(&labels)?;
-                            write_line(
-                                &mut buffer,
-                                dest,
-                                &labels.iter().map(String::as_bytes).collect::<Vec<_>>(),
-                            )?;
-                        } else if keep {
-                            if names.len() != first.len() {
-                                return Err("Incompatible header".into());
-                            }
-                            for (slot, name) in order.iter_mut().zip(&first) {
-                                *slot = positions
-                                    .get(name.as_str())
-                                    .copied()
-                                    .ok_or("Incompatible header")?
-                            }
+                    if first.is_empty() {
+                        let mut labels = if keep { names.clone() } else { vec![] };
+                        if !matches!(mode, "filter" | "mutate") {
+                            labels.extend(tree.header_names(&names));
                         }
-                        return Ok(());
+                        write_line(
+                            &mut buffer,
+                            dest,
+                            &labels.iter().map(String::as_bytes).collect::<Vec<_>>(),
+                        )?;
+                        first = names.clone();
+                    } else if keep && first != names {
+                        order = Some(reorder(&first, &names)?);
                     }
+                    return Ok(());
                 }
                 if width != Some(fields.len()) {
-                    return Err("Unexpected field count".into());
+                    if inline && let Some(name) = &mutation {
+                        target = Some(
+                            names
+                                .iter()
+                                .position(|v| v == name)
+                                .ok_or("Unknown mutation target")?,
+                        );
+                    }
+                    let mut refs: Vec<_> = names
+                        .iter()
+                        .take(fields.len())
+                        .map(String::as_str)
+                        .collect();
+                    refs.resize(fields.len(), "");
+                    if let Some(s) = &mut session {
+                        s.rebind(&refs).map_err(diagnostic)?;
+                    } else {
+                        session =
+                            Some(Session::new(&expr, &refs, &[]).map_err(diagnostic)?);
+                    }
+                    width = Some(fields.len());
                 }
                 index += 1;
 
                 let value = {
-                    let mut env = Environment::new(VERSION, |ch, msg| match ch {
-                        Channel::Stdout => dest
-                            .open()
-                            .map_err(io::Error::other)?
-                            .write_all(msg.as_bytes()),
-                        Channel::Stderr => io::stderr().lock().write_all(msg.as_bytes()),
-                    });
+                    let mut env = Environment::native(VERSION);
+                    let decoded;
+                    let views;
+                    let input_fields =
+                        if fields.iter().all(|f| std::str::from_utf8(f).is_ok()) {
+                            fields.as_slice()
+                        } else {
+                            decoded = fields
+                                .iter()
+                                .map(|f| String::from_utf8_lossy(f))
+                                .collect::<Vec<_>>();
+                            views =
+                                decoded.iter().map(|s| s.as_bytes()).collect::<Vec<_>>();
+                            &views
+                        };
                     session
                         .as_mut()
                         .unwrap()
-                        .eval_fields_with(&fields, index, file, &mut |name, args| {
-                            env.call(name, args)
-                        })
+                        .eval_fields_with(
+                            input_fields,
+                            index,
+                            file,
+                            &mut |name, args| env.call(name, args),
+                        )
                         .map_err(diagnostic)?
                 };
                 if mode == "skip-null" && value.is_null()
@@ -260,28 +257,46 @@ pub fn execute(
                     String::new()
                 };
                 if matches!(mode, "filter" | "mutate" | "extend") {
-                    for &i in &order {
+                    if order.as_ref().is_some_and(|o| o.len() != fields.len()) {
+                        return Err("Row width differs from reordered header".into());
+                    }
+                    if !inline && target.is_some_and(|i| i >= fields.len()) {
+                        return Err("Missing mutation field".into());
+                    }
+                    for j in 0..fields.len() {
+                        let i = order.as_ref().map_or(j, |o| o[j]);
                         output.push(if target == Some(i) {
                             replacement.as_bytes()
                         } else {
                             fields[i]
-                        })
+                        });
                     }
                 }
                 let rendered;
                 if !matches!(mode, "filter" | "mutate") {
-                    rendered = render(&value)?;
-                    if expected.is_some_and(|n| n != rendered.len()) {
-                        return Err("Unexpected output width".into());
+                    rendered = if whole {
+                        value
+                            .expression_text()
+                            .map_err(|e| format!("{e:?}"))?
+                            .split('\t')
+                            .map(String::from)
+                            .collect()
+                    } else {
+                        render(&value)?
+                    };
+                    if !(mode == "extend"
+                        && rendered.len() == 1
+                        && rendered[0].is_empty())
+                    {
+                        output.extend(rendered.iter().map(String::as_bytes));
                     }
-                    output.extend(rendered.iter().map(String::as_bytes));
                 }
                 write_line(&mut buffer, dest, &output)
             };
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
         }
     }
-    if mutation.is_some() && session.is_none() {
+    if mutation.is_some() && session.is_none() && first.is_empty() {
         return Err("Missing header for mutation target".into());
     }
     dest.open()?.flush().map_err(|e| e.to_string())

@@ -8,17 +8,32 @@ pub struct Output<'a> {
     path: Option<&'a Path>,
     sources: Vec<&'a Path>,
     pub conflict: bool,
+    line_buffered: bool,
     writer: Option<Box<dyn Write>>,
 }
 
 impl<'a> Output<'a> {
-    pub fn new(path: Option<&'a Path>, sources: Vec<&'a Path>) -> Self {
+    pub fn new(
+        path: Option<&'a Path>,
+        sources: Vec<&'a Path>,
+        line_buffered: bool,
+    ) -> Self {
         Self {
             path,
             sources,
             conflict: false,
+            line_buffered,
             writer: None,
         }
+    }
+    pub fn line(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let flush = self.line_buffered;
+        let writer = self.open()?;
+        writer.write_all(bytes).map_err(|e| e.to_string())?;
+        if flush {
+            writer.flush().map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
     pub fn open(&mut self) -> Result<&mut Box<dyn Write>, String> {
         if self.writer.is_none() {
