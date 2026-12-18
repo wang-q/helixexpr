@@ -21,6 +21,8 @@ mod format;
 mod logic;
 #[path = "perl/order.rs"]
 mod order;
+#[path = "perl/ranges.rs"]
+mod ranges;
 #[path = "perl/regex.rs"]
 mod regex;
 #[path = "perl/text.rs"]
