@@ -89,6 +89,15 @@ fn key(v: &Value) -> Key<'_> {
     }
 }
 
+// tva dispatches non-list arguments to the text variants of sequence functions.
+fn sequence_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
+    match v {
+        Null => Ok("null".into()),
+        Text(s) => Ok(s.as_str().into()),
+        _ => Ok(text(v)?.into()),
+    }
+}
+
 fn text(v: &Value) -> Result<String, Kind> {
     Ok(match v {
         DateTime(dt) => dt.to_rfc3339(),
@@ -298,11 +307,22 @@ fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
     })
 }
 
+pub(super) fn position(value: &Value) -> Result<i64, Kind> {
+    match value {
+        Int(n) => Ok(*n),
+        Float(_) => match convert("round", value)? {
+            Int(n) => Ok(n),
+            _ => unreachable!(),
+        },
+        _ => Err(Kind::Type),
+    }
+}
+
 fn range(args: &[Value], budget: &mut usize) -> Result<Value, Kind> {
     let (start, end, step) = match args {
-        [Int(end)] => (0, *end, 1),
-        [Int(start), Int(end)] => (*start, *end, 1),
-        [Int(start), Int(end), Int(step)] => (*start, *end, *step),
+        [end] => (0, position(end)?, 1),
+        [start, end] => (position(start)?, position(end)?, 1),
+        [start, end, step] => (position(start)?, position(end)?, position(step)?),
         _ => return Err(Kind::Type),
     };
     if step == 0 {
@@ -333,7 +353,14 @@ pub(super) fn apply(
             return super::transform::apply(name, args, budget);
         }
         ("range", _) => return range(args, budget),
-        ("upper" | "lower" | "trim", [Text(s)]) => {
+        (
+            "upper" | "lower" | "trim" | "first" | "last" | "sort" | "reverse"
+            | "unique" | "flatten" | "join" | "slice" | "nth" | "replace_nth"
+            | "grouped",
+            [Null, ..],
+        ) => return Ok(Null),
+        ("upper" | "lower" | "trim", [v]) => {
+            let s = sequence_text(v)?;
             let out = match name {
                 "upper" => s.to_uppercase(),
                 "lower" => s.to_lowercase(),
@@ -399,32 +426,41 @@ pub(super) fn apply(
         }
         ("-", [Int(n)]) => return n.checked_neg().map(Int).ok_or(Kind::Overflow),
         ("-", [Float(n)]) => return Ok(Float(-n)),
-        ("sqrt", [Null]) => return Ok(Null),
-        ("sqrt", [v]) => {
-            let n = number(&scalar(v)?)?;
-            return if n < 0.0 {
-                Err(Kind::Domain)
-            } else {
-                finite(n.sqrt())
-            };
+        (
+            "sqrt" | "sin" | "sin_rad" | "sin_deg" | "cos" | "tan" | "exp" | "ln"
+            | "log10",
+            [v],
+        ) => {
+            if *v == Null {
+                return Ok(Null);
+            }
+            let x = number(&scalar(v)?)?;
+            return finite(match name {
+                "sqrt" if x < 0.0 => return Err(Kind::Domain),
+                "sqrt" => x.sqrt(),
+                "sin" | "sin_rad" => x.sin(),
+                "sin_deg" => x.to_radians().sin(),
+                "cos" => x.cos(),
+                "tan" => x.tan(),
+                "exp" => x.exp(),
+                "ln" | "log10" if x <= 0.0 => return Err(Kind::Domain),
+                "ln" => x.ln(),
+                "log10" => x.log10(),
+                _ => unreachable!(),
+            });
         }
-        ("sin_deg", [v]) => return finite(number(v)?.to_radians().sin()),
         ("int" | "float" | "ceil" | "floor" | "round", [v]) => return convert(name, v),
         ("default", [v, fallback]) => {
             return Ok(if truthy(v) { v } else { fallback }.clone());
         }
-        ("pow", [a, b]) => return power(&Float(number(a)?), b),
-        ("cos", [v]) => return finite(number(v)?.cos()),
-        ("tan", [v]) => return finite(number(v)?.tan()),
-        ("exp", [v]) => return finite(number(v)?.exp()),
-        ("ln" | "log10", [v]) => {
-            let x = number(v)?;
-            if x <= 0.0 {
-                return Err(Kind::Domain);
+        ("pow", [Null, _]) => return Ok(Null),
+        ("pow", [a, b]) => {
+            let base = number(&scalar(a)?)?;
+            if *b == Null {
+                return Ok(Null);
             }
-            return finite(if name == "ln" { x.ln() } else { x.log10() });
+            return power(&Float(base), &scalar(b)?);
         }
-        ("sin" | "sin_rad", [v]) => return finite(number(v)?.sin()),
         ("count" | "len", [List(v)]) => return Ok(Int(v.len() as i64)),
         ("type", [v]) => {
             return Ok(Text(
@@ -462,7 +498,11 @@ pub(super) fn apply(
             let target = key(v);
             return Ok(Bool(items.iter().any(|item| key(item) == target)));
         }
-        ("contains", [Text(s), Text(part)]) => return Ok(Bool(s.contains(part))),
+        ("contains", [s, part]) => {
+            return Ok(Bool(
+                sequence_text(s)?.contains(sequence_text(part)?.as_ref()),
+            ));
+        }
         ("starts_with", [Text(s), Text(part)]) => return Ok(Bool(s.starts_with(part))),
         ("ends_with", [Text(s), Text(part)]) => return Ok(Bool(s.ends_with(part))),
         ("wordcount", [Text(s)]) => return Ok(Int(s.split_whitespace().count() as i64)),
@@ -474,16 +514,17 @@ pub(super) fn apply(
             let len = usize::try_from(*len).unwrap_or(usize::MAX);
             return Ok(Text(s.chars().skip(start).take(len).collect()));
         }
-        ("truncate", [Text(s), Int(len), rest @ ..]) => {
+        ("truncate", [Text(s), len, rest @ ..]) => {
+            let len = position(len)?;
             let suffix = match rest {
                 [] => "...",
                 [Text(s)] => s.as_str(),
                 _ => return Err(Kind::Type),
             };
-            if *len < 0 {
+            if len < 0 {
                 return Err(Kind::Bounds);
             }
-            let len = usize::try_from(*len).unwrap_or(usize::MAX);
+            let len = usize::try_from(len).unwrap_or(usize::MAX);
             if s.chars().count() <= len {
                 return Ok(Text(s.clone()));
             }
@@ -506,12 +547,21 @@ pub(super) fn apply(
         ("contains" | "starts_with" | "ends_with" | "truncate", _) => {
             return Err(Kind::Type);
         }
-        ("len" | "char_len", [Text(v)]) => return Ok(Int(v.chars().count() as i64)),
+        ("len", [Null]) => return Ok(Int(0)),
+        ("len", [Text(v)]) => return Ok(Int(v.len() as i64)),
+        ("len", [v]) => return Ok(Int(text(v)?.len() as i64)),
+        ("char_len", [Text(v)]) => return Ok(Int(v.chars().count() as i64)),
         ("is_empty", [List(v)]) => return Ok(Bool(v.is_empty())),
         ("is_empty", [Text(v)]) => return Ok(Bool(v.is_empty())),
-        ("nth", [List(v), Int(i)]) => return Ok(item(v, *i).cloned().unwrap_or(Null)),
-        ("replace_nth", [List(v), Int(i), new]) => {
-            let i = usize::try_from(*i).map_err(|_| Kind::Bounds)?;
+        ("is_empty", [Null]) => return Ok(Bool(true)),
+        ("is_empty", [Int(_) | Float(_) | Bool(_) | DateTime(_)]) => {
+            return Ok(Bool(false));
+        }
+        ("nth", [List(v), i]) => {
+            return Ok(item(v, position(i)?).cloned().unwrap_or(Null));
+        }
+        ("replace_nth", [List(v), i, new]) => {
+            let i = usize::try_from(position(i)?).map_err(|_| Kind::Bounds)?;
             if i >= v.len() {
                 return Err(Kind::Bounds);
             }
@@ -519,8 +569,8 @@ pub(super) fn apply(
             out[i] = new.clone();
             return Ok(List(out));
         }
-        ("take" | "drop" | "grouped", [v, Int(n)]) => {
-            let n = usize::try_from((*n).max(0)).unwrap_or(usize::MAX);
+        ("take" | "drop" | "grouped", [v, n]) => {
+            let n = usize::try_from(position(n)?.max(0)).unwrap_or(usize::MAX);
             return match (name, v) {
                 ("grouped", List(items)) => {
                     let chunks = items.chunks(n.max(1));
@@ -532,12 +582,12 @@ pub(super) fn apply(
                     let (a, b) = items.split_at(n.min(items.len()));
                     Ok(List(if name == "take" { a } else { b }.to_vec()))
                 }
-                (_, Text(s)) => {
+                (_, v) => {
+                    let s = sequence_text(v)?;
                     let (a, b) =
                         s.split_at(s.char_indices().nth(n).map_or(s.len(), |x| x.0));
                     Ok(Text(if name == "take" { a } else { b }.to_owned()))
                 }
-                _ => Err(Kind::Type),
             };
         }
         ("flatten", [List(items)]) => {
@@ -550,11 +600,12 @@ pub(super) fn apply(
             }
             return Ok(List(out));
         }
-        ("concat", [Text(_), ..]) => {
+        ("concat", [v, ..]) if !matches!(v, List(_)) => {
             let mut out = String::new();
             for v in args {
-                let Text(s) = v else { return Err(Kind::Type) };
-                out.push_str(s);
+                let part = sequence_text(v)?;
+                *budget = budget.checked_sub(part.len()).ok_or(Kind::Limit)?;
+                out.push_str(&part);
             }
             return Ok(Text(out));
         }
@@ -562,7 +613,8 @@ pub(super) fn apply(
             let lists = args
                 .iter()
                 .map(|v| match v {
-                    List(xs) => Ok(xs),
+                    List(xs) => Ok(xs.as_slice()),
+                    Null => Ok(&[][..]),
                     _ => Err(Kind::Type),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -577,11 +629,11 @@ pub(super) fn apply(
                     .collect(),
             ));
         }
-        ("nth" | "take" | "drop" | "grouped", _) => return Err(Kind::Type),
+        ("nth", _) => return Err(Kind::Type),
         ("first", [List(v)]) => return Ok(v.first().cloned().unwrap_or(Null)),
         ("last", [List(v)]) => return Ok(v.last().cloned().unwrap_or(Null)),
         ("item", [List(v), Int(i)]) => return item(v, *i).cloned(),
-        ("slice", [List(items), Int(start), rest @ ..]) => {
+        ("slice", [List(items), start, rest @ ..]) => {
             let index = |i: i64| {
                 if i < 0 {
                     Err(Kind::Bounds)
@@ -589,10 +641,10 @@ pub(super) fn apply(
                     Ok(usize::try_from(i).unwrap_or(usize::MAX).min(items.len()))
                 }
             };
-            let start = index(*start)?;
+            let start = index(position(start)?)?;
             let end = match rest {
                 [] => items.len(),
-                [Int(i)] => index(*i)?,
+                [i] => index(position(i)?)?,
                 _ => return Err(Kind::Type),
             };
             return Ok(List(items[start..end.max(start)].to_vec()));

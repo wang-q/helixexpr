@@ -27,7 +27,7 @@ fn slices() {
         assert_eq!(both(src), Ok(List(expected)));
     }
     assert_eq!(both("slice([1],-1)").unwrap_err().kind, Bounds);
-    assert_eq!(both("slice([1],0.1)").unwrap_err().kind, Type);
+    assert_eq!(both("slice([1],0.1)"), Ok(List(vec![Int(1)])));
 }
 
 #[test]
@@ -160,4 +160,17 @@ fn failures_keep_the_operator_location_across_input_sources() {
             }
         }
     }
+}
+
+#[test]
+fn borrowed_nth_matches_literal_and_keeps_item_strict() {
+    let p = parse("nth(@xs,1.5)").unwrap().bind(&["xs"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.eval(&[List(vec![Int(1), Int(2), Int(3)])]), Ok(Int(3)));
+        assert_eq!(q.eval(&[Null]), Ok(Null));
+    }
+    assert_eq!(both("item([1],0.1)").unwrap_err().kind, Type);
+    assert_eq!(both("range(1e30)").unwrap_err().kind, Overflow);
+    assert_eq!(both("range(0,3,0.4)").unwrap_err().kind, Domain);
+    assert_eq!(both("take('中文',0.5)"), Ok(Text("中".into())));
 }

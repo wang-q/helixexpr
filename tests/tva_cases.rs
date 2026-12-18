@@ -13,17 +13,30 @@ fn tva_regressions() {
             result
         });
         if let Err(e) = &actual {
-            let token = match (e.kind, source.split_once('(')) {
-                (Kind::Syntax, _) => ")",
-                (_, _) if source.starts_with("strftime(x=>") => "x",
-                (_, Some((function, _))) => function,
-                _ => source
-                    .split_whitespace()
-                    .find(|s| matches!(*s, "/" | "%" | "<" | ">" | "++"))
-                    .unwrap(),
+            let span = match (e.kind, source.split_once('(')) {
+                (Kind::Syntax, _) => {
+                    let end = source.find("()=>").unwrap() + 1;
+                    end..end + 1
+                }
+                (_, Some((f, args)))
+                    if args.starts_with("x=>")
+                        || (matches!(f, "pow" | "min" | "max")
+                            && args.contains(",x=>")) =>
+                {
+                    let start = source.find("x=>").unwrap();
+                    start..start + 1
+                }
+                (_, Some((function, _))) => 0..function.len(),
+                _ => {
+                    let op = source
+                        .split_whitespace()
+                        .find(|s| matches!(*s, "/" | "%" | "<" | ">" | "++"))
+                        .unwrap();
+                    let start = source.find(op).unwrap();
+                    start..start + op.len()
+                }
             };
-            let start = source.find(token).unwrap();
-            assert_eq!(e.span, start..start + token.len(), "{source}");
+            assert_eq!(e.span, span, "{source}");
         }
         let result = actual.map_err(|e| e.kind);
         if let (Ok(Float(a)), Ok(Float(b))) = (&result, &expected) {
@@ -32,5 +45,5 @@ fn tva_regressions() {
             assert_eq!(result, expected, "{source}");
         }
     });
-    assert_eq!(count, 543);
+    assert_eq!(count, 893);
 }

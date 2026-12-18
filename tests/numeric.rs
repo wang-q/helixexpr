@@ -157,3 +157,16 @@ fn adjacent_table_positions_survive_binding() {
         }
     }
 }
+
+#[test]
+fn non_finite_table_fields_fail_before_math() {
+    for source in ["sqrt(@x)", "exp(@x)"] {
+        let p = parse(source).unwrap().bind(&["x"]).unwrap();
+        for x in [f64::INFINITY, f64::NAN] {
+            for q in [&p, &p.optimized()] {
+                assert_eq!(q.eval(&[Float(x)]).unwrap_err().kind, NonFinite);
+            }
+        }
+    }
+    assert_eq!(run("pow(-1,'9007199254740993')"), Ok(Float(-1.0)));
+}

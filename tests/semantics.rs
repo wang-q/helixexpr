@@ -98,7 +98,7 @@ fn collections() {
     assert_eq!(both("map([],x=>1/0)"), Ok(List(vec![])));
     assert_eq!(both("item(sort([3,1,2]),0)"), Ok(Int(1)));
     assert_eq!(both("count([1,2])"), Ok(Int(2)));
-    assert_eq!(both("len(\"中文\")"), Ok(Int(2)));
+    assert_eq!(both("len(\"中文\")"), Ok(Int(6)));
     assert_eq!(both("item([\"001\"],0)"), Ok(Text("001".into())));
     assert_eq!(both("item([],0)").unwrap_err().kind, Bounds);
 }
@@ -136,7 +136,7 @@ fn limits_and_boundaries() {
 fn null_is_distinct_from_zero_and_empty_text() {
     assert_eq!(both("null == null"), Ok(Bool(true)));
     assert_eq!(both("first([]) == null"), Ok(Bool(true)));
-    for expr in ["null == 0", "null == ''", "null + 1", "len(null)"] {
+    for expr in ["null == 0", "null == ''", "null + 1"] {
         assert_eq!(both(expr).unwrap_err().kind, Type, "{expr}");
     }
 }

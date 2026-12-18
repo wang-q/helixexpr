@@ -18,6 +18,10 @@ pub fn run(mut check: impl FnMut(&str, Result<Value, Kind>)) {
     dates(&mut check);
     logical(&mut check);
     conditions(&mut check);
+    text_cases(&mut check);
+    array_cases(&mut check);
+    list_operations(&mut check);
+    numeric_edges(&mut check);
 }
 
 fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
@@ -95,30 +99,30 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("pow(5, 0)", Ok(Float(1.0)));
     check("pow(0, 5)", Ok(Float(0.0)));
     check("pow(2, -1)", Ok(Float(0.5)));
-    check("pow(null, 2)", Err(Type)); // tva: Ok(Null)
-    check("pow(2, null)", Err(Type)); // tva: Ok(Null)
+    check("pow(null, 2)", Ok(Null));
+    check("pow(2, null)", Ok(Null));
     check("sin(0.0)", Ok(Float(0.0)));
     check("sin(3.141592653589793 / 2.0)", Ok(Float(1.0)));
-    check("sin(null)", Err(Type)); // tva: Ok(Null)
+    check("sin(null)", Ok(Null));
     check("cos(0.0)", Ok(Float(1.0)));
     check("cos(3.141592653589793)", Ok(Float(-1.0)));
-    check("cos(null)", Err(Type)); // tva: Ok(Null)
+    check("cos(null)", Ok(Null));
     check("tan(0.0)", Ok(Float(0.0)));
     check("tan(3.141592653589793 / 4.0)", Ok(Float(1.0)));
-    check("tan(null)", Err(Type)); // tva: Ok(Null)
+    check("tan(null)", Ok(Null));
     check("ln(1.0)", Ok(Float(0.0)));
     check("ln(2.718281828459045)", Ok(Float(1.0)));
-    check("ln(null)", Err(Type)); // tva: Ok(Null)
-    check("ln(true)", Err(Type)); // tva: Ok(Float(0.0))
+    check("ln(null)", Ok(Null));
+    check("ln(true)", Ok(Float(0.0)));
     check("log10(1.0)", Ok(Float(0.0)));
     check("log10(10.0)", Ok(Float(1.0)));
     check("log10(100.0)", Ok(Float(2.0)));
-    check("log10(null)", Err(Type)); // tva: Ok(Null)
-    check("log10(true)", Err(Type)); // tva: Ok(Float(0.0))
+    check("log10(null)", Ok(Null));
+    check("log10(true)", Ok(Float(0.0)));
     check("exp(0.0)", Ok(Float(1.0)));
     check("exp(1.0)", Ok(Float(2.718281828459045)));
-    check("exp(null)", Err(Type)); // tva: Ok(Null)
-    check("exp(true)", Err(Type)); // tva: Ok(Float(2.718281828459045))
+    check("exp(null)", Ok(Null));
+    check("exp(true)", Ok(Float(2.718281828459045)));
     check("abs(\"-42\")", Ok(Int(42)));
     check("abs(\"-3.14\")", Ok(Float(3.14)));
     check("abs(\"0\")", Ok(Int(0)));
@@ -142,13 +146,13 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 }
 
 fn strings(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
-    check("trim(null)", Err(Type)); // tva: Ok(Null)
-    check("upper(null)", Err(Type)); // tva: Ok(Null)
-    check("lower(null)", Err(Type)); // tva: Ok(Null)
-    check("trim(123)", Err(Type)); // tva: Ok(Text("123".into()))
-    check("trim(true)", Err(Type)); // tva: Ok(Text("true".into()))
-    check("upper(123)", Err(Type)); // tva: Ok(Text("123".into()))
-    check("lower(123)", Err(Type)); // tva: Ok(Text("123".into()))
+    check("trim(null)", Ok(Null));
+    check("upper(null)", Ok(Null));
+    check("lower(null)", Ok(Null));
+    check("trim(123)", Ok(Text("123".into())));
+    check("trim(true)", Ok(Text("true".into())));
+    check("upper(123)", Ok(Text("123".into())));
+    check("lower(123)", Ok(Text("123".into())));
     check("contains(\"hello world\", \"foo\")", Ok(Bool(false)));
     check("starts_with(\"hello\", \"lo\")", Ok(Bool(false)));
     check("ends_with(\"hello\", \"he\")", Ok(Bool(false)));
@@ -160,9 +164,9 @@ fn strings(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("len(\"hello\")", Ok(Int(5)));
     check("is_empty(\"\")", Ok(Bool(true)));
     check("is_empty(\"hello\")", Ok(Bool(false)));
-    check("is_empty(null)", Err(Type)); // tva: Ok(Bool(true))
-    check("is_empty(123)", Err(Type)); // tva: Ok(Bool(false))
-    check("is_empty(true)", Err(Type)); // tva: Ok(Bool(false))
+    check("is_empty(null)", Ok(Bool(true)));
+    check("is_empty(123)", Ok(Bool(false)));
+    check("is_empty(true)", Ok(Bool(false)));
     check("take(\"hello\", 2)", Ok(Text("he".into())));
     check("take(\"hello\", 10)", Ok(Text("hello".into())));
     check("take(\"hello\", 0)", Ok(Text("".into())));
@@ -246,25 +250,25 @@ fn fold(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 
 fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("first([])", Ok(Null));
-    check("first(null)", Err(Type)); // tva: Ok(Null)
+    check("first(null)", Ok(Null));
     check("first(42)", Err(Type));
     check("last([])", Ok(Null));
-    check("last(null)", Err(Type)); // tva: Ok(Null)
+    check("last(null)", Ok(Null));
     check("last(42)", Err(Type));
     check("sort([])", Ok(List(vec![])));
-    check("sort(null)", Err(Type)); // tva: Ok(Null)
+    check("sort(null)", Ok(Null));
     check("sort(42)", Err(Type));
     check("unique([])", Ok(List(vec![])));
-    check("unique(null)", Err(Type)); // tva: Ok(Null)
+    check("unique(null)", Ok(Null));
     check("unique(42)", Err(Type));
     check("slice([],0)", Ok(List(vec![])));
-    check("slice(null,0)", Err(Type)); // tva: Ok(Null)
+    check("slice(null,0)", Ok(Null));
     check("slice(42,0)", Err(Type));
-    check("reverse(null)", Err(Type)); // tva: Ok(Null)
+    check("reverse(null)", Ok(Null));
     check("reverse(42)", Err(Type));
     check("join([],\",\")", Ok(Text("".into())));
     check("join([1],\",\")", Ok(Text("1".into())));
-    check("join(null,\",\")", Err(Type)); // tva: Ok(Null)
+    check("join(null,\",\")", Ok(Null));
     check("join(42,\",\")", Err(Type));
     check("range(0)", Ok(List(vec![])));
     check("range(-3)", Ok(List(vec![])));
@@ -285,7 +289,7 @@ fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("take_while([1,2,3],x=>@x<0)", Ok(List(vec![])));
     check("is_empty([])", Ok(Bool(true)));
     check("is_empty([1])", Ok(Bool(false)));
-    check("is_empty(null)", Err(Type)); // tva: Ok(Bool(true))
+    check("is_empty(null)", Ok(Bool(true)));
     check("take([1,2,3,4],2)", Ok(List(vec![Int(1), Int(2)])));
     check(
         "take([1,2,3,4],10)",
@@ -776,4 +780,409 @@ fn conditions(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         "filter_index([0,1,null,2],x=>@x)",
         Ok(List(vec![Int(1), Int(3)])),
     );
+}
+
+fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    for (source, out) in [
+        ("trim('  hello  ')", "hello"),
+        ("upper('hello')", "HELLO"),
+        ("lower('HELLO')", "hello"),
+        ("substr('hello world',0,5)", "hello"),
+        ("substr('hello',10,5)", ""),
+        ("substr('hello',3,10)", "lo"),
+        ("replace('hello world','world','rust')", "hello rust"),
+        ("replace('hello world','foo','bar')", "hello world"),
+        ("truncate('hello world',8)", "hello..."),
+        ("truncate('hello world',8,'>>')", "hello >>"),
+        ("truncate('hi',10)", "hi"),
+        ("truncate('hello world',8.0)", "hello..."),
+        ("truncate('hello world',8.7)", "hello ..."),
+        ("take('hello',2.5)", "hel"),
+        ("take('hello',-1)", ""),
+        ("drop('hello',2.5)", "lo"),
+        ("drop('hello',-1)", "hello"),
+        ("concat(1,2,3)", "123"),
+        ("concat('count: ',42)", "count: 42"),
+    ] {
+        check(source, Ok(Text(out.into())));
+    }
+    for (source, n) in [
+        ("len('hello')", 5),
+        ("len(null)", 0),
+        ("len(12345)", 5),
+        ("len(true)", 4),
+        ("len('中文')", 6),
+        ("wordcount('hello world foo bar')", 4),
+        ("wordcount('   multiple   spaces   ')", 2),
+        ("wordcount('')", 0),
+        ("char_len('hello')", 5),
+        ("char_len('你好世界')", 4),
+    ] {
+        check(source, Ok(Int(n)));
+    }
+    for source in [
+        "contains('hello world','world')",
+        "starts_with('hello','he')",
+        "ends_with('hello','lo')",
+    ] {
+        check(source, Ok(Bool(true)));
+    }
+    check(
+        "split('a,b,c',',')",
+        Ok(List(vec![
+            Text("a".into()),
+            Text("b".into()),
+            Text("c".into()),
+        ])),
+    );
+    check("split('',',')", Ok(List(vec![Text(String::new())])));
+    for source in [
+        "truncate('hello','5')",
+        "take('hello','2')",
+        "drop('hello','2')",
+    ] {
+        check(source, Err(Type));
+    }
+    check("fmt()", Err(Arity));
+}
+
+fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    let ints = |xs: &[i64]| List(xs.iter().copied().map(Int).collect());
+    for (source, expected) in [
+        ("replace_nth([1,2,3],1,99)", vec![1, 99, 3]),
+        ("replace_nth([1,2,3],0,100)", vec![100, 2, 3]),
+        ("replace_nth([1,2,3],2,99)", vec![1, 2, 99]),
+        ("[1,2,3] as @xs; replace_nth(@xs,0,100); @xs", vec![1, 2, 3]),
+        ("replace_nth([1,2,3],1.0,99)", vec![1, 99, 3]),
+        ("reverse([1])", vec![1]),
+        ("unique([1,1,1])", vec![1]),
+        ("unique([1,2,3])", vec![1, 2, 3]),
+        ("slice([1,2,3],2,1)", vec![]),
+        ("slice([1,2,3,4],1.2,3.7)", vec![2, 3, 4]),
+        ("range(10,0,-1)", vec![10, 9, 8, 7, 6, 5, 4, 3, 2, 1]),
+        ("range(3.7)", vec![0, 1, 2, 3]),
+        ("range(1.2,4)", vec![1, 2, 3]),
+        ("range(0,3.7)", vec![0, 1, 2, 3]),
+        ("range(0,10,2.5)", vec![0, 3, 6, 9]),
+        ("concat([1,2],[3,4])", vec![1, 2, 3, 4]),
+        ("concat([1],[2],[3])", vec![1, 2, 3]),
+        ("concat([],[])", vec![]),
+        ("concat([1,2],null,[3,4])", vec![1, 2, 3, 4]),
+        ("zip([1,2],null,[10,20])", vec![]),
+        ("filter_index([1,2,3,4,5],x=>@x%2==0)", vec![1, 3]),
+        ("filter_index([1,3,5],x=>@x%2==0)", vec![]),
+        ("flat_map([1,2],x=>@x*2)", vec![2, 4]),
+    ] {
+        check(source, Ok(ints(&expected)));
+    }
+    check(
+        "sort(['banana','apple','cherry'])",
+        Ok(List(vec![
+            Text("apple".into()),
+            Text("banana".into()),
+            Text("cherry".into()),
+        ])),
+    );
+    check(
+        "replace_nth([[1,2],[3,4]],0,[99,100])",
+        Ok(List(vec![ints(&[99, 100]), ints(&[3, 4])])),
+    );
+    check("replace_nth([1,2,3],5,99)", Err(Bounds));
+    check("nth([10,20,30],1.4)", Ok(Int(20)));
+    check("nth([10,20,30],1.7)", Ok(Int(30)));
+    for source in ["grouped([1,2,3,4],2)", "grouped([1,2,3,4],2.0)"] {
+        check(source, Ok(List(vec![ints(&[1, 2]), ints(&[3, 4])])));
+    }
+    check(
+        "grouped([1,2,3,4,5],2)",
+        Ok(List(vec![ints(&[1, 2]), ints(&[3, 4]), ints(&[5])])),
+    );
+    check(
+        "grouped([1,2,3],0)",
+        Ok(List(vec![ints(&[1]), ints(&[2]), ints(&[3])])),
+    );
+    for source in [
+        "replace_nth(null,0,99)",
+        "nth(null,1)",
+        "grouped(null,2)",
+        "filter_index(null,x=>true)",
+        "map(null,x=>@x)",
+        "filter(null,x=>true)",
+        "sort_by(null,x=>@x)",
+        "take_while(null,x=>true)",
+        "flat_map(null,x=>@x)",
+        "partition(null,x=>true)",
+        "flatten(null)",
+    ] {
+        check(source, Ok(Null));
+    }
+    check("reduce(null,42,1)", Ok(Int(42)));
+    for source in [
+        "replace_nth(42,0,99)",
+        "replace_nth([1,2],'hello',99)",
+        "nth([1,2],'hello')",
+        "slice([1,2],'hello')",
+        "slice([1,2,3],0,'hello')",
+        "grouped(123,2)",
+        "grouped([1,2],'hello')",
+        "filter_index(123,x=>true)",
+        "partition([1,2],42)",
+        "flat_map([1,2],42)",
+    ] {
+        check(source, Err(Type));
+    }
+}
+
+fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    let ints = |xs: &[i64]| List(xs.iter().copied().map(Int).collect());
+    let strings = |xs: &[&str]| List(xs.iter().map(|s| Text(s.to_string())).collect());
+    for (source, expected) in [
+        ("map([1,2,3],x=>@x*2)", vec![2, 4, 6]),
+        ("map([],x=>@x)", vec![]),
+        ("filter([1,2,3,4],x=>@x>2)", vec![3, 4]),
+        ("filter([],x=>true)", vec![]),
+        ("sort_by([-5,3,-1,4],x=>abs(@x))", vec![-1, 3, 4, -5]),
+        ("reverse([1,2,3])", vec![3, 2, 1]),
+        ("reverse([])", vec![]),
+        ("sort([3,1,2])", vec![1, 2, 3]),
+        ("unique([1,2,1,3])", vec![1, 2, 3]),
+        ("slice([1,2,3,4,5],1,3)", vec![2, 3]),
+        ("slice([1,2,3,4,5],2)", vec![3, 4, 5]),
+        ("slice([1,2,3,4,5],10)", vec![]),
+        ("range(4)", vec![0, 1, 2, 3]),
+        ("range(2,4)", vec![2, 3]),
+        ("range(0,10,3)", vec![0, 3, 6, 9]),
+        ("range(0,-5,-1)", vec![0, -1, -2, -3, -4]),
+        ("range(0,10,-1)", vec![]),
+        ("range(2.7,5.2)", vec![3, 4]),
+        ("take_while([],x=>true)", vec![]),
+        ("take_while([1,2,3],x=>true)", vec![1, 2, 3]),
+        ("take_while([1,2,5,2],x=>@x<3)", vec![1, 2]),
+        ("take([1,2,3],2.5)", vec![1, 2, 3]),
+        ("take([1,2,3],-1)", vec![]),
+        ("drop([1,2,3,4],2.5)", vec![4]),
+        ("drop([1,2,3],-1)", vec![1, 2, 3]),
+        ("flatten([[1,2],[3,4]])", vec![1, 2, 3, 4]),
+        ("flatten([[1,2],3,[4,5]])", vec![1, 2, 3, 4, 5]),
+        ("flatten([])", vec![]),
+        ("zip([],[])", vec![]),
+    ] {
+        check(source, Ok(ints(&expected)));
+    }
+    for (source, n) in [
+        ("reduce([1,2,3],0,(a,x)=>@a+@x)", 6),
+        ("reduce([2,3,4],1,(a,x)=>@a*@x)", 24),
+        ("reduce([],42,(a,x)=>@a+@x)", 42),
+        ("first([1,2,3])", 1),
+        ("last([1,2,3])", 3),
+        ("nth([10,20,30],0)", 10),
+        ("nth([10,20,30],2)", 30),
+        ("len(123)", 3),
+    ] {
+        check(source, Ok(Int(n)));
+    }
+    check("nth([10,20,30],5)", Ok(Null));
+    check(
+        "sort_by(['cherry','apple','pear'],x=>len(@x))",
+        Ok(strings(&["pear", "apple", "cherry"])),
+    );
+    check("unique(['a','b','a'])", Ok(strings(&["a", "b"])));
+    check(
+        "sort([2.5,1,1.5])",
+        Ok(List(vec![Int(1), Float(1.5), Float(2.5)])),
+    );
+    check("join(['a','b','c'],',')", Ok(Text("a,b,c".into())));
+    check("join([1,'a',true],'|')", Ok(Text("1|a|true".into())));
+    check("range(0,10,0)", Err(Domain));
+    check("reduce([1],0,x=>@x)", Err(Arity));
+    check("reduce([1,2],0,()=>42)", Err(Syntax));
+    check("zip()", Err(Arity));
+    for source in [
+        "range('hello')",
+        "reduce([1,2],0,42)",
+        "sort_by([1,2],42)",
+        "sort_by(42,x=>@x)",
+        "take_while(42,x=>true)",
+        "take_while([1,2],42)",
+        "take([1,2],'2')",
+        "drop([1,2],'2')",
+        "flatten(123)",
+        "zip(123,[])",
+        "partition(123,1)",
+        "flat_map(123,1)",
+        "sort(['10',2,'1'])",
+        "concat(123,[])",
+    ] {
+        check(source, Err(Type));
+    }
+    for input in [
+        "strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')",
+        "x=>@x",
+    ] {
+        for (f, tail) in [
+            ("join", ",','"),
+            ("first", ""),
+            ("last", ""),
+            ("reverse", ""),
+            ("sort", ""),
+            ("unique", ""),
+            ("nth", ",0"),
+            ("slice", ",0,1"),
+            ("replace_nth", ",0,99"),
+            ("range", ""),
+        ] {
+            check(&format!("{f}({input}{tail})"), Err(Type));
+        }
+    }
+    for f in ["map", "filter", "sort_by"] {
+        check(
+            &format!("{f}(strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S'),x=>@x)"),
+            Err(Type),
+        );
+    }
+    check(
+        "reduce(strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S'),0,(a,x)=>@a+@x)",
+        Err(Type),
+    );
+    for (source, expected) in [
+        ("contains([1,2,3],2)", true),
+        ("contains([1,2,3],5)", false),
+        ("contains(['a','b'],'a')", true),
+        ("contains(['a','b'],'c')", false),
+        ("contains(null,1)", false),
+        ("contains(123,1)", true),
+        ("contains(1,2)", false),
+    ] {
+        check(source, Ok(Bool(expected)));
+    }
+    for (source, out) in [
+        ("take(null,2)", "nu"),
+        ("drop(null,2)", "ll"),
+        ("take(123,2)", "12"),
+        ("drop(123,2)", "3"),
+    ] {
+        check(source, Ok(Text(out.into())));
+    }
+    for source in ["zip([1,2],['a','b'])", "zip([1,2,3],['a','b'])"] {
+        check(
+            source,
+            Ok(List(vec![
+                List(vec![Int(1), Text("a".into())]),
+                List(vec![Int(2), Text("b".into())]),
+            ])),
+        );
+    }
+    check(
+        "zip([1,2],[10,20],[100,200])",
+        Ok(List(vec![ints(&[1, 10, 100]), ints(&[2, 20, 200])])),
+    );
+    check(
+        "partition([1,2,3,4],x=>@x==2)",
+        Ok(List(vec![ints(&[2]), ints(&[1, 3, 4])])),
+    );
+}
+
+fn numeric_edges(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    let dt = "strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')";
+    for name in [
+        "abs", "round", "int", "float", "ceil", "floor", "sqrt", "sin", "cos", "tan",
+        "ln", "log10", "exp",
+    ] {
+        for input in ["[]", "[1]", dt, "x=>@x", "''"] {
+            check(&format!("{name}({input})"), Err(Type));
+        }
+    }
+    for input in ["[1]", dt, "x=>@x", "''"] {
+        check(&format!("pow({input},2)"), Err(Type));
+        check(&format!("pow(2,{input})"), Err(Type));
+    }
+    for name in ["min", "max"] {
+        check(&format!("{name}()"), Err(Arity));
+        check(&format!("{name}(null,null)"), Ok(Null));
+        for args in ["'abc',1", "'',1", "[1,2],5", "[1],[]", "x=>@x,x=>@x"] {
+            check(&format!("{name}({args})"), Err(Type));
+        }
+        check(&format!("{name}({dt},{dt})"), Err(Type));
+        check(&format!("{name}({dt},5,x=>@x)"), Err(Type));
+    }
+    check("min(null,5,[],3)", Err(Type));
+    for source in [
+        "int('  ')",
+        "int(' 42 ')",
+        "float('  ')",
+        "float('not-a-number')",
+    ] {
+        check(source, Err(Type));
+    }
+    for source in ["float('inf')", "float('-inf')", "exp(1000.0)"] {
+        check(source, Err(NonFinite));
+    }
+    for source in ["ln(0.0)", "log10(-1.0)"] {
+        check(source, Err(Domain));
+    }
+    for (source, n) in [
+        ("max('10','5')", 10),
+        ("int(9007199254740992)", 9007199254740992),
+        ("min(3,1,2)", 1),
+        ("min(10,5)", 5),
+        ("max(3,1,2)", 3),
+        ("max(10,5)", 10),
+        ("abs('0')", 0),
+        ("abs('-0')", 0),
+        ("round(2.5)", 3),
+        ("round(3.5)", 4),
+        ("round(-2.5)", -3),
+        ("round(-2.7)", -3),
+        ("round(-2.3)", -2),
+        ("round(0.0)", 0),
+        ("round(-0.0)", 0),
+        ("round('1.5e2')", 150),
+        ("int('1e5')", 100000),
+        ("int('1.5e2')", 150),
+        ("int('-42')", -42),
+        ("int('0')", 0),
+        ("ceil('1.1e2')", 110),
+        ("ceil(0.0)", 0),
+        ("ceil(-0.0)", 0),
+        ("floor('1.9e2')", 190),
+        ("floor(0.0)", 0),
+        ("floor(-0.0)", 0),
+    ] {
+        check(source, Ok(Int(n)));
+    }
+    for (source, x) in [
+        ("pow('2','3')", 8.0),
+        ("sin(3.141592653589793)", 0.0),
+        ("cos(3.141592653589793/2.0)", 0.0),
+        ("exp(0.0)", 1.0),
+        ("float('-3.14')", -3.14),
+        ("float('1e10')", 1e10),
+        ("pow(4.0,0.5)", 2.0),
+        ("pow(true,true)", 1.0),
+        ("exp(-1.0)", 0.36787944117144233),
+        ("exp(-1000.0)", 0.0),
+        ("abs('42.0')", 42.0),
+        ("abs('-1.5e10')", 1.5e10),
+        ("float('1e-5')", 1e-5),
+        ("float('-1.5e10')", -1.5e10),
+        ("float('0.0')", 0.0),
+        ("float('-0.0')", -0.0),
+        ("sqrt('1e4')", 100.0),
+        ("sqrt(1e-10)", 1e-5),
+        ("pow(5,1)", 5.0),
+        ("pow(-2,4)", 16.0),
+        ("pow(-2,3)", -8.0),
+        ("pow('1e2',2)", 10000.0),
+        ("pow(2,3)", 8.0),
+        ("sin(-3.141592653589793/2.0)", -1.0),
+        ("cos(-3.141592653589793)", -1.0),
+        ("ln(0.5)", -0.6931471805599453),
+        ("log10(0.1)", -1.0),
+        ("sin('0')", 0.0),
+        ("exp('0')", 1.0),
+        ("tan(false)", 0.0),
+        ("log10('100')", 2.0),
+    ] {
+        check(source, Ok(Float(x)));
+    }
 }

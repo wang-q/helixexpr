@@ -48,8 +48,6 @@ fn invalid_sequences() {
         ("zip([])", Arity),
         ("type()", Arity),
         ("is_numeric(1,2)", Arity),
-        ("unique(null)", Type),
-        ("contains(1,2)", Type),
         ("starts_with(1,2)", Type),
         ("ends_with(1,2)", Type),
         ("wordcount([])", Type),
@@ -68,16 +66,12 @@ fn invalid_sequences() {
         ("concat()", Arity),
         ("zip([],1)", Type),
         ("concat([],1)", Type),
-        ("take(1,2)", Type),
-        ("drop([],1.0)", Type),
         ("nth(1,2)", Type),
         ("replace_nth([],0,1)", Bounds),
-        ("grouped(null,1)", Type),
         ("filter_index([], (x,y)=>true)", Arity),
         ("flat_map([],1)", Type),
         ("range(1,2,3,4)", Arity),
         ("range(1,2,0)", Domain),
-        ("range(1.0)", Type),
         ("range(9223372036854775807)", Limit),
         ("join(range(100000),'0123456789')", Limit),
         ("join([null],',')", Type),
@@ -85,7 +79,6 @@ fn invalid_sequences() {
         ("split(1,2)", Type),
         ("join(1,2)", Type),
         ("reverse('ab')", Type),
-        ("trim(null)", Type),
     ] {
         let e = parse(s)
             .and_then(|t| t.bind(&[]))

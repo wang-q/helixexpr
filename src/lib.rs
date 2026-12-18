@@ -370,8 +370,15 @@ fn evaluate(
             .checked_sub(1)
             .ok_or_else(|| terms[args[0]].error(Kind::Limit))?;
         let i = evaluate(terms, args[1], slots, budget, host)?;
-        let (List(list), Int(index)) = (slots[slot].as_ref(), i) else {
-            return Err(t.error(Kind::Type));
+        let list = match slots[slot].as_ref() {
+            List(xs) => xs,
+            Null if name == "nth" => return Ok(Null),
+            _ => return Err(t.error(Kind::Type)),
+        };
+        let index = match i {
+            Int(n) => n,
+            _ if name == "nth" => value::position(&i).map_err(|kind| t.error(kind))?,
+            _ => return Err(t.error(Kind::Type)),
         };
         let selected = match value::item(list, index) {
             Ok(v) => v,
@@ -410,8 +417,10 @@ fn evaluate(
             evaluate(terms, body, slots, budget, host)
         }
         "reduce" => {
-            let List(items) = arg(0)? else {
-                return Err(t.error(Kind::Type));
+            let items = match arg(0)? {
+                List(items) => items,
+                Null => return arg(1),
+                _ => return Err(t.error(Kind::Type)),
             };
             let mut acc = arg(1)?;
             let Node::Lambda(slot, n, body) = terms[args[2]].node else {
@@ -429,8 +438,10 @@ fn evaluate(
         }
         "map" | "filter" | "sort_by" | "partition" | "take_while" | "filter_index"
         | "flat_map" => {
-            let List(items) = arg(0)? else {
-                return Err(t.error(Kind::Type));
+            let items = match arg(0)? {
+                List(items) => items,
+                Null => return Ok(Null),
+                _ => return Err(t.error(Kind::Type)),
             };
             let Node::Lambda(slot, n, body) = terms[args[1]].node else {
                 return Err(t.error(Kind::Type));

@@ -73,7 +73,7 @@ fn numeric_and_defaults() {
         ("exp(1000)", NonFinite, "exp"),
         ("ln(0)", Domain, "ln"),
         ("log10(-1)", Domain, "log10"),
-        ("sin('0')", Type, "sin"),
+        ("sin('invalid')", Type, "sin"),
         ("min()", Arity, "min"),
         ("default(1,1/0)", DivisionByZero, "/"),
     ] {

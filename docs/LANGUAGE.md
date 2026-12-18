@@ -72,13 +72,19 @@
 
 ### 取值和组合
 
-下标和数量用整数。下标从 0 开始，负下标也算越界。`nth` 越界返回 `null`，
+`item` 的下标必须是整数。`nth`、`replace_nth`、`slice`、`take`、`drop` 和 `grouped`
+也接受浮点下标或数量，按 `round` 取整。数字文本报 `Type`，取整超过整数范围报 `Overflow`。
+下标从 0 开始，负下标也算越界。`nth` 越界返回 `null`，
 `item` 和 `replace_nth` 越界报 `Bounds`。`replace_nth([1,2],0,3)` 返回新数组
 `[3,2]`，原数组不变。
 
 `take` 取前若干项，`drop` 去掉前若干项。负数按 0 处理，超过长度按长度处理。
-二者和 `is_empty` 同时接受数组和文本，文本按 Unicode 标量计数。
-`concat` 依次连接一个或多个数组，或一个或多个文本。混用两种类型报 `Type`。
+`take`、`drop`、`contains` 的首参为数组时按数组处理，其他标量按文本处理。
+文本截取按 Unicode 标量计数。`take(null,2)` 得 `"nu"`，`drop(null,2)` 得 `"ll"`。
+`is_empty` 对空数组、空文本及 `null` 返回真，对数字、布尔值和日期返回假。
+
+`concat` 的首参为数组时连接各数组，跳过 `null`。首参为标量时按文本拼接各标量，
+例如 `concat("count: ",42)` 得 `"count: 42"`。混用数组和非空标量报 `Type`。
 
 | 写法 | 结果 |
 | --- | --- |
@@ -94,7 +100,11 @@
 例如 `filter([0,1,null,2],x=>@x)` 得 `[1,2]`。
 `partition` 沿用 tva 的分组规则，只有返回布尔值 `true` 的元素进入第一组。
 例如 `partition([true,1,false],x=>@x)` 得 `[[true],[1,false]]`。
-上述函数传入 `null` 代替数组或文本时报 `Type`。
+
+`first`、`last`、`nth`、`replace_nth`、`slice`、`sort`、`reverse`、`unique`、`flatten`、
+`join`、`grouped` 的首参为 `null` 时返回 `null`。`map`、`filter`、`sort_by`、`partition`、
+`take_while`、`filter_index`、`flat_map` 同样返回 `null`，不调用函数体。
+`reduce` 此时返回初值。`zip` 把 `null` 当成空数组。
 
 ### 去重和查找
 
@@ -114,7 +124,7 @@
 ## 范围和文本
 
 `range(4)` 生成 `[0,1,2,3]`。`range(2,5)` 从 2 开始，`range(4,-1,-2)`
-每次减 2，得到 `[4,2,0]`。终点不计入结果。参数必须是整数，步长默认为 1。
+每次减 2，得到 `[4,2,0]`。终点不计入结果。浮点参数按 `round` 取整，步长默认为 1。
 步长为 0 报 `Domain`，方向与区间相反时返回空数组。生成的元素数超过剩余求值预算时报 `Limit`。
 
 | 写法 | 结果 |
@@ -126,14 +136,17 @@
 | `reverse([1,2,3])` | `[3,2,1]`，只反转最外层数组 |
 | `join([1,true,"x"], "-")` | `"1-true-x"`，元素为数组、记录或空值时报 `Type` |
 
-`char_len` 和文本的 `len` 都按 Unicode 标量计数。`wordcount` 按连续空白分词。
+`len` 计数组元素或文本的 UTF-8 字节，`char_len` 计 Unicode 标量。
+`len("中文")` 得 6，`char_len("中文")` 得 2。`len(null)` 得 0。
+`len`、`trim`、`upper`、`lower` 接受数字、布尔值和日期的文本形式，后三者保留空值。
+`wordcount` 按连续空白分词。
 `contains`、`starts_with` 和 `ends_with` 分别检查子串、前缀和后缀，区分大小写。
 `replace("aaa","aa","x")` 从左到右替换不重叠的匹配，得到 `"xa"`。空模式在首尾
 和相邻字符之间插入替换文本。结果超过求值预算时报 `Limit`。
 
 `substr("a中😀b",1,2)` 从下标 1 起取两个字符，得 `"中😀"`。起点超出范围时返回空文本。
 `truncate("hello world",5)` 得 `"he..."`。原文超长时才添加后缀，第三个参数可以指定后缀。
-长度包含后缀，后缀放不下时只返回完整后缀。两个函数按 Unicode 标量计数，起点和长度须为非负整数。
+长度包含后缀，后缀放不下时只返回完整后缀。两个函数按 Unicode 标量计数，`substr` 的起点和长度须为非负整数，`truncate` 的长度允许浮点数，取整后为负时报 `Bounds`。
 
 ## 数值与缺省值
 
@@ -154,6 +167,7 @@
 例如 `sum([9007199254740993,0.5,-9007199254740992])` 得 1.5。
 结果仍受双精度表示范围和舍入限制。
 
+`pow`、`exp`、`ln`、`log10` 和三角函数接受数字文本和布尔值，保留空值。
 `sin`、`cos`、`tan` 按弧度计算。`sin_rad` 等同于 `sin`，`sin_deg` 按度计算。
 `pow(2,3)` 得浮点数 8.0，`2 ** 3` 得整数 8。`exp` 计算自然指数，
 `ln` 和 `log10` 分别计算自然对数和常用对数，参数小于或等于零时报 `Domain`。
