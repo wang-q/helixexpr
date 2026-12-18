@@ -238,9 +238,10 @@ impl Expr {
     pub fn header_name(&self, headers: &[String]) -> String {
         match self.last_expr() {
             Expr::Bind { name, .. } => name.clone(),
-            Expr::ColumnRef(ColumnRef::Name(name))
-            | Expr::Variable(name)
-            | Expr::GlobalVar(name) => name.clone(),
+            Expr::Variable(name) if name.starts_with("__") => format!("@{name}"),
+            Expr::ColumnRef(ColumnRef::Name(name)) | Expr::Variable(name) => {
+                name.clone()
+            }
             Expr::ColumnRef(ColumnRef::Index(idx)) if *idx > 0 => headers
                 .get(idx - 1)
                 .cloned()

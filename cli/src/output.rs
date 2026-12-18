@@ -26,6 +26,10 @@ impl<'a> Output<'a> {
             writer: None,
         }
     }
+    pub fn is_file(&self) -> bool {
+        self.path.is_some()
+    }
+
     pub fn line(&mut self, bytes: &[u8]) -> Result<(), String> {
         let flush = self.line_buffered;
         let writer = self.open()?;
@@ -45,7 +49,7 @@ impl<'a> Output<'a> {
             } else {
                 Box::new(io::stdout().lock())
             };
-            self.writer = Some(writer);
+            self.writer = Some(Box::new(io::BufWriter::new(writer)));
         }
         Ok(self.writer.as_mut().unwrap())
     }

@@ -61,6 +61,8 @@ fn main() {
 
 宿主可调用 `Value::expression_text()`，按表达式 `str()` 的规则输出集合和标量，超限返回错误。
 
+无输入的脚本可调用 Session::eval_once_with(&expr, &mut host)。它只求值一次，不保留会话。输入含非法 UTF-8 时，hxe 先按 TVA 规则替换，再交给下述严格接口。
+
 ## 字节字段求值
 
 `Session::eval_fields` 接受按列分开的字节切片、全局行号和文件名。`eval_fields_with` 另外接受宿主回调。字段数必须等于绑定宽度。未引用的字段不解码，引用 `@0` 时逐列检查 UTF-8 并用制表符连接。

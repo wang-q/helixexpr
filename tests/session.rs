@@ -132,3 +132,19 @@ fn closures_read_the_binding_visible_at_definition() {
         }
     }
 }
+
+#[test]
+fn once_has_no_row_metadata_and_no_state_leak() {
+    let source =
+        parse("default(@__sum,0)+1 as @__sum; [@__sum,@0,@__file,@__index]").unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            Session::eval_once_with(&source, &mut |_, _| unreachable!()).unwrap(),
+            List(vec![Int(1), Text("".into()), Null, Null])
+        );
+    }
+    let missing = parse("1 + @__missing").unwrap();
+    let err = Session::eval_once_with(&missing, &mut |_, _| unreachable!()).unwrap_err();
+    assert_eq!(err.kind, Kind::UnknownName);
+    assert_eq!(err.span, 4..14);
+}

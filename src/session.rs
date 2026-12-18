@@ -15,6 +15,18 @@ pub struct Session<'s> {
 }
 
 impl<'s> Session<'s> {
+    /// Evaluate once without a record. The row is empty, both stream
+    /// identifiers and all top-level persistent targets start at null.
+    pub fn eval_once_with(
+        source: &Expression<'s>,
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
+        let session = Self::new(source, &[], &[])?;
+        let mut inputs = vec![Value::Null; session.program.arity];
+        inputs[0] = Value::Text("".into());
+        session.program.eval_with(&inputs, host)
+    }
+
     /// Seed named inputs without the @ prefix. Missing top-level targets start at null.
     pub fn new(
         source: &Expression<'s>,

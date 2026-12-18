@@ -401,17 +401,17 @@ fn test_expr_skip_null_with_rows() {
 }
 
 #[test]
-fn test_expr_skip_null_long_mode() {
+fn test_expr_skip_null_short_flag() {
     let (stdout, _) = run(&[
-        "--colnames",
+        "-n",
         "score,name",
-        "--row",
+        "-r",
         "85,Alice",
-        "--row",
+        "-r",
         "65,Bob",
-        "--row",
+        "-r",
         "90,Charlie",
-        "--mode",
+        "-m",
         "skip-null",
         "-E",
         "if(@score >= 70, @name, null)",
@@ -623,14 +623,14 @@ fn test_expr_extend_mode_list_expansion() {
 }
 
 #[test]
-fn test_expr_extend_mode_long_mode() {
+fn test_expr_extend_mode_short_flag() {
     let (stdout, _) = run(&[
-        "--colnames",
+        "-n",
         "price,qty",
-        "--row",
+        "-r",
         "100,2",
-        "--mode",
-        "extend",
+        "-m",
+        "a",
         "-E",
         "@price * @qty",
     ]);
@@ -696,14 +696,14 @@ fn test_expr_mutate_mode_with_header() {
 }
 
 #[test]
-fn test_expr_mutate_mode_long_mode() {
+fn test_expr_mutate_mode_short_flag() {
     let (stdout, _) = run(&[
-        "--colnames",
+        "-n",
         "price,qty",
-        "--row",
+        "-r",
         "100,2",
-        "--mode",
-        "mutate",
+        "-m",
+        "u",
         "-E",
         "@price * @qty as @price",
     ]);

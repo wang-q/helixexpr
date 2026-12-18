@@ -9,10 +9,10 @@ TVA 先在 83703c8 统一按表头解析字段，随后在 467f59c、e828dc8 将
 | 环节 | TVA 的做法 | hxe 的实现和验收 |
 | --- | --- | --- |
 | 参数 | header_args_with_columns 只提供能识别列名的两种模式 | 沿用 header_args 的四种互斥模式，另两种按 sort 处理元数据。沿用 get_delimiter 对文字 `\t` 的处理，同时拒绝 CR 和 LF |
-| 输入 | raw_reader 区分标准输入、普通文件和多成员 gzip | 逐文件打开，避免一次持有全部文件。仅显式 stdin 读取管道，见[决策记录](DESIGN.md#为什么显式指定-stdin) |
+| 输入 | raw_reader 区分标准输入、普通文件和多成员 gzip | 沿用 raw_input_sources，求值前打开全部输入，避免后续文件打不开时产生部分结果。仅显式 stdin 读取管道，见[决策记录](DESIGN.md#为什么显式指定-stdin) |
 | 表头 | select 使用 read_header_mode，按列名输出一次 | 直接用 HelixTSV。跳过注释和无列名的注释文件，保留数据区井号。用读取器位置标出物理行 |
 | 换文件 | select 跳过后续表头 | hxe 每个文件重新绑定。保留原字段的模式按首表顺序回写，用列名索引避免逐列线性搜索 |
-| 写出 | writer 用缓冲写出，filter 和 uniq 可逐行刷新 | 复用整行字节缓冲并检查字段后写出。保留延迟打开及显式刷新，避免额外缓冲隐藏写入错误 |
+| 写出 | writer 用缓冲写出，filter 和 uniq 可逐行刷新 | 沿用 BufWriter 和 --line-buffered，延迟打开结果文件。退出前显式刷新并检查写入错误 |
 | 错误 | 各命令向上传递 I/O 错误 | 保留文件名和行号、求值字节范围和失败前已写内容。测试同时检查退出码、标准输出和磁盘内容 |
 
 ## 对照方法
@@ -24,8 +24,27 @@ tva select --header-hash1 -f x,y data.tsv
 hxe --header-hash1 -E '[@x,@y]' data.tsv
 ```
 
-样例应使用普通文本或无前导零的整数。hxe 对引用字段推断类型，select 保留原字节。原字节保留另用 filter 验证。
+样例应使用普通文本或无前导零的整数。hxe 对引用字段推断类型，select 保留原字节。前导零保留另用 filter 验证。非法 UTF-8 与 expr 一样替换为 U+FFFD。
 
 ## expr 兼容性复核
 
 按 5cd509f 的 src/cmd_tva/expr.rs 复核参数优先级、空上下文、重名列重排和写出。固定行宽会阻止处理可选尾列，单值索引会丢掉同名列，统一重定向会把 print 混入结果文件。具体规则见 [CLI](CLI.md)，回归用例在 cli/tests/command.rs。
+
+### 重跑命令行对照
+
+在 HelixExpr 根目录执行。TVA 使用上述提交构建的本地二进制，日常 cargo test 不需要安装 TVA。
+
+    cargo build --locked -p hxe
+    python3 tools/compare_tva.py --tva ../tva/target/debug/tva
+
+脚本逐例比较退出码和标准输出字节。重定向组还比较结果文件，错误诊断措辞由各自的集成测试检查。
+
+| 输入 | 对照组数 | 一致 | 已确认的语言差异 |
+| --- | ---: | ---: | ---: |
+| 无输入、内联、标准输入，交叉五种模式 | 550 | 522 | 28 |
+| 双文件，含重名、重排、缺列、空文件、打不开的后续文件 | 600 | 600 | 0 |
+| 指定结果路径，含多成员 gzip、脚本优先级和重复 stdin | 25 | 25 | 0 |
+
+其中 20 组嵌套数组采用紧凑文本，TVA 会输出 Rust 调试格式。另 8 组使用连续 as 绑定，TVA 在解析阶段拒绝，HelixExpr 按[语言手册](LANGUAGE.md)解析，再检查跨行初值。脚本逐项核对不同的预期输出，遇到其他差异返回非零。
+
+对照范围不含输出覆盖保护。TVA 在解析前创建输出文件，hxe 在首次写出时打开，并在写文件前检查 mutate 目标。相关失败路径由 cli/tests/command.rs 单独验证。

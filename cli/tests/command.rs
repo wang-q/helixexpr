@@ -134,7 +134,7 @@ fn reordered_files_share_session() {
 }
 
 #[test]
-fn stdin_keeps_unreferenced_bytes() {
+fn stdin_decodes_retained_fields() {
     use std::io::Write;
     use std::process::Stdio;
     let mut child = Command::new(env!("CARGO_BIN_EXE_hxe"))
@@ -151,7 +151,7 @@ fn stdin_keeps_unreferenced_bytes() {
         .unwrap();
     let out = child.wait_with_output().unwrap();
     assert!(out.status.success());
-    assert_eq!(out.stdout, b"\xff\t007\n");
+    assert_eq!(out.stdout, b"\xef\xbf\xbd\t007\n");
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn table_channels_and_state() {
         "-E",
         "print(@__file); eprint(@__index); null",
     ]);
-    assert_eq!(out.stdout, b"<inline>\nnull\n<inline>\nnull\n");
+    assert_eq!(out.stdout, b"<inline>\n<inline>\nnull\nnull\n");
     assert_eq!(out.stderr, b"1\n2\n");
     let out = run(&[
         "--row",
@@ -256,8 +256,8 @@ fn table_channels_and_state() {
     assert!(out.stdout.starts_with(b"42\n"));
 }
 #[test]
-fn replacement_is_one_field() {
-    for (expr, expected) in [("null as @x", "null\n"), ("[1,2] as @x", "[1,2]\n")] {
+fn replacement_expands_top_level_arrays() {
+    for (expr, expected) in [("null as @x", "null\n"), ("[1,2] as @x", "1\t2\n")] {
         assert_eq!(
             run(&[
                 "--colnames",
@@ -381,14 +381,11 @@ fn first_output_validation() {
     for (data, args) in [
         (
             "x\ty,z\n1,2\n",
-            vec!["-H", "-d", ",", "--mode", "filter", "-E", "true", i],
+            vec!["-H", "-d", ",", "-uE", "1 as @missing", i],
         ),
         ("", vec!["-H", "--mode", "mutate", "-E", "1 as @missing", i]),
-        ("", vec!["-E", r#"concat("a","\t","b")"#]),
-        (
-            "a,b\tc\n",
-            vec!["-d", ",", "--mode", "filter", "-E", "true", i],
-        ),
+        ("", vec!["-E", "1 + 'text'"]),
+        ("a,b\tc\n", vec!["-d", ",", "-E", "@3", i]),
     ] {
         std::fs::write(&input, data).unwrap();
         let mut cmd = args;
@@ -398,9 +395,7 @@ fn first_output_validation() {
         assert_eq!(std::fs::read(&output).unwrap(), b"keep\n");
     }
     assert_eq!(
-        run(&["-o", o, "-E", "print(1); 'bad\\tfield'"])
-            .status
-            .code(),
+        run(&["-o", o, "-E", "print(1); 1 + 'text'"]).status.code(),
         Some(1)
     );
     assert_eq!(std::fs::read(&output).unwrap(), b"keep\n");
@@ -674,5 +669,128 @@ fn header_help() {
     let help = String::from_utf8(out.stdout).unwrap();
     for flag in ["--header-lines", "--header-hash", "--header-hash1", "-H"] {
         assert!(help.contains(flag));
+    }
+}
+
+#[test_case::test_case("@0 as @copy","1\t2\n"; "bound row")]
+#[test_case::test_case("if(true,@0,'')","1\t2\n"; "conditional row")]
+#[test_case::test_case("[@0,@1]","1\t2\t1\n"; "row in list")]
+#[test_case::test_case("@0 as @tmp; @tmp","1\t2\n"; "local row")]
+#[test_case::test_case(r#""a\tb\nc""#,"a\tb\nc\n"; "multiline text")]
+fn text_output(expr: &str, want: &str) {
+    for out in [
+        run(&["-E", expr, "-r", "1,2"]),
+        piped(&["-E", expr], b"1\t2\n"),
+    ] {
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, want.as_bytes());
+    }
+}
+#[test]
+fn no_record_initializes_targets_only() {
+    let out = run(&[
+        "-E",
+        "default(@__sum,0)+1 as @__sum; [@__sum,@__index,@__file,@0]",
+    ]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"1\tnull\tnull\t\n");
+    assert_eq!(run(&["-E", "@__typo"]).status.code(), Some(1));
+}
+#[test]
+fn global_labels() {
+    let out = piped(&["-HE", "[@__index,@__file,@__index as @n]"], b"x\n1\n");
+    assert_eq!(out.stdout, b"@__index\t@__file\tn\n1\tstdin\t1\n");
+}
+#[test]
+fn buffered_result_and_print() {
+    for (flags, want) in [
+        (&["-HE", "print(@1); @1"][..], &b"1\n2\nx\n1\n2\n"[..]),
+        (
+            &["--line-buffered", "-HE", "print(@1); @1"],
+            b"x\n1\n1\n2\n2\n",
+        ),
+    ] {
+        let out = piped(flags, b"x\n1\n2\n");
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, want);
+    }
+}
+#[test]
+fn ignored_paths_do_not_block_existing_output() {
+    let dest =
+        std::env::temp_dir().join(format!("hxe-precedence-{}", std::process::id()));
+    std::fs::write(&dest, "prior").unwrap();
+    let path = dest.to_str().unwrap();
+    let out = run(&[
+        "-E",
+        "@1",
+        "-F",
+        "missing.hxe",
+        "-r",
+        "1",
+        "missing.tsv",
+        "-o",
+        path,
+    ]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(std::fs::read(&dest).unwrap(), b"1\n");
+    assert_eq!(
+        run(&["-E", "1", "-F", path, "-o", path]).status.code(),
+        Some(2)
+    );
+    assert_eq!(std::fs::read(&dest).unwrap(), b"1\n");
+    std::fs::remove_file(dest).unwrap();
+}
+
+#[test]
+fn missing_later_input_prevents_earlier_effects() {
+    let dir = std::env::temp_dir().join(format!("hxe-late-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let first = dir.join("first");
+    let last = dir.join("missing");
+    let dest = dir.join("out");
+    std::fs::write(&first, b"x\n1\n").unwrap();
+    for output in [None, Some(dest.as_path())] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_hxe"));
+        cmd.args(["-HE", "print(@1); @1"]).arg(&first).arg(&last);
+        if let Some(path) = output {
+            cmd.arg("-o").arg(path);
+        }
+        let result = cmd.output().unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("missing"));
+        assert!(result.stdout.is_empty());
+        assert!(!dest.exists());
+        assert_eq!(std::fs::read(&first).unwrap(), b"x\n1\n");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn reserved_names_keep_physical_columns() {
+    let result = piped(
+        &[
+            "-HE",
+            "default(@__sum,0)+@3 as @__sum; [@1,@2,@3,@__index,@__file,@__sum]",
+        ],
+        b"__index\t__file\t__sum\n9\ta\t2\n8\tb\t3\n",
+    );
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.stdout,b"__index\t__file\t__sum\t@__index\t@__file\t@__sum\n9\ta\t2\t1\tstdin\t2\n8\tb\t3\t2\tstdin\t5\n");
+}
+
+#[test]
+fn mutate_checks_stdout_target_on_data_rows() {
+    let args = ["-HuE", "2 as @missing"];
+    for (input, expected, code) in [("", "", 0), ("x\n", "x\n", 0), ("x\n1\n", "x\n", 1)]
+    {
+        let out = piped(&args, input.as_bytes());
+        assert_eq!(out.status.code(), Some(code));
+        assert_eq!(out.stdout, expected.as_bytes());
+        if code != 0 {
+            assert!(
+                String::from_utf8_lossy(&out.stderr).contains("Unknown mutation target")
+            );
+        }
     }
 }

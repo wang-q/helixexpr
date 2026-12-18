@@ -23,7 +23,7 @@ fn rosetta_hello_world() {
 fn rosetta_99_bottles_of_beer() {
     let (stdout, _) = run(&[
         "-E",
-        "print(concat(99,\" bottles of beer on the wall,\\n\",99,\" bottles of beer!\")); 0",
+        "concat(99,\" bottles of beer on the wall,\\n\",99,\" bottles of beer!\")",
     ]);
     assert!(
         stdout.contains("99 bottles of beer on the wall"),

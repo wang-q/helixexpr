@@ -561,9 +561,11 @@ HelixLang [接入公共语法](DESIGN.md#符号设计与宿主语言兼容性)�
 `capture` 保存一元函数，`call` 传入参数。
 
 `ast::parse` 返回独立的语法树，保留方法调用、管道、占位符和绑定名。
-它只检查语法，允许宿主稍后解析函数名。`header_names` 按最后一项生成列名，
+它只检查语法，允许宿主稍后解析函数名。`header_names` 按最后一项生成列名。直接引用跨行名字时保留 @，显式绑定使用去掉 @ 的目标名。
 `get_mutate_target` 读取末项的绑定名。`format` 用于显示，省略分组括号和原始字面量写法。
 `builtin_arity` 返回内置函数接受的参数个数范围，不包含宿主覆盖。
+
+无数据行时，宿主可用 Session::eval_once_with 将 @0 置为空文本、@__index 和 @__file 置为 null，并按顶层绑定目标补初值。
 
 单行求值可写 `eval_row("@price*2", &["010"], Some(&["price"]))`，结果为整数 20。
 多行共用表头时，先用 `bind_row(headers, &[])` 绑定，再逐行调用 `Program::eval_row`。

@@ -16,6 +16,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SYNTAX: &str = r#"HelixExpr syntax
 Values: null, true, false, 42, 3.14, "text", [1,2], {x:1}
 Operators: + - * / % **   == != < <= > >=   and or not
+Text comparisons: eq ne lt le gt ge
 Columns: @0 (whole row), @1 (first field), @price (named field)
 Stream: @__index (one-based), @__file (source), @__sum (bound state)
 Bind and reuse: 2 as @x; @x * 3
@@ -32,19 +33,12 @@ fn diagnostic(error: Error) -> String {
 }
 
 fn evaluate(source: &str, mode: &str, output: &mut Output<'_>) -> Result<(), String> {
-    let program = parse_with_registry(source, standard::arity)
-        .and_then(|expr| expr.bind_row(&[], &["__index", "__file"]))
-        .map_err(diagnostic)?;
-
-    let result = {
-        let mut env = Environment::native(VERSION);
-        program
-            .eval_with(
-                &[Value::Text("".into()), Value::Null, Value::Null],
-                &mut |name, args| env.call(name, args),
-            )
-            .map_err(diagnostic)?
-    };
+    let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
+    let mut env = Environment::native(VERSION);
+    let result = helix_expr::Session::eval_once_with(&expr, &mut |name, args| {
+        env.call(name, args)
+    })
+    .map_err(diagnostic)?;
     if mode == "filter" {
         if result.as_bool() {
             output.line(b"\n")?;
@@ -68,18 +62,38 @@ fn field_text(value: &Value) -> Result<String, String> {
     if value.is_null() {
         return Ok("null".into());
     }
-    let text = value.expression_text().map_err(|e| format!("{e:?}"))?;
-    if text.contains(['\n', '\r', '\t']) {
-        return Err("Invalid output field".into());
-    }
-    Ok(text)
+    value.expression_text().map_err(|e| format!("{e:?}"))
 }
 
 fn run() -> Result<(), (u8, String)> {
     use clap::{Arg, ArgAction, ArgGroup, Command};
-    let mut cmd=Command::new("hxe").version(VERSION)
+    let mut cmd = Command::new("hxe").version(VERSION)
  .about("Evaluate a trusted expression once or per record. Use stdin for standard input.")
- .after_long_help("Examples:\n  hxe -E '2 + 3'\n  hxe -HaE '@price * @qty as @total' sales.tsv\n  hxe -fE '@2 > 5' stdin\n  hxe -m e -E '@0' -r a,b\n-E takes precedence over -F. Inline rows take precedence over files.\nModes: e eval, f filter, a extend, u mutate, s skip-null. See --help-headers and --help-expr.")
+ .after_long_help(r#"Input:
+  With no data source, evaluate once. To read a pipe, specify stdin.
+  -E takes precedence over -F. Otherwise the first positional file is the script.
+  Inline rows (-r) override files. Use -n for their names. Both use commas.
+  For files, -d sets the delimiter and -H reads column names per file.
+
+Output:
+  e eval       Write the result. Lists expand one level.
+  f filter     Write input rows with a true result.
+  a extend     Append nonempty result text to the row.
+  u mutate     Replace the first matching column using the final as @name.
+  s skip-null  Skip null results only.
+  Tabs and newlines in text are written literally. Results are buffered.
+  print writes directly to stdout, even with -o. Use --line-buffered for order.
+
+Examples:
+  hxe -E '2 + 3'
+  hxe -HaE '@price * @qty as @total' sales.tsv.gz
+  hxe -fE '@2 > 5' stdin
+  hxe -m e -E '@0' -r a,b
+  hxe -HuE 'upper(@name) as @name' names.tsv
+  hxe -c script.hxe
+  hxe script.hxe stdin
+
+See --help-headers and --help-expr."#)
  .arg(Arg::new("expr").short('E').long("expr").allow_hyphen_values(true).help("Evaluate an expression"))
  .arg(Arg::new("script").short('F').long("expr-file").value_parser(clap::value_parser!(PathBuf)).help("Read a UTF-8 script"))
  .arg(Arg::new("syntax").long("help-expr").action(ArgAction::SetTrue).exclusive(true).help("Show expression syntax"))
@@ -176,6 +190,7 @@ fn run() -> Result<(), (u8, String)> {
     }
     if script
         .as_ref()
+        .or(explicit_script.as_ref())
         .is_some_and(|p| p.as_os_str() == "-" || p.as_os_str() == "stdin")
     {
         return Err((2, "Expected a script file, not stdin".into()));
@@ -208,13 +223,23 @@ fn run() -> Result<(), (u8, String)> {
             .map(|_| ())
             .map_err(|e| (1, diagnostic(e)));
     }
-    let sources = input
-        .files
-        .iter()
-        .filter(|s| *s != "stdin")
-        .map(Path::new)
-        .chain(script.as_deref().or(explicit_script.as_deref()))
-        .collect();
+    // Ignored alternatives need no read access. Still protect existing aliases.
+    let mut sources = Vec::new();
+    if dest.is_some() {
+        for file in input.files.iter().filter(|s| *s != "stdin") {
+            let path = Path::new(file);
+            if input.rows.is_empty()
+                || path.try_exists().map_err(|e| (1, e.to_string()))?
+            {
+                sources.push(path);
+            }
+        }
+        if let Some(path) = script.as_deref().or(explicit_script.as_deref())
+            && (script.is_some() || path.try_exists().map_err(|e| (1, e.to_string()))?)
+        {
+            sources.push(path);
+        }
+    }
     let mut output = Output::new(dest.as_deref(), sources, m.get_flag("line-buffered"));
     output
         .check_sources()

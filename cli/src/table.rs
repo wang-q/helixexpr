@@ -17,12 +17,6 @@ fn write_line(
     out: &mut Output,
     fields: &[&[u8]],
 ) -> Result<(), String> {
-    if fields
-        .iter()
-        .any(|f| f.iter().any(|b| matches!(b, b'\r' | b'\n' | b'\t')))
-    {
-        return Err("Invalid output field".into());
-    }
     bytes.clear();
     for (i, f) in fields.iter().enumerate() {
         if i > 0 {
@@ -53,7 +47,7 @@ fn raw_reader(file: &str) -> io::Result<Box<dyn Read>> {
         return Ok(Box::new(io::stdin()));
     }
     let reader = std::fs::File::open(file)?;
-    if file.ends_with(".gz") {
+    if Path::new(file).extension().is_some_and(|ext| ext == "gz") {
         Ok(Box::new(flate2::read::MultiGzDecoder::new(reader)))
     } else {
         Ok(Box::new(reader))
@@ -72,14 +66,14 @@ pub fn execute(
         Some(helixtsv::HeaderMode::FirstLine | helixtsv::HeaderMode::HashLines1)
     );
     let mut metadata_written = false;
-    let tree = ast::parse(source).map_err(diagnostic)?;
-    let whole = matches!(
-        tree.last_expr(),
-        ast::Expr::ColumnRef(ast::ColumnRef::WholeRow)
-    );
+    let tree = (named_header || mode == "mutate")
+        .then(|| ast::parse(source))
+        .transpose()
+        .map_err(diagnostic)?;
     let mutation = if mode == "mutate" {
         let name = tree
-            .get_mutate_target()
+            .as_ref()
+            .and_then(ast::Expr::get_mutate_target)
             .ok_or("Expected final as @column binding")?;
         if !named_header && input.names.is_none() {
             return Err("Expected named input".into());
@@ -96,20 +90,21 @@ pub fn execute(
     let mut buffer = Vec::new();
     let delimiter = input.delim.unwrap_or(b'\t');
     let inline = !input.rows.is_empty();
-    let files = input
-        .files
-        .iter()
-        .map(String::as_str)
-        .filter(|_| !inline)
-        .chain(inline.then_some("<inline>"));
-    for file in files {
-        let mut reader = if inline {
-            None
-        } else {
-            Some(TsvReader::new(
-                raw_reader(file).map_err(|e| format!("{file}: {e}"))?,
-            ))
-        };
+    // Open all sources before the first expression can write or call print.
+    let sources = if inline {
+        vec![("<inline>", None)]
+    } else {
+        input
+            .files
+            .iter()
+            .map(|file| {
+                let reader = raw_reader(file).map_err(|e| format!("{file}: {e}"))?;
+                Ok::<_, String>((file.as_str(), Some(reader)))
+            })
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    for (file, raw) in sources {
+        let mut reader = raw.map(TsvReader::new);
         let mut line = 0;
         let mut header = None;
         if let (Some(mode), Some(r)) = (input.header, reader.as_mut()) {
@@ -170,17 +165,20 @@ pub fn execute(
                         .collect();
                     let keep = matches!(mode, "extend" | "filter" | "mutate");
                     if let Some(name) = &mutation {
-                        target = Some(
-                            names
-                                .iter()
-                                .position(|v| v == name)
-                                .ok_or("Unknown mutation target")?,
-                        );
+                        target = names.iter().position(|v| v == name);
+                        // Never truncate a destination for an invalid target.
+                        if target.is_none() && dest.is_file() {
+                            return Err("Unknown mutation target".into());
+                        }
                     }
                     if first.is_empty() {
                         let mut labels = if keep { names.clone() } else { vec![] };
                         if !matches!(mode, "filter" | "mutate") {
-                            labels.extend(tree.header_names(&names));
+                            labels.extend(
+                                tree.as_ref()
+                                    .expect("named header")
+                                    .header_names(&names),
+                            );
                         }
                         write_line(
                             &mut buffer,
@@ -205,7 +203,14 @@ pub fn execute(
                     let mut refs: Vec<_> = names
                         .iter()
                         .take(fields.len())
-                        .map(String::as_str)
+                        // Reserve the stream namespace without hiding physical columns.
+                        .map(|name| {
+                            if name.starts_with("__") {
+                                ""
+                            } else {
+                                name.as_str()
+                            }
+                        })
                         .collect();
                     refs.resize(fields.len(), "");
                     if let Some(s) = &mut session {
@@ -218,31 +223,18 @@ pub fn execute(
                 }
                 index += 1;
 
+                // TVA expr decodes once for both evaluation and retained columns.
+                let decoded: Vec<_> =
+                    fields.iter().map(|f| String::from_utf8_lossy(f)).collect();
+                let fields: Vec<_> = decoded.iter().map(|s| s.as_bytes()).collect();
                 let value = {
                     let mut env = Environment::native(VERSION);
-                    let decoded;
-                    let views;
-                    let input_fields =
-                        if fields.iter().all(|f| std::str::from_utf8(f).is_ok()) {
-                            fields.as_slice()
-                        } else {
-                            decoded = fields
-                                .iter()
-                                .map(|f| String::from_utf8_lossy(f))
-                                .collect::<Vec<_>>();
-                            views =
-                                decoded.iter().map(|s| s.as_bytes()).collect::<Vec<_>>();
-                            &views
-                        };
                     session
                         .as_mut()
                         .unwrap()
-                        .eval_fields_with(
-                            input_fields,
-                            index,
-                            file,
-                            &mut |name, args| env.call(name, args),
-                        )
+                        .eval_fields_with(&fields, index, file, &mut |name, args| {
+                            env.call(name, args)
+                        })
                         .map_err(diagnostic)?
                 };
                 if mode == "skip-null" && value.is_null()
@@ -251,52 +243,43 @@ pub fn execute(
                     return Ok(());
                 }
                 let mut output = vec![];
-                let replacement = if target.is_some() {
-                    field_text(&value)?
+                let rendered = if mode == "filter" {
+                    vec![]
                 } else {
-                    String::new()
+                    render(&value)?
                 };
                 if matches!(mode, "filter" | "mutate" | "extend") {
                     if order.as_ref().is_some_and(|o| o.len() != fields.len()) {
                         return Err("Row width differs from reordered header".into());
+                    }
+                    if mutation.is_some() && target.is_none() {
+                        return Err("Unknown mutation target".into());
                     }
                     if !inline && target.is_some_and(|i| i >= fields.len()) {
                         return Err("Missing mutation field".into());
                     }
                     for j in 0..fields.len() {
                         let i = order.as_ref().map_or(j, |o| o[j]);
-                        output.push(if target == Some(i) {
-                            replacement.as_bytes()
+                        if target == Some(i) {
+                            output.extend(rendered.iter().map(String::as_bytes));
                         } else {
-                            fields[i]
-                        });
+                            output.push(fields[i]);
+                        }
                     }
                 }
-                let rendered;
-                if !matches!(mode, "filter" | "mutate") {
-                    rendered = if whole {
-                        value
-                            .expression_text()
-                            .map_err(|e| format!("{e:?}"))?
-                            .split('\t')
-                            .map(String::from)
-                            .collect()
-                    } else {
-                        render(&value)?
-                    };
-                    if !(mode == "extend"
+                if !matches!(mode, "filter" | "mutate")
+                    && !(mode == "extend"
                         && rendered.len() == 1
                         && rendered[0].is_empty())
-                    {
-                        output.extend(rendered.iter().map(String::as_bytes));
-                    }
+                {
+                    output.extend(rendered.iter().map(String::as_bytes));
                 }
                 write_line(&mut buffer, dest, &output)
             };
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
         }
     }
-    if mutation.is_some() && session.is_none() && first.is_empty() {
+    if mutation.is_some() && dest.is_file() && first.is_empty() && !inline {
         return Err("Missing header for mutation target".into());
     }
     dest.open()?.flush().map_err(|e| e.to_string())
