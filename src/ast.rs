@@ -281,7 +281,8 @@ impl Expr {
         match self {
             Expr::ColumnRef(ColumnRef::Index(idx)) => format!("@{}", idx),
             Expr::ColumnRef(ColumnRef::Name(name))
-                if name.starts_with(|c: char| c.is_alphabetic() || c == '_')
+                if !name.starts_with("__")
+                    && name.starts_with(|c: char| c.is_alphabetic() || c == '_')
                     && name.chars().all(|c| c.is_alphanumeric() || c == '_') =>
             {
                 format!("@{name}")
@@ -456,7 +457,7 @@ impl Builder {
             Node::Name(name) if token.starts_with("@__") => {
                 Expr::GlobalVar(name.clone())
             }
-            Node::Name(name) => Expr::col_name(name),
+            Node::Name(name) | Node::QuotedColumn(name) => Expr::col_name(name),
             Node::Column(n) => Expr::col_idx(*n),
             Node::Slot(_) if token == "_" => Expr::Underscore,
             Node::Slot(i) => {

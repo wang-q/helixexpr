@@ -513,6 +513,10 @@ impl<'s> Reader<'s, '_> {
         } else {
             &word[1..]
         };
+        // Quoted stream-like names refer to physical columns, even after a binding.
+        if name.starts_with("__") && !word.starts_with("@__") {
+            return self.push(Node::QuotedColumn(name.into()), span);
+        }
         match self.lookup(name, scope) {
             Some(Binding::Lambda(id)) => Ok(id),
             Some(Binding::Slot(slot)) => self.push(Node::Slot(slot), span),
@@ -724,6 +728,7 @@ impl<'s> Reader<'s, '_> {
                 });
             }
         };
+        let mut bound = false;
         let mut compared = false;
         loop {
             let op = self.word();
@@ -742,7 +747,7 @@ impl<'s> Reader<'s, '_> {
             if prec < min {
                 break;
             }
-            if prec == 4 && compared {
+            if (prec == 4 && compared) || (op == "as" && bound) {
                 return Err(self.err(Kind::Syntax));
             }
             compared = prec == 4;
@@ -753,6 +758,7 @@ impl<'s> Reader<'s, '_> {
                 self.arguments(&mut args, ")", depth, None)?;
                 left = self.finish_call("", at, args, Some(left), self.scope.len())?;
             } else if op == "as" {
+                bound = true;
                 let name = self
                     .word()
                     .strip_prefix('@')

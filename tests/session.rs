@@ -29,7 +29,7 @@ fn rebind_headers_atomically_and_keep_stream_state() {
     let mut s = Session::new(&e, &["v", "id"], &[]).unwrap();
     s.eval("1\tx", &[Int(1), Null], 1, "a").unwrap();
     assert_eq!(s.rebind(&["id"]).unwrap_err().kind, Kind::UnknownName);
-    assert_eq!(s.rebind(&["v", "__sum"]).unwrap_err().kind, Kind::Duplicate);
+    s.rebind(&["v", "__sum"]).unwrap();
     s.eval("2\tx", &[Int(2), Null], 2, "a").unwrap();
     s.rebind(&["id", "v"]).unwrap();
     assert_eq!(
@@ -147,4 +147,29 @@ fn once_has_no_row_metadata_and_no_state_leak() {
     let err = Session::eval_once_with(&missing, &mut |_, _| unreachable!()).unwrap_err();
     assert_eq!(err.kind, Kind::UnknownName);
     assert_eq!(err.span, 4..14);
+}
+
+#[test]
+fn quoted_columns_rebind_without_capturing_stream_state() {
+    let source =
+        r#"default(@__sum,0)+1 as @__sum; [@"__sum",@__sum,@"__index",@__index]"#;
+    let e = parse(source).unwrap();
+    for optimized in [false, true] {
+        let mut s = Session::new(&e, &["__index", "__sum"], &[]).unwrap();
+        if optimized {
+            s = s.optimized();
+        }
+        assert_eq!(
+            s.eval_fields(&[b"41", b"42"], 1, "a"),
+            Ok(List(vec![Int(42), Int(1), Int(41), Int(1)]))
+        );
+        let error = s.rebind(&["__index"]).unwrap_err();
+        assert_eq!(error.kind, Kind::UnknownName);
+        assert_eq!(&source[error.span], r#"@"__sum""#);
+        s.rebind(&["__sum", "__index"]).unwrap();
+        assert_eq!(
+            s.eval_fields(&[b"43", b"44"], 2, "b"),
+            Ok(List(vec![Int(43), Int(2), Int(44), Int(2)]))
+        );
+    }
 }

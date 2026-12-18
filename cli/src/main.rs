@@ -152,12 +152,6 @@ See --help-headers and --help-expr."#)
         "u" | "mutate" => "mutate",
         _ => unreachable!(),
     };
-    let delim = match m.get_one::<String>("delimiter") {
-        None => None,
-        Some(d) if d == r"\t" => Some(b'\t'),
-        Some(d) if d.len() == 1 && d != "\r" && d != "\n" => Some(d.as_bytes()[0]),
-        _ => return Err((2, "Expected one ASCII delimiter other than CR or LF".into())),
-    };
     let mut input = table::Input {
         files: m.remove_many("files").into_iter().flatten().collect(),
         rows: m.remove_many("row").into_iter().flatten().collect(),
@@ -176,7 +170,7 @@ See --help-headers and --help-expr."#)
         } else {
             None
         },
-        delim,
+        delim: None,
     };
     let explicit_script = m.remove_one::<PathBuf>("script");
     let mut script = explicit_script.clone();
@@ -207,6 +201,18 @@ See --help-headers and --help-expr."#)
         input.header = None;
     }
     let single = input.files.is_empty() && input.rows.is_empty();
+    if !single
+        && input.rows.is_empty()
+        && let Some(d) = m.get_one::<String>("delimiter")
+    {
+        input.delim = Some(match d.as_bytes() {
+            b"\\t" => b'\t',
+            [byte] => *byte,
+            _ => {
+                return Err((1, format!("Expected a single-byte delimiter, got {d:?}")));
+            }
+        });
+    }
     let dest = m.remove_one::<PathBuf>("dest");
     if dest.as_ref().is_some_and(|p| p.as_os_str() == "-") {
         return Err((2, "Use stdout for standard output".into()));

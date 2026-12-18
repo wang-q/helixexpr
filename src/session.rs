@@ -114,15 +114,10 @@ impl<'s> Session<'s> {
         headers: &[&str],
         names: &[String],
     ) -> Result<Program<'s>, Error> {
-        if names.iter().any(|n| headers.contains(&n.as_str())) {
-            return Err(Error {
-                kind: Kind::Duplicate,
-                span: 0..source.len,
-            });
-        }
-        source.bind_row(
-            headers,
+        source.resolve(
+            Some(headers),
             &names.iter().map(String::as_str).collect::<Vec<_>>(),
+            true,
         )
     }
 

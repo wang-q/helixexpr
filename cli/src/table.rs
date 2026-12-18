@@ -75,7 +75,7 @@ pub fn execute(
             .as_ref()
             .and_then(ast::Expr::get_mutate_target)
             .ok_or("Expected final as @column binding")?;
-        if !named_header && input.names.is_none() {
+        if !named_header && input.header.is_some() {
             return Err("Expected named input".into());
         }
         Some(name)
@@ -136,7 +136,10 @@ pub fn execute(
             .as_deref()
             .map(|s| s.split(',').map(|v| v.trim().to_owned()).collect())
             .unwrap_or_default();
-        let mut target = None;
+        let mut target = mutation
+            .as_ref()
+            .and_then(|name| names.iter().position(|v| v == name));
+        let mut raw_record = Vec::new();
         loop {
             line += 1;
             let row;
@@ -148,6 +151,25 @@ pub fn execute(
                     break;
                 };
                 text.split(',').map(|s| s.trim().as_bytes()).collect()
+            } else if matches!(delimiter, b'\r' | b'\n') {
+                // TVA gives the delimiter priority over the record terminator.
+                let r = reader.as_mut().unwrap();
+                raw_record.clear();
+                if delimiter == b'\n' {
+                    r.append_remainder_to(&mut raw_record)
+                        .map_err(|e| format!("{file}:{line}: {e}"))?;
+                } else {
+                    r.read_chunk(&mut raw_record, 1)
+                        .map_err(|e| format!("{file}:{line}: {e}"))?;
+                }
+                if raw_record.is_empty() {
+                    break;
+                }
+                let terminator = if delimiter == b'\n' { b'\r' } else { b'\n' };
+                if raw_record.last() == Some(&terminator) {
+                    raw_record.pop();
+                }
+                raw_record.split(|b| *b == delimiter).collect()
             } else {
                 row = reader
                     .as_mut()
@@ -166,9 +188,9 @@ pub fn execute(
                     let keep = matches!(mode, "extend" | "filter" | "mutate");
                     if let Some(name) = &mutation {
                         target = names.iter().position(|v| v == name);
-                        // Never truncate a destination for an invalid target.
+                        // Defer the error until evaluation, without truncating the file.
                         if target.is_none() && dest.is_file() {
-                            return Err("Unknown mutation target".into());
+                            return Ok(());
                         }
                     }
                     if first.is_empty() {
@@ -192,25 +214,10 @@ pub fn execute(
                     return Ok(());
                 }
                 if width != Some(fields.len()) {
-                    if inline && let Some(name) = &mutation {
-                        target = Some(
-                            names
-                                .iter()
-                                .position(|v| v == name)
-                                .ok_or("Unknown mutation target")?,
-                        );
-                    }
                     let mut refs: Vec<_> = names
                         .iter()
                         .take(fields.len())
-                        // Reserve the stream namespace without hiding physical columns.
-                        .map(|name| {
-                            if name.starts_with("__") {
-                                ""
-                            } else {
-                                name.as_str()
-                            }
-                        })
+                        .map(String::as_str)
                         .collect();
                     refs.resize(fields.len(), "");
                     if let Some(s) = &mut session {
@@ -277,6 +284,9 @@ pub fn execute(
                 write_line(&mut buffer, dest, &output)
             };
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
+        }
+        if named_header && mutation.is_some() && target.is_none() && dest.is_file() {
+            return Err(format!("{file}: Unknown mutation target"));
         }
     }
     if mutation.is_some() && dest.is_file() && first.is_empty() && !inline {

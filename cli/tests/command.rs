@@ -275,11 +275,18 @@ fn replacement_expands_top_level_arrays() {
     }
 }
 #[test]
-fn invalid_options() {
-    for args in [&["-d", ""][..], &["-d", "\n"], &["-d", "\r"]] {
-        let mut all = vec!["-E", "1"];
-        all.extend_from_slice(args);
-        assert_eq!(run(&all).status.code(), Some(2));
+fn delimiter_only_validated_for_files() {
+    for d in ["", "::", "中"] {
+        for out in [
+            run(&["-E", "1", "-d", d]),
+            run(&["-r", "1,2", "-E", "@1", "-d", d]),
+        ] {
+            assert!(out.status.success(), "{out:?}");
+            assert_eq!(out.stdout, b"1\n");
+        }
+        let out = run(&["-E", "1", "-d", d, "stdin"]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("delimiter"));
     }
 }
 
@@ -793,4 +800,94 @@ fn mutate_checks_stdout_target_on_data_rows() {
             );
         }
     }
+}
+
+#[test_case::test_case("__index", "1"; "row index")]
+#[test_case::test_case("__file", "stdin"; "source name")]
+fn quoted_stream_columns(name: &str, metadata: &str) {
+    let expr = format!("[@{name},@\"{name}\",@'{name}',@1]");
+    let data = format!("{name}\n41\n");
+    let out = piped(&["-HE", &expr], data.as_bytes());
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        format!("@{name}\t{name}\t{name}\t{name}\n{metadata}\t41\t41\t41\n").as_bytes()
+    );
+    let missing = piped(&["-HE", &format!("@\"{name}\"")], b"x\n41\n");
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("UnknownName"));
+}
+
+#[test]
+fn quoted_state_column_ignores_local_slot() {
+    let out = run(&[
+        "-n",
+        "__sum",
+        "-r",
+        "41",
+        "-E",
+        r#"7 as @__sum; [@__sum,@"__sum",@1]"#,
+    ]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"7\t41\t41\n");
+}
+
+#[test_case::test_case("\n",b"a\nb\n",b"1\ta\tb\t\n"; "LF fields")]
+#[test_case::test_case("\r",b"a\rb\r\nc\rd",b"1\ta\tb\t\n2\tc\td\n"; "CR fields")]
+#[test_case::test_case("\n",b"",b""; "empty input")]
+fn line_break_delimiters(delim: &str, input: &[u8], want: &[u8]) {
+    let out = piped(&["-d", delim, "-E", "[@__index,@0]"], input);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, want);
+}
+
+#[test]
+fn empty_headerless_mutation_has_no_target_to_validate() {
+    let out = piped(&["-uE", "1 as @x"], b"");
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn mutation_runs_before_target_lookup() {
+    for out in [
+        piped(&["-uE", "print(1) as @x"], b"a\n"),
+        run(&["-uE", "print(1) as @x", "-r", "a", "-n", "y"]),
+        run(&["-uE", "print(1) as @x", "-r", "a"]),
+    ] {
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(out.stdout, b"1\n");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("Unknown mutation target")
+        );
+    }
+}
+
+#[test]
+fn header_without_lf_never_becomes_a_data_row() {
+    for data in [b"x".as_slice(), b"x\r", b"x\n", b"x\r\n"] {
+        let out = piped(&["-HE", "@0"], data);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, b"@0\n");
+    }
+}
+
+#[test]
+fn invalid_mutation_keeps_file_and_runs_print() {
+    let path = std::env::temp_dir()
+        .join(format!("hxe-invalid-mutation-{}", std::process::id()));
+    std::fs::write(&path, "keep\n").unwrap();
+    for (data, want) in [("y\n1\n", "1\n"), ("y\n", "")] {
+        let out = piped(
+            &["-HuE", "print(1) as @x", "-o", path.to_str().unwrap()],
+            data.as_bytes(),
+        );
+        assert_eq!(out.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("Unknown mutation target")
+        );
+        assert_eq!(out.stdout, want.as_bytes());
+        assert_eq!(std::fs::read(&path).unwrap(), b"keep\n");
+    }
+    std::fs::remove_file(path).unwrap();
 }

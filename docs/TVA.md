@@ -8,7 +8,7 @@ TVA 先在 83703c8 统一按表头解析字段，随后在 467f59c、e828dc8 将
 
 | 环节 | TVA 的做法 | hxe 的实现和验收 |
 | --- | --- | --- |
-| 参数 | header_args_with_columns 只提供能识别列名的两种模式 | 沿用 header_args 的四种互斥模式，另两种按 sort 处理元数据。沿用 get_delimiter 对文字 `\t` 的处理，同时拒绝 CR 和 LF |
+| 参数 | header_args_with_columns 只提供能识别列名的两种模式 | 沿用 header_args 的四种互斥模式，另两种按 sort 处理元数据。沿用 get_delimiter 对文字 `\t` 的处理，文件输入也接受实际 CR 和 LF。HelixTSV 的 next_row 不接受这两个字节，分别用 read_chunk 和 append_remainder_to 读取原始数据 |
 | 输入 | raw_reader 区分标准输入、普通文件和多成员 gzip | 沿用 raw_input_sources，求值前打开全部输入，避免后续文件打不开时产生部分结果。仅显式 stdin 读取管道，见[决策记录](DESIGN.md#为什么显式指定-stdin) |
 | 表头 | select 使用 read_header_mode，按列名输出一次 | 直接用 HelixTSV。跳过注释和无列名的注释文件，保留数据区井号。用读取器位置标出物理行 |
 | 换文件 | select 跳过后续表头 | hxe 每个文件重新绑定。保留原字段的模式按首表顺序回写，用列名索引避免逐列线性搜索 |
@@ -41,10 +41,15 @@ hxe --header-hash1 -E '[@x,@y]' data.tsv
 
 | 输入 | 对照组数 | 一致 | 已确认的语言差异 |
 | --- | ---: | ---: | ---: |
-| 无输入、内联、标准输入，交叉五种模式 | 550 | 522 | 28 |
+| 无输入、内联、标准输入，交叉五种模式 | 550 | 530 | 20 |
 | 双文件，含重名、重排、缺列、空文件、打不开的后续文件 | 600 | 600 | 0 |
 | 指定结果路径，含多成员 gzip、脚本优先级和重复 stdin | 25 | 25 | 0 |
+| 引号列名、实际 CR 和 LF、无效分隔符、目标校验和绑定顺序 | 67 | 67 | 0 |
 
-其中 20 组嵌套数组采用紧凑文本，TVA 会输出 Rust 调试格式。另 8 组使用连续 as 绑定，TVA 在解析阶段拒绝，HelixExpr 按[语言手册](LANGUAGE.md)解析，再检查跨行初值。脚本逐项核对不同的预期输出，遇到其他差异返回非零。
+其中 20 组嵌套数组采用紧凑文本，TVA 会输出 Rust 调试格式。连续 as 和同一层管道中二次绑定均按 TVA grammar.pest 的 bind 规则拒绝。脚本逐项核对不同的预期输出，遇到其他差异返回非零。
 
 对照范围不含输出覆盖保护。TVA 在解析前创建输出文件，hxe 在首次写出时打开，并在写文件前检查 mutate 目标。相关失败路径由 cli/tests/command.rs 单独验证。
+
+### 只有表头且文件末尾没有 LF
+
+单独用 printf x 产生一个字节的输入，传给带 -H 的命令，表达式取 @0。TVA 5cd509f 会输出表头 @0 和一条内容为 x 的记录。补上 LF 后只输出表头。原因是 src/libs/tsv/reader.rs 的 for_each_line_legacy 在 EOF 分支先调用回调，表头回调返回 Interrupted 时跳过了后面的缓冲区清空。hxe 沿用 HelixTSV 的读取位置，两种输入都只输出表头，避免把列名计入数据和执行脚本。此项由 command.rs 单独验证。

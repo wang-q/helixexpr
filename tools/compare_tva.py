@@ -83,25 +83,33 @@ def redirected(root):
             yield ["-m", mode, "-F", str(script), *opts], stdin, root / "out"
 
 
-def language_difference(args, data, old, new):
-    # Check exact outputs for both languages, including errors after a header.
-    expr = args[-1]
-    if expr in ("[[1,2],3]", "[[1,2],3] as @x"):
-        text = old[1].replace(b"[Int(1), Int(2)]", b"[1,2]")
-        return old[0] == 0 and text != old[1] and new == (0, text, None)
-    if old != (1, b"", None):
+def boundaries():
+    for name in ("__index", "__file", "__sum", "__x"):
+        for quote in ("'", '"'):
+            expr = f"@{quote}{name}{quote}"
+            for header in (name, "other"):
+                yield ["-H", "-E", expr, "stdin"], f"{header}\n41\n".encode(), None
+            yield ["-n", name, "-r", "41", "-E", expr], b"", None
+    for delim in ("", "::", "中", "\r", "\n", "\\t", ","):
+        for opts in ([], ["-r", "1,2"], ["stdin"]):
+            yield ["-d", delim, "-E", "1", *opts], b"a\tb\n", None
+    for delim in ("\r", "\n"):
+        for data in (b"", b"\n", b"a\nb", b"a\nb\n", b"a\rb\r\nc\td\n", b"a\r"):
+            yield ["-d", delim, "-E", "[@__index,@0]", "stdin"], data, None
+    for opts, data in [(["stdin"], b""), (["stdin"], b"x\n"), (["-r", "1"], b""),
+                       (["-n", "y", "-r", "1"], b""), (["-H", "stdin"], b"y\n1\n")]:
+        yield ["-m", "u", "-E", "print(1) as @x", *opts], data, None
+    for expr in ("3 as @a as @b", "3 as @a | abs() as @b", "(3 as @a) as @b",
+                 "3 as @a; @a as @b", '7 as @__sum; [@__sum,@"__sum",@2]'):
+        yield ["-H", "-E", expr, "stdin"], b"x\t__sum\n1\t42\n", None
+
+
+def language_difference(args, old, new):
+    # Only the compact nested-list representation may differ.
+    if args[-1] not in ("[[1,2],3]", "[[1,2],3] as @x"):
         return False
-    if expr == "@0 as @x as @x":
-        if data:
-            rows = data.decode(errors="replace").splitlines()[1:]
-            text = "x\ty\n" + "".join(row + row[len(row.split("\t")[0]):] + "\n"
-                                       for row in rows)
-        else:
-            text = "1\t2\t2\n" if "-r" in args else "\n"
-        return new == (0, text.encode(), None)
-    if expr == "default(@__sum,0)+1 as @__sum as @x" and data:
-        return new == (1, b"x\ty\n", None)
-    return False
+    text = old[1].replace(b"[Int(1), Int(2)]", b"[1,2]")
+    return old[0] == 0 and text != old[1] and new == (0, text, None)
 
 
 def main():
@@ -113,14 +121,14 @@ def main():
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         for name, group in [("expressions", expressions()), ("files", files(root)),
-                            ("redirected", redirected(root))]:
+                            ("redirected", redirected(root)), ("boundaries", boundaries())]:
             equal = known = 0
             for args, data, dest in group:
                 old = run([opts.tva, "expr", *args], data, dest)
                 new = run([opts.hxe, *args], data, dest)
                 if old == new:
                     equal += 1
-                elif language_difference(args, data, old, new):
+                elif language_difference(args, old, new):
                     known += 1
                 else:
                     failed += 1

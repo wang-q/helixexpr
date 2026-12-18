@@ -99,10 +99,10 @@ map([1,2,3], x => @x + @offset)
 
 ### [Bind in a pipeline](https://wang-q.github.io/helixexpr/#bind)
 
-管道可以继续使用刚绑定的值。最后一项同时读取原数组和总和。
+分号后用刚绑定的数组开始下一条管道。最后一项同时读取原数组和总和。
 
 ```helixexpr
-[1,2,3] as @xs | sum() as @total;
+[1,2,3] as @xs; @xs | sum() as @total;
 [@xs, @total]
 ```
 

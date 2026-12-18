@@ -55,6 +55,7 @@ type Id = usize;
 enum Node {
     Literal(Value),
     Name(String),
+    QuotedColumn(String),
     Column(usize),
     Slot(usize),
     Bind(usize, Id),
@@ -104,7 +105,7 @@ pub struct Program<'s> {
 impl<'s> Expression<'s> {
     /// Resolve all input names, including references in unselected branches.
     pub fn bind(&self, names: &[&str]) -> Result<Program<'s>, Error> {
-        self.resolve(None, names)
+        self.resolve(None, names, false)
     }
 
     /// Evaluate with the original row at slot zero, followed by the columns
@@ -114,13 +115,14 @@ impl<'s> Expression<'s> {
         headers: &[&str],
         extra: &[&str],
     ) -> Result<Program<'s>, Error> {
-        self.resolve(Some(headers), extra)
+        self.resolve(Some(headers), extra, false)
     }
 
     fn resolve(
         &self,
         headers: Option<&[&str]>,
         extra: &[&str],
+        session: bool,
     ) -> Result<Program<'s>, Error> {
         let offset = usize::from(headers.is_some());
         let columns = headers.unwrap_or_default();
@@ -129,6 +131,22 @@ impl<'s> Expression<'s> {
         let mut used = vec![false; arity];
         for term in Arc::make_mut(&mut expr.terms) {
             let slot = match term.node {
+                Node::QuotedColumn(ref name) => {
+                    offset
+                        + headers
+                            .unwrap_or(extra)
+                            .iter()
+                            .position(|&n| n == name)
+                            .ok_or_else(|| term.error(Kind::UnknownName))?
+                }
+                Node::Name(ref name) if session && name.starts_with("__") => {
+                    offset
+                        + columns.len()
+                        + extra
+                            .iter()
+                            .position(|&n| n == name)
+                            .ok_or_else(|| term.error(Kind::UnknownName))?
+                }
                 Node::Name(ref name) => {
                     offset
                         + columns
@@ -448,7 +466,7 @@ fn run(
             charge(&result, 0, budget).map_err(|kind| t.error(kind))?;
             return Ok(result);
         }
-        Node::Name(_) | Node::Column(_) => unreachable!(),
+        Node::Name(_) | Node::QuotedColumn(_) | Node::Column(_) => unreachable!(),
         Node::Call(name, args) => (name.as_str(), args),
     };
     if let [arg] = args.as_slice()
