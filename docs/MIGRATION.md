@@ -385,3 +385,4 @@ HelixLang 的 `crates/expr-check/tests/shared/errors-cases.tsv` 和 `errors-rows
 | sprintf.t | [格式化](../tests/perl/format.rs)中的符号、进制前缀、宽度、精度和字符计数 |
 | op/lc.t | [大小写转换](../tests/perl/text.rs)中的字符展开、词尾形式和 NUL |
 | re/pat.t、re/subst.t | [正则](../tests/perl/regex.rs)中的空匹配、可选组、重复捕获和替换模板 |
+| op/join.t、op/reverse.t、op/grep.t | [数组](../tests/perl/arrays.rs)的空字段、浅反转、映射层数和筛选结果 |

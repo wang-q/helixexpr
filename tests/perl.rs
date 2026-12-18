@@ -11,6 +11,8 @@ fn check(src: &str, expected: Value) {
         support::same(&q.eval(&[]), &Ok(expected.clone()), src);
     }
 }
+#[path = "perl/arrays.rs"]
+mod arrays;
 #[path = "perl/format.rs"]
 mod format;
 #[path = "perl/order.rs"]
