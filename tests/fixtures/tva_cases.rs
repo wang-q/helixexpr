@@ -997,6 +997,10 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         Ok(List(vec![Int(1), Float(1.5), Float(2.5)])),
     );
     check("join(['a','b','c'],',')", Ok(Text("a,b,c".into())));
+    check(
+        "sort(['10',2,'1'])",
+        Ok(List(vec![Int(2), Text("1".into()), Text("10".into())])),
+    );
     check("join([1,'a',true],'|')", Ok(Text("1|a|true".into())));
     check("range(0,10,0)", Err(Domain));
     check("reduce([1],0,x=>@x)", Err(Arity));
@@ -1015,7 +1019,6 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         "zip(123,[])",
         "partition(123,1)",
         "flat_map(123,1)",
-        "sort(['10',2,'1'])",
         "concat(123,[])",
     ] {
         check(source, Err(Type));

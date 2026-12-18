@@ -121,6 +121,8 @@
 | `if(false, "yes", "no")` | Text | `"no"` |
 | `map([1, 2, 3], x => @x * 2) \| join(", ")` | Text | `"2, 4, 6"` |
 | `filter([1, 2, 3, 4], x => @x > 2) \| join(", ")` | Text | `"3, 4"` |
+| `sort(["10",2,"1",null,true])` | List | `[null, true, 2, "1", "10"]` |
+| `sort([[1,10],[],[1,2],[1]])` | List | `[[], [1], [1, 2], [1, 10]]` |
 | `sort_by([[3, "c"], [1, "a"], [2, "b"]], r => @r.first())` | List | `[[1, "a"], [2, "b"], [3, "c"]]` |
 | `sort_by(["Banana", "apple", "Cherry"], s => lower(@s))` | List | `["apple", "Banana", "Cherry"]` |
 

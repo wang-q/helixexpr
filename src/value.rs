@@ -754,12 +754,8 @@ pub(super) fn apply(
             let List(mut list) = values.pop().unwrap() else {
                 unreachable!()
             };
-            if let Some(first) = list.first() {
-                for v in &list {
-                    compare(first, v)?;
-                }
-                list.sort_by(|x, y| compare(x, y).unwrap());
-            }
+            list.iter().try_for_each(Value::check_key)?;
+            list.sort_by(Value::key_order);
             return Ok(List(list));
         }
         _ => {}

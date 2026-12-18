@@ -394,9 +394,18 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("true==1", Ok(Bool(false))),
             ("'1'==1", Ok(Bool(false))),
             ("'1' eq '1'", Ok(Bool(true))),
-            ("sort([[1,3],[1,2]])", Err((Type, 0..4))),
-            ("sort([[],[1]])", Err((Type, 0..4))),
-            ("sort([null,1])", Err((Type, 0..4))),
+            (
+                "sort([[1,3],[1,2]])",
+                Ok(List(vec![
+                    List(vec![Int(1), Int(2)]),
+                    List(vec![Int(1), Int(3)]),
+                ])),
+            ),
+            (
+                "sort([[],[1]])",
+                Ok(List(vec![List(vec![]), List(vec![Int(1)])])),
+            ),
+            ("sort([null,1])", Ok(List(vec![Null, Int(1)]))),
             ("fmt('%()',null)", Ok(Text("".into()))),
             ("fmt('%()',[1,2,3])", Err((Type, 0..3))),
             ("fmt('%()',true)", Ok(Text("true".into()))),

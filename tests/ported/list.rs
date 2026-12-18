@@ -417,7 +417,6 @@ fn test_sort_strings() {
 
 #[test]
 fn test_sort_mixed_types() {
-    // Mixed sort keys have no consistent ordering.
     let result = call(
         "sort",
         &[Value::List(vec![
@@ -426,7 +425,14 @@ fn test_sort_mixed_types() {
             Value::Text("1".to_string()),
         ])],
     );
-    assert_eq!(result, Err(Kind::Type));
+    assert_eq!(
+        result,
+        Ok(Value::List(vec![
+            Value::Int(2),
+            Value::Text("1".into()),
+            Value::Text("10".into())
+        ]))
+    );
 }
 
 #[test]

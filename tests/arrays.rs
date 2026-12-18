@@ -211,3 +211,49 @@ fn relative_indices_and_slice_endpoints() {
         );
     }
 }
+
+#[test]
+fn direct_and_identity_sorts_agree() {
+    for (xs, expected) in [
+        (
+            "['10',2,'1',null,true,false,[]]",
+            "[null,false,true,2,'1','10',[]]",
+        ),
+        ("[2,10,'11']", "[2,10,'11']"),
+        ("[10,'11',2]", "[2,10,'11']"),
+        ("['11',2,10]", "[2,10,'11']"),
+        (
+            "[[1,10],[],[1,2],[1],[1,null]]",
+            "[[],[1],[1,null],[1,2],[1,10]]",
+        ),
+        ("[1.0,1,1.0]", "[1.0,1,1.0]"),
+        (
+            "[9007199254740993,9007199254740992.0]",
+            "[9007199254740992.0,9007199254740993]",
+        ),
+        ("[null,null]", "[null,null]"),
+    ] {
+        let want = both(expected).unwrap();
+        for src in [format!("sort({xs})"), format!("sort_by({xs},x=>@x)")] {
+            assert_eq!(both(&src), Ok(want.clone()), "{src}");
+        }
+    }
+    for xs in ["[{x:1}]", "[1,[[{x:2}]]]"] {
+        for (name, tail) in [("sort", ""), ("sort_by", ",x=>@x")] {
+            let src = format!("{name}({xs}{tail})");
+            assert_eq!(
+                both(&src),
+                Err(Error {
+                    kind: Type,
+                    span: 0..name.len()
+                }),
+                "{src}"
+            );
+        }
+    }
+    assert_eq!(
+        both("sort_by([{x:2},{x:1}],r=>@r:x)"),
+        both("[{x:1},{x:2}]")
+    );
+    assert_eq!(both("1 < '2'").unwrap_err().kind, Type);
+}
