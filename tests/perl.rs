@@ -17,6 +17,8 @@ mod arrays;
 mod closures;
 #[path = "perl/format.rs"]
 mod format;
+#[path = "perl/integer.rs"]
+mod integer;
 #[path = "perl/logic.rs"]
 mod logic;
 #[path = "perl/order.rs"]
