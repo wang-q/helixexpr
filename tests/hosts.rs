@@ -236,3 +236,20 @@ fn canonical_column_numbers_and_name_boundaries() {
         UnknownName
     );
 }
+
+#[test]
+fn default_requires_a_bound_input_even_for_accumulators() {
+    let expr = parse("default(@__sum,0)+@1 as @__sum").unwrap();
+    let err = expr.bind_row(&["value"], &[]).err().unwrap();
+    assert_eq!(err.kind, helix_expr::Kind::UnknownName);
+    assert_eq!(err.span, 8..14);
+    let p = expr.bind_row(&["value"], &["__sum"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        for (seed, expected) in [(Null, 10), (Int(7), 17)] {
+            assert_eq!(
+                q.eval(&[Text("10".into()), Int(10), seed]),
+                Ok(Int(expected))
+            );
+        }
+    }
+}
