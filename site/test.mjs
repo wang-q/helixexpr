@@ -13,6 +13,9 @@ assert.deepEqual(evaluate(wasm, "9007199254740993"), {type:"Int", value:"9007199
 assert.deepEqual(evaluate(wasm, "3 as @半径;\n@半径 % false"), {error:"Type", start:14, end:15});
 assert.equal(evaluate(wasm, "[1%0, 1.0%0, 0%0, 5%2, 5.0%2]").value, "[NaN, NaN, NaN, 1, 1.0]");
 assert.equal(evaluate(wasm, "[1/0,-1/0,sqrt(-1)]").value,"[Inf, -Inf, NaN]");
+assert.equal(evaluate(wasm, "[item([1,2],-1),nth([1,2],0.9),slice([1,2],-2,-1),replace_nth([1,2],-1,3)]").value, "[2, 1, [1], [1, 3]]");
+assert.equal(evaluate(wasm, "substr('a中😀b',-3.9,-1.9)").value, '"中😀"');
+assert.equal(evaluate(wasm, "substr('abc',-1)").value, '"c"');
 assert.equal(evaluate(wasm, "[is_finite(0),is_inf(-Inf),is_nan(0/0)]").value, "[true, true, true]");
 assert.deepEqual(evaluate(wasm, "😀"), {error:"Syntax", start:0, end:2});
 assert.equal(evaluate(wasm, "@missing").error, "UnknownName");
@@ -28,7 +31,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 157);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 163);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 for (const example of catalog) {
   const result = evaluate(wasm, example.source);

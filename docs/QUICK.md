@@ -50,6 +50,12 @@
 | `wordcount("中文　English")` | Int | `2` |
 | `char_len("中😀")` | Int | `2` |
 | `substr("a中😀b",1,2)` | Text | `"中😀"` |
+| `substr("abcdef",-3)` | Text | `"def"` |
+| `substr("a中😀b",-3.9,-1.9)` | Text | `"中😀"` |
+| `item([10,20,30],-1)` | Int | `30` |
+| `nth([10,20,30],1.7)` | Int | `20` |
+| `replace_nth([1,2,3],-2,9)` | List | `[1, 9, 3]` |
+| `slice([10,20,30],-3,-1)` | List | `[10, 20]` |
 | `truncate("中文示例",3,"…")` | Text | `"中文…"` |
 | `type({x:1})` | Text | `"record"` |
 | `is_null(nth([],0))` | Bool | `true` |

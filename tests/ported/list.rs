@@ -385,7 +385,7 @@ fn test_nth_with_float() {
     let list = Value::List(vec![Value::Int(10), Value::Int(20), Value::Int(30)]);
     assert_eq!(
         call("nth", &[list, Value::Float(1.7)]).unwrap(),
-        Value::Int(30)
+        Value::Int(20)
     );
 }
 
@@ -479,10 +479,10 @@ fn test_slice_with_float() {
         Value::Int(3),
         Value::Int(4),
     ]);
-    // 1.2 rounds to 1, 3.7 rounds to 4
+    // Fractional endpoints truncate towards zero.
     assert_eq!(
         call("slice", &[list, Value::Float(1.2), Value::Float(3.7)]).unwrap(),
-        Value::List(vec![Value::Int(2), Value::Int(3), Value::Int(4)])
+        Value::List(vec![Value::Int(2), Value::Int(3)])
     );
 }
 
@@ -969,7 +969,7 @@ fn test_grouped_non_numeric_error() {
 #[test]
 fn test_nth_with_float_index() {
     let list = Value::List(vec![Value::Int(10), Value::Int(20), Value::Int(30)]);
-    // 1.4 rounds to 1
+    // 1.4 truncates to 1
     assert_eq!(
         call("nth", &[list, Value::Float(1.4)]).unwrap(),
         Value::Int(20)

@@ -863,7 +863,7 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("unique([1,1,1])", vec![1]),
         ("unique([1,2,3])", vec![1, 2, 3]),
         ("slice([1,2,3],2,1)", vec![]),
-        ("slice([1,2,3,4],1.2,3.7)", vec![2, 3, 4]),
+        ("slice([1,2,3,4],1.2,3.7)", vec![2, 3]),
         ("range(10,0,-1)", vec![10, 9, 8, 7, 6, 5, 4, 3, 2, 1]),
         ("range(3.7)", vec![0, 1, 2, 3]),
         ("range(1.2,4)", vec![1, 2, 3]),
@@ -894,7 +894,7 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     );
     check("replace_nth([1,2,3],5,99)", Err(Bounds));
     check("nth([10,20,30],1.4)", Ok(Int(20)));
-    check("nth([10,20,30],1.7)", Ok(Int(30)));
+    check("nth([10,20,30],1.7)", Ok(Int(20)));
     for source in ["grouped([1,2,3,4],2)", "grouped([1,2,3,4],2.0)"] {
         check(source, Ok(List(vec![ints(&[1, 2]), ints(&[3, 4])])));
     }

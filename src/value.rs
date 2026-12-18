@@ -190,10 +190,21 @@ fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
     Ok(Float(x.powf(y)))
 }
 
-pub(super) fn item(values: &[Value], index: i64) -> Result<&Value, Kind> {
-    values
-        .get(usize::try_from(index).map_err(|_| Kind::Bounds)?)
-        .ok_or(Kind::Bounds)
+fn relative_index(index: &Value, size: usize) -> Result<i64, Kind> {
+    let n = numeric_index(index, "int")?;
+    Ok(if n < 0 { size as i64 + n } else { n })
+}
+
+fn element_index(index: &Value, size: usize) -> Result<usize, Kind> {
+    let i = relative_index(index, size)?;
+    if i < 0 || i >= size as i64 {
+        return Err(Kind::Bounds);
+    }
+    Ok(i as usize)
+}
+
+pub(super) fn item<'a>(values: &'a [Value], index: &Value) -> Result<&'a Value, Kind> {
+    Ok(&values[element_index(index, values.len())?])
 }
 
 // Positional placeholders use tva's one-based numbering. Looking up a
@@ -333,10 +344,14 @@ fn compensated_sum(items: &[Value], scale: f64) -> Result<f64, Kind> {
 }
 
 pub(super) fn position(value: &Value) -> Result<i64, Kind> {
+    numeric_index(value, "round")
+}
+
+fn numeric_index(value: &Value, conversion: &str) -> Result<i64, Kind> {
     match value {
         Int(n) => Ok(*n),
         Float(f) if !f.is_finite() => Err(Kind::Domain),
-        Float(_) => match convert("round", value)? {
+        Float(_) => match convert(conversion, value)? {
             Int(n) => Ok(n),
             _ => unreachable!(),
         },
@@ -526,13 +541,29 @@ pub(super) fn apply(
         ("starts_with", [Text(s), Text(part)]) => return Ok(Bool(s.starts_with(part))),
         ("ends_with", [Text(s), Text(part)]) => return Ok(Bool(s.ends_with(part))),
         ("wordcount", [Text(s)]) => return Ok(Int(s.split_whitespace().count() as i64)),
-        ("substr", [Text(s), Int(start), Int(len)]) => {
-            if *start < 0 || *len < 0 {
-                return Err(Kind::Bounds);
-            }
-            let start = usize::try_from(*start).unwrap_or(usize::MAX);
-            let len = usize::try_from(*len).unwrap_or(usize::MAX);
-            return Ok(Text(s.chars().skip(start).take(len).collect()));
+        ("substr", [Text(s), start, rest @ ..]) => {
+            let start = numeric_index(start, "int")?;
+            let len = rest.first().map(|v| numeric_index(v, "int")).transpose()?;
+            // Resolve both endpoints before clipping a partially overlapping span.
+            let size = if start < 0 || len.is_some_and(|n| n < 0) {
+                s.chars().count() as i64
+            } else {
+                i64::MAX
+            };
+            let start = if start < 0 { size + start } else { start };
+            let end = match len {
+                None => size,
+                Some(n) if n < 0 => size + n,
+                Some(n) => start.saturating_add(n),
+            };
+            let offset = start.max(0);
+            let count = end.saturating_sub(offset).max(0);
+            return Ok(Text(
+                s.chars()
+                    .skip(usize::try_from(offset).unwrap_or(usize::MAX))
+                    .take(usize::try_from(count).unwrap_or(usize::MAX))
+                    .collect(),
+            ));
         }
         ("truncate", [Text(s), len, rest @ ..]) => {
             let len = position(len)?;
@@ -578,13 +609,13 @@ pub(super) fn apply(
             return Ok(Bool(false));
         }
         ("nth", [List(v), i]) => {
-            return Ok(item(v, position(i)?).cloned().unwrap_or(Null));
+            return match item(v, i) {
+                Err(Kind::Bounds) => Ok(Null),
+                result => result.cloned(),
+            };
         }
         ("replace_nth", [List(v), i, new]) => {
-            let i = usize::try_from(position(i)?).map_err(|_| Kind::Bounds)?;
-            if i >= v.len() {
-                return Err(Kind::Bounds);
-            }
+            let i = element_index(i, v.len())?;
             let mut out = v.clone();
             out[i] = new.clone();
             return Ok(List(out));
@@ -652,21 +683,18 @@ pub(super) fn apply(
         ("nth", _) => return Err(Kind::Type),
         ("first", [List(v)]) => return Ok(v.first().cloned().unwrap_or(Null)),
         ("last", [List(v)]) => return Ok(v.last().cloned().unwrap_or(Null)),
-        ("item", [List(v), Int(i)]) => return item(v, *i).cloned(),
+        ("item", [List(v), i]) => return item(v, i).cloned(),
         ("slice", [List(items), start, rest @ ..]) => {
-            let index = |i: i64| {
-                if i < 0 {
-                    Err(Kind::Bounds)
-                } else {
-                    Ok(usize::try_from(i).unwrap_or(usize::MAX).min(items.len()))
-                }
+            let endpoint = |i: &Value| {
+                relative_index(i, items.len())
+                    .map(|n| n.clamp(0, items.len() as i64) as usize)
             };
-            let start = index(position(start)?)?;
-            let end = match rest {
-                [] => items.len(),
-                [i] => index(position(i)?)?,
-                _ => return Err(Kind::Type),
-            };
+            let start = endpoint(start)?;
+            let end = rest
+                .first()
+                .map(endpoint)
+                .transpose()?
+                .unwrap_or(items.len());
             return Ok(List(items[start..end.max(start)].to_vec()));
         }
         ("slice" | "item" | "join" | "split", _) => return Err(Kind::Type),

@@ -692,8 +692,8 @@ pub fn builtin_arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
         "regex_replace" => 3..=3,
         "range" => 1..=3,
         "split" | "join" | "contains" | "starts_with" | "ends_with" => 2..=2,
-        "truncate" => 2..=3,
-        "substr" | "replace" => 3..=3,
+        "truncate" | "substr" => 2..=3,
+        "replace" => 3..=3,
         "type" | "is_inf" | "is_nan" | "is_finite" | "is_null" | "is_int"
         | "is_float" | "is_numeric" | "is_bool" | "is_string" | "is_list" => 1..=1,
         "unique" | "char_len" | "wordcount" => 1..=1,

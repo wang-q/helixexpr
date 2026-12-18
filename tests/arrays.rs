@@ -26,7 +26,7 @@ fn slices() {
     ] {
         assert_eq!(both(src), Ok(List(expected)));
     }
-    assert_eq!(both("slice([1],-1)").unwrap_err().kind, Bounds);
+    assert_eq!(both("slice([1],-1)"), Ok(List(vec![Int(1)])));
     assert_eq!(both("slice([1],0.1)"), Ok(List(vec![Int(1)])));
 }
 
@@ -133,7 +133,10 @@ fn explicit_format_arguments() {
 #[test]
 fn failures_keep_the_operator_location_across_input_sources() {
     for (expr, kind, token) in [
-        ("slice(@xs,-1)", Bounds, "slice"),
+        ("slice(@xs,NaN)", Domain, "slice"),
+        ("item(@xs,-3)", Bounds, "item"),
+        ("nth(@xs,Inf)", Domain, "nth"),
+        ("replace_nth(@xs,-3,1)", Bounds, "replace_nth"),
         ("sum(@xs)", Type, "sum"),
         ("mean(@xs)", Type, "mean"),
         ("min(@xs)", Type, "min"),
@@ -163,14 +166,48 @@ fn failures_keep_the_operator_location_across_input_sources() {
 }
 
 #[test]
-fn borrowed_nth_matches_literal_and_keeps_item_strict() {
+fn borrowed_and_literal_indices_match() {
     let p = parse("nth(@xs,1.5)").unwrap().bind(&["xs"]).unwrap();
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[List(vec![Int(1), Int(2), Int(3)])]), Ok(Int(3)));
+        assert_eq!(q.eval(&[List(vec![Int(1), Int(2), Int(3)])]), Ok(Int(2)));
         assert_eq!(q.eval(&[Null]), Ok(Null));
     }
-    assert_eq!(both("item([1],0.1)").unwrap_err().kind, Type);
+    assert_eq!(both("item([1],0.1)"), Ok(Int(1)));
     assert_eq!(both("range(1e30)").unwrap_err().kind, Overflow);
     assert_eq!(both("range(0,3,0.4)").unwrap_err().kind, Domain);
     assert_eq!(both("take('中文',0.5)"), Ok(Text("中".into())));
+}
+
+#[test]
+fn relative_indices_and_slice_endpoints() {
+    for (expr, result) in [
+        ("item(@xs,-1.9)", Int(30)),
+        ("nth(@xs,-3)", Int(10)),
+        ("nth(@xs,-4)", Null),
+        ("item(@xs,-0.9)", Int(10)),
+        ("nth(@xs,-9223372036854775808)", Null),
+        (
+            "replace_nth(@xs,-2.8,0)",
+            List(vec![Int(10), Int(0), Int(30)]),
+        ),
+        ("slice(@xs,-3.9,-1.1)", List(vec![Int(10), Int(20)])),
+        ("slice(@xs,-999,1.99)", List(vec![Int(10)])),
+        ("slice(@xs,-1,-2)", List(vec![])),
+        ("slice(@xs,0,-999)", List(vec![])),
+    ] {
+        let xs = List(vec![Int(10), Int(20), Int(30)]);
+        let p = parse(expr).unwrap().bind(&["xs"]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(
+                q.eval(std::slice::from_ref(&xs)),
+                Ok(result.clone()),
+                "{expr}"
+            );
+        }
+        assert_eq!(
+            both(&expr.replace("@xs", "[10,20,30]")),
+            Ok(result),
+            "{expr}"
+        );
+    }
 }

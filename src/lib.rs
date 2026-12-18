@@ -426,12 +426,7 @@ fn evaluate(
             Null if name == "nth" => return Ok(Null),
             _ => return Err(t.error(Kind::Type)),
         };
-        let index = match i {
-            Int(n) => n,
-            _ if name == "nth" => value::position(&i).map_err(|kind| t.error(kind))?,
-            _ => return Err(t.error(Kind::Type)),
-        };
-        let selected = match value::item(list, index) {
+        let selected = match value::item(list, &i) {
             Ok(v) => v,
             Err(Kind::Bounds) if name == "nth" => return Ok(Null),
             Err(kind) => return Err(t.error(kind)),
