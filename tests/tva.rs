@@ -73,8 +73,6 @@ fn invalid_sequences() {
         ("nth(1,2)", Type),
         ("replace_nth([],0,1)", Bounds),
         ("grouped(null,1)", Type),
-        ("partition([1],x=>@x)", Type),
-        ("take_while([1],x=>null)", Type),
         ("filter_index([], (x,y)=>true)", Arity),
         ("flat_map([],1)", Type),
         ("range(1,2,3,4)", Arity),

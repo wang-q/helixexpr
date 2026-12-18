@@ -388,19 +388,14 @@ fn evaluate(
             arg(1)
         }
         "if" | "and" | "or" => {
-            let Bool(b) = arg(0)? else {
-                return Err(t.error(Kind::Type));
-            };
+            let b = value::truthy(&arg(0)?);
             if name == "if" {
                 return arg(if b { 1 } else { 2 });
             }
             if b == (name == "or") {
                 return Ok(Bool(b));
             }
-            let Bool(rhs) = arg(1)? else {
-                return Err(t.error(Kind::Type));
-            };
-            Ok(Bool(rhs))
+            Ok(Bool(value::truthy(&arg(1)?)))
         }
         "apply" => {
             let Node::Lambda(slot, _, body) = terms[args[0]].node else {
@@ -463,16 +458,16 @@ fn evaluate(
                         List(items) => out.extend(items),
                         other => out.push(other),
                     },
-                    _ => match result {
-                        Bool(true) if name == "filter_index" => {
-                            out.push(Int(index as i64))
-                        }
-                        Bool(true) => out.push(original()),
-                        Bool(false) if name == "take_while" => break,
-                        Bool(false) if name == "partition" => rejected.push(original()),
-                        Bool(false) => {}
-                        _ => return Err(t.error(Kind::Type)),
-                    },
+                    // tva partition accepts only literal true in the first group.
+                    "partition" if result != Bool(true) => rejected.push(original()),
+                    "partition" => out.push(original()),
+                    "filter_index" if value::truthy(&result) => {
+                        out.push(Int(index as i64))
+                    }
+                    "filter_index" => {}
+                    _ if value::truthy(&result) => out.push(original()),
+                    "take_while" => break,
+                    _ => {}
                 }
             }
             if name == "partition" {

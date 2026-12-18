@@ -14,6 +14,15 @@ pub enum Value {
     Null,
 }
 
+pub(super) fn truthy(value: &Value) -> bool {
+    match value {
+        Null | Bool(false) | Int(0) | Float(0.0) => false,
+        Text(s) => !s.is_empty(),
+        List(xs) => !xs.is_empty(),
+        _ => true,
+    }
+}
+
 pub(super) fn finite(x: f64) -> Result<Value, Kind> {
     x.is_finite().then_some(Float(x)).ok_or(Kind::NonFinite)
 }
@@ -378,7 +387,7 @@ pub(super) fn apply(
             }));
         }
         ("list", _) => return Ok(List(values)),
-        ("not", [Bool(b)]) => return Ok(Bool(!b)),
+        ("not", [v]) => return Ok(Bool(!truthy(v))),
         ("+", [v @ (Int(_) | Float(_))]) => return Ok(v.clone()),
         ("abs", [v]) => {
             return match scalar(v)? {
@@ -402,13 +411,7 @@ pub(super) fn apply(
         ("sin_deg", [v]) => return finite(number(v)?.to_radians().sin()),
         ("int" | "float" | "ceil" | "floor" | "round", [v]) => return convert(name, v),
         ("default", [v, fallback]) => {
-            let empty = match v {
-                Null | Bool(false) | Int(0) | Float(0.0) => true,
-                Text(s) => s.is_empty(),
-                List(xs) => xs.is_empty(),
-                _ => false,
-            };
-            return Ok(if empty { fallback } else { v }.clone());
+            return Ok(if truthy(v) { v } else { fallback }.clone());
         }
         ("pow", [a, b]) => return power(&Float(number(a)?), b),
         ("cos", [v]) => return finite(number(v)?.cos()),

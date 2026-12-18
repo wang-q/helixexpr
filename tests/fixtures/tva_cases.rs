@@ -17,6 +17,7 @@ pub fn run(mut check: impl FnMut(&str, Result<Value, Kind>)) {
     regex(&mut check);
     dates(&mut check);
     logical(&mut check);
+    conditions(&mut check);
 }
 
 fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
@@ -380,15 +381,15 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("10 == 5", Ok(Bool(false)));
     check("5 == 5", Ok(Bool(true)));
     check("2 ** 3", Ok(Int(8))); // tva: Ok(Float(8.0))
-    check("if(null,true,false)", Err(Type)); // tva: Ok(Bool(false))
+    check("if(null,true,false)", Ok(Bool(false)));
     check("if(true,true,false)", Ok(Bool(true)));
     check("if(false,true,false)", Ok(Bool(false)));
-    check("if(0,true,false)", Err(Type)); // tva: Ok(Bool(false))
-    check("if(5,true,false)", Err(Type)); // tva: Ok(Bool(true))
-    check("if(0.0,true,false)", Err(Type)); // tva: Ok(Bool(false))
-    check("if(1.5,true,false)", Err(Type)); // tva: Ok(Bool(true))
-    check("if(\"\",true,false)", Err(Type)); // tva: Ok(Bool(false))
-    check("if(\"hello\",true,false)", Err(Type)); // tva: Ok(Bool(true))
+    check("if(0,true,false)", Ok(Bool(false)));
+    check("if(5,true,false)", Ok(Bool(true)));
+    check("if(0.0,true,false)", Ok(Bool(false)));
+    check("if(1.5,true,false)", Ok(Bool(true)));
+    check("if(\"\",true,false)", Ok(Bool(false)));
+    check("if(\"hello\",true,false)", Ok(Bool(true)));
     check("null == null", Ok(Bool(true)));
     check("null < 1", Err(Type)); // tva: Ok(Bool(true))
     check("1 > null", Err(Type)); // tva: Ok(Bool(true))
@@ -450,8 +451,8 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("if(is_float(3.14),3.14,null)", Ok(Float(3.14)));
     check("if(is_float(42),42,null)", Ok(Null));
     check("if(is_float(null),null,null)", Ok(Null));
-    check("if([],true,false)", Err(Type)); // tva: Ok(Bool(false))
-    check("if([1],true,false)", Err(Type)); // tva: Ok(Bool(true))
+    check("if([],true,false)", Ok(Bool(false)));
+    check("if([1],true,false)", Ok(Bool(true)));
 }
 
 fn hashes(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
@@ -668,11 +669,25 @@ fn logical(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("if(true,'yes',null)", Ok(Text("yes".into())));
     check("if(false,1,2.5)", Ok(Float(2.5)));
     check("if(true,if(false,1,2),3)", Ok(Int(2)));
-    for condition in ["1", "0", "[1,2]", "[]"] {
-        check(&format!("if({condition},'true','false')"), Err(Type));
+    for (condition, text) in [
+        ("1", "true"),
+        ("0", "false"),
+        ("[1,2]", "true"),
+        ("[]", "false"),
+    ] {
+        check(
+            &format!("if({condition},'true','false')"),
+            Ok(Text(text.into())),
+        );
     }
-    for condition in ["'hello'", "''", "0.1", "0.0", "-1.5"] {
-        check(&format!("if({condition},1,0)"), Err(Type));
+    for (condition, number) in [
+        ("'hello'", 1),
+        ("''", 0),
+        ("0.1", 1),
+        ("0.0", 0),
+        ("-1.5", 1),
+    ] {
+        check(&format!("if({condition},1,0)"), Ok(Int(number)));
     }
 
     check("default(null,'fallback')", Ok(Text("fallback".into())));
@@ -694,4 +709,71 @@ fn logical(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("default(null,default(42,'final'))", Ok(Int(42)));
     check("default(10,20)", Ok(Int(10)));
     check("default(0,20)", Ok(Int(20)));
+}
+
+fn conditions(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    for source in [
+        "true and true",
+        "false or true",
+        "true or false",
+        "not false",
+        "true or (1 / 0)",
+        "true or null",
+        "true or (1 / 0) or (2 / 0)",
+        "false | first([not _])",
+        "true and 1",
+        "1 or false",
+        "not 0",
+        "not ''",
+        "not []",
+        "not null",
+        "not 0.0",
+        "not -0.0",
+        "'0' and ' '",
+        "0 or [null]",
+        "not 0 and 1",
+    ] {
+        check(source, Ok(Bool(true)));
+    }
+    for source in [
+        "false and (1 / 0)",
+        "true and false",
+        "false or false",
+        "false and null",
+        "false and (1 / 0) and (2 / 0)",
+        "not true",
+        "not 'hello'",
+        "true | first([not _])",
+        "not -1",
+        "not -0.1",
+        "not ' '",
+        "not [null]",
+        "0 and (1 / 0)",
+        "1 and ''",
+        "not strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')",
+    ] {
+        check(source, Ok(Bool(false)));
+    }
+    check("if(1,2,3)", Ok(Int(2)));
+    check(
+        "partition([1],x=>@x)",
+        Ok(List(vec![List(vec![]), List(vec![Int(1)])])),
+    );
+    check(
+        "partition([true,1,false],x=>@x)",
+        Ok(List(vec![
+            List(vec![Bool(true)]),
+            List(vec![Int(1), Bool(false)]),
+        ])),
+    );
+    check("take_while([1],x=>null)", Ok(List(vec![])));
+    check(
+        "take_while([1,2,0,3],x=>@x)",
+        Ok(List(vec![Int(1), Int(2)])),
+    );
+    check("filter([0,1,null,2],x=>@x)", Ok(List(vec![Int(1), Int(2)])));
+    check(
+        "filter_index([0,1,null,2],x=>@x)",
+        Ok(List(vec![Int(1), Int(3)])),
+    );
 }

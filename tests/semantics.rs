@@ -68,10 +68,6 @@ fn names_and_errors() {
     for (src, k) in [
         ("1 < 2 == true", Syntax),
         ("1 < 2 < 3", Syntax),
-        ("if(1,2,3)", Type),
-        ("true and 1", Type),
-        ("1 or false", Type),
-        ("not 0", Type),
         ("abs()", Arity),
         ("if(true,1)", Arity),
         ("@x as @x; @x", UnknownName),
@@ -142,5 +138,29 @@ fn null_is_distinct_from_zero_and_empty_text() {
     assert_eq!(both("first([]) == null"), Ok(Bool(true)));
     for expr in ["null == 0", "null == ''", "null + 1", "len(null)"] {
         assert_eq!(both(expr).unwrap_err().kind, Type, "{expr}");
+    }
+}
+
+#[test]
+fn table_conditions_short_circuit_at_runtime() {
+    let p = parse("if(@x,1,1/0)").unwrap().bind(&["x"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        for x in [
+            Float(f64::MIN_POSITIVE),
+            Text("0".into()),
+            List(vec![Null]),
+            Record(Default::default()),
+        ] {
+            assert_eq!(q.eval(&[x]), Ok(Int(1)));
+        }
+        for x in [Null, Float(-0.0), Int(0), Text(String::new()), List(vec![])] {
+            assert_eq!(
+                q.eval(&[x]),
+                Err(Error {
+                    kind: DivisionByZero,
+                    span: 9..10
+                })
+            );
+        }
     }
 }
