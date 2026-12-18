@@ -1,0 +1,115 @@
+use helix_expr::{Kind, Session, Value::*, parse, parse_with_functions};
+
+#[test]
+fn commit_last_bindings_only_after_success() {
+    let e = parse("default(@__sum,0)+@v as @__sum; @__sum+1 as @__sum; default(@__n,0)+1 as @__n; if(@v<0,int('bad'),@__sum/@__n)").unwrap();
+    for optimized in [false, true] {
+        let mut s = Session::new(&e, &["v"], &[("__sum", Int(4))]).unwrap();
+        if optimized {
+            s = s.optimized();
+        }
+        assert_eq!(s.eval("5", &[Int(5)], 1, "a"), Ok(Float(10.0)));
+        assert_eq!(
+            s.eval("-1", &[Int(-1)], 2, "a").unwrap_err().kind,
+            Kind::Type
+        );
+        assert_eq!(s.get("__sum"), Some(&Int(10)));
+        assert_eq!(s.get("__n"), Some(&Int(1)));
+        assert_eq!(s.eval("3", &[Int(3)], 3, "a"), Ok(Float(7.0)));
+        s.reset();
+        assert_eq!(s.get("__sum"), Some(&Int(4)));
+        assert_eq!(s.get("__n"), Some(&Null));
+    }
+}
+
+#[test]
+fn rebind_headers_atomically_and_keep_stream_state() {
+    let e = parse("default(@__sum,0)+@v as @__sum; [@__sum,@__index,@__file,@0,@1]")
+        .unwrap();
+    let mut s = Session::new(&e, &["v", "id"], &[]).unwrap();
+    s.eval("1\tx", &[Int(1), Null], 1, "a").unwrap();
+    assert_eq!(s.rebind(&["id"]).unwrap_err().kind, Kind::UnknownName);
+    assert_eq!(s.rebind(&["v", "__sum"]).unwrap_err().kind, Kind::Duplicate);
+    s.eval("2\tx", &[Int(2), Null], 2, "a").unwrap();
+    s.rebind(&["id", "v"]).unwrap();
+    assert_eq!(
+        s.eval("3\t4", &[Int(3), Int(4)], 3, "b"),
+        Ok(List(vec![
+            Int(7),
+            Int(3),
+            Text("b".into()),
+            Text("3\t4".into()),
+            Int(3)
+        ]))
+    );
+    assert_eq!(s.eval("", &[], 4, "b").unwrap_err().kind, Kind::Arity);
+    assert_eq!(s.get("__sum"), Some(&Int(7)));
+}
+
+#[test]
+fn reserved_names_and_nested_targets() {
+    for source in ["1 as @__index", "if(true,1 as @__file,0)"] {
+        let e = parse(source).unwrap();
+        let err = Session::new(&e, &[], &[]).err().unwrap();
+        assert_eq!(err.kind, Kind::Duplicate);
+        assert!(source[err.span].starts_with("@__"));
+    }
+    let e=parse("1 as @n; map([1], x => @x as @__local); if(true,1 as @__branch,0); [2 as @__nested]").unwrap();
+    let mut s = Session::new(&e, &[], &[]).unwrap();
+    s.eval("", &[], 1, "a").unwrap();
+    for name in ["n", "__local", "__branch", "__nested"] {
+        assert_eq!(s.get(name), None);
+    }
+}
+
+#[test]
+fn outputs_do_not_control_commit() {
+    let e = parse_with_functions("default(@__n,0)+1 as @__n; emit(@1)", &[("emit", 1)])
+        .unwrap();
+    let mut s = Session::new(&e, &["v"], &[]).unwrap();
+    let mut calls = 0;
+    let mut host = |_: &str, args: &[helix_expr::Value]| {
+        calls += 1;
+        if args[0] == Int(0) {
+            Err(Kind::Io)
+        } else {
+            Ok(args[0].clone())
+        }
+    };
+    for v in [Null, Bool(false), Float(f64::INFINITY), Float(f64::NAN)] {
+        s.eval_with("", &[v], 1, "a", &mut host).unwrap();
+    }
+    assert_eq!(
+        s.eval_with("", &[Int(0)], 1, "a", &mut host)
+            .unwrap_err()
+            .kind,
+        Kind::Io
+    );
+    assert_eq!(calls, 5);
+    assert_eq!(s.get("__n"), Some(&Int(4)));
+    assert_eq!(
+        Session::new(&e, &["v"], &[]).unwrap().get("__n"),
+        Some(&Null)
+    );
+}
+
+#[test]
+fn targets_survive_references_to_earlier_lambda_nodes() {
+    let e = parse("(x => @x) as @f; 5 as @__sum; @f; @__sum").unwrap();
+    let mut s = Session::new(&e, &[], &[]).unwrap();
+    assert_eq!(s.eval("", &[], 1, "a"), Ok(Int(5)));
+    assert_eq!(s.get("__sum"), Some(&Int(5)));
+}
+
+#[test]
+fn seed_validation_and_read_only_inputs() {
+    let e = parse("@__seed").unwrap();
+    for (name, kind) in [("seed", Kind::UnknownName), ("__index", Kind::Duplicate)] {
+        assert_eq!(
+            Session::new(&e, &[], &[(name, Null)]).err().unwrap().kind,
+            kind
+        );
+    }
+    let mut s = Session::new(&e, &[], &[("__seed", Int(9))]).unwrap();
+    assert_eq!(s.eval("", &[], 1, "a"), Ok(Int(9)));
+}

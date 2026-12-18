@@ -431,7 +431,7 @@ HelixLang [接入公共语法](DESIGN.md#符号设计与宿主语言兼容性)�
 要保留前导零或传入额外状态，用 `eval` 传入已经确定类型的值。
 
 未绑定的名字报 `UnknownName`，包括带 `__` 前缀的名字。`default(@__sum,0)` 在宿主传入 `null` 时返回 0，
-缺少 `__sum` 输入时在绑定阶段报错。tva 的[初值规则](MIGRATION.md#跨行变量的初值)由宿主实现。
+缺少 `__sum` 输入时在绑定阶段报错。tva 的[初值规则](MIGRATION.md#跨行变量的初值)由宿主启用 `Session` 实现。
 
 `ParseCache::default()` 创建调用方持有的缓存。`cache.parse(source)` 只保存成功解析的表达式，
 源码在缓存使用期间须保持有效。每次绑定表头都产生独立程序。
@@ -442,3 +442,15 @@ HelixLang [接入公共语法](DESIGN.md#符号设计与宿主语言兼容性)�
 例如 `!true` 的 `Syntax` 指向 `!`，`"abc" / 2` 的 `Type` 指向 `/`。
 `range(0,3,0)` 的步长为零，`Domain` 指向函数名 `range`。
 使用 `optimized()` 后，求值结果和错误位置应与原程序相同。
+
+## 连续求值环境
+
+`Session::new` 接受已解析的表达式、表头和初值。初值用 `__` 开头的名字，省略 `@`。普通名字报 `UnknownName`，重复或只读名字报 `Duplicate`。
+会话识别每个分号分隔的顶层表达式末尾的 `as @__名字`，缺少初值时用 `null`。
+`eval` 接收整行原文、按表头排列的已定型字段、行号和文件名。`eval_with` 还可接收宿主函数。
+例如对 `default(@__sum,0)+@value as @__sum; @__sum >= 30` 依次输入 10 和 20，
+返回 `false` 和 `true`，此时 `get("__sum")` 读到整数 30。
+
+`@__index` 和 `@__file` 由宿主传入，绑定这两个名字报 `Duplicate`。会话输入与表头同名时也报 `Duplicate`。
+`rebind` 更换表头并保留累计值，失败时原表头仍有效。`reset` 恢复创建时的初值。
+只有整行求值成功才更新状态，详见[连续求值](MIGRATION.md#连续求值)。普通 `bind` 和 `bind_row` 不启用会话。

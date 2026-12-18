@@ -137,6 +137,7 @@ pub(super) fn read_program<'s>(
         expr: Expression {
             terms: vec![],
             steps: vec![],
+            persistent: vec![],
             result: 0,
             locals: 0,
             len: source.len(),
@@ -729,6 +730,7 @@ impl<'s> Reader<'s, '_> {
                     .strip_prefix('@')
                     .filter(|s| s.starts_with(|c: char| c.is_alphabetic() || c == '_'))
                     .ok_or_else(|| self.err(Kind::Syntax))?;
+                let target = self.span();
                 self.i += 1;
                 let binding = if self.tree.is_none()
                     && matches!(self.expr.terms[left].node, Node::Lambda(..))
@@ -740,6 +742,9 @@ impl<'s> Reader<'s, '_> {
                     left = self.push(Node::Bind(slot, left), at)?;
                     Binding::Slot(slot)
                 };
+                if name.starts_with("__") {
+                    self.expr.persistent.push((left, name, target));
+                }
                 self.scope.push((name, binding));
             } else if op == ":" {
                 let key = self.field_name()?;

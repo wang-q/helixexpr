@@ -1,0 +1,193 @@
+//! Optional ordered evaluation with transactional top-level bindings.
+use crate::{Error, Expression, Host, Kind, Node, Program, Value, evaluate, no_host};
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+/// One input stream. Each successful evaluation commits all persistent bindings.
+pub struct Session<'s> {
+    source: Expression<'s>,
+    program: Program<'s>,
+    names: Vec<String>,
+    initial: Vec<Value>,
+    state: Vec<Value>,
+    exports: Vec<(usize, usize)>,
+    optimized: bool,
+}
+
+impl<'s> Session<'s> {
+    /// Seed named inputs without the @ prefix. Missing top-level targets start at null.
+    pub fn new(
+        source: &Expression<'s>,
+        headers: &[&str],
+        initial: &[(&str, Value)],
+    ) -> Result<Self, Error> {
+        let mut values = BTreeMap::new();
+        for &(name, ref value) in initial {
+            if !name.starts_with("__") {
+                return Err(Error {
+                    kind: Kind::UnknownName,
+                    span: 0..source.len,
+                });
+            }
+            if matches!(name, "__index" | "__file")
+                || values.insert(name, value.clone()).is_some()
+            {
+                return Err(Error {
+                    kind: Kind::Duplicate,
+                    span: 0..source.len,
+                });
+            }
+        }
+        let mut targets = BTreeMap::new();
+        let mut roots = vec![false; source.terms.len()];
+        for &id in &source.steps {
+            roots[id] = true;
+        }
+        roots[source.result] = true;
+        for (id, name, span) in &source.persistent {
+            if matches!(*name, "__index" | "__file") {
+                return Err(Error {
+                    kind: Kind::Duplicate,
+                    span: span.clone(),
+                });
+            }
+            if !roots[*id] {
+                continue;
+            }
+            let Node::Bind(slot, _) = source.terms[*id].node else {
+                return Err(Error {
+                    kind: Kind::Type,
+                    span: span.clone(),
+                });
+            };
+            values.entry(*name).or_insert(Value::Null);
+            targets.insert(*name, slot);
+        }
+        let mut names = vec!["__index".to_owned(), "__file".to_owned()];
+        let mut state = Vec::new();
+        let mut exports = Vec::new();
+        for (name, value) in values {
+            if let Some(&slot) = targets.get(name) {
+                exports.push((slot, state.len()));
+            }
+            names.push(name.to_owned());
+            state.push(value);
+        }
+        let program = Self::bind(source, headers, &names)?;
+        Ok(Self {
+            source: source.clone(),
+            program,
+            names,
+            initial: state.clone(),
+            state,
+            exports,
+            optimized: false,
+        })
+    }
+
+    fn bind(
+        source: &Expression<'s>,
+        headers: &[&str],
+        names: &[String],
+    ) -> Result<Program<'s>, Error> {
+        if names.iter().any(|n| headers.contains(&n.as_str())) {
+            return Err(Error {
+                kind: Kind::Duplicate,
+                span: 0..source.len,
+            });
+        }
+        source.bind_row(
+            headers,
+            &names.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
+    }
+
+    /// Fold constants for this and subsequent header bindings.
+    pub fn optimized(mut self) -> Self {
+        self.program = self.program.optimized();
+        self.optimized = true;
+        self
+    }
+
+    /// Change the input schema without resetting the stream.
+    pub fn rebind(&mut self, headers: &[&str]) -> Result<(), Error> {
+        let p = Self::bind(&self.source, headers, &self.names)?;
+        self.program = if self.optimized { p.optimized() } else { p };
+        Ok(())
+    }
+
+    pub fn reset(&mut self) {
+        self.state.clone_from(&self.initial);
+    }
+
+    /// Inspect a committed value by name without the @ prefix.
+    pub fn get(&self, name: &str) -> Option<&Value> {
+        self.names[2..]
+            .iter()
+            .position(|n| n == name)
+            .map(|i| &self.state[i])
+    }
+
+    pub fn eval(
+        &mut self,
+        row: &str,
+        fields: &[Value],
+        index: i64,
+        file: &str,
+    ) -> Result<Value, Error> {
+        self.eval_with(row, fields, index, file, &mut no_host)
+    }
+
+    pub fn eval_with(
+        &mut self,
+        row: &str,
+        fields: &[Value],
+        index: i64,
+        file: &str,
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
+        let p = &self.program;
+        let e = &p.expr;
+        let base = fields.len() + 1;
+        if base + self.names.len() != p.arity {
+            return Err(Error {
+                kind: Kind::Arity,
+                span: 0..e.len,
+            });
+        }
+        let text = |i, s: &str| {
+            if p.used.binary_search(&i).is_ok() {
+                Value::Text(s.into())
+            } else {
+                Value::Null
+            }
+        };
+        let raw = text(0, row);
+        let index = Value::Int(index);
+        let file = text(base + 1, file);
+        let (mut slots, mut budget) = p.prepare_with(
+            |i| match i {
+                0 => &raw,
+                i if i < base => &fields[i - 1],
+                i if i == base => &index,
+                i if i == base + 1 => &file,
+                _ => &self.state[i - base - 2],
+            },
+            host,
+        )?;
+        let result = evaluate(&e.terms, e.result, &mut slots, &mut budget, host)?;
+        // Move completed locals out before releasing the borrowed input state.
+        let updates = self
+            .exports
+            .iter()
+            .map(|&(slot, _)| {
+                std::mem::replace(&mut slots[slot], Cow::Owned(Value::Null)).into_owned()
+            })
+            .collect::<Vec<_>>();
+        drop(slots);
+        for (&(_, i), value) in self.exports.iter().zip(updates) {
+            self.state[i] = value;
+        }
+        Ok(result)
+    }
+}

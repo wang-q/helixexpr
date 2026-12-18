@@ -15,6 +15,8 @@ use std::ops::Range;
 pub mod ast;
 mod format;
 mod parser;
+mod session;
+pub use session::Session;
 pub mod standard;
 mod transform;
 mod value;
@@ -82,6 +84,7 @@ impl Term<'_> {
 pub struct Expression<'s> {
     terms: Vec<Term<'s>>,
     steps: Vec<Id>,
+    persistent: Vec<(Id, &'s str, Range<usize>)>,
     result: Id,
     locals: usize,
     len: usize,
@@ -304,10 +307,19 @@ impl Program<'_> {
                 span: 0..e.len,
             });
         }
+        self.prepare_with(|i| &inputs[i], host)
+    }
+
+    fn prepare_with<'a>(
+        &self,
+        input: impl Fn(usize) -> &'a Value,
+        host: &mut Host<'_>,
+    ) -> Result<(Vec<Cow<'a, Value>>, usize), Error> {
+        let e = &self.expr;
         let mut slots = vec![Cow::Owned(Value::Null); e.locals + self.arity];
         let mut budget = LIMIT;
         for &i in &self.used {
-            let input = &inputs[i];
+            let input = input(i);
             charge(input, 0, &mut budget)
                 .map_err(|kind| self.expr.terms[e.result].error(kind))?;
             slots[e.locals + i] = Cow::Borrowed(input);
