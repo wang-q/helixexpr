@@ -49,10 +49,19 @@ assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).so
 for (const example of catalog) {
   const result = evaluate(wasm, example.source);
   assert.ok(!result.error, example.id + ": " + JSON.stringify(result));
-  const native = execFileSync(process.argv[4], [], {input:example.source, encoding:"utf8"});
-  assert.equal(native.trimEnd(), result.type + "\n" + result.value, example.id);
+  if (example.id === "output-channels") assert.deepEqual(result.events,[["stdout","out\n"],["stderr","err\n"]]);
+  const native = execFileSync(process.argv[4], [], {input:example.source, encoding:"utf8",stdio:["pipe","pipe","pipe"]});
+  assert.equal(native.trimEnd().replace(example.id === "output-channels" ? "out\n" : "", ""), result.type + "\n" + result.value, example.id);
   if (example.expected !== undefined) {
     assert.deepEqual(result, {type:example.name, value:example.expected}, example.source);
   } else assert.deepEqual(JSON.parse(result.value), expected[example.id], example.name);
 }
 console.log("Verified " + catalog.length + " handbook examples");
+
+const rows = "// rows: 100 120 85\n";
+const delta = "if(@__index==1,x=>@x-@1,@__f) as @__f; @__f(@1)";
+assert.equal(evaluate(wasm, rows + delta).value, "[0, 20, -15]");
+assert.equal(evaluate(wasm, "// rows: 1 4\n" + delta).value, "[0, 3]");
+assert.equal(evaluate(wasm, rows + "if(@__index==1,[{f:x=>@x+@1}],@__fs) as @__fs; first(@__fs):f(@1)").value, "[200, 220, 185]");
+assert.equal(evaluate(wasm, "// rows: " + "1 ".repeat(97) + "\n(x=>@__f) as @__f; 0").error, "Limit");
+assert.equal(evaluate(wasm, rows + "@missing").start, rows.length);

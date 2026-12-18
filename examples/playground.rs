@@ -48,10 +48,35 @@ fn main() -> io::Result<()> {
             line.encode_utf16().count()
         )
     });
-    match parse_with_registry(&source, standard::arity)
-        .and_then(|tree| tree.bind(&[]))
-        .and_then(|p| p.eval_with(&[], &mut |n, a| env.call(n, a)))
-    {
+    match parse_with_registry(&source, standard::arity).and_then(|tree| {
+        let Some(rows) = source
+            .lines()
+            .next()
+            .and_then(|line| line.strip_prefix("// rows:"))
+        else {
+            return tree.bind(&[])?.eval_with(&[], &mut |n, a| env.call(n, a));
+        };
+        let mut session = helix_expr::Session::new(&tree, &["value"], &[])?;
+        let mut out = Vec::new();
+        for (i, field) in rows.split_whitespace().enumerate() {
+            let error = |kind| helix_expr::Error {
+                kind,
+                span: 0..source.lines().next().unwrap().len(),
+            };
+            if i >= 1000 {
+                return Err(error(helix_expr::Kind::Limit));
+            }
+            let value = Value::parse_field(field).map_err(error)?;
+            out.push(session.eval_with(
+                field,
+                &[value],
+                i as i64 + 1,
+                "demo",
+                &mut |n, a| env.call(n, a),
+            )?);
+        }
+        Ok(Value::List(out))
+    }) {
         Ok(v) => {
             let kind = match v {
                 Value::DateTime(_) => "DateTime",

@@ -417,3 +417,29 @@ map([60,70,85], score => if(@score >= 70,"pass","fail"))
 [10,20,30] as @xs;
 map(range(1,len(@xs)+1), n => sum(slice(@xs,0,@n)))
 ```
+
+### [Row baseline](https://wang-q.github.io/helixexpr/#row-baseline)
+
+演示器把首行 `// rows:` 后的空白分隔字段依次作为单列输入。最多输入 1000 行，可用 @1 或 @value 读当前字段。每次运行新建会话，第一行定义的闭包保存基准值 100，结果为 [0,20,-15]。这行注释由演示器读取。
+
+```helixexpr
+// rows: 100 120 85
+if(@__index == 1, x => @x - @1, @__f) as @__f;
+@__f(@1)
+```
+
+### [Environment](https://wang-q.github.io/helixexpr/#environment)
+
+浏览器的运行平台为 wasm，工作目录和环境变量返回 null。这里只检查类型和版本是否非空，原生环境也能运行。
+
+```helixexpr
+[type(now()),type(platform()),len(version())>0,is_null(env("")),is_null(cwd()) or is_string(cwd())]
+```
+
+### [Output channels](https://wang-q.github.io/helixexpr/#output-channels)
+
+浏览器将标准输出和标准错误分别显示在控制台，两个函数都返回最后一个参数。
+
+```helixexpr
+[print("out"),eprint("err")]
+```

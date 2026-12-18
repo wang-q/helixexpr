@@ -133,6 +133,15 @@ fn fold_constants_in_expressions() {
 }
 #[test]
 fn pipe_placeholders() {
+    for (src, want) in [
+        ("'hello' | substr(_,1,2)", "el"),
+        ("'hello' | upper() | substr(_,1,3)", "ELL"),
+        ("'hello' | replace(_,'l','L') | replace(_,'o','O')", "heLLO"),
+        ("'Alice' as @name; fmt('Hello, %(@name)!')", "Hello, Alice!"),
+        ("42 | fmt('value: %()',_)", "value: 42"),
+    ] {
+        assert_eq!(eval_expr(src, &[], None), Ok(Text(want.into())), "{src}");
+    }
     for (src, expected) in [
         ("'hello' | upper()", Text("HELLO".into())),
         (
@@ -160,6 +169,16 @@ fn pipe_placeholders() {
 }
 #[test]
 fn row_state_is_an_explicit_input() {
+    let source =
+        parse("default(@__sum,0)+@1 as @__sum; fmt('count: %(@__sum)')").unwrap();
+    let mut session = helix_expr::Session::new(&source, &["value"], &[]).unwrap();
+    for (i, total) in [(1, 10), (2, 30), (3, 60)] {
+        assert_eq!(
+            session.eval("", &[Int(i * 10)], i, "file.tsv"),
+            Ok(Text(format!("count: {total}")))
+        );
+        assert_eq!(session.get("__sum"), Some(&Int(total)));
+    }
     let p = parse("@__sum+@price as @__sum; [@__sum,@__index,fmt('%()',@__file)]")
         .unwrap()
         .bind_row(&["price"], &["__sum", "__index", "__file"])
@@ -228,6 +247,17 @@ fn lambda_capture_and_shadowing() {
 }
 #[test]
 fn functions_reject_non_data_arguments() {
+    for src in [
+        "join(x=>@x,',')",
+        "reverse(x=>@x)",
+        "unique(x=>@x)",
+        "nth(x=>@x,0)",
+        "slice(x=>@x,0,1)",
+        "replace_nth(x=>@x,0,1)",
+        "reduce(x=>@x,0,(a,x)=>@a+@x)",
+    ] {
+        assert_eq!(eval_expr(src, &[], None), Err(Kind::Type), "{src}");
+    }
     for arg in [
         "x=>@x",
         "strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')",
@@ -290,6 +320,15 @@ fn runtime_values_and_calls() {
     let headers = ["value", "name", "factor"];
     for (src, expected) in [
         ("@value", Int(100)),
+        ("fmt('value: %(@1)')", Text("value: 100".into())),
+        (
+            "map([42],x=>fmt('value: %(@x)'))",
+            List(vec![Text("value: 42".into())]),
+        ),
+        ("@value as @x; @x", Int(100)),
+        ("@1/0", Float(f64::INFINITY)),
+        ("1<2", Bool(true)),
+        ("[1,2,3]", List(vec![Int(1), Int(2), Int(3)])),
         ("@1", Int(100)),
         ("@name.trim().upper()", Text("HELLO".into())),
         ("@name.replace('h','H')", Text(" Hello ".into())),
@@ -356,6 +395,21 @@ fn lambda_values_are_syntax_and_callable_closures() {
     let tree = helix_expr::ast::parse("x=>@x+1").unwrap();
     assert_eq!(tree.clone(), tree);
     assert_eq!(tree.format(), "x => @x + 1");
+    let v = parse("x=>@x+1")
+        .unwrap()
+        .bind(&[])
+        .unwrap()
+        .eval(&[])
+        .unwrap();
+    assert!(v.as_bool());
+    assert_eq!(v.to_string(), "<lambda>");
+    assert_eq!(v.compare(&v), None);
+    let Lambda(f) = v.clone() else { panic!() };
+    assert_eq!(f.call(vec![Int(41)]), Ok(Int(42)));
+    for list in [List(vec![v.clone()]), List(vec![List(vec![v])])] {
+        assert_eq!(list.compare(&list.clone()), None);
+    }
+    assert_eq!(eval_expr("(x=>@x)==(x=>@x)", &[], None), Err(Kind::Type));
     assert_eq!(eval_expr("if(x=>@x,1,2)", &[], None), Ok(Int(1)));
     for src in ["(x=>@x)<(x=>@x)", "fmt('%()',x=>@x)"] {
         assert_eq!(eval_expr(src, &[], None), Err(Kind::Type), "{src}");
@@ -366,6 +420,51 @@ fn lambda_values_are_syntax_and_callable_closures() {
 }
 #[test]
 fn higher_order_function_edges() {
+    let dt = DateTime("2024-01-01T00:00:00Z".parse().unwrap());
+    for src in [
+        "join(@1,',')",
+        "reverse(@1)",
+        "unique(@1)",
+        "nth(@1,0)",
+        "slice(@1,0,1)",
+        "replace_nth(@1,0,99)",
+    ] {
+        assert_eq!(
+            evaluate(src, &[Null, dt.clone()], &[""]),
+            Err(Kind::Type),
+            "{src}"
+        );
+    }
+    for (src, want) in [
+        (
+            "sort_by(['cherry','apple','pear'],s=>len(@s))",
+            List(["pear", "apple", "cherry"].map(|s| Text(s.into())).into()),
+        ),
+        (
+            "sort_by([3,-1,2],x=>abs(@x))",
+            List(vec![Int(-1), Int(2), Int(3)]),
+        ),
+        ("take_while([],x=>true)", List(vec![])),
+        ("take_while([1,2],x=>true)", List(vec![Int(1), Int(2)])),
+        ("take_while([1,2,3],x=>@x<3)", List(vec![Int(1), Int(2)])),
+        (
+            "partition([1,2,3],x=>@x==2)",
+            List(vec![List(vec![Int(2)]), List(vec![Int(1), Int(3)])]),
+        ),
+        (
+            "partition([],x=>true)",
+            List(vec![List(vec![]), List(vec![])]),
+        ),
+        ("filter_index([1,2],x=>false)", List(vec![])),
+        ("flat_map([],x=>[@x])", List(vec![])),
+        (
+            "flat_map([1,2],x=>[@x,@x*2])",
+            List(vec![Int(1), Int(2), Int(2), Int(4)]),
+        ),
+        ("min(x=>1,x=>2)", Null),
+    ] {
+        assert_eq!(eval_expr(src, &[], None), Ok(want), "{src}");
+    }
     for name in [
         "map",
         "filter",

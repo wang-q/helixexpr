@@ -1,4 +1,7 @@
 {
+  "row-baseline": [0,20,-15],
+  "environment": ["datetime","string",true,true,true],
+  "output-channels": ["out","err"],
   "sample-ids": ["003", null, "012"],
   "utc": ["2024-02-29", "2024-03-01"],
   "decode": ["abc", true, "900150983cd24fb0d6963f7d28e17f72"],
