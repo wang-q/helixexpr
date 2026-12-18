@@ -411,7 +411,8 @@ Rust 调用方用 `parse_with_registry(source, standard::arity)` 注册标准环
 `parse` 解析源码，`bind` 接收不带前缀的名字，`eval` 按同一顺序接收值。
 列顺序变化时重新绑定。宿主用 `parse_with_functions` 声明专用函数名和参数个数，
 用 `eval_with` 提供实现。调用时先查局部 Lambda，再查显式注册的宿主函数，最后查内置函数。
-例如 HelixLang 可在兼容旧图稿时注册按度计算的 `cos`。
+HelixLang [接入公共语法](DESIGN.md#符号设计与宿主语言兼容性)时应为绘图扩充使用独立的函数名。
+例如 `cos` 仍按弧度计算，旧图稿中的度数要显式换算。
 有可变参数时，`parse_with_registry` 按名称向宿主查询参数个数的闭区间。
 例如 `print` 返回 `Some(1..=usize::MAX)`，未注册的函数返回 `None`。
 `capture` 保存一元函数，`call` 传入参数。
