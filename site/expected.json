@@ -4,6 +4,8 @@
   "types": [[1, 2], "001", 3.14, true, null, -5],
   "quotes": "He said \"hello\"",
   "empty": ["", [], null],
+  "closure": [11, 20],
+  "bind": [[1, 2, 3], 6],
   "shadow": 200,
   "capture": [6, 7, 8],
   "scope": [[11, 12, 13], 100],

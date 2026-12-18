@@ -34,10 +34,10 @@ fn slices() {
 fn reductions() {
     for (src, n) in [
         ("reduce([1,2,3],0,(acc,x)=>@acc+@x)", 6),
-        ("let add=(a,b)=>@a+@b; [1,2] | reduce(10,@add)", 13),
-        ("let sub=(a,b)=>@a-@b; sub(8,3)", 5),
+        ("((a,b)=>@a+@b) as @add; [1,2] | reduce(10,@add)", 13),
+        ("((a,b)=>@a-@b) as @sub; sub(8,3)", 5),
         ("reduce([],7,(a,b)=>1/0)", 7),
-        ("let x=10; reduce([{v:3},{v:4}],@x,(x,r)=>@x+@r:v)+@x", 27),
+        ("10 as @x; reduce([{v:3},{v:4}],@x,(x,r)=>@x+@r:v)+@x", 27),
         ("reduce([[1,2],[3]],0,(a,x)=>reduce(@x,@a,(s,x)=>@s+@x))", 6),
     ] {
         assert_eq!(both(src), Ok(Int(n)), "{src}");
@@ -57,7 +57,7 @@ fn statistics() {
         ("mean([9007199254740993,-9007199254740992])", Float(0.5)),
         ("sum([1,2.5])", Float(3.5)),
         ("mean([1,2.5])", Float(1.75)),
-        ("let r={xs:[3,2,1]}; min(@r:xs)", Int(1)),
+        ("{xs:[3,2,1]} as @r; min(@r:xs)", Int(1)),
         ("max([1,2.5])", Float(2.5)),
         ("min([])", Null),
         (

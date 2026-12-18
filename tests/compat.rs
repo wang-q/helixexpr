@@ -54,7 +54,7 @@ fn strings() {
         ("2 ge 2", Bool(true)),
         ("q(abc) eq 'abc'", Bool(true)),
         ("q(a // b) // hi\n ++ q(c)", Text("a // bc".into())),
-        ("let equal=3; @equal", Int(3)),
+        ("3 as @equal; @equal", Int(3)),
         ("[3,2,1].sort().first()", Int(1)),
     ] {
         assert_eq!(both(s), Ok(v), "{s}");
@@ -65,7 +65,7 @@ fn strings() {
 // Perl t/op/closure.t and tva LambdaValue.captured_vars.
 #[test]
 fn captured_rows() {
-    let p = parse("let base=@price*2; x => map([1,2], y => @x+@y+@base+@price)")
+    let p = parse("@price*2 as @base; x => map([1,2], y => @x+@y+@base+@price)")
         .unwrap()
         .bind(&["price"])
         .unwrap();
@@ -77,10 +77,10 @@ fn captured_rows() {
         assert_eq!(first.call(Int(2)), Ok(List(vec![Int(33), Int(34)])));
     }
     assert_eq!(
-        both("let square=x=>@x*@x; [2,3] | map(@square)"),
+        both("(x=>@x*@x) as @square; [2,3] | map(@square)"),
         Ok(List(vec![Int(4), Int(9)]))
     );
-    assert_eq!(both("let square=x=>@x*@x; square(5)"), Ok(Int(25)));
+    assert_eq!(both("(x=>@x*@x) as @square; square(5)"), Ok(Int(25)));
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn budget_matches() {
 
 #[test]
 fn unused_columns_are_not_captured() {
-    let p = parse("let base=@price+1; x=>@x+@base")
+    let p = parse("@price+1 as @base; x=>@x+@base")
         .unwrap()
         .bind(&["price", "unused"])
         .unwrap();

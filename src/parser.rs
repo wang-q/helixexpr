@@ -100,31 +100,21 @@ pub fn parse_with_functions<'s>(
         scope: Vec::new(),
         expr: Expression {
             terms: vec![],
-            bindings: vec![],
+            steps: vec![],
             result: 0,
             locals: 0,
             len: source.len(),
         },
     };
-    while p.word() == "let" {
-        p.i += 1;
-        let name = p.word();
-        if !ident(name) {
-            return Err(p.err(Kind::Syntax));
-        }
-        if p.scope.iter().any(|&(n, _)| n == name) {
-            return Err(p.err(Kind::Duplicate));
-        }
-        p.i += 1;
-        p.expect("=")?;
+    loop {
         let root = p.read(0, 0)?;
-        p.expect(";")?;
-        let slot = p.expr.locals;
-        p.expr.locals += 1;
-        p.expr.bindings.push((slot, root));
-        p.scope.push((name, slot));
+        if p.word() != ";" {
+            p.expr.result = root;
+            break;
+        }
+        p.expr.steps.push(root);
+        p.i += 1;
     }
-    p.expr.result = p.read(0, 0)?;
     if !p.word().is_empty() {
         return Err(p.err(Kind::Syntax));
     }
@@ -132,8 +122,14 @@ pub fn parse_with_functions<'s>(
 }
 
 fn ident(s: &str) -> bool {
-    !matches!(s, "true" | "false" | "null" | "and" | "or" | "not" | "let")
+    !matches!(s, "true" | "false" | "null" | "and" | "or" | "not" | "as")
         && s.starts_with(|c: char| c.is_alphabetic() || c == '_')
+}
+
+#[derive(Clone, Copy)]
+enum Binding {
+    Slot(usize),
+    Lambda(Id),
 }
 
 struct Reader<'s, 'f> {
@@ -141,7 +137,7 @@ struct Reader<'s, 'f> {
     tokens: Vec<(&'s str, Range<usize>)>,
     pairs: Vec<usize>,
     i: usize,
-    scope: Vec<(&'s str, usize)>,
+    scope: Vec<(&'s str, Binding)>,
     expr: Expression<'s>,
 }
 impl<'s> Reader<'s, '_> {
@@ -185,7 +181,9 @@ impl<'s> Reader<'s, '_> {
                     .unwrap_or(0)
                     + 1
             }
-            Node::Lambda(_, _, i) | Node::Field(i, _) => self.expr.terms[*i].depth + 1,
+            Node::Bind(_, i) | Node::Lambda(_, _, i) | Node::Field(i, _) => {
+                self.expr.terms[*i].depth + 1
+            }
             Node::Record(fields) => {
                 fields
                     .iter()
@@ -218,6 +216,8 @@ impl<'s> Reader<'s, '_> {
         mut args: Vec<Id>,
         depth: usize,
     ) -> Result<Id, Error> {
+        // Arguments may shadow the callee for subsequent expressions.
+        let callee = self.lookup(name);
         let close = if name == "[" {
             "]"
         } else {
@@ -226,7 +226,14 @@ impl<'s> Reader<'s, '_> {
         };
         if self.word() != close {
             loop {
+                let before = self.scope.len();
                 args.push(self.read(0, depth + 1)?);
+                if name == "if"
+                    && !matches!(callee, Some(Binding::Lambda(_)))
+                    && args.len() > 1
+                {
+                    self.scope.truncate(before);
+                }
                 if self.word() != "," {
                     break;
                 }
@@ -234,7 +241,7 @@ impl<'s> Reader<'s, '_> {
             }
         }
         self.expect(close)?;
-        if let Some(id) = self.lambda(name) {
+        if let Some(Binding::Lambda(id)) = callee {
             if !matches!(self.expr.terms[id].node, Node::Lambda(_, n, _) if n == args.len())
             {
                 return Err(Error {
@@ -285,11 +292,14 @@ impl<'s> Reader<'s, '_> {
         self.push(Node::Call(name, args), span)
     }
 
-    fn lambda(&self, name: &str) -> Option<Id> {
-        let &(_, slot) = self.scope.iter().rev().find(|&&(n, _)| n == name)?;
-        let &(_, root) = self.expr.bindings.iter().find(|&&(i, _)| i == slot)?;
-        matches!(self.expr.terms[root].node, Node::Lambda(..)).then_some(root)
+    fn lookup(&self, name: &str) -> Option<Binding> {
+        self.scope
+            .iter()
+            .rev()
+            .find(|(n, _)| *n == name)
+            .map(|&(_, b)| b)
     }
+
     fn read(&mut self, min: u8, depth: usize) -> Result<Id, Error> {
         if depth > 96 {
             return Err(self.err(Kind::Limit));
@@ -325,9 +335,11 @@ impl<'s> Reader<'s, '_> {
                 self.expect("=>")?;
                 let slot = self.expr.locals;
                 self.expr.locals += 2;
-                self.scope.extend([(a, slot), (b, slot + 1)]);
+                let before = self.scope.len();
+                self.scope
+                    .extend([(a, Binding::Slot(slot)), (b, Binding::Slot(slot + 1))]);
                 let body = self.read(0, depth + 1)?;
-                self.scope.truncate(self.scope.len() - 2);
+                self.scope.truncate(before);
                 self.push(Node::Lambda(slot, 2, body), span)?
             }
             "(" => {
@@ -408,16 +420,10 @@ impl<'s> Reader<'s, '_> {
             }
             _ if word.starts_with('@') => {
                 let name = &word[1..];
-                if let Some(id) = self.lambda(name) {
-                    id
-                } else {
-                    let node = self
-                        .scope
-                        .iter()
-                        .rev()
-                        .find(|&&(n, _)| n == name)
-                        .map_or(Node::Name(name), |&(_, i)| Node::Slot(i));
-                    self.push(node, span)?
+                match self.lookup(name) {
+                    Some(Binding::Lambda(id)) => id,
+                    Some(Binding::Slot(slot)) => self.push(Node::Slot(slot), span)?,
+                    None => self.push(Node::Name(name), span)?,
                 }
             }
             _ if ident(word) => match self.word() {
@@ -426,9 +432,10 @@ impl<'s> Reader<'s, '_> {
                     self.i += 1;
                     let slot = self.expr.locals;
                     self.expr.locals += 1;
-                    self.scope.push((word, slot));
+                    let before = self.scope.len();
+                    self.scope.push((word, Binding::Slot(slot)));
                     let body = self.read(0, depth + 1)?;
-                    self.scope.pop();
+                    self.scope.truncate(before);
                     self.push(Node::Lambda(slot, 1, body), span)?
                 }
                 _ => {
@@ -449,7 +456,7 @@ impl<'s> Reader<'s, '_> {
         loop {
             let op = self.word();
             let prec = match op {
-                "|" => 1,
+                "|" | "as" => 1,
                 "or" => 2,
                 "and" => 3,
                 "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "==" | "!=" | "<" | ">"
@@ -470,7 +477,22 @@ impl<'s> Reader<'s, '_> {
             compared = prec == 4;
             let at = self.span();
             self.i += 1;
-            if op == ":" {
+            if op == "as" {
+                let name = self
+                    .word()
+                    .strip_prefix('@')
+                    .ok_or_else(|| self.err(Kind::Syntax))?;
+                self.i += 1;
+                let binding = if matches!(self.expr.terms[left].node, Node::Lambda(..)) {
+                    Binding::Lambda(left)
+                } else {
+                    let slot = self.expr.locals;
+                    self.expr.locals += 1;
+                    left = self.push(Node::Bind(slot, left), at)?;
+                    Binding::Slot(slot)
+                };
+                self.scope.push((name, binding));
+            } else if op == ":" {
                 let key = self.field_name()?;
                 left = self.push(Node::Field(left, key), self.span())?;
                 self.i += 1;
@@ -483,8 +505,12 @@ impl<'s> Reader<'s, '_> {
                 self.i += 1;
                 left = self.call(name, loc, vec![left], depth)?;
             } else {
+                let before = self.scope.len();
                 let rhs =
                     self.read(if op == "**" { prec } else { prec + 1 }, depth + 1)?;
+                if matches!(op, "and" | "or") {
+                    self.scope.truncate(before);
+                }
                 left = self.push(Node::Call(op, vec![left, rhs]), at)?;
             }
         }

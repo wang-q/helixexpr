@@ -10,7 +10,7 @@ function highlight() {
   const text = source.value;
   get("numbers").textContent = text.split("\n").map((_,i) => i + 1).join("\n");
   paint.replaceChildren();
-  const pattern = /(?<comment>\/\/[^\n]*)|(?<text>"[^"]*"|'[^']*')|(?<var>@[\p{L}\p{N}_]+)|(?<num>\b\d+(?:\.\d+)?)|(?<word>\b(?:let|true|false|null)\b|[\p{L}_]+(?=\())/gu;
+  const pattern = /(?<comment>\/\/[^\n]*)|(?<text>"[^"]*"|'[^']*')|(?<var>@[\p{L}\p{N}_]+)|(?<num>\b\d+(?:\.\d+)?)|(?<word>\b(?:as|true|false|null)\b|[\p{L}_]+(?=\())/gu;
   let last = 0;
   for (const m of text.matchAll(pattern)) {
     const span = document.createElement("span");

@@ -17,7 +17,7 @@ map([1,2,3,4,5], x => @x * @x)
 把表头和一行数据写成记录，按字段名访问。
 
 ```helixexpr
-let row = {price: 100, qty: 2};
+{price: 100, qty: 2} as @row;
 @row:price * @row:qty
 ```
 
@@ -49,14 +49,14 @@ q(He said "hello")
 
 ## Variables
 
-### [Bind a new name](https://wang-q.github.io/helixexpr/#shadow)
+### [Shadow a name](https://wang-q.github.io/helixexpr/#shadow)
 
-同一作用域不能重复声明 price。把第二次计算的结果绑定到新名字 doubled。
+先读旧的价格，再把翻倍后的结果绑定到同一个名字。
 
 ```helixexpr
-let price = 100;
-let doubled = @price * 2;
-@doubled
+100 as @price;
+@price * 2 as @price;
+@price
 ```
 
 ### [Capture a variable](https://wang-q.github.io/helixexpr/#capture)
@@ -64,7 +64,7 @@ let doubled = @price * 2;
 Lambda 可以读取外层的数值。
 
 ```helixexpr
-let offset = 5;
+5 as @offset;
 map([1,2,3], x => @x + @offset)
 ```
 
@@ -73,8 +73,28 @@ map([1,2,3], x => @x + @offset)
 形参在函数体内遮蔽外层同名变量。
 
 ```helixexpr
-let x = 100;
+100 as @x;
 [map([1,2,3], x => @x + 10), @x]
+```
+
+### [Capture before shadowing](https://wang-q.github.io/helixexpr/#closure)
+
+函数记住定义时的值。后面的同名绑定只影响新引用。
+
+```helixexpr
+10 as @x;
+(n => @n + @x) as @f;
+20 as @x;
+[f(1), @x]
+```
+
+### [Bind in a pipeline](https://wang-q.github.io/helixexpr/#bind)
+
+管道可以继续使用刚绑定的值。最后一项同时读取原数组和总和。
+
+```helixexpr
+[1,2,3] as @xs | sum() as @total;
+[@xs, @total]
 ```
 
 ## Operators
@@ -100,7 +120,7 @@ lt 按文本排序，< 比较数值。
 左侧为假时不计算右侧的除法。
 
 ```helixexpr
-let d = 0;
+0 as @d;
 @d != 0 and 100 / @d > 2
 ```
 
@@ -151,7 +171,7 @@ sort_by(["apple","cherry","pear"], s => len(@s))
 从同一数组计算个数、总和、均值和极值。
 
 ```helixexpr
-let a = [1, 5, 3, 9, 2];
+[1, 5, 3, 9, 2] as @a;
 [count(@a), sum(@a), mean(@a), min(@a), max(@a)]
 ```
 
@@ -178,7 +198,7 @@ fmt("%[2] %{1} %() %%", "001", "中文")
 把字段作为参数传给 fmt，模板不直接访问变量。
 
 ```helixexpr
-let rows = [{name:"Ada", n:2}, {name:"Lin", n:3}];
+[{name:"Ada", n:2}, {name:"Lin", n:3}] as @rows;
 map(@rows, r => fmt("%(): %()", @r:name, @r:n))
 ```
 
@@ -189,7 +209,7 @@ map(@rows, r => fmt("%(): %()", @r:name, @r:n))
 普通调用、管道和方法把同一数组交给同一函数。
 
 ```helixexpr
-let a = [1,2,3];
+[1,2,3] as @a;
 [sum(@a), @a | sum(), @a.sum()]
 ```
 
@@ -209,7 +229,7 @@ let a = [1,2,3];
 声明时写形参，函数体内加 @。调用函数直接写函数名。
 
 ```helixexpr
-let square = x => @x * @x;
+(x => @x * @x) as @square;
 // Apply twice
 square(square(3))
 ```
@@ -274,9 +294,9 @@ map(range(20), n =>
 本例只保留英文小写字母与数字，忽略标点和空格。
 
 ```helixexpr
-let phrase = "A man, a plan, a canal: Panama";
-let chars = @phrase | lower() | split("") | filter(c =>
-  (@c ge "a" and @c le "z") or (@c ge "0" and @c le "9"));
+"A man, a plan, a canal: Panama" as @phrase;
+@phrase | lower() | split("") | filter(c =>
+  (@c ge "a" and @c le "z") or (@c ge "0" and @c le "9")) as @chars;
 join(@chars,"") eq join(reverse(@chars),"")
 ```
 
@@ -285,11 +305,11 @@ join(@chars,"") eq join(reverse(@chars),"")
 排序后仅取每个词第一次出现的位置。按频数降序稳定排序，同频时保留字母顺序。
 
 ```helixexpr
-let text = "the quick brown fox jumps over the lazy dog the quick brown fox";
-let ws = @text | lower() | split(" ") | sort();
-let starts = range(len(@ws)) | filter(i =>
-  @i == 0 or item(@ws,@i) ne item(@ws,@i - 1));
-let words = map(@starts, i => item(@ws,@i));
+"the quick brown fox jumps over the lazy dog the quick brown fox" as @text;
+@text | lower() | split(" ") | sort() as @ws;
+range(len(@ws)) | filter(i =>
+  @i == 0 or item(@ws,@i) ne item(@ws,@i - 1)) as @starts;
+map(@starts, i => item(@ws,@i)) as @words;
 map(@words,w => [@w,count(filter(@ws,x => @x eq @w))])
   | sort_by(pair => -last(@pair))
 ```
@@ -299,9 +319,9 @@ map(@words,w => [@w,count(filter(@ws,x => @x eq @w))])
 从每个素数的平方起筛掉它的倍数。只遍历平方不大于上限的因子。
 
 ```helixexpr
-let limit = 100;
-let xs = range(2,@limit + 1);
-let factors = filter(@xs,p => @p * @p <= @limit);
+100 as @limit;
+range(2,@limit + 1) as @xs;
+filter(@xs,p => @p * @p <= @limit) as @factors;
 reduce(@factors,@xs,(a,p) =>
   if(count(filter(@a,x => @x == @p)) > 0,
     filter(@a,x => @x < @p * @p or @x % @p != 0), @a))
@@ -312,8 +332,8 @@ reduce(@factors,@xs,(a,p) =>
 枚举两个正整数的公因数，取最大的一个。
 
 ```helixexpr
-let a = 48;
-let b = 18;
+48 as @a;
+18 as @b;
 range(1,min(@a,@b) + 1)
   | filter(d => @a % @d == 0 and @b % @d == 0)
   | last()
@@ -326,10 +346,10 @@ range(1,min(@a,@b) + 1)
 用记录数组模拟 tva 的 filter 模式。网页保留命中的记录，不读 TSV 文件。
 
 ```helixexpr
-let rows = [
+[
   {carat:1.2, cut:"Premium", price:2800},
   {carat:0.8, cut:"Ideal", price:2000}
-];
+] as @rows;
 filter(@rows,r => @r:carat > 1 and
   @r:cut eq q(Premium) and @r:price < 3000)
 ```
@@ -347,6 +367,6 @@ map([60,70,85], score => if(@score >= 70,"pass","fail"))
 跨文件累计由 tva 保存。给定整列时，可按前缀求和演示每一步。
 
 ```helixexpr
-let xs = [10,20,30];
+[10,20,30] as @xs;
 map(range(1,len(@xs)+1), n => sum(slice(@xs,0,@n)))
 ```

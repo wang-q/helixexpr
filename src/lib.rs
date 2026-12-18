@@ -1,11 +1,11 @@
 //! Expressions with UTF-8 byte ranges and reusable positional bindings.
 //!
-//! Declare a name without a prefix and read it with `@`. Pass input names
+//! Bind with `as @name` and read with `@name`. Pass input names
 //! without the prefix to [Expression::bind] in the order used by [Program::eval].
 //!
 //! ```
 //! use helix_expr::{parse, Value::Int};
-//! let tree = parse("let row={x:@start}; reduce([2,3],@row:x,(s,x)=>@s+@x)").unwrap();
+//! let tree = parse("{x:@start} as @row; reduce([2,3],@row:x,(s,x)=>@s+@x)").unwrap();
 //! let program = tree.bind(&["start"]).unwrap();
 //! assert_eq!(program.eval(&[Int(10)]), Ok(Int(15)));
 //! ```
@@ -44,6 +44,7 @@ enum Node<'s> {
     Literal(Value),
     Name(&'s str),
     Slot(usize),
+    Bind(usize, Id),
     Record(Vec<(&'s str, Id)>),
     Field(Id, &'s str),
     Call(&'s str, Vec<Id>),
@@ -70,7 +71,7 @@ impl Term<'_> {
 #[derive(Clone, Debug)]
 pub struct Expression<'s> {
     terms: Vec<Term<'s>>,
-    bindings: Vec<(usize, Id)>,
+    steps: Vec<Id>,
     result: Id,
     locals: usize,
     len: usize,
@@ -213,7 +214,7 @@ impl Program<'_> {
         let Node::Lambda(slot, 1, body) = t.node else {
             return Err(t.error(Kind::Type));
         };
-        // Walk only the result lambda, excluding inputs used by completed lets.
+        // Walk only the result lambda, excluding inputs used by earlier expressions.
         let mut keep = vec![false; slots.len()];
         let mut seen = vec![false; self.expr.terms.len()];
         let mut todo = vec![body];
@@ -224,7 +225,9 @@ impl Program<'_> {
             match &self.expr.terms[i].node {
                 Node::Slot(i) => keep[*i] = true,
                 Node::Call(_, args) | Node::Host(_, args) => todo.extend(args),
-                Node::Lambda(_, _, body) | Node::Field(body, _) => todo.push(*body),
+                Node::Bind(_, body)
+                | Node::Lambda(_, _, body)
+                | Node::Field(body, _) => todo.push(*body),
                 Node::Record(fields) => todo.extend(fields.iter().map(|(_, id)| *id)),
                 _ => {}
             }
@@ -263,12 +266,23 @@ impl Program<'_> {
             slots[e.locals + i] = Cow::Borrowed(input);
         }
 
-        for &(slot, root) in &e.bindings {
-            if matches!(e.terms[root].node, Node::Lambda(..)) {
-                continue;
+        for &root in &e.steps {
+            match e.terms[root].node {
+                Node::Lambda(..) => {}
+                // A discarded binding needs no second copy of its value.
+                Node::Bind(slot, child) => {
+                    slots[slot] = Cow::Owned(evaluate(
+                        &e.terms,
+                        child,
+                        &mut slots,
+                        &mut budget,
+                        host,
+                    )?);
+                }
+                _ => {
+                    evaluate(&e.terms, root, &mut slots, &mut budget, host)?;
+                }
             }
-            slots[slot] =
-                Cow::Owned(evaluate(&e.terms, root, &mut slots, &mut budget, host)?);
         }
         Ok((slots, budget))
     }
@@ -293,6 +307,12 @@ fn evaluate(
     *budget = budget.checked_sub(1).ok_or_else(|| t.error(Kind::Limit))?;
     let (name, args) = match &t.node {
         Node::Literal(v) => return Ok(v.clone()),
+        Node::Bind(slot, child) => {
+            let value = evaluate(terms, *child, slots, budget, host)?;
+            charge(&value, 0, budget).map_err(|k| t.error(k))?;
+            slots[*slot] = Cow::Owned(value.clone());
+            return Ok(value);
+        }
         Node::Slot(i) => {
             let v = slots[*i].as_ref();
             charge(v, 0, budget).map_err(|kind| t.error(kind))?;

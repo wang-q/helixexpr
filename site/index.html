@@ -38,9 +38,9 @@
   </div>
   <h2 id="guide">Quick reference</h2>
   <div class="cards">
-    <article><h3>Variables</h3><code>let x = 3; @x ** 2</code><p>Declare a name with <b>let</b> and read it with <b>@</b>.</p></article>
+    <article><h3>Variables</h3><code>3 as @x; @x ** 2</code><p>Bind with <b>as @x</b> and read with <b>@x</b>.</p></article>
     <article><h3>Pipelines</h3><code>[1, 2, 3] | sum()</code><p>Pass the left value as the first argument.</p></article>
-    <article><h3>Records</h3><code>let r = {x: 2}; @r:x</code><p>Use <b>:</b> to read a named field from a record.</p></article>
+    <article><h3>Records</h3><code>{x: 2} as @r; @r:x</code><p>Use <b>:</b> to read a named field from a record.</p></article>
   </div>
   <footer>Expressions stay on your device.<a href="https://github.com/wang-q/helixexpr/blob/main/docs/LANGUAGE.md">语言说明 ↗</a></footer>
 </main>

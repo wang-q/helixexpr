@@ -2,7 +2,7 @@ use helix_expr::{Value::*, parse};
 
 #[test]
 fn drawing_inputs() {
-    let p = parse("let 偏移=@x+3; [@偏移*2,@cm,@宽]")
+    let p = parse("@x+3 as @偏移; [@偏移*2,@cm,@宽]")
         .unwrap()
         .bind(&["x", "cm", "宽"])
         .unwrap();
@@ -17,7 +17,7 @@ fn drawing_inputs() {
 #[test]
 fn row_bindings() {
     let expr = parse(
-        "let price=@price*2; [@price, @total+@price, @index, @file, map([1],x=>@x+@price)]",
+        "@price*2 as @price; [@price, @total+@price, @index, @file, map([1],x=>@x+@price)]",
     )
     .unwrap();
     for _ in 0..2 {

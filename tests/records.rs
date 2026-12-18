@@ -22,47 +22,47 @@ fn references_and_declarations() {
         "@ x",
         "$x",
         "map([1], @x=>@x)",
-        "let x=1; x",
+        "1 as @x; x",
     ] {
         assert_eq!(both(bad).unwrap_err().kind, Syntax, "{bad}");
     }
     assert_eq!(
-        both("let 中文=1; let notice=2; map([3], 中文=>@中文+@notice)"),
+        both("1 as @中文; 2 as @notice; map([3], 中文=>@中文+@notice)"),
         Ok(List(vec![Int(5)]))
     );
     assert_eq!(
-        both("let x=1; @x + @missing"),
+        both("1 as @x; @x + @missing"),
         Err(Error {
             kind: UnknownName,
             span: 14..22
         })
     );
-    assert_eq!(both("let x=1; '@x'"), Ok(Text("@x".into())));
+    assert_eq!(both("1 as @x; '@x'"), Ok(Text("@x".into())));
 }
 
 #[test]
 fn record_array() {
     assert_eq!(
-        both(r#"let r={"unit price":3}; @r:"unit price""#),
+        both(r#"{"unit price":3} as @r; @r:"unit price""#),
         Ok(Int(3))
     );
     assert_eq!(both(r#"{a:1,"a":2}"#).unwrap_err().kind, Duplicate);
-    let src = r#"let rows=[{id:"003",x:2},{id:"002",x:1},{id:"001",x:1}];
+    let src = r#"[{id:"003",x:2},{id:"002",x:1},{id:"001",x:1}] as @rows;
     @rows | sort_by(r => @r:x) | map(r => @r:id)"#;
     assert_eq!(
         both(src),
         Ok(List(["002", "001", "003"].map(|s| Text(s.into())).to_vec()))
     );
     assert_eq!(
-        both("let r={子:{值:[[1,2]]}}; @r:子:值"),
+        both("{子:{值:[[1,2]]}} as @r; @r:子:值"),
         Ok(List(vec![List(vec![Int(1), Int(2)])]))
     );
     assert_eq!(
-        both("let r={a:null,b:''}; [@r:a,@r:b]"),
+        both("{a:null,b:''} as @r; [@r:a,@r:b]"),
         Ok(List(vec![Null, Text(String::new())]))
     );
     assert_eq!(
-        both("let r={}; @r:空"),
+        both("{} as @r; @r:空"),
         Err(Error {
             kind: UnknownName,
             span: 13..16

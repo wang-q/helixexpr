@@ -1,22 +1,22 @@
 export const examples = [
-  {name: "Offsets", source: `let start = 180000000;
-let positions = [180000000, 180000003, 180000010];
+  {name: "Offsets", source: `180000000 as @start;
+[180000000, 180000003, 180000010] as @positions;
 
 @positions | map(p => @p - @start)`},
-  {name: "Sort records", source: `let rows = [
+  {name: "Sort records", source: `[
   {id: "003", x: 2},
   {id: "002", x: 1},
   {id: "001", x: 1}
-];
+] as @rows;
 
 @rows | sort_by(r => @r:x) | map(r => @r:id)`},
-  {name: "Reduce", source: `let xs = [1, 2, 3];
+  {name: "Reduce", source: `[1, 2, 3] as @xs;
 
 @xs | reduce(0, (sum, x) => @sum + @x ** 2)`},
-  {name: "Precision", source: `let xs = [9007199254740993, -9007199254740992];
+  {name: "Precision", source: `[9007199254740993, -9007199254740992] as @xs;
 
 mean(@xs)`},
-  {name: "Format text", source: `let id = "001";
+  {name: "Format text", source: `"001" as @id;
 
 fmt("%[2] %{1} %()", @id, "中文")`},
 ];

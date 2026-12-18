@@ -62,7 +62,7 @@ fn branches() {
 #[test]
 fn names_and_errors() {
     assert_eq!(
-        both("let notice=2; let truex=@notice+1; max(abs(-3),min(5,@truex))"),
+        both("2 as @notice; @notice+1 as @truex; max(abs(-3),min(5,@truex))"),
         Ok(Int(3))
     );
     for (src, k) in [
@@ -74,8 +74,8 @@ fn names_and_errors() {
         ("not 0", Type),
         ("abs()", Arity),
         ("if(true,1)", Arity),
-        ("let x=@x; @x", UnknownName),
-        ("let x=1; let x=2; @x", Duplicate),
+        ("@x as @x; @x", UnknownName),
+        ("let x=1; @x", Syntax),
         ("sqrt(-1)", Domain),
     ] {
         assert_eq!(both(src).unwrap_err().kind, k, "{src}");
@@ -86,7 +86,7 @@ fn names_and_errors() {
 fn collections() {
     assert_eq!(
         both(
-            "let start=180000000; let positions=[180000000,180000003,180000010]; @positions | map(p => @p - @start)"
+            "180000000 as @start; [180000000,180000003,180000010] as @positions; @positions | map(p => @p - @start)"
         ),
         Ok(List(vec![Int(0), Int(3), Int(10)]))
     );
@@ -98,7 +98,7 @@ fn collections() {
         both("map([1,2], x => map([3], y => @x+@y))"),
         Ok(List(vec![List(vec![Int(4)]), List(vec![Int(5)])]))
     );
-    assert_eq!(both("let x=7; item(map([2], x => @x),0)+@x"), Ok(Int(9)));
+    assert_eq!(both("7 as @x; item(map([2], x => @x),0)+@x"), Ok(Int(9)));
     assert_eq!(both("map([],x=>1/0)"), Ok(List(vec![])));
     assert_eq!(both("item(sort([3,1,2]),0)"), Ok(Int(1)));
     assert_eq!(both("count([1,2])"), Ok(Int(2)));
@@ -119,7 +119,7 @@ fn limits_and_boundaries() {
         Ok(List(vec![Float(1.), Int(1), Int(2)]))
     );
     assert_eq!(
-        both("let y=map([2], x=>@x+1); let v=4; map(@y,z=>@z+@v)"),
+        both("map([2], x=>@x+1) as @y; 4 as @v; map(@y,z=>@z+@v)"),
         Ok(List(vec![Int(7)]))
     );
     assert_eq!(
