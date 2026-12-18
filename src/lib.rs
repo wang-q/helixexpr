@@ -57,6 +57,7 @@ enum Node<'s> {
     Field(Id, &'s str),
     Call(&'s str, Vec<Id>),
     Host(&'s str, Vec<Id>),
+    Format(Vec<Id>, usize),
     Lambda(usize, usize, Id),
 }
 
@@ -268,7 +269,9 @@ impl Program<'_> {
             }
             match &self.expr.terms[i].node {
                 Node::Slot(i) => keep[*i] = true,
-                Node::Call(_, args) | Node::Host(_, args) => todo.extend(args),
+                Node::Call(_, args) | Node::Host(_, args) | Node::Format(args, _) => {
+                    todo.extend(args)
+                }
                 Node::Bind(_, body)
                 | Node::Lambda(_, _, body)
                 | Node::Field(body, _) => todo.push(*body),
@@ -391,6 +394,14 @@ fn evaluate(
             return row.remove(*key).ok_or_else(|| t.error(Kind::UnknownName));
         }
         Node::Lambda(..) => return Err(t.error(Kind::Type)),
+        Node::Format(args, explicit) => {
+            let values = args
+                .iter()
+                .map(|&i| evaluate(terms, i, slots, budget, host))
+                .collect::<Result<Vec<_>, _>>()?;
+            let (args, captures) = values.split_at(*explicit);
+            return value::format_args(args, captures, budget).map_err(|k| t.error(k));
+        }
         Node::Host(name, args) => {
             let values = args
                 .iter()
@@ -560,7 +571,7 @@ fn evaluate(
                     .map_err(|k| t.error(k));
             }
             if name == "fmt" {
-                return value::format_args(&values, budget).map_err(|k| t.error(k));
+                return value::format_args(&values, &[], budget).map_err(|k| t.error(k));
             }
             value::apply(name, values, budget).map_err(|k| t.error(k))
         }

@@ -18,6 +18,9 @@
 | `fmt("%() + %() = %()", 1, 2, 3)` | Text | `"1 + 2 = 3"` |
 | `fmt("%(2) %(1)", "world", "Hello")` | Text | `"Hello world"` |
 | `fmt(q(The "value" is %[1]), 42)` | Text | `"The \"value\" is 42"` |
+| `12.345 as @price; fmt("%(@price:.2)")` | Text | `"12.35"` |
+| `map([1,2],x=>fmt("N%(@x:03)"))` | List | `["N001", "N002"]` |
+| `fmt("[%(:5)] [%(:05)]",42,-42)` | Text | `"[   42] [-0042]"` |
 | `fmt("100%% complete")` | Text | `"100% complete"` |
 | `fmt("%(1:08b)",42)` | Text | `"00101010"` |
 | `fmt("%(:.2)",3.14159)` | Text | `"3.14"` |

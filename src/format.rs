@@ -22,6 +22,7 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
     let align = chars.next_if(|c| matches!(c, '<' | '>' | '^'));
     let plus = chars.next_if(|c| matches!(c, '+' | '-')) == Some('+');
     let alt = chars.next_if_eq(&'#').is_some();
+    let zero = chars.peek() == Some(&'0') && align.is_none() && v.is_numeric();
     let width = digits(&mut chars, limit)?;
     let precision = if chars.next_if_eq(&'.').is_some() {
         if !chars.peek().is_some_and(char::is_ascii_digit) {
@@ -53,15 +54,10 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
             if plus && *n >= 0 {
                 val.insert(0, '+')
             }
-            let sign = usize::from(val.starts_with(['+', '-']));
-            let zeros = precision.unwrap_or(0).saturating_sub(val.len() - sign).max(
-                if align.is_none() {
-                    width.saturating_sub(val.len())
-                } else {
-                    0
-                },
-            );
-            val.insert_str(sign, &"0".repeat(zeros));
+            let head = usize::from(val.starts_with(['+', '-']))
+                + if alt { prefix.len() } else { 0 };
+            let zeros = precision.unwrap_or(0).saturating_sub(val.len() - head);
+            val.insert_str(head, &"0".repeat(zeros));
             val
         }
         Float(f) => {
@@ -96,7 +92,18 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
     if out.len() + pad * fill.len_utf8() > limit {
         return Err(Kind::Limit);
     }
+    if zero {
+        let sign = usize::from(out.starts_with(['+', '-']));
+        let prefix = if alt && matches!(ty, Some('b' | 'o' | 'x' | 'X')) {
+            2
+        } else {
+            0
+        };
+        out.insert_str(sign + prefix, &"0".repeat(pad));
+        return Ok(out);
+    }
     let left = match align {
+        None if v.is_numeric() => pad,
         Some('>') => pad,
         Some('^') => pad / 2,
         _ => 0,

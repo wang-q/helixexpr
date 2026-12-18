@@ -483,6 +483,7 @@ impl Builder {
                 }
                 _ => unreachable!(),
             },
+            Node::Format(..) => unreachable!("templates are lowered after AST parsing"),
             Node::Host(name, ids) => {
                 let style = std::mem::take(&mut self.call);
                 let mut items = ids.iter().map(|&id| self.take(id));

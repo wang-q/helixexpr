@@ -232,7 +232,7 @@ fmt("%[2] %{1} %() %%", "001", "中文")
 
 ### [Format each row](https://wang-q.github.io/helixexpr/#labels)
 
-把字段作为参数传给 fmt，模板不直接访问变量。
+记录字段作为显式参数传给 fmt。
 
 ```helixexpr
 [{name:"Ada", n:2}, {name:"Lin", n:3}] as @rows;

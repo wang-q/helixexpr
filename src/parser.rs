@@ -223,7 +223,7 @@ impl<'s> Reader<'s, '_> {
     }
     fn push(&mut self, node: Node<'s>, span: Range<usize>) -> Result<Id, Error> {
         let depth = match &node {
-            Node::Call(_, args) | Node::Host(_, args) => {
+            Node::Call(_, args) | Node::Host(_, args) | Node::Format(args, _) => {
                 args.iter()
                     .map(|&i| self.expr.terms[i].depth)
                     .max()
@@ -284,7 +284,8 @@ impl<'s> Reader<'s, '_> {
     ) -> Result<Id, Error> {
         // Arguments may shadow the callee for subsequent expressions.
         let method = !args.is_empty() && !pipeline;
-        let callee = self.lookup(name);
+        let scope = self.scope.len();
+        let callee = self.lookup(name, scope);
         let outer = self.pipe;
         if pipeline {
             self.pipe = Pipe::Implicit
@@ -346,10 +347,10 @@ impl<'s> Reader<'s, '_> {
         {
             let left = args.remove(0);
             let binding = self.push(Node::Bind(slot, left), span.clone())?;
-            let call = self.finish_call(name, span.clone(), args, callee)?;
+            let call = self.finish_call(name, span.clone(), args, callee, scope)?;
             return self.push(Node::Call("pipe", vec![binding, call]), span);
         }
-        self.finish_call(name, span, args, callee)
+        self.finish_call(name, span, args, callee, scope)
     }
 
     fn finish_call(
@@ -358,6 +359,7 @@ impl<'s> Reader<'s, '_> {
         span: Range<usize>,
         mut args: Vec<Id>,
         callee: Option<Binding>,
+        scope: usize,
     ) -> Result<Id, Error> {
         if let Some(Binding::Lambda(id)) = callee {
             if !matches!(self.expr.terms[id].node, Node::Lambda(_, n, _) if n == args.len())
@@ -394,11 +396,81 @@ impl<'s> Reader<'s, '_> {
                 span,
             });
         }
+        if name == "fmt"
+            && let Node::Literal(Value::Text(template)) = &self.expr.terms[args[0]].node
+            && template.contains('@')
+        {
+            let literal = self.expr.terms[args[0]].span.clone();
+            let template = template.clone();
+            let mut rest = template.as_str();
+            let explicit = args.len();
+            // Escapes can change byte offsets but never insert or remove an @.
+            let mut markers = self.source[literal.clone()].match_indices('@');
+            let mut scanned = 0;
+            while let Some((_, tail)) = rest.split_once('%') {
+                rest = tail;
+                let Ok(field) = value::placeholder(&mut rest) else {
+                    break;
+                };
+                let Some(field) = field else {
+                    continue;
+                };
+                let key = field.split(':').next().unwrap();
+                let Some(name) = key.strip_prefix('@') else {
+                    continue;
+                };
+                let numeric =
+                    !name.is_empty() && name.bytes().all(|c| c.is_ascii_digit());
+                if !numeric
+                    && !(name.starts_with(|c: char| c.is_alphabetic() || c == '_')
+                        && name.chars().all(|c| c.is_alphanumeric() || c == '_'))
+                {
+                    return Err(Error {
+                        kind: Kind::Syntax,
+                        span,
+                    });
+                }
+                let pos = template.len() - rest.len() - field.len() - 1;
+                let skipped = template[scanned..pos].matches('@').count();
+                let start = literal.start + markers.nth(skipped).unwrap().0;
+                scanned = pos + 1;
+                let at = start..start + key.len();
+                args.push(self.reference(&self.source[at.clone()], at, scope)?);
+            }
+            if args.len() > explicit {
+                return self.push(Node::Format(args, explicit), span);
+            }
+        }
         self.push(Node::Call(name, args), span)
     }
 
-    fn lookup(&self, name: &str) -> Option<Binding> {
-        self.scope
+    fn reference(
+        &mut self,
+        word: &'s str,
+        span: Range<usize>,
+        scope: usize,
+    ) -> Result<Id, Error> {
+        if word.as_bytes()[1].is_ascii_digit() {
+            let index = word[1..].parse().map_err(|_| Error {
+                kind: Kind::Overflow,
+                span: span.clone(),
+            })?;
+            return self.push(Node::Column(index), span);
+        }
+        let name = if word[1..].starts_with(['\'', '"']) {
+            &word[2..word.len() - 1]
+        } else {
+            &word[1..]
+        };
+        match self.lookup(name, scope) {
+            Some(Binding::Lambda(id)) => Ok(id),
+            Some(Binding::Slot(slot)) => self.push(Node::Slot(slot), span),
+            None => self.push(Node::Name(name), span),
+        }
+    }
+
+    fn lookup(&self, name: &str, scope: usize) -> Option<Binding> {
+        self.scope[..scope]
             .iter()
             .rev()
             .find(|(n, _)| *n == name)
@@ -572,24 +644,8 @@ impl<'s> Reader<'s, '_> {
                 self.expect("}")?;
                 self.push(Node::Record(fields), span)?
             }
-            _ if word.starts_with('@') && word.as_bytes()[1].is_ascii_digit() => {
-                let index = word[1..].parse().map_err(|_| Error {
-                    kind: Kind::Overflow,
-                    span: span.clone(),
-                })?;
-                self.push(Node::Column(index), span)?
-            }
             _ if word.starts_with('@') => {
-                let name = if word[1..].starts_with(['\'', '"']) {
-                    &word[2..word.len() - 1]
-                } else {
-                    &word[1..]
-                };
-                match self.lookup(name) {
-                    Some(Binding::Lambda(id)) => id,
-                    Some(Binding::Slot(slot)) => self.push(Node::Slot(slot), span)?,
-                    None => self.push(Node::Name(name), span)?,
-                }
+                self.reference(word, span, self.scope.len())?
             }
             _ if ident(word) => match self.word() {
                 "(" => self.call(word, span, vec![], false, depth)?,

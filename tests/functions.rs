@@ -331,3 +331,56 @@ fn structured_text_escapes_and_limits() {
         assert_eq!((e.kind, e.span), (Limit, 0..3));
     }
 }
+
+#[test]
+fn template_scope_and_alignment() {
+    for (source, result) in [
+        ("12.345 as @price; fmt('%(@price:.2)')", "12.35"),
+        (
+            "1 as @x; 2 as @x; fmt('%[@x] %() %{@x} %(1) %()',10,20)",
+            "2 10 2 10 20",
+        ),
+        ("fmt('%%(@missing)')", "%(@missing)"),
+        ("'X%()' as @t; fmt(@t,3)", "X3"),
+        ("fmt('%(:5)|%(:<5)|%(:^5)',42,42,42)", "   42|42   | 42  "),
+        (
+            "fmt('%(:05)|%(:0>5)|%(:#06x)',-42,-42,42)",
+            "-0042|00-42|0x002a",
+        ),
+        (
+            "fmt('%(:6.2)|%(:06.2)|%(:.0)',1.5,-1.5,2.5)",
+            "  1.50|-01.50|2",
+        ),
+        ("fmt('%(:6)|%(:4)',true,'中')", "true  |中   "),
+        ("map([1,2],x=>fmt('N%(@x:03)')) | join(',')", "N001,N002"),
+    ] {
+        check(source, Text(result.into()));
+    }
+    fails("fmt('中文%(@未定义)')", UnknownName, "@未定义");
+    let source = r#"fmt("%%(@x)\n%(@x)")"#;
+    let at = source.rfind("@x").unwrap();
+    assert_eq!(
+        parse(source).unwrap().bind(&[]).unwrap_err().span,
+        at..at + 2
+    );
+    let p = parse("x=>fmt('%(@label):%(@x)')")
+        .unwrap()
+        .bind(&["label"])
+        .unwrap();
+    let closure = p.capture(&[Text("A".into())]).unwrap();
+    assert_eq!(closure.call(Int(3)), Ok(Text("A:3".into())));
+    fails("1 as @x; fmt('%(@x)' ++ '')", Syntax, "fmt");
+    fails("1 as @x; fmt('%(@x) %(1)')", Arity, "fmt");
+    fails("1 as @x; fmt('%(@x) %()')", Arity, "fmt");
+    let p = parse("fmt('%(@0) %(@1) %(@price) %(@__sum)')")
+        .unwrap()
+        .bind_row(&["price"], &["__sum"])
+        .unwrap();
+    assert_eq!(p.input_indices(), &[0, 1, 2]);
+    for q in [&p, &p.optimized()] {
+        assert_eq!(
+            q.eval(&[Text("row".into()), Int(3), Int(7)]),
+            Ok(Text("row 3 3 7".into()))
+        );
+    }
+}

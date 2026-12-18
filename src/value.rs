@@ -238,9 +238,29 @@ pub(super) fn item<'a>(values: &'a [Value], index: &Value) -> Result<&'a Value, 
     Ok(&values[element_index(index, values.len())?])
 }
 
-// Positional placeholders use tva's one-based numbering. Looking up a
-// column or a local name inside a template requires the host context.
-pub(super) fn format_args(args: &[Value], budget: &mut usize) -> Result<Value, Kind> {
+// Consume a placeholder after its leading percent. None denotes a literal percent.
+pub(super) fn placeholder<'a>(tail: &mut &'a str) -> Result<Option<&'a str>, Kind> {
+    let close = match tail.as_bytes().first() {
+        Some(b'%') => {
+            *tail = &tail[1..];
+            return Ok(None);
+        }
+        Some(b'(') => ')',
+        Some(b'[') => ']',
+        Some(b'{') => '}',
+        _ => return Err(Kind::Syntax),
+    };
+    let (key, after) = tail[1..].split_once(close).ok_or(Kind::Syntax)?;
+    *tail = after;
+    Ok(Some(key))
+}
+
+pub(super) fn format_args(
+    args: &[Value],
+    captures: &[Value],
+    budget: &mut usize,
+) -> Result<Value, Kind> {
+    let mut captures = captures.iter();
     let [Text(template), values @ ..] = args else {
         return Err(Kind::Type);
     };
@@ -249,35 +269,31 @@ pub(super) fn format_args(args: &[Value], budget: &mut usize) -> Result<Value, K
     let mut out = String::new();
     while let Some((prefix, tail)) = rest.split_once('%') {
         out.push_str(prefix);
-        let close = match tail.as_bytes().first() {
-            Some(b'%') => {
-                out.push('%');
-                rest = &tail[1..];
-                continue;
-            }
-            Some(b'(') => ')',
-            Some(b'[') => ']',
-            Some(b'{') => '}',
-            _ => return Err(Kind::Syntax),
+        rest = tail;
+        let Some(key) = placeholder(&mut rest)? else {
+            out.push('%');
+            continue;
         };
-        let (key, after) = tail[1..].split_once(close).ok_or(Kind::Syntax)?;
-        rest = after;
         let (key, spec) = key
             .split_once(':')
             .map_or((key, None), |(k, s)| (k, Some(s)));
-        let index = if key.is_empty() {
-            next += 1;
-            next - 1
+        let arg = if key.starts_with('@') {
+            captures.next().ok_or(Kind::Syntax)?
         } else {
-            if !key.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(Kind::Syntax);
-            }
-            key.parse::<usize>()
-                .map_err(|_| Kind::Bounds)?
-                .checked_sub(1)
-                .ok_or(Kind::Bounds)?
+            let index = if key.is_empty() {
+                next += 1;
+                next - 1
+            } else {
+                if !key.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err(Kind::Syntax);
+                }
+                key.parse::<usize>()
+                    .map_err(|_| Kind::Bounds)?
+                    .checked_sub(1)
+                    .ok_or(Kind::Bounds)?
+            };
+            values.get(index).ok_or(Kind::Arity)?
         };
-        let arg = values.get(index).ok_or(Kind::Arity)?;
         let rendered = if let Some(spec) = spec {
             super::format::field(arg, spec, *budget)?
         } else {

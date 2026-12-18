@@ -118,7 +118,7 @@ fn explicit_format_arguments() {
         ("fmt('%()')", Arity),
         ("fmt('%(0)',2)", Bounds),
         ("fmt('%(x)',1)", Syntax),
-        ("fmt('%(@x)',1)", Syntax),
+        ("fmt('%(@x+1)',1)", Syntax),
         ("fmt('%')", Syntax),
         ("fmt('%()',[])", Type),
     ] {
