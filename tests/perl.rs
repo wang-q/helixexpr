@@ -23,6 +23,8 @@ mod integer;
 mod logic;
 #[path = "perl/order.rs"]
 mod order;
+#[path = "perl/precision.rs"]
+mod precision;
 #[path = "perl/ranges.rs"]
 mod ranges;
 #[path = "perl/regex.rs"]
