@@ -65,6 +65,7 @@ pub(super) fn compare(a: &Value, b: &Value) -> Result<Ordering, Kind> {
 enum Key<'a> {
     Integer(i64),
     FloatBits(u64),
+    NaN,
     Boolean(bool),
     DateTime(chrono::DateTime<chrono::Utc>),
     String(&'a str),
@@ -73,24 +74,40 @@ enum Key<'a> {
     Null,
 }
 
-// NaN has no equality key, even inside a list or record.
-fn key(v: &Value) -> Option<Key<'_>> {
-    Some(match v {
-        Float(f) if f.is_nan() => return None,
+// Collection keys group all NaN signs and payloads, including nested values.
+fn key(v: &Value) -> Key<'_> {
+    match v {
+        Float(f) if f.is_nan() => Key::NaN,
         Int(n) => Key::Integer(*n),
         Float(f) if mixed(*f as i64, *f).is_eq() => Key::Integer(*f as i64),
         Float(f) => Key::FloatBits(f.to_bits()),
         DateTime(dt) => Key::DateTime(*dt),
         Bool(b) => Key::Boolean(*b),
         Text(s) => Key::String(s),
-        List(xs) => Key::Array(xs.iter().map(key).collect::<Option<_>>()?),
-        Record(row) => Key::Fields(
-            row.iter()
-                .map(|(k, v)| Some((k.as_str(), key(v)?)))
-                .collect::<Option<_>>()?,
-        ),
+        List(xs) => Key::Array(xs.iter().map(key).collect()),
+        Record(row) => {
+            Key::Fields(row.iter().map(|(k, v)| (k.as_str(), key(v))).collect())
+        }
         Null => Key::Null,
-    })
+    }
+}
+
+// Ordinary equality keeps IEEE NaN semantics at every nesting level.
+fn equal(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Int(i), Float(f)) | (Float(f), Int(i)) => mixed(*i, *f).is_eq(),
+        (List(xs), List(ys)) => {
+            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| equal(x, y))
+        }
+        (Record(xs), Record(ys)) => {
+            xs.len() == ys.len()
+                && xs
+                    .iter()
+                    .zip(ys)
+                    .all(|((k, x), (l, y))| k == l && equal(x, y))
+        }
+        _ => a == b,
+    }
 }
 
 // tva dispatches non-list arguments to the text variants of sequence functions.
@@ -529,18 +546,14 @@ pub(super) fn apply(
             return Ok(List(
                 items
                     .iter()
-                    .filter(|v| key(v).is_none_or(|k| seen.insert(k)))
+                    .filter(|v| seen.insert(key(v)))
                     .cloned()
                     .collect(),
             ));
         }
         ("contains", [List(items), v]) => {
-            let Some(target) = key(v) else {
-                return Ok(Bool(false));
-            };
-            return Ok(Bool(
-                items.iter().any(|item| key(item).as_ref() == Some(&target)),
-            ));
+            let target = key(v);
+            return Ok(Bool(items.iter().any(|item| key(item) == target)));
         }
         ("contains", [s, part]) => {
             return Ok(Bool(
@@ -759,7 +772,7 @@ pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
         return power(a, b);
     }
     if matches!(name, "==" | "!=") {
-        let eq = key(a).is_some_and(|k| Some(k) == key(b));
+        let eq = equal(a, b);
         return Ok(Bool(eq == (name == "==")));
     }
     match name {

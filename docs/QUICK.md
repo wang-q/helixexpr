@@ -43,6 +43,9 @@
 | `filter_index([1,2,3],x=>@x>1)` | List | `[1, 2]` |
 | `unique([1,1.0,"1",1])` | List | `[1, "1"]` |
 | `contains([1,2],2)` | Bool | `true` |
+| `contains([NaN],NaN)` | Bool | `true` |
+| `unique([1,"1",1.0,true,null,"null",NaN,NaN])` | List | `[1, "1", true, null, "null", NaN]` |
+| `[1] == [1.0]` | Bool | `true` |
 | `contains("中文","文")` | Bool | `true` |
 | `starts_with("sample.tsv","sample")` | Bool | `true` |
 | `ends_with("sample.tsv",".tsv")` | Bool | `true` |

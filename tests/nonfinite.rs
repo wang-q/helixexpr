@@ -82,8 +82,18 @@ fn comparisons_and_sorting() {
         "-Inf < 0",
         "[NaN] != [NaN]",
         "{a:NaN} != {a:NaN}",
-        "not contains([NaN],NaN)",
-        "len(unique([NaN,NaN,0]))==3",
+        "contains([NaN],NaN)",
+        "len(unique([NaN,NaN,0]))==2",
+        "contains([{a:[NaN,1]}],{a:[0/0,1.0]})",
+        "not contains([NaN],null)",
+        "not contains([NaN],'NaN')",
+        "len(unique([{a:[NaN,1]},{a:[0/0,1.0]}]))==1",
+        "len(unique([null,NaN,null,NaN]))==2",
+        "is_float(first(unique([1.0,1])))",
+        "len(unique([0,-0.0,false,'0']))==3",
+        "len(unique([9007199254740993,9007199254740992.0]))==2",
+        "not contains([9007199254740993],9007199254740992.0)",
+        "{a:[1]}=={a:[1.0]}",
         "is_numeric(NaN)",
         "is_float(Inf)",
         "is_inf(-Inf)",
@@ -128,5 +138,23 @@ fn nonfinite_fields_and_diagnostics() {
             let e = q.eval(&[]).unwrap_err();
             assert_eq!((e.kind, e.span), (k, 0..src.find('(').unwrap()), "{src}");
         }
+    }
+}
+
+#[test]
+fn distinct_nan_payloads_match_only_in_collections() {
+    let p = parse("[@x==@y,contains([@x],@y),len(unique([@x,@y]))]")
+        .unwrap()
+        .bind(&["x", "y"])
+        .unwrap();
+    let args = [
+        Float(f64::from_bits(0x7ff8000000000001)),
+        Float(f64::from_bits(0xfff8000000000002)),
+    ];
+    for q in [&p, &p.optimized()] {
+        assert_eq!(
+            q.eval(&args),
+            Ok(List(vec![Bool(false), Bool(true), Int(1)]))
+        );
     }
 }
