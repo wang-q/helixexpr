@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>helixexpr · Expression playground</title>
+<link rel="icon" href="./mark.svg">
+<link rel="stylesheet" href="./style.css">
+<header><nav>
+  <a class="brand" href="./"><img src="./mark.svg" alt="" width="34" height="34">helix<span>expr</span></a>
+  <a href="#guide">Quick reference</a>
+  <a href="https://github.com/wang-q/helixexpr">GitHub ↗</a>
+</nav></header>
+<main>
+  <section class="intro">
+    <h1>Expression playground</h1>
+    <p>Edit a Rust-powered expression and run it in your browser.</p>
+    <svg id="wave" viewBox="0 0 350 100" aria-hidden="true"></svg>
+  </section>
+  <div class="choices" id="examples"><strong>Examples</strong></div>
+  <div class="workspace">
+    <section class="input">
+      <div class="bar"><h2><span class="icon">ƒx</span> Expression</h2>
+        <button id="reset">Reset</button></div>
+      <div class="code"><pre id="numbers" aria-hidden="true"></pre>
+        <div class="layers"><pre id="paint" aria-hidden="true"></pre>
+          <textarea id="source" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Expression" maxlength="16384"></textarea></div>
+      </div>
+      <div class="actions"><kbd>Ctrl / ⌘ + Enter</kbd><button id="run" disabled>▶　Run</button></div>
+    </section>
+    <section class="output">
+      <div class="bar"><h2><span class="icon">→</span> Result</h2><button id="copy" disabled>Copy</button></div>
+      <div aria-live="polite">
+        <div id="type">Loading WebAssembly…</div>
+        <pre id="value"></pre><button id="location" hidden></button>
+      </div>
+      <div id="status">Starting engine…</div>
+    </section>
+  </div>
+  <h2 id="guide">Quick reference</h2>
+  <div class="cards">
+    <article><h3>Variables</h3><code>let x = 3; @x ** 2</code><p>Declare a name with <b>let</b> and read it with <b>@</b>.</p></article>
+    <article><h3>Pipelines</h3><code>[1, 2, 3] | sum()</code><p>Pass the left value as the first argument.</p></article>
+    <article><h3>Records</h3><code>let r = {x: 2}; @r:x</code><p>Use <b>:</b> to read a named field from a record.</p></article>
+  </div>
+  <footer>Expressions stay on your device.<a href="https://github.com/wang-q/helixexpr/blob/main/docs/LANGUAGE.md">语言说明 ↗</a></footer>
+</main>
+<script type="module" src="./app.mjs"></script>
+</html>

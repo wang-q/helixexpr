@@ -1,0 +1,21 @@
+version: 2
+
+# Weekly, grouped: one pull request for the crates and one for the actions,
+# instead of a stream of single-bump PRs.
+updates:
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

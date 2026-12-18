@@ -1,5 +1,12 @@
 # helixexpr
 
+[![Build](https://github.com/wang-q/helixexpr/actions/workflows/build.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/build.yml)
+[![Playground](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml)
+
+[Open the playground](https://wang-q.github.io/helixexpr/) to edit and run examples.
+The browser runs the Rust evaluator locally in a Web Worker. Select an error
+location to highlight its source. Use Ctrl+Enter or Command+Enter to run again.
+
 A Rust expression evaluator for HelixLang and tva. The crate is named
 `helix-expr` and is currently unpublished. Both hosts still use their own
 evaluators in production.
@@ -16,3 +23,22 @@ assert_eq!(program.eval(&[positions, Int(180000000)]),
 
 Run `cargo test` without either host checkout. See the
 [language guide](docs/LANGUAGE.md) for syntax, values and diagnostics.
+
+## Local development
+
+Use Rust 1.97.1 or newer. The playground build also uses Python 3 and Node.js 22.
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+rustup target add wasm32-wasip1
+python3 tools/pages.py
+python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
+```
+
+Visit http://127.0.0.1:8000/ and rebuild after edits. The build runs the
+examples and diagnostic checks against the compiled WebAssembly module.
+The editor accepts up to 16,384 UTF-16 code units and stops a run after
+three seconds. GitHub Actions checks pull requests and deploys the tested
+static site from main.
