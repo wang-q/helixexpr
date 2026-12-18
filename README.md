@@ -26,6 +26,7 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 - [First expression](docs/LANGUAGE.md#第一条表达式) and [language reference](docs/LANGUAGE.md)
 - [Runnable examples](docs/EXAMPLES.md) and [quick reference with expected results](docs/QUICK.md)
 - [Embed in Rust](docs/HOST.md) with typed inputs, table rows and diagnostics
+- [Command-line host design](docs/CLI.md) (planned)
 - [Design principles](docs/DESIGN.md) and [migration from tva](docs/MIGRATION.md)
 
 ## Embed in Rust
