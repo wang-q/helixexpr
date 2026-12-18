@@ -183,7 +183,44 @@ sort_by(["apple","cherry","pear"], s => len(@s))
 [abs(-42), sqrt(16), sin_deg(90), sin_rad(0)]
 ```
 
+### [Extract sample identifiers](https://wang-q.github.io/helixexpr/#sample-ids)
+
+保留编号前面的零。未匹配的文件名得到空值。
+
+```helixexpr
+["sample-003.tsv", "readme", "sample-012.tsv"] |
+map(path => regex_extract(@path, "^sample-([0-9]+)[.]tsv$", 1))
+```
+
+### [Normalize timestamps](https://wang-q.github.io/helixexpr/#utc)
+
+先按输入格式读取日期时间，再按 UTC 输出年月日。
+
+```helixexpr
+["2024-03-01 01:00 +0800", "2024-03-01 01:00 -0400"] |
+map(s => strptime(@s, "%F %R %z") | strftime("%F"))
+```
+
+### [Decode and check text](https://wang-q.github.io/helixexpr/#decode)
+
+解码后对原始文本计算摘要，核对重新编码的结果。
+
+```helixexpr
+"YWJj" as @encoded;
+unbase64(@encoded) as @plain;
+[@plain, base64(@plain) == @encoded, md5(@plain)]
+```
+
 ## Formatting
+
+### [Label samples](https://wang-q.github.io/helixexpr/#sample-labels)
+
+样本编号补足三位，测量值保留两位小数。
+
+```helixexpr
+[{id:3, value:1.25}, {id:12, value:0.5}] |
+map(r => fmt("S%(:03) = %(:.2)", @r:id, @r:value))
+```
 
 ### [Reorder values](https://wang-q.github.io/helixexpr/#fmt)
 

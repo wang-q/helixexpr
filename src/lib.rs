@@ -12,7 +12,9 @@
 #![forbid(unsafe_code)]
 use std::borrow::Cow;
 use std::ops::Range;
+mod format;
 mod parser;
+mod transform;
 mod value;
 pub use parser::{parse, parse_with_functions};
 pub use value::Value;
@@ -58,6 +60,7 @@ struct Term<'s> {
     span: Range<usize>,
     depth: usize,
     folded: Option<(Value, usize)>,
+    pattern: Option<Box<transform::Pattern>>,
 }
 impl Term<'_> {
     fn error(&self, kind: Kind) -> Error {
@@ -380,6 +383,10 @@ fn evaluate(
     }
     let mut arg = |i: usize| evaluate(terms, args[i], slots, budget, host);
     match name {
+        "pipe" => {
+            arg(0)?;
+            arg(1)
+        }
         "if" | "and" | "or" => {
             let Bool(b) = arg(0)? else {
                 return Err(t.error(Kind::Type));
@@ -482,6 +489,10 @@ fn evaluate(
             let values = (0..args.len())
                 .map(&mut arg)
                 .collect::<Result<Vec<_>, _>>()?;
+            if matches!(name, "regex_match" | "regex_extract" | "regex_replace") {
+                return transform::pattern(name, &values, budget, t.pattern.as_deref())
+                    .map_err(|k| t.error(k));
+            }
             if name == "fmt" {
                 return value::format_args(&values, budget).map_err(|k| t.error(k));
             }

@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -42,7 +43,10 @@ for section in re.split(r"^## ", quick, flags=re.M)[1:]:
                              name=kind, source=source, expected=value))
 catalog = pages / "catalog.json"
 catalog.write_text(json.dumps(examples, ensure_ascii=False), encoding="utf-8")
-subprocess.run(["node", "site/test.mjs", wasm, catalog], cwd=root, check=True)
+subprocess.run(["cargo", "build", "--locked", "--example", "playground", "--target-dir", target],
+               cwd=root, check=True)
+native = target / "debug/examples" / ("playground.exe" if os.name == "nt" else "playground")
+subprocess.run(["node", "site/test.mjs", wasm, catalog, native], cwd=root, check=True)
 reference = {topic: dict(path=path, text=(root / "reference/tva" / path).read_text(encoding="utf-8"))
              for topic, path in topics.items()}
 for appendix in ("help/quick.md", "benchmarks.md"):

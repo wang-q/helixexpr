@@ -5,7 +5,8 @@ pub fn parse(source: &str) -> Result<Expression<'_>, Error> {
     parse_with_functions(source, &[])
 }
 
-/// Register host call signatures. Implementations are supplied at evaluation time.
+/// Register host call signatures. Local lambdas take precedence over hosts,
+/// and explicit host functions take precedence over built-ins.
 pub fn parse_with_functions<'s>(
     source: &'s str,
     functions: &[(&str, usize)],
@@ -33,7 +34,13 @@ pub fn parse_with_functions<'s>(
         decimal,
         just('@').then(name).to_slice(),
         just("q(")
-            .then(none_of("()").repeated())
+            .then(
+                choice((
+                    just('\\').then(one_of("()\\")).ignored(),
+                    none_of("()").ignored(),
+                ))
+                .repeated(),
+            )
             .then(just(')'))
             .to_slice(),
         just("'")
@@ -97,6 +104,7 @@ pub fn parse_with_functions<'s>(
         tokens,
         pairs,
         i: 0,
+        pipe: Pipe::Outside,
         scope: Vec::new(),
         expr: Expression {
             terms: vec![],
@@ -132,11 +140,19 @@ enum Binding {
     Lambda(Id),
 }
 
+#[derive(Clone, Copy)]
+enum Pipe {
+    Outside,
+    Implicit,
+    Explicit(usize),
+}
+
 struct Reader<'s, 'f> {
     functions: &'f [(&'f str, usize)],
     tokens: Vec<(&'s str, Range<usize>)>,
     pairs: Vec<usize>,
     i: usize,
+    pipe: Pipe,
     scope: Vec<(&'s str, Binding)>,
     expr: Expression<'s>,
 }
@@ -201,7 +217,20 @@ impl<'s> Reader<'s, '_> {
             });
         }
         let id = self.expr.terms.len();
+        // Cache a literal pattern at its call site. Dead branches never compile it.
+        let pattern = match &node {
+            Node::Call("regex_match" | "regex_extract" | "regex_replace", args)
+                if matches!(
+                    self.expr.terms[args[1]].node,
+                    Node::Literal(Value::Text(_))
+                ) =>
+            {
+                Some(Box::default())
+            }
+            _ => None,
+        };
         self.expr.terms.push(Term {
+            pattern,
             node,
             span,
             depth,
@@ -214,24 +243,45 @@ impl<'s> Reader<'s, '_> {
         name: &'s str,
         span: Range<usize>,
         mut args: Vec<Id>,
+        pipeline: bool,
         depth: usize,
     ) -> Result<Id, Error> {
         // Arguments may shadow the callee for subsequent expressions.
         let callee = self.lookup(name);
+        let outer = self.pipe;
+        if pipeline {
+            self.pipe = Pipe::Implicit
+        }
         let close = if name == "[" {
             "]"
         } else {
             self.expect("(")?;
             ")"
         };
+        let conditional = name == "if"
+            && !matches!(callee, Some(Binding::Lambda(_)))
+            && !self.functions.iter().any(|(n, _)| *n == "if");
+        // In a piped if, two written arguments are branches. With three, the
+        // first is the condition even when the placeholder occurs later.
+        let written_condition = conditional && pipeline && {
+            let mut nesting = 0i32;
+            let mut commas = 0;
+            for &(token, _) in &self.tokens[self.i..] {
+                match token {
+                    ")" if nesting == 0 => break,
+                    "(" | "[" | "{" => nesting += 1,
+                    ")" | "]" | "}" => nesting -= 1,
+                    "," if nesting == 0 => commas += 1,
+                    _ => {}
+                }
+            }
+            commas == 2
+        };
         if self.word() != close {
             loop {
                 let before = self.scope.len();
                 args.push(self.read(0, depth + 1)?);
-                if name == "if"
-                    && !matches!(callee, Some(Binding::Lambda(_)))
-                    && args.len() > 1
-                {
+                if conditional && args.len() > 1 + usize::from(written_condition) {
                     self.scope.truncate(before);
                 }
                 if self.word() != "," {
@@ -241,6 +291,24 @@ impl<'s> Reader<'s, '_> {
             }
         }
         self.expect(close)?;
+        if pipeline
+            && let Pipe::Explicit(slot) = std::mem::replace(&mut self.pipe, outer)
+        {
+            let left = args.remove(0);
+            let binding = self.push(Node::Bind(slot, left), span.clone())?;
+            let call = self.finish_call(name, span.clone(), args, callee)?;
+            return self.push(Node::Call("pipe", vec![binding, call]), span);
+        }
+        self.finish_call(name, span, args, callee)
+    }
+
+    fn finish_call(
+        &mut self,
+        name: &'s str,
+        span: Range<usize>,
+        mut args: Vec<Id>,
+        callee: Option<Binding>,
+    ) -> Result<Id, Error> {
         if let Some(Binding::Lambda(id)) = callee {
             if !matches!(self.expr.terms[id].node, Node::Lambda(_, n, _) if n == args.len())
             {
@@ -252,8 +320,23 @@ impl<'s> Reader<'s, '_> {
             args.insert(0, id);
             return self.push(Node::Call("apply", args), span);
         }
+        if name != "["
+            && let Some((_, arity)) = self.functions.iter().find(|(n, _)| *n == name)
+        {
+            if args.len() != *arity {
+                return Err(Error {
+                    kind: Kind::Arity,
+                    span,
+                });
+            }
+            return self.push(Node::Host(name, args), span);
+        }
         let arity = match name {
             "[" => return self.push(Node::Call("list", args), span),
+            "md5" | "sha256" | "base64" | "unbase64" => 1,
+            "regex_match" | "strptime" | "strftime" => 2,
+            "regex_extract" => args.len().clamp(2, 3),
+            "regex_replace" => 3,
             "range" => args.len().clamp(1, 3),
             "split" | "join" | "contains" | "starts_with" | "ends_with" => 2,
             "truncate" => args.len().clamp(2, 3),
@@ -272,25 +355,17 @@ impl<'s> Reader<'s, '_> {
             "slice" if args.len() == 2 => 2,
             "slice" => 3,
             "sum" | "mean" => 1,
-            "min" | "max" if args.len() == 1 => 1,
-            "sort_by" | "map" | "filter" | "item" | "min" | "max" => 2,
+            "min" | "max" => args.len().max(1),
+            "int" | "float" | "ceil" | "floor" | "round" | "sin" | "cos" | "tan"
+            | "ln" | "log10" | "exp" => 1,
+            "sort_by" | "map" | "filter" | "item" | "pow" | "default" => 2,
             "abs" | "sqrt" | "count" | "len" | "sort" | "first" | "last" | "sin_deg"
             | "sin_rad" => 1,
             _ => {
-                let Some((_, arity)) = self.functions.iter().find(|(n, _)| *n == name)
-                else {
-                    return Err(Error {
-                        kind: Kind::UnknownName,
-                        span,
-                    });
-                };
-                if args.len() != *arity {
-                    return Err(Error {
-                        kind: Kind::Arity,
-                        span,
-                    });
-                }
-                return self.push(Node::Host(name, args), span);
+                return Err(Error {
+                    kind: Kind::UnknownName,
+                    span,
+                });
             }
         };
         if args.len() != arity {
@@ -367,7 +442,7 @@ impl<'s> Reader<'s, '_> {
                 }
                 inner
             }
-            "[" => self.call(word, span, vec![], depth)?,
+            "[" => self.call(word, span, vec![], false, depth)?,
             "-" if self.word().trim_start_matches('0') == "9223372036854775808" => {
                 let end = self.span().end;
                 self.i += 1;
@@ -381,14 +456,42 @@ impl<'s> Reader<'s, '_> {
                 self.push(Node::Literal(Value::Bool(word == "true")), span)?
             }
             "null" => self.push(Node::Literal(Value::Null), span)?,
-            _ if word.starts_with('"') || word.starts_with("'") => self.push(
-                Node::Literal(Value::Text(word[1..word.len() - 1].into())),
-                span,
-            )?,
-            _ if word.starts_with("q(") => self.push(
-                Node::Literal(Value::Text(word[2..word.len() - 1].into())),
-                span,
-            )?,
+            _ if word.starts_with(['"', '\'']) || word.starts_with("q(") => {
+                let raw = word.starts_with("q(");
+                let mut chars = word[1 + usize::from(raw)..word.len() - 1].chars();
+                let mut s = String::new();
+                while let Some(c) = chars.next() {
+                    if c != '\\' {
+                        s.push(c);
+                        continue;
+                    }
+                    match chars.next() {
+                        Some('\\') => s.push('\\'),
+                        Some(c @ ('(' | ')')) if raw => s.push(c),
+                        Some('n') if !raw => s.push('\n'),
+                        Some('t') if !raw => s.push('\t'),
+                        Some('r') if !raw => s.push('\r'),
+                        Some(c @ ('"' | '\'')) if !raw => s.push(c),
+                        Some(c) => {
+                            s.push('\\');
+                            s.push(c)
+                        }
+                        None => s.push('\\'),
+                    }
+                }
+                self.push(Node::Literal(Value::Text(s)), span)?
+            }
+            "_" if !matches!(self.pipe, Pipe::Outside) => {
+                let slot = if let Pipe::Explicit(slot) = self.pipe {
+                    slot
+                } else {
+                    let slot = self.expr.locals;
+                    self.expr.locals += 1;
+                    self.pipe = Pipe::Explicit(slot);
+                    slot
+                };
+                self.push(Node::Slot(slot), span)?
+            }
             _ if word.as_bytes()[0].is_ascii_digit() => {
                 let v = if word.contains(['.', 'e', 'E']) {
                     let x = word.parse().map_err(|_| Error {
@@ -437,7 +540,7 @@ impl<'s> Reader<'s, '_> {
                 }
             }
             _ if ident(word) => match self.word() {
-                "(" => self.call(word, span, vec![], depth)?,
+                "(" => self.call(word, span, vec![], false, depth)?,
                 "=>" => {
                     self.i += 1;
                     let slot = self.expr.locals;
@@ -513,7 +616,7 @@ impl<'s> Reader<'s, '_> {
                     return Err(self.err(Kind::Syntax));
                 }
                 self.i += 1;
-                left = self.call(name, loc, vec![left], depth)?;
+                left = self.call(name, loc, vec![left], op == "|", depth)?;
             } else {
                 let before = self.scope.len();
                 let rhs =

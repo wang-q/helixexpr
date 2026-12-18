@@ -19,6 +19,10 @@
 | `fmt("%(2) %(1)", "world", "Hello")` | Text | `"Hello world"` |
 | `fmt(q(The "value" is %[1]), 42)` | Text | `"The \"value\" is 42"` |
 | `fmt("100%% complete")` | Text | `"100% complete"` |
+| `fmt("%(1:08b)",42)` | Text | `"00101010"` |
+| `fmt("%(:.2)",3.14159)` | Text | `"3.14"` |
+| `fmt("%(:*^6.2)","中文文本")` | Text | `"**中文**"` |
+| `fmt("%(:#x)",255)` | Text | `"0xff"` |
 
 ## Functions
 
@@ -55,6 +59,31 @@
 | `is_bool(false)` | Bool | `true` |
 | `is_string("001")` | Bool | `true` |
 | `is_list([])` | Bool | `true` |
+| `int("-3.8")` | Int | `-3` |
+| `float("1e3")` | Float | `1000.0` |
+| `ceil(-2.7)` | Int | `-2` |
+| `floor(-2.7)` | Int | `-3` |
+| `round(-2.5)` | Int | `-3` |
+| `sin(0)` | Float | `0.0` |
+| `cos(0)` | Float | `1.0` |
+| `tan(0)` | Float | `0.0` |
+| `pow(2,3)` | Float | `8.0` |
+| `ln(1)` | Float | `0.0` |
+| `log10(100)` | Float | `2.0` |
+| `exp(0)` | Float | `1.0` |
+| `default(0,9)` | Int | `9` |
+| `min(5,1,3)` | Int | `1` |
+| `max(5,1,3)` | Int | `5` |
+| `base64("中文")` | Text | `"5Lit5paH"` |
+| `unbase64("5Lit5paH")` | Text | `"中文"` |
+| `md5("abc")` | Text | `"900150983cd24fb0d6963f7d28e17f72"` |
+| `sha256("abc")` | Text | `"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"` |
+| `regex_match("id42","^id[0-9]+$")` | Bool | `true` |
+| `regex_extract("id42","id([0-9]+)",1)` | Text | `"42"` |
+| `regex_extract("id","[0-9]+")` | Null | `null` |
+| `regex_replace("r12","([0-9]+)","<$1>")` | Text | `"r<12>"` |
+| `strptime("2024-02-29T01:02:03","%FT%T")` | DateTime | `"2024-02-29T01:02:03+00:00"` |
+| `strftime("2020-01-01T00:01:00+02:00","%F")` | Text | `"2019-12-31"` |
 | `abs(-42)` | Int | `42` |
 | `sqrt(16)` | Float | `4.0` |
 | `trim("  hello  ")` | Text | `"hello"` |
@@ -157,3 +186,5 @@
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
 | `"  hello  " \| trim() \| upper()` | Text | `"HELLO"` |
+| `2 \| pow(3,_)` | Float | `9.0` |
+| `2 \| max(_+1,_*3)` | Int | `6` |

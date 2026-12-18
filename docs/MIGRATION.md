@@ -1,36 +1,38 @@
 # tva 表达式迁移
 
 基线为 tva `5cd509f` 的 `src/libs/expr/functions/mod.rs`。P4.5 从 81 个注册名开始核对。
-“已有”只表示能调用同名函数，仍须核对参数、类型、空值与错误。“宿主”表示调用方提供环境、时钟或输出。
+74 个通用函数均在 HelixLang 的 `tools/check_expr_hosts.py` 中用 tva 和公共库对照。
+每个名字至少覆盖一个共同输入，核对值、类型与优化前后的一致性。不同输入的兼容边界见下文。
+7 个宿主函数由调用方提供环境、时钟或输出。公共库不主动读取进程状态。
 旧版示例保存在 [tva 资料](../reference/tva/)，公共语法见[语言手册](LANGUAGE.md)。
 
-| tva 函数 | 进度 |
+| tva 函数 | 归属或对照批次 |
 | --- | --- |
-| `abs` | 已有 |
-| `base64` | 待迁移 |
-| `ceil` | 待迁移 |
+| `abs` | 早期实现 |
+| `base64` | 编码与摘要 |
+| `ceil` | 数值与缺省值 |
 | `char_len` | 数组与文本 |
 | `concat` | 数组第一批 |
 | `contains` | 数组与文本 |
-| `cos` | 待迁移 |
+| `cos` | 数值与缺省值 |
 | `cwd` | 宿主 |
-| `default` | 待迁移 |
+| `default` | 数值与缺省值 |
 | `drop` | 数组第一批 |
 | `ends_with` | 数组与文本 |
 | `env` | 宿主 |
 | `eprint` | 宿主 |
-| `exp` | 待迁移 |
-| `filter` | 已有 |
+| `exp` | 数值与缺省值 |
+| `filter` | 早期实现 |
 | `filter_index` | 数组第一批 |
-| `first` | 已有 |
+| `first` | 早期实现 |
 | `flat_map` | 数组第一批 |
 | `flatten` | 数组第一批 |
-| `float` | 待迁移 |
-| `floor` | 待迁移 |
-| `fmt` | 已有 |
+| `float` | 数值与缺省值 |
+| `floor` | 数值与缺省值 |
+| `fmt` | 早期实现 |
 | `grouped` | 数组第一批 |
-| `if` | 已有 |
-| `int` | 待迁移 |
+| `if` | 早期实现 |
+| `int` | 数值与缺省值 |
 | `is_bool` | 类型判断 |
 | `is_empty` | 数组第一批 |
 | `is_float` | 类型判断 |
@@ -39,51 +41,51 @@
 | `is_null` | 类型判断 |
 | `is_numeric` | 类型判断 |
 | `is_string` | 类型判断 |
-| `join` | 已有 |
-| `last` | 已有 |
-| `len` | 已有 |
-| `ln` | 待迁移 |
-| `log10` | 待迁移 |
-| `lower` | 已有 |
-| `map` | 已有 |
-| `max` | 已有 |
-| `md5` | 待迁移 |
-| `min` | 已有 |
+| `join` | 早期实现 |
+| `last` | 早期实现 |
+| `len` | 早期实现 |
+| `ln` | 数值与缺省值 |
+| `log10` | 数值与缺省值 |
+| `lower` | 早期实现 |
+| `map` | 早期实现 |
+| `max` | 早期实现 |
+| `md5` | 编码与摘要 |
+| `min` | 早期实现 |
 | `now` | 宿主 |
 | `nth` | 数组第一批 |
 | `partition` | 数组第一批 |
 | `platform` | 宿主 |
-| `pow` | 待迁移 |
+| `pow` | 数值与缺省值 |
 | `print` | 宿主 |
-| `range` | 已有 |
-| `reduce` | 已有 |
-| `regex_extract` | 待迁移 |
-| `regex_match` | 待迁移 |
-| `regex_replace` | 待迁移 |
+| `range` | 早期实现 |
+| `reduce` | 早期实现 |
+| `regex_extract` | 正则 |
+| `regex_match` | 正则 |
+| `regex_replace` | 正则 |
 | `replace` | 数组与文本 |
 | `replace_nth` | 数组第一批 |
-| `reverse` | 已有 |
-| `round` | 待迁移 |
-| `sha256` | 待迁移 |
-| `sin` | 待迁移 |
-| `slice` | 已有 |
-| `sort` | 已有 |
-| `sort_by` | 已有 |
-| `split` | 已有 |
-| `sqrt` | 已有 |
+| `reverse` | 早期实现 |
+| `round` | 数值与缺省值 |
+| `sha256` | 编码与摘要 |
+| `sin` | 数值与缺省值 |
+| `slice` | 早期实现 |
+| `sort` | 早期实现 |
+| `sort_by` | 早期实现 |
+| `split` | 早期实现 |
+| `sqrt` | 早期实现 |
 | `starts_with` | 数组与文本 |
-| `strftime` | 待迁移 |
-| `strptime` | 待迁移 |
+| `strftime` | 日期时间 |
+| `strptime` | 日期时间 |
 | `substr` | 数组与文本 |
 | `take` | 数组第一批 |
 | `take_while` | 数组第一批 |
-| `tan` | 待迁移 |
-| `trim` | 已有 |
+| `tan` | 数值与缺省值 |
+| `trim` | 早期实现 |
 | `truncate` | 数组与文本 |
 | `type` | 类型判断 |
-| `unbase64` | 待迁移 |
+| `unbase64` | 编码与摘要 |
 | `unique` | 数组与文本 |
-| `upper` | 已有 |
+| `upper` | 早期实现 |
 | `version` | 宿主 |
 | `wordcount` | 数组与文本 |
 | `zip` | 数组第一批 |
@@ -110,4 +112,21 @@ tva 的 `unique` 和数组版 `contains` 按显示文本比较。公共库区分
 ## 类型判断
 
 `type` 和七个类型判断函数沿用 tva 对共同值类型的命名和判据。
-公共库另有记录，`type({x:1})` 得 `"record"`。日期值与可作为普通值传递的函数尚未迁移。
+公共库另有记录，`type({x:1})` 得 `"record"`。日期时间的类型名为 `"datetime"`。Lambda 可绑定、调用和捕获，不能作为数组或记录元素返回。
+
+## 数值、模板和文本处理
+
+- 数值计算保留类型检查。数字文本先用 `int` 或 `float` 显式转换。整数溢出、无穷和非数值分别报错。三角函数默认按弧度计算。旧 HXS 图稿的度数由宿主处理。
+- `default` 沿用 tva 的假值判据和实参求值顺序。`if`、`and` 和 `or` 要求布尔条件，只求值选中的分支。
+- `fmt` 支持顺序、位置、进制、对齐、宽度和精度。模板中的列和变量改成显式实参，例如 `fmt("%(@price:.2)")` 改成 `fmt("%(:.2)",@price)`。序号 0 报 `Bounds`。显式对齐优先于整数的默认补零。
+- 正则、摘要与 Base64 的输入为文本。日期时间按 UTC 比较和输出。无效模式、日期、编码及格式的例子见[回归测试](../tests/functions.rs)。
+- `now`、`env`、`cwd`、`version`、`platform`、`print` 和 `eprint` 需要调用方决定时钟、进程信息或输出方式，网页不提供这些函数。
+
+## 早期实现的差异
+
+`len` 和 `char_len` 都按 Unicode 标量计算文本长度，tva 旧版 `len` 计字节。
+`split("中文","")` 得 `["中","文"]`，两端不补空项。空数组取首尾得到 `null`。
+`sort(null)` 和 `len(null)` 报 `Type`，tva 旧版分别返回空值和 0。
+排序只接受可比较的键，同键保留原顺序。`range` 的步长不能为零，参数须为整数。
+`min` 和 `max` 接受数值数组或多个数值。更完整的[语法迁移示例](LANGUAGE.md#从-tva-迁移)
+列出参数引用、管道和表头的处理。

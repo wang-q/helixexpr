@@ -5,6 +5,7 @@ use std::io::{self, Read};
 
 fn display(value: &Value) -> String {
     match value {
+        Value::DateTime(dt) => format!("{:?}", dt.to_rfc3339()),
         Value::Int(n) => n.to_string(),
         Value::Float(n) => format!("{n:?}"),
         Value::Bool(b) => b.to_string(),
@@ -33,6 +34,7 @@ fn main() -> io::Result<()> {
     {
         Ok(v) => {
             let kind = match v {
+                Value::DateTime(_) => "DateTime",
                 Value::Int(_) => "Int",
                 Value::Float(_) => "Float",
                 Value::Bool(_) => "Bool",

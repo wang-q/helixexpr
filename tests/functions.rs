@@ -1,0 +1,274 @@
+use helix_expr::{Kind, Kind::*, Value, Value::*, parse};
+
+fn check(source: &str, expected: Value) {
+    let p = parse(source).unwrap().bind(&[]).unwrap();
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.eval(&[]), Ok(expected.clone()), "{source}");
+    }
+}
+
+fn fails(source: &str, kind: Kind, token: &str) {
+    let error = parse(source)
+        .and_then(|e| e.bind(&[]))
+        .and_then(|p| {
+            let result = p.eval(&[]);
+            assert_eq!(result, p.optimized().eval(&[]));
+            result
+        })
+        .unwrap_err();
+    let start = source.find(token).unwrap();
+    assert_eq!(
+        (error.kind, error.span),
+        (kind, start..start + token.len()),
+        "{source}"
+    );
+}
+
+#[test]
+fn numeric_and_defaults() {
+    for (source, expected) in [
+        ("int('9007199254740993')", Int(9007199254740993)),
+        ("int('-3.8')", Int(-3)),
+        ("float('1e3')", Float(1000.0)),
+        ("int(true)", Int(1)),
+        ("float(false)", Float(0.0)),
+        ("float(null)", Null),
+        ("round(-2.5)", Int(-3)),
+        ("floor(-1.2)", Int(-2)),
+        ("ceil(-1.2)", Int(-1)),
+        ("ceil(9223372036854775807)", Int(i64::MAX)),
+        ("sin(0)", Float(0.0)),
+        ("cos(0)", Float(1.0)),
+        ("tan(0)", Float(0.0)),
+        ("ln(1)", Float(0.0)),
+        ("log10(100)", Float(2.0)),
+        ("exp(0)", Float(1.0)),
+        ("pow(2,3)", Float(8.0)),
+        ("pow(-1,9007199254740993)", Float(-1.0)),
+        ("min(4,1,2)", Int(1)),
+        ("max(2)", Int(2)),
+        (
+            "map([false,0,0.0,[],null,'','0'],x=>default(@x,7))",
+            List(vec![
+                Int(7),
+                Int(7),
+                Int(7),
+                Int(7),
+                Int(7),
+                Int(7),
+                Text("0".into()),
+            ]),
+        ),
+    ] {
+        check(source, expected)
+    }
+    for (source, kind, token) in [
+        ("'中' as @x; int(@x)", Type, "int"),
+        ("int('9223372036854775808')", Overflow, "int"),
+        ("int('-9223372036854775809')", Overflow, "int"),
+        ("float('NaN')", NonFinite, "float"),
+        ("round(1e30)", Overflow, "round"),
+        ("pow(0,-1)", DivisionByZero, "pow"),
+        ("pow(-2,0.5)", Domain, "pow"),
+        ("exp(1000)", NonFinite, "exp"),
+        ("ln(0)", Domain, "ln"),
+        ("log10(-1)", Domain, "log10"),
+        ("sin('0')", Type, "sin"),
+        ("min()", Arity, "min"),
+        ("default(1,1/0)", DivisionByZero, "/"),
+    ] {
+        fails(source, kind, token)
+    }
+}
+
+#[test]
+fn text_codecs_and_patterns() {
+    for (source, expected) in [
+        ("md5('abc')", "900150983cd24fb0d6963f7d28e17f72"),
+        (
+            "sha256('abc')",
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        ),
+        ("base64('中文')", "5Lit5paH"),
+        ("unbase64('5Lit5paH')", "中文"),
+        ("regex_extract('中文123','[0-9]+')", "123"),
+        ("regex_extract('r12','r([0-9]+)',1)", "12"),
+        ("regex_replace('x12y34','([0-9]+)','<$1>')", "x<12>y<34>"),
+        ("regex_replace('ab','(?P<n>.)','${n}-$n-$$')", "a-a-$b-b-$"),
+    ] {
+        check(source, Text(expected.into()))
+    }
+    check("regex_match('中文','^中')", Bool(true));
+    check("regex_extract('a','b')", Null);
+    check("regex_extract('a','(b)?a',1)", Null);
+    check("regex_extract('a','a',4)", Null);
+    for (source, kind, token) in [
+        ("regex_match('a','[')", Domain, "regex_match"),
+        ("regex_match(1,2)", Type, "regex_match"),
+        ("regex_extract('x','.',-1)", Bounds, "regex_extract"),
+        (
+            "regex_replace(join(range(2000),''),'',join(range(2000),''))",
+            Limit,
+            "regex_replace",
+        ),
+        ("unbase64('!')", Domain, "unbase64"),
+        ("unbase64('/w==')", Domain, "unbase64"),
+        ("md5(1)", Type, "md5"),
+        ("base64(null)", Type, "base64"),
+    ] {
+        fails(source, kind, token)
+    }
+}
+
+#[test]
+fn utc_dates() {
+    let date = "strptime('2024-02-29 01:02:03','%F %T')";
+    check(&format!("type({date})"), Text("datetime".into()));
+    check(
+        &format!("strftime({date},'%Y%m%d')"),
+        Text("20240229".into()),
+    );
+    check(&format!("{date} == {date}"), Bool(true));
+    check(
+        "strftime('2020-01-01T00:01:00+02:00','%F %R')",
+        Text("2019-12-31 22:01".into()),
+    );
+    for (source, kind, token) in [
+        (
+            "strptime('2023-02-29 00:00:00','%F %T')",
+            Domain,
+            "strptime",
+        ),
+        ("strftime('2024-01-01T00:00:00Z','%Q')", Domain, "strftime"),
+        ("strftime(1,2)", Type, "strftime"),
+        ("strptime(1,2)", Type, "strptime"),
+    ] {
+        fails(source, kind, token)
+    }
+}
+
+#[test]
+fn formatting() {
+    for (source, result) in [
+        ("fmt('%(1:08b)',42)", "00101010"),
+        ("fmt('%(:#X) %(:#o) %(:#b)',255,8,5)", "0XFF 0o10 0b101"),
+        ("fmt('%[:+05] %{:>5.2}',42,3.125)", "+0042  3.12"),
+        ("fmt('%(:*^6.2)','中文文本')", "**中文**"),
+        ("fmt('%(:.2e)',12.5)", "1.25e1"),
+        ("fmt('%(2:.3) %()',1,2)", "002 1"),
+    ] {
+        check(source, Text(result.into()))
+    }
+    fails("fmt('%(:100000000)',1)", Limit, "fmt");
+    fails("fmt('%(:.10000000)',1.0)", Limit, "fmt");
+    fails("fmt('%(:wat)',1)", Syntax, "fmt");
+}
+
+#[test]
+fn pipe_positions() {
+    check("2 | pow(3,_)", Float(9.0));
+    check("2 | max(_+1, _*3)", Int(6));
+    check("2 | map([1,2],x=>@x+_)", List(vec![Int(3), Int(4)]));
+    check("2 | max(_,3 | min(_,4))", Int(3));
+    check(r"q(a\(b\)\\)", Text("a(b)\\".into()));
+    fails("_", Syntax, "_");
+    let expr =
+        helix_expr::parse_with_functions("tick(1) | max(tick(2),_+_)", &[("tick", 1)])
+            .unwrap();
+    let p = expr.bind(&[]).unwrap();
+    for q in [&p, &p.optimized()] {
+        let mut seen = Vec::new();
+        let v = q.eval_with(&[], &mut |_, args| {
+            seen.push(args[0].clone());
+            Ok(args[0].clone())
+        });
+        assert_eq!(v, Ok(Int(2)));
+        assert_eq!(seen, [Int(1), Int(2)]);
+    }
+}
+
+#[test]
+fn host_can_supply_degree_functions() {
+    check("sin(90)", Float(90f64.sin()));
+    let p = helix_expr::parse_with_functions("sin(90)", &[("sin", 1)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for q in [&p, &p.optimized()] {
+        let result = q.eval_with(&[], &mut |name, args| {
+            assert_eq!((name, args), ("sin", [Int(90)].as_slice()));
+            Ok(Float(1.0))
+        });
+        assert_eq!(result, Ok(Float(1.0)));
+    }
+}
+
+#[test]
+fn repeated_patterns_and_string_escapes() {
+    check(r"'a\tb\nc\rd'", Text("a\tb\nc\rd".into()));
+    check(r"q(a\nb)", Text(r"a\nb".into()));
+    check(r"regex_extract('a12','\d+')", Text("12".into()));
+    check("if(false,regex_match('a','['),true)", Bool(true));
+    check(
+        "map(['x','y'],p=>regex_match('xx',@p))",
+        List(vec![Bool(true), Bool(false)]),
+    );
+    check(
+        "filter(['x','y','xx'],v=>regex_match(@v,'^x+$'))",
+        List(vec![Text("x".into()), Text("xx".into())]),
+    );
+    fails("fmt('%(:.100000)',1.0)", Limit, "fmt");
+}
+
+#[test]
+fn pipe_branch_scope() {
+    check("true | if(_ as @ok,@ok,false)", Bool(true));
+    check("1 | if(true as @ok,_,@ok)", Int(1));
+    assert_eq!(
+        parse("true | if(1 as @x,0); @x")
+            .unwrap()
+            .bind(&[])
+            .unwrap_err()
+            .kind,
+        UnknownName
+    );
+}
+
+#[test]
+fn process_state_and_output_are_host_calls() {
+    let signatures = [
+        ("now", 0),
+        ("env", 1),
+        ("cwd", 0),
+        ("version", 0),
+        ("platform", 0),
+        ("print", 1),
+        ("eprint", 1),
+    ];
+    for source in [
+        "now()",
+        "env('TEST')",
+        "cwd()",
+        "version()",
+        "platform()",
+        "print(1)",
+        "eprint(2)",
+    ] {
+        let name = source.split_once('(').unwrap().0;
+        fails(source, UnknownName, name);
+        let p = helix_expr::parse_with_functions(source, &signatures)
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+        for q in [&p, &p.optimized()] {
+            let mut calls = 0;
+            let value = q.eval_with(&[], &mut |called, _| {
+                assert_eq!(called, name);
+                calls += 1;
+                Ok(Int(11))
+            });
+            assert_eq!(value, Ok(Int(11)));
+            assert_eq!(calls, 1);
+        }
+    }
+}

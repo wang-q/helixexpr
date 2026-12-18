@@ -1,0 +1,110 @@
+use super::{Kind, Value, Value::*};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use chrono::{NaiveDateTime, Utc};
+use sha2::{Digest, Sha256};
+use std::fmt::Write;
+
+pub(super) fn apply(
+    name: &str,
+    args: &[Value],
+    budget: &mut usize,
+) -> Result<Value, Kind> {
+    let output = match (name, args) {
+        ("md5", [Text(s)]) => format!("{:x}", md5::compute(s)),
+        ("sha256", [Text(s)]) => format!("{:x}", Sha256::digest(s)),
+        ("base64", [Text(s)]) => STANDARD.encode(s),
+        ("unbase64", [Text(s)]) => {
+            let bytes = STANDARD.decode(s).map_err(|_| Kind::Domain)?;
+            String::from_utf8(bytes).map_err(|_| Kind::Domain)?
+        }
+        ("strptime", [Text(s), Text(fmt)]) => {
+            let date = chrono::DateTime::parse_from_str(s, fmt)
+                .map(|dt| dt.with_timezone(&Utc))
+                .or_else(|_| {
+                    NaiveDateTime::parse_from_str(s, fmt).map(|dt| dt.and_utc())
+                })
+                .map_err(|_| Kind::Domain)?;
+            return Ok(DateTime(date));
+        }
+        ("strftime", [v, Text(fmt)]) => {
+            let dt = match v {
+                DateTime(dt) => *dt,
+                Text(s) => chrono::DateTime::parse_from_rfc3339(s)
+                    .map_err(|_| Kind::Domain)?
+                    .with_timezone(&Utc),
+                _ => return Err(Kind::Type),
+            };
+            let mut out = String::new();
+            write!(out, "{}", dt.format(fmt)).map_err(|_| Kind::Domain)?;
+            out
+        }
+        _ => return Err(Kind::Type),
+    };
+    *budget = budget.checked_sub(output.len()).ok_or(Kind::Limit)?;
+    Ok(Text(output))
+}
+
+pub(super) type Pattern = std::sync::OnceLock<Result<regex::Regex, Kind>>;
+
+pub(super) fn pattern(
+    name: &str,
+    args: &[Value],
+    budget: &mut usize,
+    cache: Option<&Pattern>,
+) -> Result<Value, Kind> {
+    let [Text(s), Text(pattern), rest @ ..] = args else {
+        return Err(Kind::Type);
+    };
+    let temporary = Pattern::new();
+    let re = cache
+        .unwrap_or(&temporary)
+        .get_or_init(|| {
+            regex::Regex::new(pattern).map_err(|e| match e {
+                regex::Error::CompiledTooBig(_) => Kind::Limit,
+                _ => Kind::Domain,
+            })
+        })
+        .as_ref()
+        .map_err(|k| *k)?;
+    match (name, rest) {
+        ("regex_match", []) => Ok(Bool(re.is_match(s))),
+        ("regex_extract", group) => {
+            let i = match group {
+                [] => 0,
+                [Int(i)] if *i < 0 => return Err(Kind::Bounds),
+                [Int(i)] => usize::try_from(*i).unwrap_or(usize::MAX),
+                _ => return Err(Kind::Type),
+            };
+            Ok(re
+                .captures(s)
+                .and_then(|caps| caps.get(i))
+                .map_or(Null, |m| Text(m.as_str().to_owned())))
+        }
+        ("regex_replace", [Text(template)]) => {
+            let mut result = String::new();
+            let mut end = 0;
+            let references = template.matches('$').count();
+            for caps in re.captures_iter(s) {
+                let m = caps.get(0).unwrap();
+                // Each capture expands to at most the length of the full match.
+                let bound = template
+                    .len()
+                    .saturating_add(m.len().saturating_mul(references));
+                if bound > *budget {
+                    return Err(Kind::Limit);
+                }
+                let before = result.len();
+                result.push_str(&s[end..m.start()]);
+                caps.expand(template, &mut result);
+                *budget = budget
+                    .checked_sub(result.len() - before)
+                    .ok_or(Kind::Limit)?;
+                end = m.end();
+            }
+            *budget = budget.checked_sub(s.len() - end).ok_or(Kind::Limit)?;
+            result.push_str(&s[end..]);
+            Ok(Text(result))
+        }
+        _ => Err(Kind::Type),
+    }
+}

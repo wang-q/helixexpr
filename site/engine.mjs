@@ -26,6 +26,13 @@ export function evaluate(module, source) {
     return 0;
   }
   const instance = new WebAssembly.Instance(module, {wasi_snapshot_preview1: {
+    random_get(ptr, size) {
+      const bytes = new Uint8Array(view().buffer, ptr, size);
+      for (let i = 0; i < size; i += 65536) {
+        crypto.getRandomValues(bytes.subarray(i, i + 65536));
+      }
+      return 0;
+    },
     environ_get: () => 0,
     environ_sizes_get(count, size) { put(count, 0); put(size, 0); return 0; },
     clock_time_get(id, precision, ptr) {

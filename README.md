@@ -29,6 +29,9 @@ See the [tva migration checklist](docs/MIGRATION.md) for coverage and difference
 
 - [Browse and run examples](https://wang-q.github.io/helixexpr/library.html)
   from the [handbook](docs/EXAMPLES.md) and [one-line reference](docs/QUICK.md).
+- Try [regular expressions](https://wang-q.github.io/helixexpr/#sample-ids),
+  [UTC timestamps](https://wang-q.github.io/helixexpr/#utc) or
+  [formatted labels](https://wang-q.github.io/helixexpr/#sample-labels).
 - Try [FizzBuzz](https://wang-q.github.io/helixexpr/#fizzbuzz),
   [word frequency](https://wang-q.github.io/helixexpr/#words) or
   [the prime sieve](https://wang-q.github.io/helixexpr/#sieve).
@@ -49,8 +52,8 @@ python3 tools/pages.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 ```
 
-Visit http://127.0.0.1:8000/ and rebuild after edits. The build runs the
-examples and diagnostic checks against the compiled WebAssembly module.
+Visit http://127.0.0.1:8000/ and rebuild after edits. The build compares each handbook
+example on native Rust and WebAssembly, then checks browser diagnostics.
 The editor accepts up to 16,384 UTF-16 code units and stops a run after
 three seconds. GitHub Actions checks pull requests and deploys the tested
 static site from main.

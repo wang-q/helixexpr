@@ -7,6 +7,7 @@ pub enum Value {
     Int(i64),
     Float(f64),
     Bool(bool),
+    DateTime(chrono::DateTime<chrono::Utc>),
     Text(String),
     List(Vec<Value>),
     Record(std::collections::BTreeMap<String, Value>),
@@ -44,6 +45,7 @@ pub(super) fn compare(a: &Value, b: &Value) -> Result<Ordering, Kind> {
         (Int(i), Float(f)) => mixed(*i, *f),
         (Float(f), Int(i)) => mixed(*i, *f).reverse(),
         (Float(x), Float(y)) => x.partial_cmp(y).ok_or(Kind::NonFinite)?,
+        (DateTime(x), DateTime(y)) => x.cmp(y),
         (Text(x), Text(y)) => x.cmp(y),
         _ => return Err(Kind::Type),
     })
@@ -55,6 +57,7 @@ enum Key<'a> {
     Integer(i64),
     FloatBits(u64),
     Boolean(bool),
+    DateTime(chrono::DateTime<chrono::Utc>),
     String(&'a str),
     Array(Vec<Key<'a>>),
     Fields(Vec<(&'a str, Key<'a>)>),
@@ -66,6 +69,7 @@ fn key(v: &Value) -> Key<'_> {
         Int(n) => Key::Integer(*n),
         Float(f) if mixed(*f as i64, *f).is_eq() => Key::Integer(*f as i64),
         Float(f) => Key::FloatBits(f.to_bits()),
+        DateTime(dt) => Key::DateTime(*dt),
         Bool(b) => Key::Boolean(*b),
         Text(s) => Key::String(s),
         List(xs) => Key::Array(xs.iter().map(key).collect()),
@@ -78,12 +82,54 @@ fn key(v: &Value) -> Key<'_> {
 
 fn text(v: &Value) -> Result<String, Kind> {
     Ok(match v {
+        DateTime(dt) => dt.to_rfc3339(),
         Text(s) => s.clone(),
         Int(n) => n.to_string(),
         Float(n) => n.to_string(),
         Bool(b) => b.to_string(),
         _ => return Err(Kind::Type),
     })
+}
+
+fn convert(name: &str, v: &Value) -> Result<Value, Kind> {
+    let x = match v {
+        Null => return Ok(Null),
+        Bool(b) => f64::from(*b),
+        Int(i) if name != "float" => return Ok(Int(*i)),
+        Text(s) if matches!(name, "int" | "float") => {
+            if name == "int" {
+                match s.parse::<i64>() {
+                    Ok(i) => return Ok(Int(i)),
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            std::num::IntErrorKind::PosOverflow
+                                | std::num::IntErrorKind::NegOverflow
+                        ) && !s.contains(['.', 'e', 'E']) =>
+                    {
+                        return Err(Kind::Overflow);
+                    }
+                    _ => {}
+                }
+            }
+            s.parse::<f64>().map_err(|_| Kind::Type)?
+        }
+        _ => number(v)?,
+    };
+    if !x.is_finite() {
+        return Err(Kind::NonFinite);
+    }
+    let rounded = match name {
+        "float" => return Ok(Float(x)),
+        "ceil" => x.ceil(),
+        "floor" => x.floor(),
+        "round" => x.round(),
+        _ => x.trunc(),
+    };
+    if rounded < i64::MIN as f64 || rounded >= -(i64::MIN as f64) {
+        return Err(Kind::Overflow);
+    }
+    Ok(Int(rounded as i64))
 }
 
 fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
@@ -149,6 +195,9 @@ pub(super) fn format_args(args: &[Value], budget: &mut usize) -> Result<Value, K
         };
         let (key, after) = tail[1..].split_once(close).ok_or(Kind::Syntax)?;
         rest = after;
+        let (key, spec) = key
+            .split_once(':')
+            .map_or((key, None), |(k, s)| (k, Some(s)));
         let index = if key.is_empty() {
             next += 1;
             next - 1
@@ -162,9 +211,12 @@ pub(super) fn format_args(args: &[Value], budget: &mut usize) -> Result<Value, K
                 .ok_or(Kind::Bounds)?
         };
         let arg = values.get(index).ok_or(Kind::Arity)?;
-        let rendered = match arg {
-            Null => "null".to_owned(),
-            _ => text(arg)?,
+        let rendered = if let Some(spec) = spec {
+            super::format::field(arg, spec, *budget)?
+        } else if matches!(arg, Null) {
+            "null".to_owned()
+        } else {
+            text(arg)?
         };
         *budget = budget.checked_sub(rendered.len()).ok_or(Kind::Limit)?;
         out.push_str(&rendered);
@@ -249,6 +301,9 @@ pub(super) fn apply(
 ) -> Result<Value, Kind> {
     let args = values.as_slice();
     match (name, args) {
+        ("md5" | "sha256" | "base64" | "unbase64" | "strptime" | "strftime", _) => {
+            return super::transform::apply(name, args, budget);
+        }
         ("range", _) => return range(args, budget),
         ("upper" | "lower" | "trim", [Text(s)]) => {
             let out = match name {
@@ -319,11 +374,33 @@ pub(super) fn apply(
             };
         }
         ("sin_deg", [v]) => return finite(number(v)?.to_radians().sin()),
-        ("sin_rad", [v]) => return finite(number(v)?.sin()),
+        ("int" | "float" | "ceil" | "floor" | "round", [v]) => return convert(name, v),
+        ("default", [v, fallback]) => {
+            let empty = match v {
+                Null | Bool(false) | Int(0) | Float(0.0) => true,
+                Text(s) => s.is_empty(),
+                List(xs) => xs.is_empty(),
+                _ => false,
+            };
+            return Ok(if empty { fallback } else { v }.clone());
+        }
+        ("pow", [a, b]) => return power(&Float(number(a)?), b),
+        ("cos", [v]) => return finite(number(v)?.cos()),
+        ("tan", [v]) => return finite(number(v)?.tan()),
+        ("exp", [v]) => return finite(number(v)?.exp()),
+        ("ln" | "log10", [v]) => {
+            let x = number(v)?;
+            if x <= 0.0 {
+                return Err(Kind::Domain);
+            }
+            return finite(if name == "ln" { x.ln() } else { x.log10() });
+        }
+        ("sin" | "sin_rad", [v]) => return finite(number(v)?.sin()),
         ("count" | "len", [List(v)]) => return Ok(Int(v.len() as i64)),
         ("type", [v]) => {
             return Ok(Text(
                 match v {
+                    DateTime(_) => "datetime",
                     Null => "null",
                     Bool(_) => "bool",
                     Int(_) => "int",
@@ -495,6 +572,7 @@ pub(super) fn apply(
         ("sum" | "mean" | "min" | "max", [List(items)]) => {
             return aggregate(name, items);
         }
+        ("min" | "max", items) if items.len() != 2 => return aggregate(name, items),
         ("sort", [List(_)]) => {
             let List(mut list) = values.pop().unwrap() else {
                 unreachable!()

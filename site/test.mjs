@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {evaluate} from "./engine.mjs";
 import {examples} from "./examples.mjs";
@@ -24,11 +25,13 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 126);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 157);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 for (const example of catalog) {
   const result = evaluate(wasm, example.source);
   assert.ok(!result.error, example.id + ": " + JSON.stringify(result));
+  const native = execFileSync(process.argv[4], [], {input:example.source, encoding:"utf8"});
+  assert.equal(native.trimEnd(), result.type + "\n" + result.value, example.id);
   if (example.expected !== undefined) {
     assert.deepEqual(result, {type:example.name, value:example.expected}, example.source);
   } else assert.deepEqual(JSON.parse(result.value), expected[example.id], example.name);
