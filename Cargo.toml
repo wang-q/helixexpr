@@ -12,3 +12,6 @@ md5 = "0.8.0"
 sha2 = "0.10"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+test-case = "3.3"

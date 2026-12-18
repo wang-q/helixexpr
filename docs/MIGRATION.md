@@ -363,3 +363,13 @@ HelixLang 的 `crates/expr-check/tests/shared/errors-cases.tsv` 和 `errors-rows
 运行 `cargo run --locked --release --example expr_eval`。沿用 tva 的五列输入，18 个求值场景、2 个函数注册与查询场景、3 个列绑定场景。
 每项预热 100 次，再取 10000 次的平均耗时。公共库用静态内置签名，原注册表构造改测注册宿主签名并解析调用。
 按名字逐行查找改测每行重新绑定，与复用已绑定程序对照。两版计时范围不同，不能直接据此计算加速比。
+
+## 单独运行回归用例
+
+通用表的 896 条和按行表的 487 条各自使用 `#[test_case]` 生成独立入口。
+每张表另有一条测试检查入口清单与数据源是否同步。双引擎联测继续读取同一份输入和预期。
+例如 `cargo test --test tva_cases case_0000_` 只运行通用表第一条。
+用 `cargo test --test tva_rows -- --list` 查按行用例名称。编号从零开始，重复表达式按编号区分。
+
+修改数据后运行 `UPDATE_TVA_ENTRIES=1 cargo test --test tva_cases --test tva_rows entry_list_matches_fixtures`，
+核对生成的入口清单。增删用例时同步检查数量断言和联测统计，随后重新运行完整测试。

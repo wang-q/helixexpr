@@ -3,39 +3,51 @@ mod cases;
 mod support;
 use helix_expr::{Value::Float, parse};
 
-#[test]
-fn tva_regressions() {
-    let mut count = 0;
-    cases::run(|source, expected| {
-        count += 1;
-        let actual = parse(source).and_then(|p| p.bind(&[])).and_then(|p| {
-            let result = p.eval(&[]);
-            support::same(&result, &p.optimized().eval(&[]), source);
-            result
-        });
-        if let Err(e) = &actual {
-            let span = match (e.kind, source.split_once('(')) {
-                (_, Some((function, _))) => 0..function.len(),
-                _ => {
-                    let op = source
-                        .split_whitespace()
-                        .find(|s| matches!(*s, "/" | "%" | "<" | ">"))
-                        .unwrap();
-                    let start = source.find(op).unwrap();
-                    start..start + op.len()
-                }
-            };
-            assert_eq!(e.span, span, "{source}");
-        }
-        let result = actual.map_err(|e| e.kind);
-        if let (Ok(Float(a)), Ok(Float(b))) = (&result, &expected) {
-            assert!(
-                a == b || a.is_nan() && b.is_nan() || (a - b).abs() < 1e-10,
-                "{source}: {a} vs {b}"
-            );
-        } else {
-            assert_eq!(result, expected, "{source}");
-        }
+use helix_expr::{Kind, Value};
+use std::sync::LazyLock;
+use test_case::test_case;
+#[path = "support/entries.rs"]
+mod entries;
+static CASES: LazyLock<Vec<(String, Result<Value, Kind>)>> = LazyLock::new(|| {
+    let mut cases = Vec::new();
+    cases::run(|source, expected| cases.push((source.to_owned(), expected)));
+    cases
+});
+fn check(index: usize) {
+    let (source, expected) = &CASES[index];
+    let source = source.as_str();
+    let actual = parse(source).and_then(|p| p.bind(&[])).and_then(|p| {
+        let result = p.eval(&[]);
+        support::same(&result, &p.optimized().eval(&[]), source);
+        result
     });
-    assert_eq!(count, 896);
+    if let Err(e) = &actual {
+        let span = match (e.kind, source.split_once('(')) {
+            (_, Some((function, _))) => 0..function.len(),
+            _ => {
+                let op = source
+                    .split_whitespace()
+                    .find(|s| matches!(*s, "/" | "%" | "<" | ">"))
+                    .unwrap();
+                let start = source.find(op).unwrap();
+                start..start + op.len()
+            }
+        };
+        assert_eq!(e.span, span, "{source}");
+    }
+    let result = actual.map_err(|e| e.kind);
+    if let (Ok(Float(a)), Ok(Float(b))) = (&result, expected) {
+        assert!(
+            a == b || a.is_nan() && b.is_nan() || (a - b).abs() < 1e-10,
+            "{source}: {a} vs {b}"
+        );
+    } else {
+        assert_eq!(&result, expected, "{source}");
+    }
 }
+#[test]
+fn entry_list_matches_fixtures() {
+    entries::verify("tva_cases", CASES.iter().map(|case| case.0.as_str()));
+    assert_eq!(CASES.len(), 896);
+}
+include!("fixtures/tva_cases_entries.rs");
