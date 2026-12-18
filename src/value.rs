@@ -1,6 +1,7 @@
 use super::Kind;
 use Value::*;
 use std::cmp::Ordering;
+use std::fmt;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -30,6 +31,7 @@ pub(super) fn finite(x: f64) -> Result<Value, Kind> {
 fn number(x: &Value) -> Result<f64, Kind> {
     match x {
         Int(i) => Ok(*i as f64),
+        Float(f) if !f.is_finite() => Err(Kind::NonFinite),
         Float(f) => Ok(*f),
         _ => Err(Kind::Type),
     }
@@ -461,21 +463,7 @@ pub(super) fn apply(
             return power(&Float(base), &scalar(b)?);
         }
         ("count" | "len", [List(v)]) => return Ok(Int(v.len() as i64)),
-        ("type", [v]) => {
-            return Ok(Text(
-                match v {
-                    DateTime(_) => "datetime",
-                    Null => "null",
-                    Bool(_) => "bool",
-                    Int(_) => "int",
-                    Float(_) => "float",
-                    Text(_) => "string",
-                    List(_) => "list",
-                    Record(_) => "record",
-                }
-                .into(),
-            ));
-        }
+        ("type", [v]) => return Ok(Text(v.type_name().into())),
         ("is_null", [v]) => return Ok(Bool(matches!(v, Null))),
         ("is_bool", [v]) => return Ok(Bool(matches!(v, Bool(_)))),
         ("is_int", [v]) => return Ok(Bool(matches!(v, Int(_)))),
@@ -655,6 +643,9 @@ pub(super) fn apply(
         ("min" | "max", _) => {
             let mut best = Null;
             for item in args {
+                if matches!(item, List(_) | DateTime(_)) {
+                    continue;
+                }
                 let value = scalar(item)?;
                 if value == Null {
                     continue;
@@ -735,3 +726,150 @@ pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
         _ => unreachable!(),
     })
 }
+
+impl fmt::Display for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Value::Null => write!(f, "null"),
+            Value::Bool(b) => write!(f, "{b}"),
+            Value::Int(i) => write!(f, "{i}"),
+            Value::Float(fl) => write!(f, "{fl}"),
+            Value::Text(s) => write!(f, "{s}"),
+            Value::List(list) => write!(f, "{list:?}"),
+            Value::DateTime(dt) => write!(f, "{}", dt.to_rfc3339()),
+            Record(fields) => write!(f, "{fields:?}"),
+        }
+    }
+}
+
+impl Value {
+    /// Infer a table field without converting out-of-range integers to floats.
+    /// Pass identifiers as Text directly to keep leading zeroes.
+    pub fn parse_field(s: &str) -> Result<Self, Kind> {
+        use std::num::IntErrorKind;
+        if s.is_empty() {
+            return Ok(Null);
+        }
+        match s.parse::<i64>() {
+            Ok(i) => return Ok(Int(i)),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    IntErrorKind::PosOverflow | IntErrorKind::NegOverflow
+                ) && s
+                    .trim_start_matches(['+', '-'])
+                    .bytes()
+                    .all(|b| b.is_ascii_digit()) =>
+            {
+                return Err(Kind::Overflow);
+            }
+            _ => {}
+        }
+        match s.parse() {
+            Ok(f) => finite(f),
+            Err(_) => Ok(Text(s.into())),
+        }
+    }
+    /// Return only a stored float, without coercion.
+    pub fn as_float(&self) -> Option<f64> {
+        if let Float(v) = self { Some(*v) } else { None }
+    }
+    /// Convert numeric values to f64. Integer precision can be lost above 2^53.
+    pub fn as_f64(&self) -> Option<f64> {
+        number(self).ok()
+    }
+    pub fn as_bool(&self) -> bool {
+        truthy(self)
+    }
+    pub fn as_int(&self) -> Option<i64> {
+        if let Ok(Int(i)) = convert("int", self) {
+            Some(i)
+        } else {
+            None
+        }
+    }
+    pub fn is_numeric(&self) -> bool {
+        matches!(self, Int(_) | Float(_))
+    }
+    pub fn is_null(&self) -> bool {
+        matches!(self, Null)
+    }
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            DateTime(_) => "datetime",
+            Null => "null",
+            Bool(_) => "bool",
+            Int(_) => "int",
+            Float(_) => "float",
+            Text(_) => "string",
+            List(_) => "list",
+            Record(_) => "record",
+        }
+    }
+
+    /// Ordering for sort_by keys. Lists compare lexicographically.
+    /// Records have no sort order, even inside a list.
+    pub fn compare(&self, other: &Self) -> Option<Ordering> {
+        self.check_key().ok()?;
+        other.check_key().ok()?;
+        Some(self.key_order(other))
+    }
+    pub(super) fn check_key(&self) -> Result<(), Kind> {
+        match self {
+            Record(_) => Err(Kind::Type),
+            Float(x) if !x.is_finite() => Err(Kind::NonFinite),
+            List(xs) => xs.iter().try_for_each(Self::check_key),
+            _ => Ok(()),
+        }
+    }
+    pub(super) fn key_order(&self, other: &Self) -> Ordering {
+        let rank = |x: &Self| match x {
+            Null => 0,
+            Bool(_) => 1,
+            Int(_) | Float(_) => 2,
+            Text(_) => 3,
+            List(_) => 4,
+            DateTime(_) => 5,
+            Record(_) => unreachable!(),
+        };
+        rank(self)
+            .cmp(&rank(other))
+            .then_with(|| match (self, other) {
+                (Null, Null) => Ordering::Equal,
+                (Bool(a), Bool(b)) => a.cmp(b),
+                (List(a), List(b)) => a
+                    .iter()
+                    .zip(b)
+                    .map(|(x, y)| x.key_order(y))
+                    .find(|o| !o.is_eq())
+                    .unwrap_or_else(|| a.len().cmp(&b.len())),
+                _ => compare(self, other).expect("validated sort keys"),
+            })
+    }
+    pub fn pow(&self, other: &Self) -> Result<Self, Kind> {
+        power(self, other)
+    }
+    pub fn modulo(&self, other: &Self) -> Result<Self, Kind> {
+        binary("%", self, other)
+    }
+    pub fn concat(&self, other: &Self) -> Result<Self, Kind> {
+        let mut budget = super::LIMIT;
+        apply("concat", vec![self.clone(), other.clone()], &mut budget)
+    }
+}
+
+macro_rules! arithmetic {
+    ($trait:ident,$method:ident,$op:literal) => {
+        impl std::ops::$trait for Value {
+            type Output = Result<Self, Kind>;
+            fn $method(self, other: Self) -> Self::Output {
+                binary($op, &self, &other)
+            }
+        }
+    };
+}
+arithmetic!(Add, add, "+");
+arithmetic!(Sub, sub, "-");
+arithmetic!(Mul, mul, "*");
+arithmetic!(Div, div, "/");
+arithmetic!(Rem, rem, "%");

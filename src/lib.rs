@@ -12,11 +12,14 @@
 #![forbid(unsafe_code)]
 use std::borrow::Cow;
 use std::ops::Range;
+pub mod ast;
 mod format;
 mod parser;
 mod transform;
 mod value;
-pub use parser::{parse, parse_with_functions, parse_with_registry};
+pub use parser::{
+    ParseCache, builtin_arity, parse, parse_with_functions, parse_with_registry,
+};
 pub use value::Value;
 pub use value::Value as Number;
 
@@ -86,6 +89,7 @@ pub struct Program<'s> {
     expr: Expression<'s>,
     arity: usize,
     used: Vec<usize>,
+    row_width: Option<usize>,
 }
 
 impl<'s> Expression<'s> {
@@ -134,6 +138,7 @@ impl<'s> Expression<'s> {
         Ok(Program {
             expr,
             arity,
+            row_width: headers.filter(|_| extra.is_empty()).map(<[_]>::len),
             used: used
                 .iter()
                 .enumerate()
@@ -510,8 +515,7 @@ fn evaluate(
                 };
                 match name {
                     "sort_by" => {
-                        let first = keyed.first().map_or(&result, |pair| &pair.0);
-                        value::compare(first, &result).map_err(|k| t.error(k))?;
+                        result.check_key().map_err(|k| t.error(k))?;
                         keyed.push((result, original()));
                     }
                     "map" => out.push(result),
@@ -535,15 +539,23 @@ fn evaluate(
                 return Ok(List(vec![List(out), List(rejected)]));
             }
             if name == "sort_by" {
-                // All keys were checked against the first key before sorting.
-                keyed.sort_by(|a, b| value::compare(&a.0, &b.0).unwrap());
+                // Each key was validated once before sorting.
+                keyed.sort_by(|a, b| a.0.key_order(&b.0));
                 out.extend(keyed.into_iter().map(|(_, v)| v));
             }
             Ok(List(out))
         }
         _ => {
             let values = (0..args.len())
-                .map(&mut arg)
+                .map(|i| {
+                    if matches!(name, "min" | "max")
+                        && matches!(terms[args[i]].node, Node::Lambda(..))
+                    {
+                        Ok(Null)
+                    } else {
+                        arg(i)
+                    }
+                })
                 .collect::<Result<Vec<_>, _>>()?;
             if matches!(name, "regex_match" | "regex_extract" | "regex_replace") {
                 return transform::pattern(name, &values, budget, t.pattern.as_deref())
@@ -554,5 +566,52 @@ fn evaluate(
             }
             value::apply(name, values, budget).map_err(|k| t.error(k))
         }
+    }
+}
+
+/// Evaluate one table row, inferring only referenced fields. For many rows
+/// bind once with [Expression::bind_row] and reuse [Program::eval_row].
+pub fn eval_row(
+    source: &str,
+    fields: &[&str],
+    headers: Option<&[&str]>,
+) -> Result<Value, Error> {
+    let blank;
+    let names = if let Some(headers) = headers {
+        headers
+    } else {
+        blank = vec![""; fields.len()];
+        &blank
+    };
+    parse(source)?.bind_row(names, &[])?.eval_row(fields)
+}
+
+impl Program<'_> {
+    /// Supply fields in header order to a program bound with bind_row
+    /// without extra host inputs. Slot zero contains the tab-joined row.
+    pub fn eval_row(&self, fields: &[&str]) -> Result<Value, Error> {
+        if self.row_width != Some(fields.len()) {
+            return Err(Error {
+                kind: Kind::Arity,
+                span: 0..self.expr.len,
+            });
+        }
+        let mut inputs = vec![Value::Null; self.arity];
+        for &index in &self.used {
+            inputs[index] = if index == 0 {
+                Value::Text(fields.join("\t"))
+            } else {
+                Value::parse_field(fields[index - 1]).map_err(|kind| {
+                    let slot = self.expr.locals + index;
+                    self.expr
+                        .terms
+                        .iter()
+                        .find(|t| matches!(t.node, Node::Slot(i) if i == slot))
+                        .expect("referenced input")
+                        .error(kind)
+                })?
+            };
+        }
+        self.eval(&inputs)
     }
 }

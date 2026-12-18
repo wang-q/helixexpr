@@ -237,7 +237,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
                 Ok(Text("hello".into())),
             ),
             ("reduce([1,2,3], 0, (acc, x) => @acc + @x)", Ok(Int(6))),
-            ("map([1,2,3], () => 42)", Err((Syntax, 14..15))),
+            ("map([1,2,3], () => 42)", Err((Arity, 0..3))),
             ("(1 + 2) * 3", Ok(Int(9))),
             ("((1 + 2) * 3)", Ok(Int(9))),
             (

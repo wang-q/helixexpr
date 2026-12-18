@@ -97,6 +97,7 @@ fn table_numbers_keep_integer_digits() {
         ("min('10','5')", Int(5)),
         ("min(null,'5.0',true)", Int(1)),
         ("max(null,2.0)", Int(2)),
+        ("min(1,[2])", Int(1)),
         (
             "max('9007199254740993',9007199254740992.0)",
             Int(9007199254740993),
@@ -125,7 +126,6 @@ fn table_numbers_keep_integer_digits() {
         ("ceil('9223372036854775808')", Overflow),
         ("max('NaN',1)", NonFinite),
         ("min('abc','def')", Type),
-        ("min(1,[2])", Type),
     ] {
         let p = parse(src).unwrap().bind(&[]).unwrap();
         for q in [&p, &p.optimized()] {

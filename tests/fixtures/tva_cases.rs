@@ -279,9 +279,9 @@ fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("range(0,10,\"hello\")", Err(Type));
     check("map([1,2],42)", Err(Type));
     check("filter([1,2],42)", Err(Type));
-    check("map([1,2],()=>42)", Err(Syntax));
-    check("filter([1,2],()=>true)", Err(Syntax));
-    check("sort_by([3,1,2],()=>1)", Err(Syntax));
+    check("map([1,2],()=>42)", Err(Arity));
+    check("filter([1,2],()=>true)", Err(Arity));
+    check("sort_by([3,1,2],()=>1)", Err(Arity));
     check(
         "take_while([1,2,3,4,5],x=>@x<4)",
         Ok(List(vec![Int(1), Int(2), Int(3)])),
@@ -1000,7 +1000,7 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("join([1,'a',true],'|')", Ok(Text("1|a|true".into())));
     check("range(0,10,0)", Err(Domain));
     check("reduce([1],0,x=>@x)", Err(Arity));
-    check("reduce([1,2],0,()=>42)", Err(Syntax));
+    check("reduce([1,2],0,()=>42)", Err(Arity));
     check("zip()", Err(Arity));
     for source in [
         "range('hello')",
@@ -1104,13 +1104,16 @@ fn numeric_edges(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     for name in ["min", "max"] {
         check(&format!("{name}()"), Err(Arity));
         check(&format!("{name}(null,null)"), Ok(Null));
-        for args in ["'abc',1", "'',1", "[1,2],5", "[1],[]", "x=>@x,x=>@x"] {
+        for args in ["'abc',1", "'',1"] {
             check(&format!("{name}({args})"), Err(Type));
         }
-        check(&format!("{name}({dt},{dt})"), Err(Type));
-        check(&format!("{name}({dt},5,x=>@x)"), Err(Type));
+        check(&format!("{name}({dt},{dt})"), Ok(Null));
+        check(&format!("{name}([1,2],5)"), Ok(Int(5)));
+        check(&format!("{name}([1],[])"), Ok(Null));
+        check(&format!("{name}(x=>@x,x=>@x)"), Ok(Null));
+        check(&format!("{name}({dt},5,x=>@x)"), Ok(Int(5)));
     }
-    check("min(null,5,[],3)", Err(Type));
+    check("min(null,5,[],3)", Ok(Int(3)));
     for source in [
         "int('  ')",
         "int(' 42 ')",

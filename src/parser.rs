@@ -25,6 +25,14 @@ pub fn parse_with_registry(
     source: &str,
     lookup: impl Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
 ) -> Result<Expression<'_>, Error> {
+    read_program(source, &lookup, None)
+}
+
+pub(super) fn read_program<'s>(
+    source: &'s str,
+    lookup: &dyn Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
+    tree: Option<&mut ast::Builder>,
+) -> Result<Expression<'s>, Error> {
     let digits = one_of('0'..='9').repeated().at_least(1);
     let decimal = digits
         .clone()
@@ -119,7 +127,9 @@ pub fn parse_with_registry(
         }
     }
     let mut p = Reader {
-        host_arity: &lookup,
+        host_arity: lookup,
+        source,
+        tree,
         tokens,
         pairs,
         i: 0,
@@ -167,6 +177,8 @@ enum Pipe {
 }
 
 struct Reader<'s, 'f> {
+    source: &'s str,
+    tree: Option<&'f mut ast::Builder>,
     host_arity: &'f dyn Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
     tokens: Vec<(&'s str, Range<usize>)>,
     pairs: Vec<usize>,
@@ -235,6 +247,9 @@ impl<'s> Reader<'s, '_> {
                 span,
             });
         }
+        if let Some(tree) = &mut self.tree {
+            tree.add(&node, &self.source[span.clone()], self.tokens[self.i - 1].0);
+        }
         let id = self.expr.terms.len();
         // Cache a literal pattern at its call site. Dead branches never compile it.
         let pattern = match &node {
@@ -266,6 +281,7 @@ impl<'s> Reader<'s, '_> {
         depth: usize,
     ) -> Result<Id, Error> {
         // Arguments may shadow the callee for subsequent expressions.
+        let method = !args.is_empty() && !pipeline;
         let callee = self.lookup(name);
         let outer = self.pipe;
         if pipeline {
@@ -310,6 +326,19 @@ impl<'s> Reader<'s, '_> {
             }
         }
         self.expect(close)?;
+        if let Some(tree) = &mut self.tree {
+            // Retain the written arguments and call style before lowering.
+            tree.call = if pipeline {
+                let explicit = matches!(self.pipe, Pipe::Explicit(_));
+                self.pipe = outer;
+                ast::CallStyle::Pipe(explicit)
+            } else if method {
+                ast::CallStyle::Method
+            } else {
+                ast::CallStyle::Ordinary
+            };
+            return self.push(Node::Host(name, args), span);
+        }
         if pipeline
             && let Pipe::Explicit(slot) = std::mem::replace(&mut self.pipe, outer)
         {
@@ -350,44 +379,14 @@ impl<'s> Reader<'s, '_> {
             }
             return self.push(Node::Host(name, args), span);
         }
-        let arity = match name {
-            "[" => return self.push(Node::Call("list", args), span),
-            "md5" | "sha256" | "base64" | "unbase64" => 1,
-            "regex_match" | "strptime" | "strftime" => 2,
-            "regex_extract" => args.len().clamp(2, 3),
-            "regex_replace" => 3,
-            "range" => args.len().clamp(1, 3),
-            "split" | "join" | "contains" | "starts_with" | "ends_with" => 2,
-            "truncate" => args.len().clamp(2, 3),
-            "substr" | "replace" => 3,
-            "type" | "is_null" | "is_int" | "is_float" | "is_numeric" | "is_bool"
-            | "is_string" | "is_list" => 1,
-            "unique" | "char_len" | "wordcount" => 1,
-            "trim" | "lower" | "upper" | "reverse" => 1,
-            "fmt" | "concat" => args.len().max(1),
-            "zip" => args.len().max(2),
-            "replace_nth" => 3,
-            "is_empty" | "flatten" => 1,
-            "partition" | "take_while" | "filter_index" | "flat_map" | "nth"
-            | "take" | "drop" | "grouped" => 2,
-            "if" | "reduce" => 3,
-            "slice" if args.len() == 2 => 2,
-            "slice" => 3,
-            "sum" | "mean" => 1,
-            "min" | "max" => args.len().max(1),
-            "int" | "float" | "ceil" | "floor" | "round" | "sin" | "cos" | "tan"
-            | "ln" | "log10" | "exp" => 1,
-            "sort_by" | "map" | "filter" | "item" | "pow" | "default" => 2,
-            "abs" | "sqrt" | "count" | "len" | "sort" | "first" | "last" | "sin_deg"
-            | "sin_rad" => 1,
-            _ => {
-                return Err(Error {
-                    kind: Kind::UnknownName,
-                    span,
-                });
-            }
-        };
-        if args.len() != arity {
+        if name == "[" {
+            return self.push(Node::Call("list", args), span);
+        }
+        let arity = builtin_arity(name).ok_or_else(|| Error {
+            kind: Kind::UnknownName,
+            span: span.clone(),
+        })?;
+        if !arity.contains(&args.len()) {
             return Err(Error {
                 kind: Kind::Arity,
                 span,
@@ -402,6 +401,29 @@ impl<'s> Reader<'s, '_> {
             .rev()
             .find(|(n, _)| *n == name)
             .map(|&(_, b)| b)
+    }
+
+    fn lambda(
+        &mut self,
+        before: usize,
+        depth: usize,
+        span: Range<usize>,
+    ) -> Result<Id, Error> {
+        let end = self.scope.len();
+        let arity = end - before;
+        let slot = self.expr.locals - arity;
+        if let Some(tree) = &mut self.tree {
+            tree.parameters.extend(slot..self.expr.locals);
+        }
+        let body = self.read(0, depth + 1)?;
+        if let Some(tree) = &mut self.tree {
+            tree.params = self.scope[before..end]
+                .iter()
+                .map(|(name, _)| name.to_string())
+                .collect();
+        }
+        self.scope.truncate(before);
+        self.push(Node::Lambda(slot, arity, body), span)
     }
 
     fn read(&mut self, min: u8, depth: usize) -> Result<Id, Error> {
@@ -421,30 +443,29 @@ impl<'s> Reader<'s, '_> {
                     .get(self.pairs[self.i - 1] + 1)
                     .is_some_and(|t| t.0 == "=>") =>
             {
-                let a = self.word();
-                if !ident(a) {
-                    return Err(self.err(Kind::Syntax));
+                let before = self.scope.len();
+                if self.word() != ")" {
+                    let mut names = std::collections::BTreeSet::new();
+                    loop {
+                        let param = self.word();
+                        if !ident(param) {
+                            return Err(self.err(Kind::Syntax));
+                        }
+                        if !names.insert(param) {
+                            return Err(self.err(Kind::Duplicate));
+                        }
+                        self.scope.push((param, Binding::Slot(self.expr.locals)));
+                        self.expr.locals += 1;
+                        self.i += 1;
+                        if self.word() != "," {
+                            break;
+                        }
+                        self.i += 1;
+                    }
                 }
-                self.i += 1;
-                self.expect(",")?;
-                let b = self.word();
-                if !ident(b) {
-                    return Err(self.err(Kind::Syntax));
-                }
-                if a == b {
-                    return Err(self.err(Kind::Duplicate));
-                }
-                self.i += 1;
                 self.expect(")")?;
                 self.expect("=>")?;
-                let slot = self.expr.locals;
-                self.expr.locals += 2;
-                let before = self.scope.len();
-                self.scope
-                    .extend([(a, Binding::Slot(slot)), (b, Binding::Slot(slot + 1))]);
-                let body = self.read(0, depth + 1)?;
-                self.scope.truncate(before);
-                self.push(Node::Lambda(slot, 2, body), span)?
+                self.lambda(before, depth, span)?
             }
             "(" => {
                 // Collapse redundant parentheses without recursing once per pair.
@@ -573,13 +594,10 @@ impl<'s> Reader<'s, '_> {
                 "(" => self.call(word, span, vec![], false, depth)?,
                 "=>" => {
                     self.i += 1;
-                    let slot = self.expr.locals;
-                    self.expr.locals += 1;
                     let before = self.scope.len();
-                    self.scope.push((word, Binding::Slot(slot)));
-                    let body = self.read(0, depth + 1)?;
-                    self.scope.truncate(before);
-                    self.push(Node::Lambda(slot, 1, body), span)?
+                    self.scope.push((word, Binding::Slot(self.expr.locals)));
+                    self.expr.locals += 1;
+                    self.lambda(before, depth, span)?
                 }
                 _ => {
                     return Err(Error {
@@ -627,7 +645,9 @@ impl<'s> Reader<'s, '_> {
                     .filter(|s| s.starts_with(|c: char| c.is_alphabetic() || c == '_'))
                     .ok_or_else(|| self.err(Kind::Syntax))?;
                 self.i += 1;
-                let binding = if matches!(self.expr.terms[left].node, Node::Lambda(..)) {
+                let binding = if self.tree.is_none()
+                    && matches!(self.expr.terms[left].node, Node::Lambda(..))
+                {
                     Binding::Lambda(left)
                 } else {
                     let slot = self.expr.locals;
@@ -659,5 +679,64 @@ impl<'s> Reader<'s, '_> {
             }
         }
         Ok(left)
+    }
+}
+
+/// Accepted argument counts for a built-in, before host or local overrides.
+pub fn builtin_arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
+    Some(match name {
+        "md5" | "sha256" | "base64" | "unbase64" => 1..=1,
+        "regex_match" | "strptime" | "strftime" => 2..=2,
+        "regex_extract" => 2..=3,
+        "regex_replace" => 3..=3,
+        "range" => 1..=3,
+        "split" | "join" | "contains" | "starts_with" | "ends_with" => 2..=2,
+        "truncate" => 2..=3,
+        "substr" | "replace" => 3..=3,
+        "type" | "is_null" | "is_int" | "is_float" | "is_numeric" | "is_bool"
+        | "is_string" | "is_list" => 1..=1,
+        "unique" | "char_len" | "wordcount" => 1..=1,
+        "trim" | "lower" | "upper" | "reverse" => 1..=1,
+        "fmt" | "concat" => 1..=usize::MAX,
+        "zip" => 2..=usize::MAX,
+        "replace_nth" => 3..=3,
+        "is_empty" | "flatten" => 1..=1,
+        "partition" | "take_while" | "filter_index" | "flat_map" | "nth" | "take"
+        | "drop" | "grouped" => 2..=2,
+        "if" | "reduce" => 3..=3,
+        "slice" => 2..=3,
+        "sum" | "mean" => 1..=1,
+        "min" | "max" => 1..=usize::MAX,
+        "int" | "float" | "ceil" | "floor" | "round" | "sin" | "cos" | "tan" | "ln"
+        | "log10" | "exp" => 1..=1,
+        "sort_by" | "map" | "filter" | "item" | "pow" | "default" => 2..=2,
+        "abs" | "sqrt" | "count" | "len" | "sort" | "first" | "last" | "sin_deg"
+        | "sin_rad" => 1..=1,
+        _ => return None,
+    })
+}
+
+/// Caller-owned cache of successful parses, independent of row bindings.
+/// Sources are borrowed for the lifetime of the cache.
+#[derive(Default)]
+pub struct ParseCache<'s> {
+    entries: std::collections::BTreeMap<&'s str, Expression<'s>>,
+}
+impl<'s> ParseCache<'s> {
+    pub fn parse(&mut self, source: &'s str) -> Result<&Expression<'s>, Error> {
+        use std::collections::btree_map::Entry;
+        Ok(match self.entries.entry(source) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => e.insert(parse(source)?),
+        })
+    }
+    pub fn clear(&mut self) {
+        self.entries.clear()
+    }
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }

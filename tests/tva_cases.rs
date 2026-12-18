@@ -1,6 +1,6 @@
 #[path = "fixtures/tva_cases.rs"]
 mod cases;
-use helix_expr::{Kind, Value::Float, parse};
+use helix_expr::{Value::Float, parse};
 
 #[test]
 fn tva_regressions() {
@@ -14,10 +14,6 @@ fn tva_regressions() {
         });
         if let Err(e) = &actual {
             let span = match (e.kind, source.split_once('(')) {
-                (Kind::Syntax, _) => {
-                    let end = source.find("()=>").unwrap() + 1;
-                    end..end + 1
-                }
                 (_, Some((f, args)))
                     if args.starts_with("x=>")
                         || (matches!(f, "pow" | "min" | "max")
