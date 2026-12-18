@@ -389,3 +389,4 @@ HelixLang 的 `crates/expr-check/tests/shared/errors-cases.tsv` 和 `errors-rows
 | op/cond.t、op/bool.t | [条件与逻辑](../tests/perl/logic.rs)的优先级、短路、分支切换和解析、绑定、求值各阶段的错误 |
 | op/closure.t | [闭包](../tests/perl/closures.rs)的同名遮蔽、跨层捕获、交错调用和失败后重用 |
 | op/range.t | [范围与切片](../tests/perl/ranges.rs)的降序、空区间、端点裁剪、整数极值与求值预算 |
+| op/numconvert.t、op/infnan.t | [带符号零](../tests/perl/zero.rs)的浮点位模式、条件判断和无穷运算 |

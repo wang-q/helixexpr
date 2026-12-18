@@ -27,3 +27,5 @@ mod ranges;
 mod regex;
 #[path = "perl/text.rs"]
 mod text;
+#[path = "perl/zero.rs"]
+mod zero;
