@@ -801,11 +801,11 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("truncate('hello world',8,'>>')", "hello >>"),
         ("truncate('hi',10)", "hi"),
         ("truncate('hello world',8.0)", "hello..."),
-        ("truncate('hello world',8.7)", "hello ..."),
-        ("take('hello',2.5)", "hel"),
-        ("take('hello',-1)", ""),
-        ("drop('hello',2.5)", "lo"),
-        ("drop('hello',-1)", "hello"),
+        ("truncate('hello world',8.7)", "hello..."),
+        ("take('hello',2.5)", "he"),
+        ("take('hello',-1)", "hell"),
+        ("drop('hello',2.5)", "llo"),
+        ("drop('hello',-1)", "o"),
         ("concat(1,2,3)", "123"),
         ("concat('count: ',42)", "count: 42"),
     ] {
@@ -816,7 +816,7 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("len(null)", 0),
         ("len(12345)", 5),
         ("len(true)", 4),
-        ("len('中文')", 6),
+        ("len('中文')", 2),
         ("wordcount('hello world foo bar')", 4),
         ("wordcount('   multiple   spaces   ')", 2),
         ("wordcount('')", 0),
@@ -852,6 +852,32 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 }
 
 fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    check(
+        "range(3.7)",
+        Ok(List(
+            vec![0.0, 1.0, 2.0, 3.0].into_iter().map(Float).collect(),
+        )),
+    );
+    check(
+        "range(1.2,4)",
+        Ok(List(vec![1.2, 2.2, 3.2].into_iter().map(Float).collect())),
+    );
+    check(
+        "range(0,3.7)",
+        Ok(List(
+            vec![0.0, 1.0, 2.0, 3.0].into_iter().map(Float).collect(),
+        )),
+    );
+    check(
+        "range(0,10,2.5)",
+        Ok(List(
+            vec![0.0, 2.5, 5.0, 7.5].into_iter().map(Float).collect(),
+        )),
+    );
+    check(
+        "range(2.7,5.2)",
+        Ok(List(vec![2.7, 3.7, 4.7].into_iter().map(Float).collect())),
+    );
     let ints = |xs: &[i64]| List(xs.iter().copied().map(Int).collect());
     for (source, expected) in [
         ("replace_nth([1,2,3],1,99)", vec![1, 99, 3]),
@@ -865,10 +891,6 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("slice([1,2,3],2,1)", vec![]),
         ("slice([1,2,3,4],1.2,3.7)", vec![2, 3]),
         ("range(10,0,-1)", vec![10, 9, 8, 7, 6, 5, 4, 3, 2, 1]),
-        ("range(3.7)", vec![0, 1, 2, 3]),
-        ("range(1.2,4)", vec![1, 2, 3]),
-        ("range(0,3.7)", vec![0, 1, 2, 3]),
-        ("range(0,10,2.5)", vec![0, 3, 6, 9]),
         ("concat([1,2],[3,4])", vec![1, 2, 3, 4]),
         ("concat([1],[2],[3])", vec![1, 2, 3]),
         ("concat([],[])", vec![]),
@@ -902,10 +924,7 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         "grouped([1,2,3,4,5],2)",
         Ok(List(vec![ints(&[1, 2]), ints(&[3, 4]), ints(&[5])])),
     );
-    check(
-        "grouped([1,2,3],0)",
-        Ok(List(vec![ints(&[1]), ints(&[2]), ints(&[3])])),
-    );
+    check("grouped([1,2,3],0)", Err(Domain));
     for source in [
         "replace_nth(null,0,99)",
         "nth(null,1)",
@@ -959,14 +978,13 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("range(0,10,3)", vec![0, 3, 6, 9]),
         ("range(0,-5,-1)", vec![0, -1, -2, -3, -4]),
         ("range(0,10,-1)", vec![]),
-        ("range(2.7,5.2)", vec![3, 4]),
         ("take_while([],x=>true)", vec![]),
         ("take_while([1,2,3],x=>true)", vec![1, 2, 3]),
         ("take_while([1,2,5,2],x=>@x<3)", vec![1, 2]),
-        ("take([1,2,3],2.5)", vec![1, 2, 3]),
-        ("take([1,2,3],-1)", vec![]),
-        ("drop([1,2,3,4],2.5)", vec![4]),
-        ("drop([1,2,3],-1)", vec![1, 2, 3]),
+        ("take([1,2,3],2.5)", vec![1, 2]),
+        ("take([1,2,3],-1)", vec![1, 2]),
+        ("drop([1,2,3,4],2.5)", vec![3, 4]),
+        ("drop([1,2,3],-1)", vec![3]),
         ("flatten([[1,2],[3,4]])", vec![1, 2, 3, 4]),
         ("flatten([[1,2],3,[4,5]])", vec![1, 2, 3, 4, 5]),
         ("flatten([])", vec![]),
@@ -1111,8 +1129,11 @@ fn numeric_edges(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
             check(&format!("{name}({args})"), Err(Type));
         }
         check(&format!("{name}({dt},{dt})"), Ok(Null));
-        check(&format!("{name}([1,2],5)"), Ok(Int(5)));
-        check(&format!("{name}([1],[])"), Ok(Null));
+        check(
+            &format!("{name}([1,2],5)"),
+            Ok(Int(if name == "min" { 1 } else { 5 })),
+        );
+        check(&format!("{name}([1],[])"), Ok(Int(1)));
         check(&format!("{name}(x=>@x,x=>@x)"), Ok(Null));
         check(&format!("{name}({dt},5,x=>@x)"), Ok(Int(5)));
     }

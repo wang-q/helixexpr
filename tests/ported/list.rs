@@ -338,10 +338,14 @@ fn test_range() {
         call("range", &[Value::Int(0), Value::Int(10), Value::Int(-1)]).unwrap(),
         Value::List(vec![])
     );
-    // range with float arguments (rounded to nearest integer)
+
     assert_eq!(
         call("range", &[Value::Float(2.7), Value::Float(5.2)]).unwrap(),
-        Value::List(vec![Value::Int(3), Value::Int(4)])
+        Value::List(vec![
+            Value::Float(2.7),
+            Value::Float(3.7),
+            Value::Float(4.7)
+        ])
     );
 }
 
@@ -554,14 +558,14 @@ fn test_take_edge_cases() {
     let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
     assert_eq!(
         call("take", &[list, Value::Float(2.5)]).unwrap(),
-        Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)])
+        Value::List(vec![Value::Int(1), Value::Int(2)])
     );
 
     // Negative
     let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
     assert_eq!(
         call("take", &[list, Value::Int(-1)]).unwrap(),
-        Value::List(vec![])
+        Value::List(vec![Value::Int(1), Value::Int(2)])
     );
 
     // Type error
@@ -572,7 +576,6 @@ fn test_take_edge_cases() {
 
 #[test]
 fn test_drop_edge_cases() {
-    // Float (2.5 rounds to 3)
     let list = Value::List(vec![
         Value::Int(1),
         Value::Int(2),
@@ -581,14 +584,14 @@ fn test_drop_edge_cases() {
     ]);
     assert_eq!(
         call("drop", &[list, Value::Float(2.5)]).unwrap(),
-        Value::List(vec![Value::Int(4)])
+        Value::List(vec![Value::Int(3), Value::Int(4)])
     );
 
     // Negative
     let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
     assert_eq!(
         call("drop", &[list, Value::Int(-1)]).unwrap(),
-        Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)])
+        Value::List(vec![Value::Int(3)])
     );
 
     // Type error
@@ -795,17 +798,9 @@ fn test_grouped_with_float() {
 }
 
 #[test]
-fn test_grouped_zero_becomes_one() {
-    // Zero or negative should become 1
+fn test_grouped_zero_is_invalid() {
     let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
-    assert_eq!(
-        call("grouped", &[list.clone(), Value::Int(0)]).unwrap(),
-        Value::List(vec![
-            Value::List(vec![Value::Int(1)]),
-            Value::List(vec![Value::Int(2)]),
-            Value::List(vec![Value::Int(3)]),
-        ])
-    );
+    assert_eq!(call("grouped", &[list, Value::Int(0)]), Err(Kind::Domain));
 }
 
 #[test]
@@ -984,13 +979,12 @@ fn test_nth_with_float_index() {
 
 #[test]
 fn test_range_with_float_single_arg() {
-    // range(3.7) should round to 4
     let result = call("range", &[Value::Float(3.7)]).unwrap();
     match result {
         Value::List(vals) => {
             assert_eq!(vals.len(), 4);
-            assert_eq!(vals[0], Value::Int(0));
-            assert_eq!(vals[3], Value::Int(3));
+            assert_eq!(vals[0], Value::Float(0.));
+            assert_eq!(vals[3], Value::Float(3.));
         }
         _ => panic!("Expected list"),
     }
@@ -998,12 +992,11 @@ fn test_range_with_float_single_arg() {
 
 #[test]
 fn test_range_with_float_from() {
-    // range(1.2, 4) -> [1, 2, 3]
     let result = call("range", &[Value::Float(1.2), Value::Int(4)]).unwrap();
     match result {
         Value::List(vals) => {
             assert_eq!(vals.len(), 3);
-            assert_eq!(vals[0], Value::Int(1));
+            assert_eq!(vals[0], Value::Float(1.2));
         }
         _ => panic!("Expected list"),
     }
@@ -1011,12 +1004,11 @@ fn test_range_with_float_from() {
 
 #[test]
 fn test_range_with_float_upto() {
-    // range(0, 3.7) -> [0, 1, 2, 3]
     let result = call("range", &[Value::Int(0), Value::Float(3.7)]).unwrap();
     match result {
         Value::List(vals) => {
             assert_eq!(vals.len(), 4);
-            assert_eq!(vals[3], Value::Int(3));
+            assert_eq!(vals[3], Value::Float(3.));
         }
         _ => panic!("Expected list"),
     }
@@ -1024,15 +1016,14 @@ fn test_range_with_float_upto() {
 
 #[test]
 fn test_range_with_float_step() {
-    // range(0, 10, 2.5) -> 2.5 rounds to 3, so [0, 3, 6, 9]
     let result =
         call("range", &[Value::Int(0), Value::Int(10), Value::Float(2.5)]).unwrap();
     match result {
         Value::List(vals) => {
             assert_eq!(vals.len(), 4);
-            assert_eq!(vals[0], Value::Int(0));
-            assert_eq!(vals[1], Value::Int(3));
-            assert_eq!(vals[3], Value::Int(9));
+            assert_eq!(vals[0], Value::Float(0.));
+            assert_eq!(vals[1], Value::Float(2.5));
+            assert_eq!(vals[3], Value::Float(7.5));
         }
         _ => panic!("Expected list"),
     }

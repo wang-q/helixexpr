@@ -134,7 +134,7 @@ fn sequence_transforms() {
             "grouped([1,2,3],2)",
             List(vec![List(vec![Int(1), Int(2)]), List(vec![Int(3)])]),
         ),
-        ("grouped([1],0)", List(vec![List(vec![Int(1)])])),
+        ("grouped([1],1)", List(vec![List(vec![Int(1)])])),
         (
             "partition([2,1,3],x=>@x>1)",
             List(vec![List(vec![Int(2), Int(3)]), List(vec![Int(1)])]),

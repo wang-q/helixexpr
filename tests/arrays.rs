@@ -67,7 +67,7 @@ fn statistics() {
     ] {
         assert_eq!(both(src), Ok(v), "{src}");
     }
-    for src in ["mean([1,null])", "sum(['1'])", "max(['1'])", "min([null])"] {
+    for src in ["sum(['1'])", "max(['1'])"] {
         assert_eq!(both(src).unwrap_err().kind, Type);
     }
     assert_eq!(
@@ -144,9 +144,9 @@ fn failures_keep_the_operator_location_across_input_sources() {
         ("reduce(@xs,0,(a,x)=>@a+@x)", Type, "+"),
         ("fmt('%(2)',first(@xs))", Arity, "fmt"),
     ] {
-        for input in ["@xs", "@row:xs", "[1,null]"] {
+        for input in ["@xs", "@row:xs", "[1,'bad']"] {
             let src = expr.replace("@xs", input);
-            let xs = List(vec![Int(1), Null]);
+            let xs = List(vec![Int(1), Text("bad".into())]);
             let args = [xs.clone(), Record([("xs".into(), xs)].into())];
             let p = parse(&src).unwrap().bind(&["xs", "row"]).unwrap();
             let at = src.find(token).unwrap();
@@ -173,9 +173,9 @@ fn borrowed_and_literal_indices_match() {
         assert_eq!(q.eval(&[Null]), Ok(Null));
     }
     assert_eq!(both("item([1],0.1)"), Ok(Int(1)));
-    assert_eq!(both("range(1e30)").unwrap_err().kind, Overflow);
-    assert_eq!(both("range(0,3,0.4)").unwrap_err().kind, Domain);
-    assert_eq!(both("take('中文',0.5)"), Ok(Text("中".into())));
+    assert_eq!(both("range(1e30)").unwrap_err().kind, Limit);
+    assert_eq!(both("len(range(0,3,0.4))"), Ok(Int(8)));
+    assert_eq!(both("take('中文',0.5)"), Ok(Text("".into())));
 }
 
 #[test]
@@ -256,4 +256,50 @@ fn direct_and_identity_sorts_agree() {
         both("[{x:1},{x:2}]")
     );
     assert_eq!(both("1 < '2'").unwrap_err().kind, Type);
+}
+
+#[test]
+fn sequence_boundaries() {
+    for (src, expected) in [
+        ("take('中😀文',-1.9)", Text("中😀".into())),
+        ("drop('中😀文',-1.9)", Text("文".into())),
+        ("take([1,2],-5)", List(vec![])),
+        ("drop([1,2],-5)", List(vec![Int(1), Int(2)])),
+        ("truncate('中文本',1.9,'')", Text("中".into())),
+        (
+            "grouped([1,2],1.9)",
+            List(vec![List(vec![Int(1)]), List(vec![Int(2)])]),
+        ),
+        ("len(range(0,0.9,0.3))", Int(3)),
+        ("len(range(0.9,0,-0.3))", Int(3)),
+        ("range(1,0,-0.5)", List(vec![Float(1.), Float(0.5)])),
+        (
+            "range(-1e308,1e308,1e308)",
+            List(vec![Float(-1e308), Float(0.)]),
+        ),
+        ("range(0,1e-20,1.0)", List(vec![Float(0.)])),
+        ("sum([null,null])", Int(0)),
+        ("mean([1,null,3])", Float(2.)),
+        ("mean([null])", Null),
+        ("sum([null,1.5,2])", Float(3.5)),
+        ("min([1,2],5)", Int(1)),
+        ("max([null,2],1,[3.0])", Float(3.)),
+        ("min([null])", Null),
+        ("is_nan(max([null,NaN],5))", Bool(true)),
+    ] {
+        assert_eq!(both(src), Ok(expected), "{src}");
+    }
+    for (src, kind) in [
+        ("grouped([1],0.9)", Domain),
+        ("grouped([],-1)", Domain),
+        ("truncate('abc',-1)", Bounds),
+        ("range(0,Inf)", Domain),
+        ("range(0,1,1e-30)", Limit),
+        ("range(1e20,2e20,1)", Domain),
+        ("min([[1]],2)", Type),
+        ("max(1,['2'])", Type),
+    ] {
+        let e = both(src).unwrap_err();
+        assert_eq!((e.kind, e.span), (kind, 0..src.find('(').unwrap()), "{src}");
+    }
 }

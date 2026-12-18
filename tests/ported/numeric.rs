@@ -196,14 +196,12 @@ fn test_special_float_values() {
 
 #[test]
 fn test_min_with_list() {
-    // List should be skipped in min
     let list = Value::List(vec![Value::Int(1), Value::Int(2)]);
-    assert_eq!(call("min", &[list, Value::Int(5)]).unwrap(), Value::Int(5));
+    assert_eq!(call("min", &[list, Value::Int(5)]).unwrap(), Value::Int(1));
 }
 
 #[test]
 fn test_max_with_list() {
-    // List should be skipped in max
     let list = Value::List(vec![Value::Int(1), Value::Int(2)]);
     assert_eq!(call("max", &[list, Value::Int(5)]).unwrap(), Value::Int(5));
 }
@@ -585,11 +583,11 @@ fn test_min_max_with_only_lists() {
     let list = Value::List(vec![Value::Int(1)]);
     assert_eq!(
         call("min", &[list.clone(), Value::List(vec![])]).unwrap(),
-        Value::Null
+        Value::Int(1)
     );
     assert_eq!(
         call("max", &[list.clone(), Value::List(vec![])]).unwrap(),
-        Value::Null
+        Value::Int(1)
     );
 }
 

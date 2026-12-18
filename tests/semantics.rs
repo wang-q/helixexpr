@@ -98,7 +98,7 @@ fn collections() {
     assert_eq!(both("map([],x=>1%false)"), Ok(List(vec![])));
     assert_eq!(both("item(sort([3,1,2]),0)"), Ok(Int(1)));
     assert_eq!(both("count([1,2])"), Ok(Int(2)));
-    assert_eq!(both("len(\"中文\")"), Ok(Int(6)));
+    assert_eq!(both("len(\"中文\")"), Ok(Int(2)));
     assert_eq!(both("item([\"001\"],0)"), Ok(Text("001".into())));
     assert_eq!(both("item([],0)").unwrap_err().kind, Bounds);
 }

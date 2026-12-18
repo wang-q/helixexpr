@@ -294,24 +294,6 @@ fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
     if items.is_empty() {
         return Ok(if name == "sum" { Int(0) } else { Null });
     }
-    if matches!(name, "min" | "max") {
-        let mut best = &items[0];
-        for item in items {
-            number(item)?;
-            if best.is_nan() {
-                continue;
-            }
-            if item.is_nan() {
-                best = item;
-                continue;
-            }
-            let ord = compare(item, best)?;
-            if (name == "min" && ord.is_lt()) || (name == "max" && ord.is_gt()) {
-                best = item;
-            }
-        }
-        return Ok(best.clone());
-    }
     if items.iter().all(|x| matches!(x, Int(_))) {
         let sum: i128 = items
             .iter()
@@ -383,12 +365,64 @@ fn numeric_index(value: &Value, conversion: &str) -> Result<i64, Kind> {
     }
 }
 
+fn float_range(
+    start: f64,
+    end: f64,
+    step: f64,
+    budget: &mut usize,
+) -> Result<Value, Kind> {
+    if !start.is_finite() || !end.is_finite() || !step.is_finite() || step == 0. {
+        return Err(Kind::Domain);
+    }
+    if start == end || (step > 0.) != (start < end) {
+        return Ok(List(Vec::new()));
+    }
+    if start + step == start {
+        return Err(Kind::Domain);
+    }
+    let distance = end - start;
+    let steps = if distance.is_finite() {
+        distance / step
+    } else {
+        end / step - start / step
+    };
+    // A decimal step may put the exclusive endpoint just beyond an integer.
+    let nearest = steps.round();
+    let count =
+        if nearest >= 1. && (steps - nearest).abs() <= 4. * f64::EPSILON * nearest {
+            nearest
+        } else {
+            steps.ceil().max(1.)
+        };
+    if !count.is_finite() || count > *budget as f64 {
+        return Err(Kind::Limit);
+    }
+    let mut out = Vec::with_capacity(count as usize);
+    let mut last = start;
+    for i in 0..count as usize {
+        let x = step.mul_add(i as f64, start);
+        if (step > 0. && x >= end) || (step < 0. && x <= end) {
+            break;
+        }
+        if i > 0 && x == last {
+            return Err(Kind::Domain);
+        }
+        out.push(Float(x));
+        last = x;
+    }
+    *budget -= out.len();
+    Ok(List(out))
+}
+
 fn range(args: &[Value], budget: &mut usize) -> Result<Value, Kind> {
     let (start, end, step) = match args {
-        [end] => (0, position(end)?, 1),
-        [start, end] => (position(start)?, position(end)?, 1),
-        [start, end, step] => (position(start)?, position(end)?, position(step)?),
+        [end] => (&Int(0), end, &Int(1)),
+        [start, end] => (start, end, &Int(1)),
+        [start, end, step] => (start, end, step),
         _ => return Err(Kind::Type),
+    };
+    let (&Int(start), &Int(end), &Int(step)) = (start, end, step) else {
+        return float_range(number(start)?, number(end)?, number(step)?, budget);
     };
     if step == 0 {
         return Err(Kind::Domain);
@@ -589,7 +623,7 @@ pub(super) fn apply(
             ));
         }
         ("truncate", [Text(s), len, rest @ ..]) => {
-            let len = position(len)?;
+            let len = numeric_index(len, "int")?;
             let suffix = match rest {
                 [] => "...",
                 [Text(s)] => s.as_str(),
@@ -622,9 +656,8 @@ pub(super) fn apply(
             return Err(Kind::Type);
         }
         ("len", [Null]) => return Ok(Int(0)),
-        ("len", [Text(v)]) => return Ok(Int(v.len() as i64)),
-        ("len", [v]) => return Ok(Int(text(v)?.len() as i64)),
-        ("char_len", [Text(v)]) => return Ok(Int(v.chars().count() as i64)),
+        ("len" | "char_len", [Text(v)]) => return Ok(Int(v.chars().count() as i64)),
+        ("len", [v]) => return Ok(Int(text(v)?.chars().count() as i64)),
         ("is_empty", [List(v)]) => return Ok(Bool(v.is_empty())),
         ("is_empty", [Text(v)]) => return Ok(Bool(v.is_empty())),
         ("is_empty", [Null]) => return Ok(Bool(true)),
@@ -644,20 +677,27 @@ pub(super) fn apply(
             return Ok(List(out));
         }
         ("take" | "drop" | "grouped", [v, n]) => {
-            let n = usize::try_from(position(n)?.max(0)).unwrap_or(usize::MAX);
+            let split = |size: usize| {
+                relative_index(n, size).map(|i| i.clamp(0, size as i64) as usize)
+            };
             return match (name, v) {
                 ("grouped", List(items)) => {
-                    let chunks = items.chunks(n.max(1));
+                    let n = numeric_index(n, "int")?;
+                    if n < 1 {
+                        return Err(Kind::Domain);
+                    }
+                    let chunks = items.chunks(usize::try_from(n).unwrap_or(usize::MAX));
                     *budget = budget.checked_sub(chunks.len()).ok_or(Kind::Limit)?;
                     Ok(List(chunks.map(|c| List(c.to_vec())).collect()))
                 }
                 ("grouped", _) => Err(Kind::Type),
                 (_, List(items)) => {
-                    let (a, b) = items.split_at(n.min(items.len()));
+                    let (a, b) = items.split_at(split(items.len())?);
                     Ok(List(if name == "take" { a } else { b }.to_vec()))
                 }
                 (_, v) => {
                     let s = sequence_text(v)?;
+                    let n = split(s.chars().count())?;
                     let (a, b) =
                         s.split_at(s.char_indices().nth(n).map_or(s.len(), |x| x.0));
                     Ok(Text(if name == "take" { a } else { b }.to_owned()))
@@ -721,19 +761,20 @@ pub(super) fn apply(
             return Ok(List(items[start..end.max(start)].to_vec()));
         }
         ("slice" | "item" | "join" | "split", _) => return Err(Kind::Type),
-        ("sum" | "mean" | "min" | "max", [List(items)]) => {
-            return aggregate(name, items);
+        ("sum" | "mean", [List(_)]) => {
+            let List(mut items) = values.pop().unwrap() else {
+                unreachable!()
+            };
+            items.retain(|v| !matches!(v, Null));
+            return aggregate(name, &items);
         }
         ("min" | "max", _) => {
             let mut best = Null;
-            for item in args {
-                if matches!(item, List(_) | DateTime(_)) {
-                    continue;
+            let mut consider = |value: Value| -> Result<(), Kind> {
+                if matches!(value, Null) {
+                    return Ok(());
                 }
-                let value = scalar(item)?;
-                if value == Null {
-                    continue;
-                }
+                number(&value)?;
                 if value.is_nan()
                     || best == Null
                     || (!best.is_nan()
@@ -743,6 +784,18 @@ pub(super) fn apply(
                         })
                 {
                     best = value;
+                }
+                Ok(())
+            };
+            for item in values {
+                match item {
+                    List(xs) => {
+                        for x in xs {
+                            consider(x)?;
+                        }
+                    }
+                    DateTime(_) => continue,
+                    v => consider(scalar(&v)?)?,
                 }
             }
             return Ok(best);

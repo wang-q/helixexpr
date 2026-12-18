@@ -1,6 +1,7 @@
 source	test	target
 functions/datetime.rs	test_now	host::test_now
 functions/datetime.rs	test_strftime_lambda_error	program::functions_reject_non_data_arguments
+functions/list.rs	test_grouped_zero_becomes_one	list::test_grouped_zero_is_invalid
 functions/list.rs	test_map	program::lambda_capture_and_shadowing
 functions/list.rs	test_filter	program::lambda_capture_and_shadowing
 functions/list.rs	test_reduce	program::lambda_capture_and_shadowing

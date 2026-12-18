@@ -241,15 +241,14 @@ fn test_truncate_with_float() {
         .unwrap(),
         Value::Text("hello...".to_string())
     );
-    // Float rounding: 8.7 rounds to 9
-    // truncated = 9 - 3 = 6 chars from original = "hello " + "..." = "hello ..."
+
     assert_eq!(
         call(
             "truncate",
             &[Value::Text("hello world".to_string()), Value::Float(8.7)]
         )
         .unwrap(),
-        Value::Text("hello ...".to_string())
+        Value::Text("hello...".to_string())
     );
 }
 
@@ -324,7 +323,7 @@ fn test_take_string_with_float() {
             &[Value::Text("hello".to_string()), Value::Float(2.5)]
         )
         .unwrap(),
-        Value::Text("hel".to_string())
+        Value::Text("he".to_string())
     );
 }
 
@@ -332,7 +331,7 @@ fn test_take_string_with_float() {
 fn test_take_string_negative() {
     assert_eq!(
         call("take", &[Value::Text("hello".to_string()), Value::Int(-1)]).unwrap(),
-        Value::Text("".to_string())
+        Value::Text("hell".to_string())
     );
 }
 
@@ -356,7 +355,7 @@ fn test_drop_string_with_float() {
             &[Value::Text("hello".to_string()), Value::Float(2.5)]
         )
         .unwrap(),
-        Value::Text("lo".to_string())
+        Value::Text("llo".to_string())
     );
 }
 
@@ -364,7 +363,7 @@ fn test_drop_string_with_float() {
 fn test_drop_string_negative() {
     assert_eq!(
         call("drop", &[Value::Text("hello".to_string()), Value::Int(-1)]).unwrap(),
-        Value::Text("hello".to_string())
+        Value::Text("o".to_string())
     );
 }
 
