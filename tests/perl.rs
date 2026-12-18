@@ -15,6 +15,8 @@ fn check(src: &str, expected: Value) {
 mod arrays;
 #[path = "perl/format.rs"]
 mod format;
+#[path = "perl/logic.rs"]
+mod logic;
 #[path = "perl/order.rs"]
 mod order;
 #[path = "perl/regex.rs"]
