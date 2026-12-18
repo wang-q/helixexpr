@@ -191,9 +191,78 @@ fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
     })
 }
 
-pub(super) fn apply(name: &str, mut values: Vec<Value>) -> Result<Value, Kind> {
+fn range(args: &[Value], budget: &mut usize) -> Result<Value, Kind> {
+    let (start, end, step) = match args {
+        [Int(end)] => (0, *end, 1),
+        [Int(start), Int(end)] => (*start, *end, 1),
+        [Int(start), Int(end), Int(step)] => (*start, *end, *step),
+        _ => return Err(Kind::Type),
+    };
+    if step == 0 {
+        return Err(Kind::Domain);
+    }
+    if (step > 0) != (start < end) {
+        return Ok(List(Vec::new()));
+    }
+    let count = usize::try_from(start.abs_diff(end).div_ceil(step.unsigned_abs()))
+        .map_err(|_| Kind::Limit)?;
+    *budget = budget.checked_sub(count).ok_or(Kind::Limit)?;
+    Ok(List(
+        std::iter::successors(Some(start), |n| n.checked_add(step))
+            .take(count)
+            .map(Int)
+            .collect(),
+    ))
+}
+
+pub(super) fn apply(
+    name: &str,
+    mut values: Vec<Value>,
+    budget: &mut usize,
+) -> Result<Value, Kind> {
     let args = values.as_slice();
     match (name, args) {
+        ("range", _) => return range(args, budget),
+        ("upper" | "lower" | "trim", [Text(s)]) => {
+            let out = match name {
+                "upper" => s.to_uppercase(),
+                "lower" => s.to_lowercase(),
+                _ => s.trim().to_owned(),
+            };
+            *budget = budget.checked_sub(out.len()).ok_or(Kind::Limit)?;
+            return Ok(Text(out));
+        }
+        ("split", [Text(s), Text(sep)]) => {
+            let mut parts = Vec::new();
+            for part in s.split(sep) {
+                if sep.is_empty() && part.is_empty() {
+                    continue;
+                }
+                *budget = budget.checked_sub(part.len() + 1).ok_or(Kind::Limit)?;
+                parts.push(Text(part.to_owned()));
+            }
+            return Ok(List(parts));
+        }
+        ("join", [List(items), Text(sep)]) => {
+            let mut out = String::new();
+            for (i, item) in items.iter().enumerate() {
+                let part = text(item)?;
+                let prefix = if i == 0 { "" } else { sep.as_str() };
+                *budget = budget
+                    .checked_sub(prefix.len() + part.len())
+                    .ok_or(Kind::Limit)?;
+                out.push_str(prefix);
+                out.push_str(&part);
+            }
+            return Ok(Text(out));
+        }
+        ("reverse", [List(_)]) => {
+            let List(mut items) = values.pop().unwrap() else {
+                unreachable!()
+            };
+            items.reverse();
+            return Ok(List(items));
+        }
         ("**", [a, b]) => return power(a, b),
         ("++", [a, b]) => return Ok(Text(text(a)? + &text(b)?)),
         ("eq" | "ne" | "lt" | "le" | "gt" | "ge", [a, b]) => {
@@ -245,7 +314,7 @@ pub(super) fn apply(name: &str, mut values: Vec<Value>) -> Result<Value, Kind> {
             };
             return Ok(List(items[start..end.max(start)].to_vec()));
         }
-        ("slice" | "item", _) => return Err(Kind::Type),
+        ("slice" | "item" | "join" | "split", _) => return Err(Kind::Type),
         ("sum" | "mean" | "min" | "max", [List(items)]) => {
             return aggregate(name, items);
         }

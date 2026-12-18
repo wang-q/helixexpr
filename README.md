@@ -24,6 +24,17 @@ assert_eq!(program.eval(&[positions, Int(180000000)]),
 Run `cargo test` without either host checkout. See the
 [language guide](docs/LANGUAGE.md) for syntax, values and diagnostics.
 
+## Examples and tva compatibility
+
+- [Browse and run examples](https://wang-q.github.io/helixexpr/library.html)
+  from the [handbook](docs/EXAMPLES.md) and [one-line reference](docs/QUICK.md).
+- Try [FizzBuzz](https://wang-q.github.io/helixexpr/#fizzbuzz),
+  [word frequency](https://wang-q.github.io/helixexpr/#words) or
+  [the prime sieve](https://wang-q.github.io/helixexpr/#sieve).
+- [Search the tva reference](https://wang-q.github.io/helixexpr/library.html#tva)
+  or read the [original chapters](reference/tva/README.md).
+  Shell commands and file processing require tva.
+
 ## Local development
 
 Use Rust 1.97.1 or newer. The playground build also uses Python 3 and Node.js 22.

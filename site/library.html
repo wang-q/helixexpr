@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>helixexpr · Example library</title>
+<link rel="icon" href="./mark.svg">
+<link rel="stylesheet" href="./style.css">
+<header><nav>
+  <a class="brand" href="./"><img src="./mark.svg" alt="" width="34" height="34">helix<span>expr</span></a>
+  <a href="./">Playground</a>
+  <a href="https://github.com/wang-q/helixexpr">GitHub ↗</a>
+</nav></header>
+<main>
+  <section class="intro">
+    <h1>Example library</h1>
+    <p>Open an example in the playground or compare it with the original tva commands.</p>
+  </section>
+  <div class="filters">
+    <input type="search" id="query" aria-label="Search examples and reference" placeholder="Search by name, function or expression…">
+    <select id="topic" aria-label="Topic"><option value="">All topics</option></select>
+  </div>
+  <div class="choices" id="modes">
+    <button id="native" aria-pressed="true">Run in helixexpr</button>
+    <button id="original" aria-pressed="false">tva reference</button>
+    <span id="matches" aria-live="polite">Loading…</span>
+  </div>
+  <p id="notice" hidden>These commands use tva at revision 5cd509f. Run them in a shell with the original files. Some functions and syntax differ from helixexpr.</p>
+  <div id="entries"></div>
+  <footer><a href="./">← Playground</a><a href="https://github.com/wang-q/helixexpr/blob/main/docs/EXAMPLES.md">中文示例手册 ↗</a></footer>
+</main>
+<script type="module" src="./library.mjs"></script>
+</html>

@@ -172,7 +172,10 @@ impl Program<'_> {
         for i in 0..terms.len() {
             let mut budget = LIMIT;
             if let Node::Call(name, args) = &terms[i].node
-                && !matches!(*name, "list" | "map" | "filter" | "sort_by")
+                && !matches!(
+                    *name,
+                    "list" | "map" | "filter" | "sort_by" | "range" | "split"
+                )
                 && args.iter().all(|&a| {
                     matches!(terms[a].node, Node::Literal(_))
                         || terms[a].folded.is_some()
@@ -448,7 +451,7 @@ fn evaluate(
             if name == "fmt" {
                 return value::format_args(&values, budget).map_err(|k| t.error(k));
             }
-            value::apply(name, values).map_err(|k| t.error(k))
+            value::apply(name, values, budget).map_err(|k| t.error(k))
         }
     }
 }

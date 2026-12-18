@@ -247,6 +247,9 @@ impl<'s> Reader<'s, '_> {
         }
         let arity = match name {
             "[" => return self.push(Node::Call("list", args), span),
+            "range" => args.len().clamp(1, 3),
+            "split" | "join" => 2,
+            "trim" | "lower" | "upper" | "reverse" => 1,
             "fmt" => args.len().max(1),
             "if" | "reduce" => 3,
             "slice" if args.len() == 2 => 2,

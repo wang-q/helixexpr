@@ -18,3 +18,19 @@ assert.equal(evaluate(wasm, "let r={x:2}; @r:x").value, "2");
 assert.equal(evaluate(wasm, "[1, 2, 3] | sum()").value, "6");
 assert.equal(evaluate(wasm, "let x = 3; @x ** 2").value, "9");
 assert.equal(evaluate(wasm, "{x:1.0, y:[null,true]}").value, '{"x": 1.0, "y": [null, true]}');
+
+const catalog = JSON.parse(await readFile(process.argv[3], "utf8"));
+const expected = JSON.parse(await readFile(new URL("./expected.json", import.meta.url), "utf8"));
+expected.bottles = Array.from({length:99}, (_, i) =>
+  `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
+assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 95);
+assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
+for (const example of catalog) {
+  const result = evaluate(wasm, example.source);
+  assert.ok(!result.error, example.id + ": " + JSON.stringify(result));
+  if (example.expected !== undefined) {
+    assert.deepEqual(result, {type:example.name, value:example.expected}, example.source);
+  } else assert.deepEqual(JSON.parse(result.value), expected[example.id], example.name);
+}
+console.log("Verified " + catalog.length + " handbook examples");

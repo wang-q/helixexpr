@@ -1,0 +1,352 @@
+# 从 tva 到 helixexpr
+
+这些例子在浏览器里运行公共库。命令行对照见 [tva 参考资料](../reference/tva/README.md)。每次构建都用 WebAssembly 核对示例结果。
+
+## Overview
+
+### [Squares](https://wang-q.github.io/helixexpr/#squares)
+
+tva 会把数组展开成多列。网页显示完整数组，函数体中用 @x 读取形参。
+
+```helixexpr
+map([1,2,3,4,5], x => @x * @x)
+```
+
+### [Order total](https://wang-q.github.io/helixexpr/#order)
+
+把表头和一行数据写成记录，按字段名访问。
+
+```helixexpr
+let row = {price: 100, qty: 2};
+@row:price * @row:qty
+```
+
+## Literals
+
+### [Mixed values](https://wang-q.github.io/helixexpr/#types)
+
+整数、浮点、字符串、布尔、空值和嵌套数组可以放在同一个数组里。
+
+```helixexpr
+[[1,2], "001", 3.14, true, null, -5]
+```
+
+### [Raw strings](https://wang-q.github.io/helixexpr/#quotes)
+
+q(...) 中可以直接写单双引号。
+
+```helixexpr
+q(He said "hello")
+```
+
+### [Empty fields](https://wang-q.github.io/helixexpr/#empty)
+
+空字符串、空数组和空值分别保留。
+
+```helixexpr
+["", [], null]
+```
+
+## Variables
+
+### [Bind a new name](https://wang-q.github.io/helixexpr/#shadow)
+
+同一作用域不能重复声明 price。把第二次计算的结果绑定到新名字 doubled。
+
+```helixexpr
+let price = 100;
+let doubled = @price * 2;
+@doubled
+```
+
+### [Capture a variable](https://wang-q.github.io/helixexpr/#capture)
+
+Lambda 可以读取外层的数值。
+
+```helixexpr
+let offset = 5;
+map([1,2,3], x => @x + @offset)
+```
+
+### [Parameter scope](https://wang-q.github.io/helixexpr/#scope)
+
+形参在函数体内遮蔽外层同名变量。
+
+```helixexpr
+let x = 100;
+[map([1,2,3], x => @x + 10), @x]
+```
+
+## Operators
+
+### [Power and signs](https://wang-q.github.io/helixexpr/#power)
+
+幂运算从右往左结合。负号作用于幂运算的结果。
+
+```helixexpr
+[2 ** 3 ** 2, -3 ** 2, (-3) ** 2]
+```
+
+### [Text and numbers](https://wang-q.github.io/helixexpr/#compare)
+
+lt 按文本排序，< 比较数值。
+
+```helixexpr
+["10" lt "2", 10 < 2, "John" ++ "." ++ "Smith"]
+```
+
+### [Short circuit](https://wang-q.github.io/helixexpr/#short)
+
+左侧为假时不计算右侧的除法。
+
+```helixexpr
+let d = 0;
+@d != 0 and 100 / @d > 2
+```
+
+## Functions
+
+### [Clean a name](https://wang-q.github.io/helixexpr/#tidy)
+
+去掉首尾空白后转为大写。
+
+```helixexpr
+"  Helix  " | trim() | upper()
+```
+
+### [Split and join](https://wang-q.github.io/helixexpr/#parts)
+
+按逗号拆开，再把反序排列的各项用短横连接。
+
+```helixexpr
+split("1,2,3", ",") | reverse() | join("-")
+```
+
+### [Range steps](https://wang-q.github.io/helixexpr/#step)
+
+终点不在结果中，负步长生成降序数组。
+
+```helixexpr
+[range(4), range(0,10,3), range(0,-5,-1)]
+```
+
+### [Sort by magnitude](https://wang-q.github.io/helixexpr/#abs)
+
+用绝对值作为排序键，保留元素的符号。
+
+```helixexpr
+sort_by([-5,3,-1,4], x => abs(@x))
+```
+
+### [Sort by length](https://wang-q.github.io/helixexpr/#length)
+
+按 Unicode 字符数排序。
+
+```helixexpr
+sort_by(["apple","cherry","pear"], s => len(@s))
+```
+
+### [Numeric summary](https://wang-q.github.io/helixexpr/#stats)
+
+从同一数组计算个数、总和、均值和极值。
+
+```helixexpr
+let a = [1, 5, 3, 9, 2];
+[count(@a), sum(@a), mean(@a), min(@a), max(@a)]
+```
+
+### [Angles and roots](https://wang-q.github.io/helixexpr/#roots)
+
+显式选择角度或弧度。
+
+```helixexpr
+[abs(-42), sqrt(16), sin_deg(90), sin_rad(0)]
+```
+
+## Formatting
+
+### [Reorder values](https://wang-q.github.io/helixexpr/#fmt)
+
+显式编号从 1 开始。顺序占位符仍从第一个参数取值。
+
+```helixexpr
+fmt("%[2] %{1} %() %%", "001", "中文")
+```
+
+### [Format each row](https://wang-q.github.io/helixexpr/#labels)
+
+把字段作为参数传给 fmt，模板不直接访问变量。
+
+```helixexpr
+let rows = [{name:"Ada", n:2}, {name:"Lin", n:3}];
+map(@rows, r => fmt("%(): %()", @r:name, @r:n))
+```
+
+## Syntax
+
+### [Three call styles](https://wang-q.github.io/helixexpr/#calls)
+
+普通调用、管道和方法把同一数组交给同一函数。
+
+```helixexpr
+let a = [1,2,3];
+[sum(@a), @a | sum(), @a.sum()]
+```
+
+### [Filter and map](https://wang-q.github.io/helixexpr/#pipeline)
+
+先选出大于 2 的项，再逐项乘以 2。
+
+```helixexpr
+[1,2,3,4]
+  | filter(x => @x > 2)
+  | map(x => @x * 2)
+  | join(", ")
+```
+
+### [Named function](https://wang-q.github.io/helixexpr/#lambda)
+
+声明时写形参，函数体内加 @。调用函数直接写函数名。
+
+```helixexpr
+let square = x => @x * @x;
+// Apply twice
+square(square(3))
+```
+
+## Rosetta Code
+
+### [Hello World](https://wang-q.github.io/helixexpr/#hello)
+
+最后一个表达式就是返回值。
+
+```helixexpr
+"Hello world!"
+```
+
+### [99 Bottles of Beer](https://wang-q.github.io/helixexpr/#bottles)
+
+从 99 倒数到 1。每节四行，空行分隔各节。
+
+```helixexpr
+range(99, 0, -1) | map(n =>
+  @n ++ " bottles of beer on the wall,
+" ++ @n ++ " bottles of beer!
+Take one down, pass it around,
+" ++ (@n - 1) ++ " bottles of beer on the wall!"
+) | join("
+
+")
+```
+
+### [FizzBuzz](https://wang-q.github.io/helixexpr/#fizzbuzz)
+
+先检查 15 的倍数，再检查 3 和 5 的倍数。
+
+```helixexpr
+range(1,101) | map(n =>
+  if(@n % 15 == 0, "FizzBuzz",
+    if(@n % 3 == 0, "Fizz",
+      if(@n % 5 == 0, "Buzz", @n))))
+```
+
+### [Factorial](https://wang-q.github.io/helixexpr/#factorial)
+
+从 0! 算到 10!。空数组归约返回初值 1。
+
+```helixexpr
+range(11) | map(n =>
+  reduce(range(1, @n + 1), 1, (p,x) => @p * @x))
+```
+
+### [Fibonacci sequence](https://wang-q.github.io/helixexpr/#fib)
+
+用相邻两项组成状态，每一步向前移动一项。
+
+```helixexpr
+map(range(20), n =>
+  first(reduce(range(@n), [0,1],
+    (a,i) => [last(@a), first(@a) + last(@a)])))
+```
+
+### [Palindrome detection](https://wang-q.github.io/helixexpr/#palindrome)
+
+本例只保留英文小写字母与数字，忽略标点和空格。
+
+```helixexpr
+let phrase = "A man, a plan, a canal: Panama";
+let chars = @phrase | lower() | split("") | filter(c =>
+  (@c ge "a" and @c le "z") or (@c ge "0" and @c le "9"));
+join(@chars,"") eq join(reverse(@chars),"")
+```
+
+### [Word frequency](https://wang-q.github.io/helixexpr/#words)
+
+排序后仅取每个词第一次出现的位置。按频数降序稳定排序，同频时保留字母顺序。
+
+```helixexpr
+let text = "the quick brown fox jumps over the lazy dog the quick brown fox";
+let ws = @text | lower() | split(" ") | sort();
+let starts = range(len(@ws)) | filter(i =>
+  @i == 0 or item(@ws,@i) ne item(@ws,@i - 1));
+let words = map(@starts, i => item(@ws,@i));
+map(@words,w => [@w,count(filter(@ws,x => @x eq @w))])
+  | sort_by(pair => -last(@pair))
+```
+
+### [Sieve of Eratosthenes](https://wang-q.github.io/helixexpr/#sieve)
+
+从每个素数的平方起筛掉它的倍数。只遍历平方不大于上限的因子。
+
+```helixexpr
+let limit = 100;
+let xs = range(2,@limit + 1);
+let factors = filter(@xs,p => @p * @p <= @limit);
+reduce(@factors,@xs,(a,p) =>
+  if(count(filter(@a,x => @x == @p)) > 0,
+    filter(@a,x => @x < @p * @p or @x % @p != 0), @a))
+```
+
+### [Greatest common divisor](https://wang-q.github.io/helixexpr/#gcd)
+
+枚举两个正整数的公因数，取最大的一个。
+
+```helixexpr
+let a = 48;
+let b = 18;
+range(1,min(@a,@b) + 1)
+  | filter(d => @a % @d == 0 and @b % @d == 0)
+  | last()
+```
+
+## CLI
+
+### [Filter diamonds](https://wang-q.github.io/helixexpr/#diamonds)
+
+用记录数组模拟 tva 的 filter 模式。网页保留命中的记录，不读 TSV 文件。
+
+```helixexpr
+let rows = [
+  {carat:1.2, cut:"Premium", price:2800},
+  {carat:0.8, cut:"Ideal", price:2000}
+];
+filter(@rows,r => @r:carat > 1 and
+  @r:cut eq q(Premium) and @r:price < 3000)
+```
+
+### [Pass or fail](https://wang-q.github.io/helixexpr/#grades)
+
+把 tva 逐行运行的条件写成数组映射。
+
+```helixexpr
+map([60,70,85], score => if(@score >= 70,"pass","fail"))
+```
+
+### [Running total](https://wang-q.github.io/helixexpr/#total)
+
+跨文件累计由 tva 保存。给定整列时，可按前缀求和演示每一步。
+
+```helixexpr
+let xs = [10,20,30];
+map(range(1,len(@xs)+1), n => sum(slice(@xs,0,@n)))
+```

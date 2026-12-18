@@ -95,6 +95,9 @@ function changed(autoRun = false) {
 }
 function choose(index) {
   selected = index;
+  const example = examples[index];
+  get("title").textContent = example.topic || "Expression";
+  if (example.id && example.expected === undefined) get("title").textContent = example.name;
   source.value = examples[index].source;
   source.scrollTop = source.scrollLeft = 0;
   document.querySelectorAll(".choices button").forEach((b,i) =>
@@ -105,7 +108,10 @@ function choose(index) {
 examples.forEach(({name}, index) => {
   const button = document.createElement("button");
   button.textContent = name;
-  button.onclick = () => choose(index);
+  button.onclick = () => {
+    history.replaceState(null, "", location.pathname);
+    choose(index);
+  };
   get("examples").append(button);
 });
 source.oninput = () => changed();
@@ -122,9 +128,30 @@ copy.onclick = async () => {
   try { await navigator.clipboard.writeText(result.textContent); copy.textContent = "Copied"; }
   catch { copy.textContent = "Select manually"; }
 };
+const library = document.createElement("a");
+library.href = "./library.html";
+library.textContent = "All examples →";
+get("examples").append(library);
 choose(0);
-show("Loading", "", "Starting WebAssembly…");
-start(true);
+async function openExample() {
+  const slug = location.hash.slice(1);
+  if (!slug || slug === "guide") return;
+  try {
+    const catalog = await (await fetch("./catalog.json")).json();
+    if (slug !== location.hash.slice(1)) return;
+    const example = catalog.find(item => item.id === slug);
+    if (!example) throw new Error("Missing example");
+    const index = examples.findIndex(item => item.id === slug);
+    choose(index < 0 ? examples.push(example) - 1 : index);
+  } catch {
+    show("Unavailable", "Example not found. Open the library to choose another.", "Library error", true);
+    return false;
+  }
+}
+window.addEventListener("hashchange", openExample);
+const loaded = await openExample() !== false;
+if (loaded) show("Loading", "", "Starting WebAssembly…");
+start(loaded);
 
 for (let i = 0; i < 41; i++) {
   const x = 10 + i * 8.2, y = Math.sin(i * Math.PI / 16) * 36;

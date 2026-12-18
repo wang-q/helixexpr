@@ -71,3 +71,20 @@ footer{padding:24px 0}
 }
 @media(max-width:380px){nav a[href="#guide"]{display:none}}
 @media(forced-colors:active){#paint{display:none}textarea{color:CanvasText}}
+.choices a{margin-left:auto;color:var(--purple);font-weight:600;padding:6px}
+.filters{display:flex;gap:12px;margin:0 0 18px}
+.filters input,.filters select,#entries>a,details{border:1px solid var(--edge);border-radius:12px;background:white;padding:14px 18px;font:inherit;color:inherit}
+.filters input{min-width:0;flex:1}
+#matches{color:var(--muted);margin-left:auto}
+#entries>a{min-width:0;padding:20px}
+#entries>a:hover{border-color:#8879ff;box-shadow:0 4px 16px #233b7712}
+#entries small,details a{color:var(--purple);font-weight:600}
+#entries h3{font-size:17px;margin:6px 0 12px}
+#entries pre{font:13px/1.6 var(--mono);overflow:auto;background:#f5f6fc;padding:12px;border-radius:8px}
+#entries.cards pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:124px;overflow:hidden}
+details{margin-top:14px;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:650}
+details[open] summary{margin-bottom:16px}
+details p{white-space:pre-wrap;margin:12px 0}
+details pre{margin:12px 0}
+@media(max-width:580px){.filters{flex-direction:column}.choices a{margin-left:0}#matches{width:100%}}
