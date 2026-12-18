@@ -76,3 +76,48 @@ fn session_rejects_nested_functions_before_committing() {
     assert_eq!(s.eval("", &[], 1, "a").unwrap_err().kind, Type);
     assert_eq!(s.get("__n"), Some(&Null));
 }
+
+#[test]
+fn postfix_calls() {
+    for (s, v) in [
+        ("(x=>@x*2)(5)", 10),
+        ("(a=>(x=>@a+@x)) as @make; @make(10)(5)", 15),
+        ("first([x=>@x+1])(5)**2", 36),
+        ("{forward:x=>@x*2+100} as @scale; @scale:forward(10)", 120),
+        ("if(true,x=>@x+1,x=>@x-1)(5)", 6),
+        ("[()=>3].first()()", 3),
+    ] {
+        let p = parse(s).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]), Ok(Int(v)), "{s}");
+        }
+        assert!(helix_expr::ast::parse(s).is_ok());
+    }
+    for (s, k) in [
+        ("123(3)", Type),
+        ("null(3)", Type),
+        ("'中'(3)", Type),
+        ("first([x=>@x])()", Arity),
+        ("(x=>@x)()", Arity),
+    ] {
+        let start = s.rfind('(').unwrap();
+        let err = parse(s)
+            .and_then(|e| e.bind(&[]))
+            .and_then(|p| p.eval(&[]))
+            .unwrap_err();
+        assert_eq!((err.kind, err.span), (k, start..start + 1));
+    }
+    let p = helix_expr::parse_with_functions("if(tick(),x=>@x,x=>0)(7)", &[("tick", 0)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let mut calls = 0;
+    assert_eq!(
+        p.eval_with(&[], &mut |_, _| {
+            calls += 1;
+            Ok(Bool(true))
+        }),
+        Ok(Int(7))
+    );
+    assert_eq!(calls, 1);
+}

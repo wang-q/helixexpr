@@ -319,20 +319,12 @@ impl<'s> Reader<'s, '_> {
             }
             commas == 2
         };
-        if self.word() != close {
-            loop {
-                let before = self.scope.len();
-                args.push(self.read(0, depth + 1)?);
-                if conditional && args.len() > 1 + usize::from(written_condition) {
-                    self.scope.truncate(before);
-                }
-                if self.word() != "," {
-                    break;
-                }
-                self.i += 1;
-            }
-        }
-        self.expect(close)?;
+        self.arguments(
+            &mut args,
+            close,
+            depth,
+            conditional.then_some(1 + usize::from(written_condition)),
+        )?;
         if let Some(tree) = &mut self.tree {
             // Retain the written arguments and call style before lowering.
             tree.call = if pipeline {
@@ -355,6 +347,30 @@ impl<'s> Reader<'s, '_> {
             return self.push(Node::Call("pipe".into(), vec![binding, call]), span);
         }
         self.finish_call(name, span, args, callee, scope)
+    }
+
+    fn arguments(
+        &mut self,
+        args: &mut Vec<Id>,
+        close: &str,
+        depth: usize,
+        branches: Option<usize>,
+    ) -> Result<(), Error> {
+        if self.word() != close {
+            loop {
+                let before = self.scope.len();
+                args.push(self.read(0, depth + 1)?);
+                if branches.is_some_and(|n| args.len() > n) {
+                    self.scope.truncate(before);
+                }
+                if self.word() != "," {
+                    break;
+                }
+                self.i += 1;
+            }
+        }
+        self.expect(close)?;
+        Ok(())
     }
 
     fn finish_call(
@@ -720,7 +736,7 @@ impl<'s> Reader<'s, '_> {
                 "+" | "-" => 6,
                 "*" | "/" | "%" => 7,
                 "**" => 9,
-                "." | ":" => 10,
+                "." | ":" | "(" => 10,
                 _ => break,
             };
             if prec < min {
@@ -732,7 +748,11 @@ impl<'s> Reader<'s, '_> {
             compared = prec == 4;
             let at = self.span();
             self.i += 1;
-            if op == "as" {
+            if op == "(" {
+                let mut args = vec![];
+                self.arguments(&mut args, ")", depth, None)?;
+                left = self.finish_call("", at, args, Some(left), self.scope.len())?;
+            } else if op == "as" {
                 let name = self
                     .word()
                     .strip_prefix('@')

@@ -57,6 +57,10 @@ pub enum Expr {
         name: String,
         args: Vec<Expr>,
     },
+    Apply {
+        callee: Box<Expr>,
+        args: Vec<Expr>,
+    },
     /// Method call: expr.method(arg1, arg2) - syntactic sugar for method(expr, arg1, arg2)
     MethodCall {
         object: Box<Expr>,
@@ -316,6 +320,19 @@ impl Expr {
             Expr::Binary { op, left, right } => {
                 format!("{} {} {}", left.format(), op.symbol(), right.format())
             }
+            Expr::Apply { callee, args } => {
+                let target = match callee.as_ref() {
+                    Expr::Call { .. }
+                    | Expr::Apply { .. }
+                    | Expr::MethodCall { .. }
+                    | Expr::Field(..) => callee.format(),
+                    _ => format!("({})", callee.format()),
+                };
+                format!(
+                    "{target}({})",
+                    args.iter().map(Expr::format).collect::<Vec<_>>().join(", ")
+                )
+            }
             Expr::Call { name, args } => {
                 let args_str: Vec<String> = args.iter().map(|e| e.format()).collect();
                 format!("{}({})", name, args_str.join(", "))
@@ -464,6 +481,10 @@ impl Builder {
                     .collect(),
             ),
             Node::Field(id, key) => Expr::Field(Box::new(self.take(*id)), key.clone()),
+            Node::Call(op, ids) if op == "apply" => Expr::Apply {
+                callee: Box::new(self.take(ids[0])),
+                args: ids[1..].iter().map(|&id| self.take(id)).collect(),
+            },
             Node::Call(op, ids) => match ids.as_slice() {
                 [id] => Expr::unary(
                     match op.as_str() {
