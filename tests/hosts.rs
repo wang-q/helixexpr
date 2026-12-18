@@ -201,7 +201,7 @@ fn canonical_column_numbers_and_name_boundaries() {
         assert_eq!(parse(source).unwrap_err().kind, Syntax, "{source}");
         assert_eq!(ast::parse(source).unwrap_err().kind, Syntax, "{source}");
     }
-    for source in ["'中' ++ @001", "fmt('中%(@001)')", "if(true,1,@001)"] {
+    for source in ["concat('中',@001)", "fmt('中%(@001)')", "if(true,1,@001)"] {
         let err = parse(source).unwrap_err();
         assert_eq!((err.kind, &source[err.span]), (Syntax, "@001"));
     }

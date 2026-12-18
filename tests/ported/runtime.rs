@@ -381,7 +381,7 @@ fn test_eval_string_operations() {
 
     // String concatenation
     assert_eq!(
-        eval_expr("\"hello\" ++ \" world\"", &row, None)
+        eval_expr("concat(\"hello\",\" world\")", &row, None)
             .unwrap()
             .to_string(),
         "hello world"

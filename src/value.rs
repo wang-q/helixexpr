@@ -516,9 +516,6 @@ pub(super) fn apply(
             items.reverse();
             return Ok(List(items));
         }
-        ("++", [a, b]) => {
-            return Ok(Text(output_text(a)?.into_owned() + &output_text(b)?));
-        }
         ("eq" | "ne" | "lt" | "le" | "gt" | "ge", [a, b]) => {
             let order = text(a)?.cmp(&text(b)?);
             return Ok(Bool(match name {

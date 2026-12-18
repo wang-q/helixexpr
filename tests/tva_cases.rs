@@ -27,7 +27,7 @@ fn tva_regressions() {
                 _ => {
                     let op = source
                         .split_whitespace()
-                        .find(|s| matches!(*s, "/" | "%" | "<" | ">" | "++"))
+                        .find(|s| matches!(*s, "/" | "%" | "<" | ">"))
                         .unwrap();
                     let start = source.find(op).unwrap();
                     start..start + op.len()
@@ -45,5 +45,5 @@ fn tva_regressions() {
             assert_eq!(result, expected, "{source}");
         }
     });
-    assert_eq!(count, 895);
+    assert_eq!(count, 896);
 }

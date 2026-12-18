@@ -112,7 +112,7 @@ map([1,2,3], x => @x + @offset)
 lt 按文本排序，< 比较数值。
 
 ```helixexpr
-["10" lt "2", 10 < 2, "John" ++ "." ++ "Smith"]
+["10" lt "2", 10 < 2, concat("John",".","Smith")]
 ```
 
 ### [Short circuit](https://wang-q.github.io/helixexpr/#short)
@@ -287,10 +287,10 @@ square(square(3))
 
 ```helixexpr
 range(99, 0, -1) | map(n =>
-  @n ++ " bottles of beer on the wall,
-" ++ @n ++ " bottles of beer!
+  concat(@n, " bottles of beer on the wall,
+", @n, " bottles of beer!
 Take one down, pass it around,
-" ++ (@n - 1) ++ " bottles of beer on the wall!"
+", @n - 1, " bottles of beer on the wall!")
 ) | join("
 
 ")

@@ -363,14 +363,8 @@ fn test_parse_all_operators() {
 
 #[test]
 fn test_parse_string_concat() {
-    let expr = parse("@first ++ \" \" ++ @last").unwrap();
-    match expr {
-        Expr::Binary {
-            op: BinaryOp::Concat,
-            ..
-        } => {}
-        _ => panic!("Expected Concat expression"),
-    }
+    let expr = parse("concat(@first,' ',@last)").unwrap();
+    assert!(matches!(expr,Expr::Call{name,args} if name=="concat" && args.len()==3));
 }
 
 #[test]

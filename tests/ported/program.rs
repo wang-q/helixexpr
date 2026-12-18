@@ -105,7 +105,7 @@ fn resolve_columns_in_nested_expressions() {
 fn fold_constants_in_expressions() {
     for (src, expected) in [
         ("-1.25", Float(-1.25)),
-        ("'a'++'b'", Text("ab".into())),
+        ("concat('a','b')", Text("ab".into())),
         ("(1+2)*3", Int(9)),
         ("[2*3,1+2]", List(vec![Int(6), Int(3)])),
         ("abs(1-3)", Int(2)),
@@ -143,7 +143,7 @@ fn pipe_placeholders() {
         ("5 | first([-_])", Int(-5)),
         ("3 | first([_*2])", Int(6)),
         ("true | first([not _])", Bool(false)),
-        ("'a' | first([_ ++ 'b'])", Text("ab".into())),
+        ("'a' | first([concat(_,'b')])", Text("ab".into())),
         ("2 | max(_+1,_*3)", Int(6)),
         ("'x' | fmt('%()',fmt('%()',_))", Text("x".into())),
         ("'x' | fmt('%()',_.upper())", Text("X".into())),
@@ -304,7 +304,7 @@ fn runtime_values_and_calls() {
         ("-@factor", Float(-3.5)),
         ("@factor>3.49", Bool(true)),
         ("'b' gt 'a'", Bool(true)),
-        ("'a' ++ 'b'", Text("ab".into())),
+        ("concat('a','b')", Text("ab".into())),
         ("2**3", Int(8)),
         ("@value%3", Int(1)),
         ("[1+1,[3]]", List(vec![Int(2), List(vec![Int(3)])])),

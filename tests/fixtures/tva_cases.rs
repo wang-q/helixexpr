@@ -440,10 +440,11 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("fmt(\"%()\",42)", Ok(Text("42".into())));
     check("fmt(\"%()\",3.14)", Ok(Text("3.14".into())));
     check("fmt(\"%()\",\"hello\")", Ok(Text("hello".into())));
-    check("\"\" ++ \"hello\"", Ok(Text("hello".into())));
-    check("\"\" ++ 42", Ok(Text("42".into())));
-    check("\"\" ++ null", Ok(Text("".into()))); // tva: Ok(Text("null".into()))
-    check("\"\" ++ true", Ok(Text("true".into())));
+    check("concat(\"\",\"hello\")", Ok(Text("hello".into())));
+    check("concat(\"\",42)", Ok(Text("42".into())));
+    check("concat(\"\",null)", Ok(Text("".into()))); // tva: Ok(Text("null".into()))
+    check("concat(\"\",true)", Ok(Text("true".into())));
+    check("1++2", Ok(Int(3)));
     check("int(42)", Ok(Int(42)));
     check("int(3.7)", Ok(Int(3)));
     check("int(\"123\")", Ok(Int(123)));

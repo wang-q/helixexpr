@@ -164,40 +164,22 @@ fn test_comparison_chain_not_supported() {
 
 #[test]
 fn test_concat_simple() {
-    let expr = parse("\"hello\" ++ \"world\"").unwrap();
-    match expr {
-        Expr::Binary { op, left, right } => {
-            assert!(matches!(op, BinaryOp::Concat));
-            assert!(matches!(left.as_ref(), Expr::String(s) if s == "hello"));
-            assert!(matches!(right.as_ref(), Expr::String(s) if s == "world"));
-        }
-        _ => panic!("Expected Binary expression"),
-    }
+    assert_eq!(
+        parse("concat('hello','world')").unwrap(),
+        Expr::call("concat", vec![Expr::string("hello"), Expr::string("world")])
+    );
 }
 
 #[test]
 fn test_concat_multiple() {
-    let expr = parse("\"a\" ++ \"b\" ++ \"c\"").unwrap();
-    // Should be left-associative: ("a" ++ "b") ++ "c"
-    match expr {
-        Expr::Binary { op, left, right } => {
-            assert!(matches!(op, BinaryOp::Concat));
-            assert!(matches!(right.as_ref(), Expr::String(s) if s == "c"));
-            match left.as_ref() {
-                Expr::Binary {
-                    op: inner_op,
-                    left: inner_left,
-                    right: inner_right,
-                } => {
-                    assert!(matches!(inner_op, BinaryOp::Concat));
-                    assert!(matches!(inner_left.as_ref(), Expr::String(s) if s == "a"));
-                    assert!(matches!(inner_right.as_ref(), Expr::String(s) if s == "b"));
-                }
-                _ => panic!("Expected nested Binary expression"),
-            }
-        }
-        _ => panic!("Expected Binary expression"),
-    }
+    assert_eq!(
+        parse("concat('a','b','c')").unwrap(),
+        Expr::call(
+            "concat",
+            vec![Expr::string("a"), Expr::string("b"), Expr::string("c")]
+        )
+    );
+    assert_eq!(parse("1++2").unwrap().format(), "1 + +2");
 }
 
 #[test]

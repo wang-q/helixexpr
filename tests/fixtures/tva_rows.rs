@@ -41,7 +41,10 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("5 != 3", Ok(Bool(true))),
             ("3 < 5", Ok(Bool(true))),
             ("5 > 3", Ok(Bool(true))),
-            ("\"hello\" ++ \" world\"", Ok(Text("hello world".into()))),
+            (
+                "concat(\"hello\",\" world\")",
+                Ok(Text("hello world".into())),
+            ),
             ("[1, 2, 3]", Ok(List(vec![Int(1), Int(2), Int(3)]))),
             ("len([1, 2, 3])", Ok(Int(3))),
             ("first([1, 2, 3])", Ok(Int(1))),
@@ -152,8 +155,8 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("1 > 2", Ok(Bool(false))),
             ("1 >= 2", Ok(Bool(false))),
             ("1 < 2 < 3", Err((Syntax, 6..7))),
-            ("\"hello\" ++ \"world\"", Ok(Text("helloworld".into()))),
-            ("\"a\" ++ \"b\" ++ \"c\"", Ok(Text("abc".into()))),
+            ("concat(\"hello\",\"world\")", Ok(Text("helloworld".into()))),
+            ("concat(\"a\",\"b\",\"c\")", Ok(Text("abc".into()))),
             ("1 + 2", Ok(Int(3))),
             ("1 - 2", Ok(Int(-1))),
             ("1 + 2 - 3", Ok(Int(0))),
@@ -425,7 +428,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
                 Ok(Text("aabcc".into())),
             ),
             ("2 | first([[_+1,_+2]])", Ok(List(vec![Int(3), Int(4)]))),
-            ("'abc' | first([_ ++ _])", Ok(Text("abcabc".into()))),
+            ("'abc' | first([concat(_,_)])", Ok(Text("abcabc".into()))),
             ("'abc' | first([_ eq 'abc'])", Ok(Bool(true))),
             ("_", Err((Syntax, 0..1))),
             ("1 | pow(2,3)", Err((Arity, 4..7))),
@@ -645,7 +648,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
     group(
         &["first", "last"],
         &[Text("A\tB".into()), Text("A".into()), Text("B".into())],
-        &[("@first ++ \" \" ++ @last", Ok(Text("A B".into())))],
+        &[("concat(@first,\" \",@last)", Ok(Text("A B".into())))],
     );
     group(
         &["price", "qty"],

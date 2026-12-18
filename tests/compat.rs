@@ -57,13 +57,13 @@ fn arithmetic() {
 #[test]
 fn strings() {
     for (s, v) in [
-        (r#""a" ++ 1 + 2"#, Text("a3".into())),
-        ("1 ++ 2 + 3", Text("15".into())),
+        (r#"concat("a",1 + 2)"#, Text("a3".into())),
+        ("concat(1, 2 + 3)", Text("15".into())),
         (r#""001" ne 1"#, Bool(true)),
         ("10 lt 2", Bool(true)),
         ("2 ge 2", Bool(true)),
         ("q(abc) eq 'abc'", Bool(true)),
-        ("q(a // b) // hi\n ++ q(c)", Text("a // bc".into())),
+        ("concat(q(a // b), // hi\n q(c))", Text("a // bc".into())),
         ("3 as @equal; @equal", Int(3)),
         ("[3,2,1].sort().first()", Int(1)),
     ] {
@@ -161,6 +161,36 @@ fn host_failure_points_to_call() {
                 .eval_with(&[], &mut |_, _| Ok(Float(f64::NAN)))
                 .unwrap()
                 .is_nan()
+        );
+    }
+}
+
+#[test]
+fn consecutive_pluses_are_arithmetic() {
+    for (src, want) in [
+        ("1++2", Int(3)),
+        ("1 ++ 2", Int(3)),
+        ("1 + +2", Int(3)),
+        ("1+++2", Int(3)),
+        ("++2", Int(2)),
+        ("+2.0", Float(2.0)),
+        ("2**+3", Int(8)),
+        ("-2**2", Int(-4)),
+        ("2 as @x; [++@x,@x]", List(vec![Int(2), Int(2)])),
+        ("concat(1,2+3)", Text("15".into())),
+        ("'++'", Text("++".into())),
+    ] {
+        assert_eq!(both(src), Ok(want), "{src}");
+    }
+    for src in ["+'001'", "+true", "+null", "+[1]", "'中' ++ '文'"] {
+        let at = src.rfind('+').unwrap();
+        assert_eq!(
+            both(src).unwrap_err(),
+            Error {
+                kind: Type,
+                span: at..at + 1
+            },
+            "{src}"
         );
     }
 }

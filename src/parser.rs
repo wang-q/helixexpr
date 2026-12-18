@@ -81,7 +81,6 @@ pub(super) fn read_program<'s>(
         just("//").then(none_of("\n").repeated()).to_slice(),
         name,
         choice((
-            just("++"),
             just("**"),
             just("=="),
             just("!="),
@@ -709,7 +708,6 @@ impl<'s> Reader<'s, '_> {
                 "and" => 3,
                 "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "==" | "!=" | "<" | ">"
                 | "<=" | ">=" => 4,
-                "++" => 5,
                 "+" | "-" => 6,
                 "*" | "/" | "%" => 7,
                 "**" => 9,

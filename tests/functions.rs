@@ -285,7 +285,7 @@ fn explicit_text_conversion() {
             r#"{"a":[1,1.0,"1",true,-0.0,Inf,-Inf,NaN],"z":null}"#,
         ),
         ("str([null,'null',''])", r#"[null,"null",""]"#),
-        ("'x=' ++ str([1,2])", "x=[1,2]"),
+        ("concat('x=',str([1,2]))", "x=[1,2]"),
         ("concat(123,str([]))", "123[]"),
         ("fmt('%()',str([1,2,3]))", "[1,2,3]"),
         ("[[1,2],[3]] | map(x=>str(@x)) | join(';')", "[1,2];[3]"),
@@ -296,7 +296,7 @@ fn explicit_text_conversion() {
     for (src, k, token) in [
         ("str()", Arity, "str"),
         ("str(1,2)", Arity, "str"),
-        ("'x=' ++ [1]", Type, "++"),
+        ("concat('x=',[1])", Type, "concat"),
         ("join([[1]],',')", Type, "join"),
         ("concat('x=',{a:1})", Type, "concat"),
         ("fmt('%()',{x:1})", Type, "fmt"),
@@ -369,7 +369,7 @@ fn template_scope_and_alignment() {
         .unwrap();
     let closure = p.capture(&[Text("A".into())]).unwrap();
     assert_eq!(closure.call(Int(3)), Ok(Text("A:3".into())));
-    fails("1 as @x; fmt('%(@x)' ++ '')", Syntax, "fmt");
+    fails("1 as @x; fmt(concat('%(@x)',''))", Syntax, "fmt");
     fails("1 as @x; fmt('%(@x) %(1)')", Arity, "fmt");
     fails("1 as @x; fmt('%(@x) %()')", Arity, "fmt");
     let p = parse("fmt('%(@0) %(@1) %(@price) %(@__sum)')")

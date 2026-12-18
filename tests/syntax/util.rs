@@ -93,11 +93,11 @@ fn test_fold_left_with_strings() {
         Expr::String(" ".to_string()),
         Expr::String("world".to_string()),
     ];
-    let ops = vec![BinaryOp::Concat, BinaryOp::Concat];
+    let ops = vec![BinaryOp::StrEq, BinaryOp::StrEq];
     let result = Expr::fold_left(exprs, ops).unwrap();
     match result {
         Expr::Binary { op, right, .. } => {
-            assert!(matches!(op, BinaryOp::Concat));
+            assert!(matches!(op, BinaryOp::StrEq));
             assert!(matches!(right.as_ref(), Expr::String(s) if s == "world"));
         }
         _ => panic!("Expected Binary expression"),

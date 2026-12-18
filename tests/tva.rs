@@ -273,9 +273,9 @@ fn text_ordering_requires_word_operators() {
 #[test]
 fn null_in_text_output() {
     for (src, want) in [
-        ("'a' ++ null", "a"),
-        ("null ++ null", ""),
-        ("'a' ++ 'null'", "anull"),
+        ("concat('a',null)", "a"),
+        ("concat(null,null)", ""),
+        ("concat('a','null')", "anull"),
         ("concat('a',null,'b')", "ab"),
         ("concat(null,'x')", "x"),
         ("join([1,null,3],',')", "1,,3"),
@@ -294,7 +294,7 @@ fn null_in_text_output() {
             assert_eq!(q.eval(&[]), Ok(Text(want.into())), "{src}");
         }
     }
-    let p=parse("[@x,type(@x),@x=='',@x=='null',is_null(@x),'a' ++ @x,join([1,@x,3],','),fmt('%()',@x),concat(@x,'b'),join(@x,',')]").unwrap().bind(&["x"]).unwrap();
+    let p=parse("[@x,type(@x),@x=='',@x=='null',is_null(@x),concat('a',@x),join([1,@x,3],','),fmt('%()',@x),concat(@x,'b'),join(@x,',')]").unwrap().bind(&["x"]).unwrap();
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval(&[Null]),

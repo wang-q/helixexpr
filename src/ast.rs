@@ -119,8 +119,6 @@ pub enum BinaryOp {
     Div, // /
     Mod, // %
     Pow, // **
-    // String concatenation
-    Concat, // ++
     // Comparison (numeric)
     Eq, // ==
     Ne, // !=
@@ -360,7 +358,6 @@ impl BinaryOp {
             Self::Div => "/",
             Self::Mod => "%",
             Self::Pow => "**",
-            Self::Concat => "++",
             Self::Eq => "==",
             Self::Ne => "!=",
             Self::Lt => "<",
@@ -386,7 +383,6 @@ impl BinaryOp {
             "/" => Self::Div,
             "%" => Self::Mod,
             "**" => Self::Pow,
-            "++" => Self::Concat,
             "==" => Self::Eq,
             "!=" => Self::Ne,
             "<" => Self::Lt,

@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `42 + 3.14` | Float | `45.14` |
 | `"hello" \| upper()` | Text | `"HELLO"` |
+| `1++2` | Int | `3` |
 | `10 + 20` | Int | `30` |
 | `"abc" \| first([_.upper()])` | Text | `"ABC"` |
 | `10 \| max(2 \| pow(_,_))` | Int | `10` |
@@ -62,7 +63,7 @@
 | `replace("a,b,c",",","/")` | Text | `"a/b/c"` |
 | `wordcount("中文　English")` | Int | `2` |
 | `char_len("中😀")` | Int | `2` |
-| `"a" ++ null` | Text | `"a"` |
+| `concat("a",null)` | Text | `"a"` |
 | `concat("a",null,"b")` | Text | `"ab"` |
 | `join([1,null,3],",")` | Text | `"1,,3"` |
 | `fmt("[%()]",null)` | Text | `"[]"` |
@@ -150,7 +151,7 @@
 | `0` | Int | `0` |
 | `42` | Int | `42` |
 | `1e6` | Float | `1000000.0` |
-| `"hello" ++ " " ++ "world"` | Text | `"hello world"` |
+| `concat("hello"," ","world")` | Text | `"hello world"` |
 | `true and false` | Bool | `false` |
 | `[1, 2, 3]` | List | `[1, 2, 3]` |
 | `map([1, 2, 3], x => @x * 2)` | List | `[2, 4, 6]` |
@@ -197,8 +198,8 @@
 | `2 ** (3 + 1)` | Int | `16` |
 | `3 + -5` | Int | `-2` |
 | `-5 + 3` | Int | `-2` |
-| `"count: " ++ 42` | Text | `"count: 42"` |
-| `1 ++ 2 ++ 3` | Text | `"123"` |
+| `concat("count: ",42)` | Text | `"count: 42"` |
+| `concat(1,2,3)` | Text | `"123"` |
 | `5 == 5` | Bool | `true` |
 | `10 > 5` | Bool | `true` |
 | `5 == 5.0` | Bool | `true` |
