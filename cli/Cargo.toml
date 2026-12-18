@@ -6,6 +6,7 @@ rust-version = "1.97.1"
 publish = false
 
 [dependencies]
+clap = "4"
 helix-expr = { path = ".." }
 helixtsv = "0.2.1"
 
