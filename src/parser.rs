@@ -257,7 +257,12 @@ impl<'s> Reader<'s, '_> {
             "range" => args.len().clamp(1, 3),
             "split" | "join" => 2,
             "trim" | "lower" | "upper" | "reverse" => 1,
-            "fmt" => args.len().max(1),
+            "fmt" | "concat" => args.len().max(1),
+            "zip" => args.len().max(2),
+            "replace_nth" => 3,
+            "is_empty" | "flatten" => 1,
+            "partition" | "take_while" | "filter_index" | "flat_map" | "nth"
+            | "take" | "drop" | "grouped" => 2,
             "if" | "reduce" => 3,
             "slice" if args.len() == 2 => 2,
             "slice" => 3,

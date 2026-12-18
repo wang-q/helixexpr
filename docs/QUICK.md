@@ -24,6 +24,19 @@
 
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
+| `take([1,2,3],2)` | List | `[1, 2]` |
+| `drop([1,2,3],1)` | List | `[2, 3]` |
+| `nth([1],2)` | Null | `null` |
+| `replace_nth([1],0,4)` | List | `[4]` |
+| `is_empty([])` | Bool | `true` |
+| `concat([1],[2])` | List | `[1, 2]` |
+| `flatten([[1],2])` | List | `[1, 2]` |
+| `zip([1,2],[3])` | List | `[[1, 3]]` |
+| `grouped([1,2,3],2)` | List | `[[1, 2], [3]]` |
+| `partition([1,2,3],x=>@x>1)` | List | `[[2, 3], [1]]` |
+| `flat_map([1,2],x=>[@x,@x])` | List | `[1, 1, 2, 2]` |
+| `take_while([1,2,1],x=>@x<2)` | List | `[1]` |
+| `filter_index([1,2,3],x=>@x>1)` | List | `[1, 2]` |
 | `abs(-42)` | Int | `42` |
 | `sqrt(16)` | Float | `4.0` |
 | `trim("  hello  ")` | Text | `"hello"` |

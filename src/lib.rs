@@ -360,7 +360,7 @@ fn evaluate(
         Node::Call(name, args) => (*name, args),
     };
     // A row lookup should copy one value, not the entire column per row.
-    if name == "item"
+    if matches!(name, "item" | "nth")
         && let Node::Slot(slot) = terms[args[0]].node
     {
         *budget = budget
@@ -370,7 +370,11 @@ fn evaluate(
         let (List(list), Int(index)) = (slots[slot].as_ref(), i) else {
             return Err(t.error(Kind::Type));
         };
-        let selected = value::item(list, index).map_err(|kind| t.error(kind))?;
+        let selected = match value::item(list, index) {
+            Ok(v) => v,
+            Err(Kind::Bounds) if name == "nth" => return Ok(Null),
+            Err(kind) => return Err(t.error(kind)),
+        };
         charge(selected, 0, budget).map_err(|kind| t.error(kind))?;
         return Ok(selected.clone());
     }
@@ -421,7 +425,8 @@ fn evaluate(
             }
             Ok(acc)
         }
-        "map" | "filter" | "sort_by" => {
+        "map" | "filter" | "sort_by" | "partition" | "take_while" | "filter_index"
+        | "flat_map" => {
             let List(items) = arg(0)? else {
                 return Err(t.error(Kind::Type));
             };
@@ -433,29 +438,38 @@ fn evaluate(
             }
             let mut out = Vec::new();
             let mut keyed: Vec<(Value, Value)> = Vec::new();
-            for v in items {
+            let mut rejected = Vec::new();
+            for (index, v) in items.into_iter().enumerate() {
                 slots[slot] = Cow::Owned(v);
                 let result = evaluate(terms, body, slots, budget, host)?;
-                if name == "sort_by" {
-                    let first = keyed.first().map_or(&result, |pair| &pair.0);
-                    value::compare(first, &result).map_err(|k| t.error(k))?;
-                    keyed.push((
-                        result,
-                        std::mem::replace(&mut slots[slot], Cow::Owned(Null))
-                            .into_owned(),
-                    ));
-                } else if name == "map" {
-                    out.push(result)
-                } else {
-                    match result {
-                        Bool(true) => out.push(
-                            std::mem::replace(&mut slots[slot], Cow::Owned(Null))
-                                .into_owned(),
-                        ),
+                let mut original = || {
+                    std::mem::replace(&mut slots[slot], Cow::Owned(Null)).into_owned()
+                };
+                match name {
+                    "sort_by" => {
+                        let first = keyed.first().map_or(&result, |pair| &pair.0);
+                        value::compare(first, &result).map_err(|k| t.error(k))?;
+                        keyed.push((result, original()));
+                    }
+                    "map" => out.push(result),
+                    "flat_map" => match result {
+                        List(items) => out.extend(items),
+                        other => out.push(other),
+                    },
+                    _ => match result {
+                        Bool(true) if name == "filter_index" => {
+                            out.push(Int(index as i64))
+                        }
+                        Bool(true) => out.push(original()),
+                        Bool(false) if name == "take_while" => break,
+                        Bool(false) if name == "partition" => rejected.push(original()),
                         Bool(false) => {}
                         _ => return Err(t.error(Kind::Type)),
-                    }
+                    },
                 }
+            }
+            if name == "partition" {
+                return Ok(List(vec![List(out), List(rejected)]));
             }
             if name == "sort_by" {
                 // All keys were checked against the first key before sorting.

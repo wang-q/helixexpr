@@ -295,6 +295,77 @@ pub(super) fn apply(
         ("sin_rad", [v]) => return finite(number(v)?.sin()),
         ("count" | "len", [List(v)]) => return Ok(Int(v.len() as i64)),
         ("len", [Text(v)]) => return Ok(Int(v.chars().count() as i64)),
+        ("is_empty", [List(v)]) => return Ok(Bool(v.is_empty())),
+        ("is_empty", [Text(v)]) => return Ok(Bool(v.is_empty())),
+        ("nth", [List(v), Int(i)]) => return Ok(item(v, *i).cloned().unwrap_or(Null)),
+        ("replace_nth", [List(v), Int(i), new]) => {
+            let i = usize::try_from(*i).map_err(|_| Kind::Bounds)?;
+            if i >= v.len() {
+                return Err(Kind::Bounds);
+            }
+            let mut out = v.clone();
+            out[i] = new.clone();
+            return Ok(List(out));
+        }
+        ("take" | "drop" | "grouped", [v, Int(n)]) => {
+            let n = usize::try_from((*n).max(0)).unwrap_or(usize::MAX);
+            return match (name, v) {
+                ("grouped", List(items)) => {
+                    let chunks = items.chunks(n.max(1));
+                    *budget = budget.checked_sub(chunks.len()).ok_or(Kind::Limit)?;
+                    Ok(List(chunks.map(|c| List(c.to_vec())).collect()))
+                }
+                ("grouped", _) => Err(Kind::Type),
+                (_, List(items)) => {
+                    let (a, b) = items.split_at(n.min(items.len()));
+                    Ok(List(if name == "take" { a } else { b }.to_vec()))
+                }
+                (_, Text(s)) => {
+                    let (a, b) =
+                        s.split_at(s.char_indices().nth(n).map_or(s.len(), |x| x.0));
+                    Ok(Text(if name == "take" { a } else { b }.to_owned()))
+                }
+                _ => Err(Kind::Type),
+            };
+        }
+        ("flatten", [List(items)]) => {
+            let mut out = Vec::new();
+            for v in items {
+                match v {
+                    List(xs) => out.extend_from_slice(xs),
+                    other => out.push(other.clone()),
+                }
+            }
+            return Ok(List(out));
+        }
+        ("concat", [Text(_), ..]) => {
+            let mut out = String::new();
+            for v in args {
+                let Text(s) = v else { return Err(Kind::Type) };
+                out.push_str(s);
+            }
+            return Ok(Text(out));
+        }
+        ("concat" | "zip", _) => {
+            let lists = args
+                .iter()
+                .map(|v| match v {
+                    List(xs) => Ok(xs),
+                    _ => Err(Kind::Type),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            if name == "concat" {
+                return Ok(List(lists.into_iter().flatten().cloned().collect()));
+            }
+            let len = lists.iter().map(|xs| xs.len()).min().unwrap_or(0);
+            *budget = budget.checked_sub(len).ok_or(Kind::Limit)?;
+            return Ok(List(
+                (0..len)
+                    .map(|i| List(lists.iter().map(|xs| xs[i].clone()).collect()))
+                    .collect(),
+            ));
+        }
+        ("nth" | "take" | "drop" | "grouped", _) => return Err(Kind::Type),
         ("first", [List(v)]) => return Ok(v.first().cloned().unwrap_or(Null)),
         ("last", [List(v)]) => return Ok(v.last().cloned().unwrap_or(Null)),
         ("item", [List(v), Int(i)]) => return item(v, *i).cloned(),

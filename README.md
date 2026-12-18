@@ -23,6 +23,7 @@ assert_eq!(program.eval(&[positions, Int(180000000)]),
 
 Run `cargo test` without either host checkout. See the
 [language guide](docs/LANGUAGE.md) for syntax, values and diagnostics.
+See the [tva migration checklist](docs/MIGRATION.md) for coverage and differences.
 
 ## Examples and tva compatibility
 
