@@ -689,6 +689,10 @@ pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
         return Ok(Bool(eq == (name == "==")));
     }
     match name {
+        // Text ordering uses lt/le/gt/ge. Sorting still compares text keys.
+        "<" | "<=" | ">" | ">=" if matches!((a, b), (Text(_), Text(_))) => {
+            return Err(Kind::Type);
+        }
         "<" => return Ok(Bool(compare(a, b)?.is_lt())),
         ">" => return Ok(Bool(compare(a, b)?.is_gt())),
         "<=" => return Ok(Bool(compare(a, b)?.is_le())),

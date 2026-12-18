@@ -28,6 +28,10 @@ fn sequences_and_text() {
                 Text("".into()),
             ]),
         ),
+        (
+            "split('中😀','')",
+            List(vec![Text("中".into()), Text("😀".into())]),
+        ),
         ("split('','')", List(vec![])),
         (
             "map(range(1,4),n=>@n**2)",
@@ -215,6 +219,35 @@ fn inspect_types_without_coercion() {
         let p = parse(source).unwrap().bind(&[]).unwrap();
         for q in [&p, &p.optimized()] {
             assert_eq!(q.eval(&[]), Ok(expected.clone()), "{source}");
+        }
+    }
+}
+
+#[test]
+fn text_ordering_requires_word_operators() {
+    for (op, word, expected) in [
+        ("<", "lt", true),
+        ("<=", "le", true),
+        (">", "gt", false),
+        (">=", "ge", false),
+    ] {
+        let source = format!("'10' {op} '2'");
+        let p = parse(&source).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            let error = q.eval(&[]).unwrap_err();
+            assert_eq!((error.kind, error.span), (Type, 5..5 + op.len()));
+        }
+        let source = format!("@左 {word} @右");
+        let p = parse(&source).unwrap().bind(&["左", "右"]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(
+                q.eval(&[Text("10".into()), Text("2".into())]),
+                Ok(Bool(expected))
+            );
+            assert_eq!(
+                q.eval(&[Text("中".into()), Text("中".into())]),
+                Ok(Bool(op.ends_with('=')))
+            );
         }
     }
 }

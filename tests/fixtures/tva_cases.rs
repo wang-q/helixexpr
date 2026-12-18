@@ -408,8 +408,8 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("1 < 2.0", Ok(Bool(true)));
     check("5 == 5.0", Ok(Bool(true)));
     check("1.5 < 2", Ok(Bool(true)));
-    check("\"apple\" < \"banana\"", Ok(Bool(true)));
-    check("\"zebra\" > \"apple\"", Ok(Bool(true)));
+    check("\"apple\" < \"banana\"", Err(Type));
+    check("\"zebra\" > \"apple\"", Err(Type));
     check("\"same\" == \"same\"", Ok(Bool(true)));
     check("null < true", Err(Type)); // tva: Ok(Bool(true))
     check("false < 0", Err(Type)); // tva: Ok(Bool(true))
