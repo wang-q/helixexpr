@@ -3,16 +3,31 @@
 [![Build](https://github.com/wang-q/helixexpr/actions/workflows/build.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/build.yml)
 [![Playground](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml)
 
-[Open the playground](https://wang-q.github.io/helixexpr/) to edit and run examples.
-The browser runs the Rust evaluator locally in a Web Worker. Select an error
-location to highlight its source. Use Ctrl+Enter or Command+Enter to run again.
+HelixExpr is a Rust expression engine for transforming data. Give it values such
+as numbers, text, arrays or records and it returns a value.
 
-helixexpr is a standalone Rust expression engine derived from tva expr.
-It carries forward tva's general-purpose language and functions, replaces
-the Pest parser with Chumsky, and reworks evaluation to preserve numeric
-precision and fix inconsistencies in the original implementation.
-See the [design principles](docs/DESIGN.md) for the pure expression core,
-evaluation order, and the responsibilities of tva and HelixLang.
+## Try it in the browser
+
+[Open the playground](https://wang-q.github.io/helixexpr/) and paste this expression.
+It converts genomic positions to offsets from the start of a region.
+
+```helixexpr
+180000000 as @start;
+[180000000, 180000003, 180000010] as @positions;
+@positions | map(p => @p - @start)
+```
+
+Press Ctrl+Enter or Command+Enter. The result is `[0, 3, 10]`.
+Change the start to `179999999` and run again to get `[1, 4, 11]`.
+Evaluation runs locally in a Web Worker. Select an error location to highlight the source.
+
+## Documentation in Chinese
+
+- [First expression](docs/LANGUAGE.md#第一条表达式) and [language reference](docs/LANGUAGE.md)
+- [Runnable examples](docs/EXAMPLES.md) and [quick reference with expected results](docs/QUICK.md)
+- [Design principles](docs/DESIGN.md) and [migration from tva](docs/MIGRATION.md)
+
+## Embed in Rust
 
 The crate is named
 `helix-expr` and is currently unpublished. Both hosts still use their own
@@ -77,3 +92,12 @@ example on native Rust and WebAssembly, then checks browser diagnostics.
 The editor accepts up to 16,384 UTF-16 code units and stops a run after
 three seconds. GitHub Actions checks pull requests and deploys the tested
 static site from main.
+
+## Project background
+
+helixexpr is a standalone Rust expression engine derived from tva expr.
+It carries forward tva's general-purpose language and functions, replaces
+the Pest parser with Chumsky, and reworks evaluation to preserve numeric
+precision and fix inconsistencies in the original implementation.
+See the [design principles](docs/DESIGN.md) for the pure expression core,
+evaluation order, and the responsibilities of tva and HelixLang.
