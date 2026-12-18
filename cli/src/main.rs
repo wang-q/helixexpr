@@ -13,19 +13,17 @@ use std::{
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const HELP: &str = "Usage: hxe (-E EXPR | -F FILE) [--mode eval|skip-null|filter|extend|mutate] [FILE ...]
-  -o, --outfile    Write results and print output to FILE
-  -H, --header     Read column names from each file
-  -d, --delimiter  File or stdin separator (default TAB). Incompatible with --row
-  --row ROW        Inline comma-separated row (repeatable)
-  --colnames LIST  Inline column names. Use - for standard input instead of FILE
-  -E, --expr       Evaluate an expression
-  -F, --expr-file  Read a UTF-8 script
-  --help-expr      Show expression syntax
-  --help           Show this help
-  --version        Show version
-Only run trusted scripts. Expressions can read environment variables.";
-
+const SYNTAX: &str = r#"HelixExpr syntax
+Values: null, true, false, 42, 3.14, "text", [1,2], {x:1}
+Operators: + - * / % **   == != < <= > >=   and or not
+Columns: @0 (whole row), @1 (first field), @price (named field)
+Stream: @__index (one-based), @__file (source), @__sum (bound state)
+Bind and reuse: 2 as @x; @x * 3
+Functions: if(@1 > 0, @1, 0), map([1,2], x => @x * 2)
+Pipeline: @1 | upper()
+Environment: version(), platform(), now(), cwd(), env("HOME")
+Output: print(@1), eprint(@1)
+Only run trusted scripts. See docs/LANGUAGE.md for the full language."#;
 fn diagnostic(error: Error) -> String {
     format!(
         "{:?} at bytes {}..{}",
@@ -77,107 +75,78 @@ fn field_text(value: &Value) -> Result<String, String> {
 }
 
 fn run() -> Result<(), (u8, String)> {
-    let mut args = std::env::args_os().skip(1);
-    let count = args.len();
-    let mut source = None;
-    let mut dest = None;
-    let mut input = table::Input::default();
-    let mut mode = None;
-    let mut positional = false;
-    let usage = || (2, HELP.to_string());
-    while let Some(flag) = args.next() {
-        let flag = flag.to_str().ok_or_else(usage)?;
-        if positional {
-            input.files.push(flag.into());
-            continue;
-        }
-        match flag {
-            "--help" | "--version" | "--help-expr" if count == 1 => {
-                let text = match flag {
-                    "--version" => concat!("hxe ", env!("CARGO_PKG_VERSION")),
-                    "--help-expr" => {
-                        r#"HelixExpr syntax
-Values: null, true, false, 42, 3.14, "text", [1,2], {x:1}
-Operators: + - * / % **   == != < <= > >=   and or not
-Columns: @0 (whole row), @1 (first field), @price (named field)
-Stream: @__index (one-based), @__file (source), @__sum (bound state)
-Bind and reuse: 2 as @x; @x * 3
-Functions: if(@1 > 0, @1, 0), map([1,2], x => @x * 2)
-Pipeline: @1 | upper()
-Environment: version(), platform(), now(), cwd(), env("HOME")
-Output: print(@1), eprint(@1)
-Only run trusted scripts. See docs/LANGUAGE.md for the full language."#
-                    }
-                    _ => HELP,
-                };
-                return writeln!(io::stdout().lock(), "{text}")
-                    .map_err(|e| (1, e.to_string()));
-            }
-            "-o" | "--outfile" if dest.is_none() => {
-                dest = Some(PathBuf::from(args.next().ok_or_else(usage)?))
-            }
-            "-E" | "--expr" | "-F" | "--expr-file" if source.is_none() => {
-                source = Some((
-                    matches!(flag, "-F" | "--expr-file"),
-                    args.next().ok_or_else(usage)?,
-                ));
-            }
-            "--" => positional = true,
-            "-H" | "--header" if !input.header => input.header = true,
-            "--row" | "--colnames" | "-d" | "--delimiter" | "--mode" => {
-                let arg = args
-                    .next()
-                    .and_then(|v| v.into_string().ok())
-                    .ok_or_else(usage)?;
-                match flag {
-                    "--row" => input.rows.push(arg),
-                    "--colnames" if input.names.is_none() => input.names = Some(arg),
-                    "--mode"
-                        if mode.is_none()
-                            && matches!(
-                                arg.as_str(),
-                                "eval" | "skip-null" | "filter" | "extend" | "mutate"
-                            ) =>
-                    {
-                        mode = Some(arg)
-                    }
-                    "-d" | "--delimiter"
-                        if input.delim.is_none()
-                            && arg.len() == 1
-                            && arg != "\r"
-                            && arg != "\n" =>
-                    {
-                        input.delim = Some(arg.as_bytes()[0])
-                    }
-                    _ => return Err(usage()),
-                }
-            }
-            "-" => input.files.push(flag.into()),
-            _ if !flag.starts_with('-') => input.files.push(flag.into()),
-            _ => return Err(usage()),
-        }
+    use clap::{Arg, ArgAction, ArgGroup, Command};
+    let mut cmd=Command::new("hxe").version(VERSION)
+ .about("Evaluate a trusted expression once or per record. Use - for stdin.")
+ .after_long_help("Examples:\n  hxe -E '2 + 3'\n  hxe -HaE '@price * @qty as @total' sales.tsv")
+ .arg(Arg::new("expr").short('E').long("expr").allow_hyphen_values(true).help("Evaluate an expression"))
+ .arg(Arg::new("script").short('F').long("expr-file").value_parser(clap::value_parser!(PathBuf)).help("Read a UTF-8 script"))
+ .arg(Arg::new("syntax").long("help-expr").action(ArgAction::SetTrue).exclusive(true).help("Show expression syntax"))
+ .group(ArgGroup::new("source").args(["expr","script","syntax"]).required(true).multiple(false))
+ .arg(Arg::new("files").num_args(0..).help("Input files in order"))
+ .arg(Arg::new("header").short('H').long("header").action(ArgAction::SetTrue).requires("files").help("Read column names from each file"))
+ .arg(Arg::new("delimiter").short('d').long("delimiter").requires("files").help("ASCII field separator (default TAB)"))
+ .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).conflicts_with_all(["files","header","delimiter"]).help("Comma-separated inline row (repeatable)"))
+ .arg(Arg::new("names").short('n').long("colnames").requires("row").help("Comma-separated inline column names"))
+ .arg(Arg::new("dest").short('o').long("outfile").value_parser(clap::value_parser!(PathBuf)).help("Write results and print output to this file"))
+ .arg(Arg::new("mode").short('m').long("mode").value_parser(["eval","filter","extend","mutate","skip-null"]).help("Output mode (default eval)"))
+ .group(ArgGroup::new("output-mode").args(["mode","filter","extend","mutate","skip-null"]).multiple(false));
+    let switches = [
+        ("filter", 'f', "Keep matching rows"),
+        ("extend", 'a', "Append result columns"),
+        ("mutate", 'u', "Update a named column"),
+        ("skip-null", 's', "Skip null results"),
+    ];
+    for (name, short, desc) in switches {
+        cmd = cmd.arg(
+            Arg::new(name)
+                .short(short)
+                .action(ArgAction::SetTrue)
+                .help(desc),
+        );
     }
-    let mode = mode.as_deref().unwrap_or("eval");
+    let mut m = cmd.get_matches();
+    if m.get_flag("syntax") {
+        return writeln!(io::stdout().lock(), "{SYNTAX}")
+            .map_err(|e| (1, e.to_string()));
+    }
+    let mode = m
+        .get_one::<String>("mode")
+        .map(String::as_str)
+        .or_else(|| {
+            switches
+                .iter()
+                .find(|(name, _, _)| m.get_flag(name))
+                .map(|s| s.0)
+        })
+        .unwrap_or("eval")
+        .to_owned();
+    let delim = match m.get_one::<String>("delimiter") {
+        None => None,
+        Some(d) if d.len() == 1 && d != "\r" && d != "\n" => Some(d.as_bytes()[0]),
+        _ => return Err((2, "Expected one ASCII delimiter other than CR or LF".into())),
+    };
+    let input = table::Input {
+        files: m.remove_many("files").into_iter().flatten().collect(),
+        rows: m.remove_many("row").into_iter().flatten().collect(),
+        names: m.remove_one("names"),
+        header: m.get_flag("header"),
+        delim,
+    };
     let single = input.files.is_empty() && input.rows.is_empty();
-    if input.files.iter().filter(|v| *v == "-").count() > 1
-        || input.names.is_some() && input.rows.is_empty()
-        || !input.rows.is_empty()
-            && (!input.files.is_empty() || input.header || input.delim.is_some())
-        || single
-            && (input.delim.is_some()
-                || input.header
-                || !matches!(mode, "eval" | "skip-null"))
-    {
-        return Err(usage());
+    if single && !matches!(mode.as_str(), "eval" | "skip-null") {
+        return Err((2, format!("{mode} requires input")));
     }
-    let (file, arg) = source.ok_or_else(usage)?;
-    let script = file.then(|| PathBuf::from(&arg));
-    let text = if file {
-        std::fs::read_to_string(&arg)
-            .map_err(|e| (1, format!("{}: {e}", arg.to_string_lossy())))?
+    if input.files.iter().filter(|s| *s == "-").count() > 1 {
+        return Err((2, "Repeated stdin".into()));
+    }
+    let script = m.remove_one::<PathBuf>("script");
+    let dest = m.remove_one::<PathBuf>("dest");
+    let text = if let Some(path) = &script {
+        std::fs::read_to_string(path)
+            .map_err(|e| (1, format!("{}: {e}", path.display())))?
     } else {
-        arg.into_string()
-            .map_err(|_| (2, "Expected UTF-8 expression".into()))?
+        m.remove_one::<String>("expr").unwrap()
     };
     let sources = input
         .files
@@ -193,7 +162,7 @@ Only run trusted scripts. See docs/LANGUAGE.md for the full language."#
     let result = if single {
         evaluate(&text, mode == "skip-null", &mut output)
     } else {
-        table::execute(&input, &text, mode, &mut output)
+        table::execute(&input, &text, &mode, &mut output)
     };
     result.map_err(|e| (if output.conflict { 2 } else { 1 }, e))
 }

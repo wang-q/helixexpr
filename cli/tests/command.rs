@@ -475,3 +475,38 @@ fn help_and_inline_delimiter() {
         assert!(help.contains(token), "{token}")
     }
 }
+
+#[test]
+fn mode_switches() {
+    for (flag, expr, expected) in [
+        ("-fE", "@1>0", "003\n"),
+        ("-aE", "@1+1", "003\t4\n"),
+        ("-uE", "@1+1 as @x", "4\n"),
+        ("-sE", "null", ""),
+    ] {
+        let out = run(&[flag, expr, "-n", "x", "-r", "003"]);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, expected.as_bytes());
+    }
+    assert_eq!(
+        piped(&["-HaE", "@x+1 as @y"], b"x\n1\n").stdout,
+        b"x\ty\n1\t2\n"
+    );
+    assert_eq!(
+        run(&["-m", "extend", "-r", "1", "-E", "-2"]).stdout,
+        b"1\t-2\n"
+    );
+}
+
+#[test]
+fn exclusive_modes() {
+    for a in ["-f", "-a", "-u", "-s"] {
+        for b in ["-f", "-a", "-u", "-s", "--mode=filter", "-meval"] {
+            let out = run(&[a, b, "-F", "missing.hxe", "-"]);
+            assert_eq!(out.status.code(), Some(2), "{a} {b}");
+            assert!(out.stdout.is_empty());
+        }
+    }
+    let out = run(&["-faE", "true", "-"]);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("cannot be used"));
+}
