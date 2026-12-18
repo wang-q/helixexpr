@@ -77,6 +77,9 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
                 None | Some('f' | 'g' | 'G') => format!("{f:.p$}"),
                 _ => return Err(Kind::Syntax),
             };
+            if !f.is_finite() {
+                val = v.to_string();
+            }
             if plus && !f.is_sign_negative() {
                 val.insert(0, '+')
             }

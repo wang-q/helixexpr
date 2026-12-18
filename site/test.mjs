@@ -10,7 +10,9 @@ for (const [i, value] of ["[0, 3, 10]", '["002", "001", "003"]', "14", "0.5", '"
   assert.equal(evaluate(wasm, examples[i].source).value, value);
 }
 assert.deepEqual(evaluate(wasm, "9007199254740993"), {type:"Int", value:"9007199254740993"});
-assert.deepEqual(evaluate(wasm, "3 as @半径;\n@半径 / 0"), {error:"DivisionByZero", start:14, end:15});
+assert.deepEqual(evaluate(wasm, "3 as @半径;\n@半径 % 0"), {error:"DivisionByZero", start:14, end:15});
+assert.equal(evaluate(wasm, "[1/0,-1/0,sqrt(-1)]").value,"[Inf, -Inf, NaN]");
+assert.equal(evaluate(wasm, "[is_finite(0),is_inf(-Inf),is_nan(0/0)]").value, "[true, true, true]");
 assert.deepEqual(evaluate(wasm, "😀"), {error:"Syntax", start:0, end:2});
 assert.equal(evaluate(wasm, "@missing").error, "UnknownName");
 assert.equal(evaluate(wasm, "null").type, "Null");

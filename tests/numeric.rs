@@ -61,11 +61,9 @@ fn diagnostics() {
         ("9223372036854775807 + 1", Overflow, 20..21),
         ("-(-9223372036854775808)", Overflow, 0..1),
         ("9223372036854775808", Overflow, 0..19),
-        ("1e309", NonFinite, 0..5),
-        ("1e308 * 1e308", NonFinite, 6..7),
-        ("@x / 0", DivisionByZero, 3..4),
-        ("@半径 / -0.0", DivisionByZero, 8..9),
-        ("1/0 + 2/0", DivisionByZero, 1..2),
+        ("@x % 0", DivisionByZero, 3..4),
+        ("@半径 % -0", DivisionByZero, 8..9),
+        ("1%0 + 2%0", DivisionByZero, 1..2),
     ] {
         let error = parse(src)
             .and_then(|tree| tree.bind(&["x", "半径"]))
@@ -80,7 +78,7 @@ fn diagnostics() {
         assert_eq!(run(src).unwrap_err().kind, Syntax, "{src}");
     }
     let p = parse("@note").unwrap().bind(&["note"]).unwrap();
-    assert_eq!(p.eval(&[Float(f64::NAN)]).unwrap_err().kind, NonFinite);
+    assert!(p.eval(&[Float(f64::NAN)]).unwrap().is_nan());
 }
 
 #[test]
@@ -124,7 +122,6 @@ fn table_numbers_keep_integer_digits() {
     for (src, kind) in [
         ("abs('-9223372036854775808')", Overflow),
         ("ceil('9223372036854775808')", Overflow),
-        ("max('NaN',1)", NonFinite),
         ("min('abc','def')", Type),
     ] {
         let p = parse(src).unwrap().bind(&[]).unwrap();
@@ -159,12 +156,13 @@ fn adjacent_table_positions_survive_binding() {
 }
 
 #[test]
-fn non_finite_table_fields_fail_before_math() {
+fn non_finite_table_fields_propagate() {
     for source in ["sqrt(@x)", "exp(@x)"] {
         let p = parse(source).unwrap().bind(&["x"]).unwrap();
         for x in [f64::INFINITY, f64::NAN] {
             for q in [&p, &p.optimized()] {
-                assert_eq!(q.eval(&[Float(x)]).unwrap_err().kind, NonFinite);
+                let v = q.eval(&[Float(x)]).unwrap();
+                assert!(v == Float(x) || x.is_nan() && v.is_nan());
             }
         }
     }

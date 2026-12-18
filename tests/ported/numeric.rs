@@ -66,13 +66,15 @@ fn test_trigonometric_edge_cases() {
 
 #[test]
 fn test_ln_zero() {
-    // ln(0) should error
-    assert!(call("ln", &[Value::Float(0.0)]).is_err());
+    assert_eq!(
+        call("ln", &[Value::Float(0.)]),
+        Ok(Value::Float(f64::NEG_INFINITY))
+    );
 }
 
 #[test]
 fn test_log10_negative() {
-    assert!(call("log10", &[Value::Float(-1.0)]).is_err());
+    assert!(call("log10", &[Value::Float(-1.)]).unwrap().is_nan());
 }
 
 #[test]
@@ -175,11 +177,12 @@ fn test_datetime_type_errors() {
 #[test]
 fn test_special_float_values() {
     for arg in [f64::INFINITY, f64::NAN] {
-        assert_eq!(call("sqrt", &[Value::Float(arg)]), Err(Kind::NonFinite));
+        let v = call("sqrt", &[Value::Float(arg)]).unwrap();
+        assert!(v == Value::Float(arg) || arg.is_nan() && v.is_nan());
     }
     assert_eq!(
         call("exp", &[Value::Float(f64::INFINITY)]),
-        Err(Kind::NonFinite)
+        Ok(Value::Float(f64::INFINITY))
     );
     // exp of large negative
     assert_eq!(
@@ -694,7 +697,7 @@ fn test_float_infinity() {
     for arg in ["inf", "-inf"] {
         assert_eq!(
             call("float", &[Value::Text(arg.into())]),
-            Err(Kind::NonFinite)
+            Ok(Value::Float(arg.parse().unwrap()))
         );
     }
 }
@@ -903,7 +906,10 @@ fn test_exp_negative_edge_case() {
 
 #[test]
 fn test_exp_large() {
-    assert_eq!(call("exp", &[Value::Float(1000.0)]), Err(Kind::NonFinite));
+    assert_eq!(
+        call("exp", &[Value::Float(1000.0)]),
+        Ok(Value::Float(f64::INFINITY))
+    );
 }
 
 #[test]

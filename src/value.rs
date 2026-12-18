@@ -24,14 +24,10 @@ pub(super) fn truthy(value: &Value) -> bool {
     }
 }
 
-pub(super) fn finite(x: f64) -> Result<Value, Kind> {
-    x.is_finite().then_some(Float(x)).ok_or(Kind::NonFinite)
-}
-
 fn number(x: &Value) -> Result<f64, Kind> {
     match x {
         Int(i) => Ok(*i as f64),
-        Float(f) if !f.is_finite() => Err(Kind::NonFinite),
+
         Float(f) => Ok(*f),
         _ => Err(Kind::Type),
     }
@@ -40,7 +36,7 @@ fn number(x: &Value) -> Result<f64, Kind> {
 // Compare the integral parts before looking at the fraction. Casting i to f64
 // first would collapse adjacent genomic identifiers above 2^53.
 fn mixed(i: i64, f: f64) -> Ordering {
-    if f >= -(i64::MIN as f64) {
+    if f.is_nan() || f >= -(i64::MIN as f64) {
         return Ordering::Less;
     }
     if f < i64::MIN as f64 {
@@ -55,7 +51,9 @@ pub(super) fn compare(a: &Value, b: &Value) -> Result<Ordering, Kind> {
         (Int(x), Int(y)) => x.cmp(y),
         (Int(i), Float(f)) => mixed(*i, *f),
         (Float(f), Int(i)) => mixed(*i, *f).reverse(),
-        (Float(x), Float(y)) => x.partial_cmp(y).ok_or(Kind::NonFinite)?,
+        (Float(x), Float(y)) => x
+            .partial_cmp(y)
+            .unwrap_or_else(|| x.is_nan().cmp(&y.is_nan())),
         (DateTime(x), DateTime(y)) => x.cmp(y),
         (Text(x), Text(y)) => x.cmp(y),
         _ => return Err(Kind::Type),
@@ -75,20 +73,24 @@ enum Key<'a> {
     Null,
 }
 
-fn key(v: &Value) -> Key<'_> {
-    match v {
+// NaN has no equality key, even inside a list or record.
+fn key(v: &Value) -> Option<Key<'_>> {
+    Some(match v {
+        Float(f) if f.is_nan() => return None,
         Int(n) => Key::Integer(*n),
         Float(f) if mixed(*f as i64, *f).is_eq() => Key::Integer(*f as i64),
         Float(f) => Key::FloatBits(f.to_bits()),
         DateTime(dt) => Key::DateTime(*dt),
         Bool(b) => Key::Boolean(*b),
         Text(s) => Key::String(s),
-        List(xs) => Key::Array(xs.iter().map(key).collect()),
-        Record(row) => {
-            Key::Fields(row.iter().map(|(k, v)| (k.as_str(), key(v))).collect())
-        }
+        List(xs) => Key::Array(xs.iter().map(key).collect::<Option<_>>()?),
+        Record(row) => Key::Fields(
+            row.iter()
+                .map(|(k, v)| Some((k.as_str(), key(v)?)))
+                .collect::<Option<_>>()?,
+        ),
         Null => Key::Null,
-    }
+    })
 }
 
 // tva dispatches non-list arguments to the text variants of sequence functions.
@@ -105,7 +107,7 @@ fn text(v: &Value) -> Result<String, Kind> {
         DateTime(dt) => dt.to_rfc3339(),
         Text(s) => s.clone(),
         Int(n) => n.to_string(),
-        Float(n) => n.to_string(),
+        Float(_) => v.to_string(),
         Bool(b) => b.to_string(),
         _ => return Err(Kind::Type),
     })
@@ -116,7 +118,7 @@ fn scalar(v: &Value) -> Result<Value, Kind> {
     match v {
         Null | Int(_) => Ok(v.clone()),
         Bool(b) => Ok(Int(i64::from(*b))),
-        Float(x) => finite(*x),
+        Float(x) => Ok(Float(*x)),
         Text(s) => match s.parse::<i64>() {
             Ok(n) => Ok(Int(n)),
             Err(e)
@@ -128,7 +130,7 @@ fn scalar(v: &Value) -> Result<Value, Kind> {
             {
                 Err(Kind::Overflow)
             }
-            _ => finite(s.parse().map_err(|_| Kind::Type)?),
+            _ => Ok(Float(s.parse().map_err(|_| Kind::Type)?)),
         },
         _ => Err(Kind::Type),
     }
@@ -138,7 +140,7 @@ fn convert(name: &str, v: &Value) -> Result<Value, Kind> {
     if name == "float"
         && let Text(s) = v
     {
-        return finite(s.parse().map_err(|_| Kind::Type)?);
+        return Ok(Float(s.parse().map_err(|_| Kind::Type)?));
     }
     let x = match scalar(v)? {
         Null => return Ok(Null),
@@ -152,6 +154,9 @@ fn convert(name: &str, v: &Value) -> Result<Value, Kind> {
         "round" => x.round(),
         _ => x.trunc(),
     };
+    if rounded.is_nan() {
+        return Err(Kind::Domain);
+    }
     if rounded < i64::MIN as f64 || rounded >= -(i64::MIN as f64) {
         return Err(Kind::Overflow);
     }
@@ -173,22 +178,16 @@ fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
         return x.checked_pow(*y as u32).map(Int).ok_or(Kind::Overflow);
     }
     let (x, y) = (number(a)?, number(b)?);
-    if x == 0.0 && y < 0.0 {
-        return Err(Kind::DivisionByZero);
+    // Preserve integer exponent parity above 2^53.
+    if let Int(n) = b {
+        let mag = x.abs().powf(y);
+        return Ok(Float(if x.is_sign_negative() && n % 2 != 0 {
+            -mag
+        } else {
+            mag
+        }));
     }
-    if x < 0.0 && y.fract() != 0.0 {
-        return Err(Kind::Domain);
-    }
-    let magnitude = x.abs().powf(y);
-    let odd = match b {
-        Int(n) => n % 2 != 0,
-        _ => y % 2.0 != 0.0,
-    };
-    finite(if x < 0.0 && odd {
-        -magnitude
-    } else {
-        magnitude
-    })
+    Ok(Float(x.powf(y)))
 }
 
 pub(super) fn item(values: &[Value], index: i64) -> Result<&Value, Kind> {
@@ -259,6 +258,13 @@ fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
         let mut best = &items[0];
         for item in items {
             number(item)?;
+            if best.is_nan() {
+                continue;
+            }
+            if item.is_nan() {
+                best = item;
+                continue;
+            }
             let ord = compare(item, best)?;
             if (name == "min" && ord.is_lt()) || (name == "max" && ord.is_gt()) {
                 best = item;
@@ -276,7 +282,7 @@ fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
                     _ => unreachable!(),
                 })
                 .sum();
-            return finite(sum as f64 / items.len() as f64);
+            return Ok(Float(sum as f64 / items.len() as f64));
         }
         let mut sum = 0i64;
         for x in items {
@@ -285,15 +291,37 @@ fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
         }
         return Ok(Int(sum));
     }
+    let mut sum = compensated_sum(items, 1.0)?;
+    let count = items.len() as f64;
+    if !sum.is_finite() && items.len() > 1 {
+        // A finite subtotal can overflow before cancellation or division.
+        // Scale by a power of two to preserve binary significands.
+        let scale = items.len().next_power_of_two() as f64;
+        sum = compensated_sum(items, scale)?;
+        return Ok(Float(
+            sum * if name == "mean" { scale / count } else { scale },
+        ));
+    }
+    Ok(Float(if name == "mean" { sum / count } else { sum }))
+}
+
+fn compensated_sum(items: &[Value], scale: f64) -> Result<f64, Kind> {
     // Neumaier summation also retains the low bits lost by the i64 to f64 cast.
     let mut sum = 0.0_f64;
     let mut correction = 0.0;
     for item in items {
-        let x = number(item)?;
+        let raw = number(item)?;
+        let x = raw / scale;
         if let Int(n) = item {
-            correction += (i128::from(*n) - x as i128) as f64;
+            correction += (i128::from(*n) - raw as i128) as f64 / scale;
         }
         let next = sum + x;
+        // Compensation would subtract infinity from itself.
+        if !next.is_finite() {
+            sum = next;
+            correction = 0.;
+            continue;
+        }
         correction += if sum.abs() >= x.abs() {
             (sum - next) + x
         } else {
@@ -301,17 +329,13 @@ fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
         };
         sum = next;
     }
-    let sum = sum + correction;
-    finite(if name == "mean" {
-        sum / items.len() as f64
-    } else {
-        sum
-    })
+    Ok(sum + correction)
 }
 
 pub(super) fn position(value: &Value) -> Result<i64, Kind> {
     match value {
         Int(n) => Ok(*n),
+        Float(f) if !f.is_finite() => Err(Kind::Domain),
         Float(_) => match convert("round", value)? {
             Int(n) => Ok(n),
             _ => unreachable!(),
@@ -436,19 +460,17 @@ pub(super) fn apply(
                 return Ok(Null);
             }
             let x = number(&scalar(v)?)?;
-            return finite(match name {
-                "sqrt" if x < 0.0 => return Err(Kind::Domain),
+            return Ok(Float(match name {
                 "sqrt" => x.sqrt(),
                 "sin" | "sin_rad" => x.sin(),
                 "sin_deg" => x.to_radians().sin(),
                 "cos" => x.cos(),
                 "tan" => x.tan(),
                 "exp" => x.exp(),
-                "ln" | "log10" if x <= 0.0 => return Err(Kind::Domain),
                 "ln" => x.ln(),
                 "log10" => x.log10(),
                 _ => unreachable!(),
-            });
+            }));
         }
         ("int" | "float" | "ceil" | "floor" | "round", [v]) => return convert(name, v),
         ("default", [v, fallback]) => {
@@ -464,6 +486,13 @@ pub(super) fn apply(
         }
         ("count" | "len", [List(v)]) => return Ok(Int(v.len() as i64)),
         ("type", [v]) => return Ok(Text(v.type_name().into())),
+        ("is_inf", [v]) => return Ok(Bool(matches!(v, Float(n) if n.is_infinite()))),
+        ("is_nan", [v]) => return Ok(Bool(v.is_nan())),
+        ("is_finite", [v]) => {
+            return Ok(Bool(
+                matches!(v, Int(_)) || matches!(v, Float(n) if n.is_finite()),
+            ));
+        }
         ("is_null", [v]) => return Ok(Bool(matches!(v, Null))),
         ("is_bool", [v]) => return Ok(Bool(matches!(v, Bool(_)))),
         ("is_int", [v]) => return Ok(Bool(matches!(v, Int(_)))),
@@ -476,14 +505,18 @@ pub(super) fn apply(
             return Ok(List(
                 items
                     .iter()
-                    .filter(|v| seen.insert(key(v)))
+                    .filter(|v| key(v).is_none_or(|k| seen.insert(k)))
                     .cloned()
                     .collect(),
             ));
         }
         ("contains", [List(items), v]) => {
-            let target = key(v);
-            return Ok(Bool(items.iter().any(|item| key(item) == target)));
+            let Some(target) = key(v) else {
+                return Ok(Bool(false));
+            };
+            return Ok(Bool(
+                items.iter().any(|item| key(item).as_ref() == Some(&target)),
+            ));
         }
         ("contains", [s, part]) => {
             return Ok(Bool(
@@ -650,7 +683,11 @@ pub(super) fn apply(
                 if value == Null {
                     continue;
                 }
-                if best == Null || compare(&value, &best)?.is_lt() == (name == "min") {
+                if value.is_nan()
+                    || best == Null
+                    || (!best.is_nan()
+                        && compare(&value, &best)?.is_lt() == (name == "min"))
+                {
                     best = value;
                 }
             }
@@ -685,10 +722,15 @@ pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
         return power(a, b);
     }
     if matches!(name, "==" | "!=") {
-        let eq = key(a) == key(b);
+        let eq = key(a).is_some_and(|k| Some(k) == key(b));
         return Ok(Bool(eq == (name == "==")));
     }
     match name {
+        "<" | "<=" | ">" | ">="
+            if a.is_numeric() && b.is_numeric() && (a.is_nan() || b.is_nan()) =>
+        {
+            return Ok(Bool(false));
+        }
         // Text ordering uses lt/le/gt/ge. Sorting still compares text keys.
         "<" | "<=" | ">" | ">=" if matches!((a, b), (Text(_), Text(_))) => {
             return Err(Kind::Type);
@@ -714,21 +756,14 @@ pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
         .ok_or(Kind::Overflow);
     }
     let (x, y) = (number(a)?, number(b)?);
-    finite(match name {
+    Ok(Float(match name {
         "+" => x + y,
         "-" => x - y,
         "*" => x * y,
-        "%" => {
-            if y == 0.0 {
-                return Err(Kind::DivisionByZero);
-            } else {
-                x % y
-            }
-        }
-        "/" if y == 0.0 => return Err(Kind::DivisionByZero),
+        "%" => x % y,
         "/" => x / y,
         _ => unreachable!(),
-    })
+    }))
 }
 
 impl fmt::Display for Value {
@@ -737,6 +772,9 @@ impl fmt::Display for Value {
             Value::Null => write!(f, "null"),
             Value::Bool(b) => write!(f, "{b}"),
             Value::Int(i) => write!(f, "{i}"),
+            Float(n) if n.is_infinite() => {
+                f.write_str(if n.is_sign_negative() { "-Inf" } else { "Inf" })
+            }
             Value::Float(fl) => write!(f, "{fl}"),
             Value::Text(s) => write!(f, "{s}"),
             Value::List(list) => write!(f, "{list:?}"),
@@ -770,7 +808,7 @@ impl Value {
             _ => {}
         }
         match s.parse() {
-            Ok(f) => finite(f),
+            Ok(f) => Ok(Float(f)),
             Err(_) => Ok(Text(s.into())),
         }
     }
@@ -794,6 +832,9 @@ impl Value {
     }
     pub fn is_numeric(&self) -> bool {
         matches!(self, Int(_) | Float(_))
+    }
+    pub fn is_nan(&self) -> bool {
+        matches!(self, Float(n) if n.is_nan())
     }
     pub fn is_null(&self) -> bool {
         matches!(self, Null)
@@ -821,7 +862,6 @@ impl Value {
     pub(super) fn check_key(&self) -> Result<(), Kind> {
         match self {
             Record(_) => Err(Kind::Type),
-            Float(x) if !x.is_finite() => Err(Kind::NonFinite),
             List(xs) => xs.iter().try_for_each(Self::check_key),
             _ => Ok(()),
         }

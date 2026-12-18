@@ -33,8 +33,6 @@ fn arithmetic() {
     for (s, k) in [
         ("1%0", DivisionByZero),
         ("2**63", Overflow),
-        ("0**-1", DivisionByZero),
-        ("(-1)**0.5", Domain),
         ("1***2", Syntax),
     ] {
         assert_eq!(both(s).unwrap_err().kind, k, "{s}");
@@ -146,12 +144,11 @@ fn host_failure_points_to_call() {
                 span: 0..5
             })
         );
-        assert_eq!(
-            program.eval_with(&[], &mut |_, _| Ok(Float(f64::NAN))),
-            Err(Error {
-                kind: NonFinite,
-                span: 0..5
-            })
+        assert!(
+            program
+                .eval_with(&[], &mut |_, _| Ok(Float(f64::NAN)))
+                .unwrap()
+                .is_nan()
         );
     }
 }

@@ -87,19 +87,19 @@ fn test_arithmetic_with_non_numeric() {
 }
 #[test]
 fn test_division_by_zero() {
-    assert_eq!(Value::Int(10) / Value::Int(0), Err(Kind::DivisionByZero));
+    assert_eq!(
+        Value::Int(10) / Value::Int(0),
+        Ok(Value::Float(f64::INFINITY))
+    );
     assert_eq!(
         Value::Float(10.0) / Value::Float(0.0),
-        Err(Kind::DivisionByZero)
+        Ok(Value::Float(f64::INFINITY))
     );
 }
 #[test]
 fn test_modulo_by_zero() {
     assert_eq!(Value::Int(10) % Value::Int(0), Err(Kind::DivisionByZero));
-    assert_eq!(
-        Value::Float(10.0) % Value::Float(0.0),
-        Err(Kind::DivisionByZero)
-    );
+    assert!((Value::Float(10.) % Value::Float(0.)).unwrap().is_nan());
 }
 #[test]
 fn test_modulo_float() {
@@ -148,10 +148,9 @@ fn test_float_comparison_with_nan() {
     let nan = Value::Float(f64::NAN);
     let num = Value::Float(1.0);
 
-    // NaN comparisons return None
-    assert_eq!(nan.compare(&num), None);
-    assert_eq!(num.compare(&nan), None);
-    assert_eq!(nan.compare(&nan), None);
+    assert_eq!(nan.compare(&num), Some(std::cmp::Ordering::Greater));
+    assert_eq!(num.compare(&nan), Some(std::cmp::Ordering::Less));
+    assert_eq!(nan.compare(&nan), Some(std::cmp::Ordering::Equal));
 }
 #[test]
 fn test_ne_comparison() {
@@ -208,7 +207,7 @@ fn test_value_modulo_by_zero() {
 
     let a = Value::Float(10.0);
     let b = Value::Float(0.0);
-    assert!(matches!(a.modulo(&b), Err(Kind::DivisionByZero)));
+    assert!(a.modulo(&b).unwrap().is_nan());
 }
 #[test]
 fn test_value_modulo_type_error() {
@@ -327,7 +326,8 @@ fn test_float_special_values() {
     let num = Value::Float(1.0);
 
     for v in [inf, neg_inf, Value::Float(f64::NAN)] {
-        assert_eq!(v + num.clone(), Err(Kind::NonFinite));
+        let out = (v.clone() + num.clone()).unwrap();
+        assert!(v == out || v.is_nan() && out.is_nan());
     }
 }
 #[test]
@@ -420,7 +420,7 @@ fn test_div_trait() {
 
     let a = Value::Float(10.0);
     let b = Value::Float(0.0);
-    assert_eq!(a / b, Err(Kind::DivisionByZero));
+    assert_eq!(a / b, Ok(Value::Float(f64::INFINITY)));
 }
 #[test]
 fn test_power_with_zero() {
@@ -684,10 +684,10 @@ fn test_type_name_all_types() {
     );
 }
 #[test]
-fn reject_non_finite_operands_even_when_the_result_is_finite() {
+fn non_finite_operands_can_produce_finite_results() {
     use Value::*;
-    assert_eq!(Int(1) / Float(f64::INFINITY), Err(Kind::NonFinite));
-    assert_eq!(Float(f64::NAN).pow(&Int(0)), Err(Kind::NonFinite));
+    assert_eq!(Int(1) / Float(f64::INFINITY), Ok(Float(0.0)));
+    assert_eq!(Float(f64::NAN).pow(&Int(0)), Ok(Float(1.0)));
     assert_eq!(Float(f64::NAN).as_int(), None);
     assert_eq!(Int(i64::MAX) + Int(1), Err(Kind::Overflow));
 }

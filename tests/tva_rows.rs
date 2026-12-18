@@ -1,5 +1,6 @@
 #[path = "fixtures/tva_rows.rs"]
 mod cases;
+mod support;
 
 #[test]
 fn row_regressions() {
@@ -14,11 +15,11 @@ fn row_regressions() {
                 .and_then(|e| e.bind_row(names, &[]))
                 .and_then(|p| {
                     let result = p.eval(inputs);
-                    assert_eq!(result, p.optimized().eval(inputs), "{source}");
+                    support::same(&result, &p.optimized().eval(inputs), source);
                     result
                 })
                 .map_err(|e| (e.kind, e.span));
-            assert_eq!(&actual, expected, "{source} on {inputs:?}");
+            support::same(&actual, expected, source);
         }
     });
     assert_eq!(count, 487);

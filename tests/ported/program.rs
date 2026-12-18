@@ -57,7 +57,12 @@ fn test_parse_value() {
         assert_eq!(Value::parse_field(s), Err(Kind::Overflow));
     }
     for s in ["1e400", "NaN", "inf"] {
-        assert_eq!(Value::parse_field(s), Err(Kind::NonFinite));
+        let v = Value::parse_field(s).unwrap();
+        assert!(if s == "NaN" {
+            v.is_nan()
+        } else {
+            v == Value::Float(f64::INFINITY)
+        });
     }
 }
 
@@ -113,7 +118,7 @@ fn fold_constants_in_expressions() {
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
     }
-    for (src, k) in [("1/0", Kind::DivisionByZero), ("2**1000", Kind::Overflow)] {
+    for (src, k) in [("1%0", Kind::DivisionByZero), ("2**1000", Kind::Overflow)] {
         assert_eq!(eval_expr(src, &[], None), Err(k));
     }
     let p = parse("@x.trim()")
@@ -324,7 +329,7 @@ fn runtime_values_and_calls() {
     }
     for (src, kind) in [
         ("", Kind::Syntax),
-        ("1/0", Kind::DivisionByZero),
+        ("1%0", Kind::DivisionByZero),
         ("-'a'", Kind::Type),
         ("1+'x'", Kind::Type),
         ("true<3", Kind::Type),

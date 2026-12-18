@@ -7,6 +7,7 @@ fn display(value: &Value) -> String {
     match value {
         Value::DateTime(dt) => format!("{:?}", dt.to_rfc3339()),
         Value::Int(n) => n.to_string(),
+        Value::Float(n) if !n.is_finite() => value.to_string(),
         Value::Float(n) => format!("{n:?}"),
         Value::Bool(b) => b.to_string(),
         Value::Text(s) => format!("{s:?}"),

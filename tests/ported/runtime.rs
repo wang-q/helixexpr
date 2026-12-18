@@ -142,7 +142,7 @@ fn test_integration_eval_unknown_column_name() {
 fn test_integration_eval_division_by_zero() {
     let r: Vec<String> = vec!["10".to_string(), "0".to_string()];
     let result = eval_expr("@1 / @2", &r, None);
-    assert!(result.is_err());
+    assert_eq!(result, Ok(Value::Float(f64::INFINITY)));
 }
 #[test]
 fn test_integration_nested_function_calls() {

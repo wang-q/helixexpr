@@ -167,7 +167,6 @@ fn charge(v: &Value, depth: usize, budget: &mut usize) -> Result<(), Kind> {
             1
         }
         Value::Text(s) => s.len() + 1,
-        Value::Float(x) if !x.is_finite() => return Err(Kind::NonFinite),
         _ => 1,
     };
     *budget = budget.checked_sub(cost).ok_or(Kind::Limit)?;
@@ -407,8 +406,10 @@ fn evaluate(
     {
         match name {
             "type" => return Ok(Text("lambda".into())),
-            "is_null" | "is_int" | "is_float" | "is_numeric" | "is_string"
-            | "is_list" | "is_bool" => return Ok(Bool(false)),
+            "is_finite" | "is_nan" | "is_inf" | "is_null" | "is_int" | "is_float"
+            | "is_numeric" | "is_string" | "is_list" | "is_bool" => {
+                return Ok(Bool(false));
+            }
             _ => {}
         }
     }

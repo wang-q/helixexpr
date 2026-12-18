@@ -159,8 +159,10 @@ pub(super) fn read_program<'s>(
 }
 
 fn ident(s: &str) -> bool {
-    !matches!(s, "true" | "false" | "null" | "and" | "or" | "not" | "as")
-        && s.starts_with(|c: char| c.is_alphabetic() || c == '_')
+    !matches!(
+        s,
+        "Inf" | "NaN" | "true" | "false" | "null" | "and" | "or" | "not" | "as"
+    ) && s.starts_with(|c: char| c.is_alphabetic() || c == '_')
 }
 
 #[derive(Clone, Copy)]
@@ -492,6 +494,8 @@ impl<'s> Reader<'s, '_> {
                 let x = self.read(if word == "not" { 4 } else { 8 }, depth + 1)?;
                 self.push(Node::Call(word, vec![x]), span)?
             }
+            "Inf" => self.push(Node::Literal(Value::Float(f64::INFINITY)), span)?,
+            "NaN" => self.push(Node::Literal(Value::Float(f64::NAN)), span)?,
             "true" | "false" => {
                 self.push(Node::Literal(Value::Bool(word == "true")), span)?
             }
@@ -538,10 +542,7 @@ impl<'s> Reader<'s, '_> {
                         kind: Kind::Syntax,
                         span: span.clone(),
                     })?;
-                    value::finite(x).map_err(|kind| Error {
-                        kind,
-                        span: span.clone(),
-                    })?
+                    Value::Float(x)
                 } else {
                     Value::Int(word.parse().map_err(|_| Error {
                         kind: Kind::Overflow,
@@ -693,8 +694,8 @@ pub fn builtin_arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
         "split" | "join" | "contains" | "starts_with" | "ends_with" => 2..=2,
         "truncate" => 2..=3,
         "substr" | "replace" => 3..=3,
-        "type" | "is_null" | "is_int" | "is_float" | "is_numeric" | "is_bool"
-        | "is_string" | "is_list" => 1..=1,
+        "type" | "is_inf" | "is_nan" | "is_finite" | "is_null" | "is_int"
+        | "is_float" | "is_numeric" | "is_bool" | "is_string" | "is_list" => 1..=1,
         "unique" | "char_len" | "wordcount" => 1..=1,
         "trim" | "lower" | "upper" | "reverse" => 1..=1,
         "fmt" | "concat" => 1..=usize::MAX,

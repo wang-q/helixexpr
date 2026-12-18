@@ -372,15 +372,15 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("-5%2", Ok(Int(-1))),
             ("5%0", Err((DivisionByZero, 1..2))),
             ("5.5%2.0", Ok(Float(1.5))),
-            ("5.5%0.0", Err((DivisionByZero, 3..4))),
+            ("5.5%0.0", Ok(Float(f64::NAN))),
             ("2 ** (-1)", Ok(Float(0.5))),
             ("0 ** 3", Ok(Int(0))),
             ("1+true", Err((Type, 1..2))),
             ("'abc'-1", Err((Type, 5..6))),
             ("'abc' ** 2", Err((Type, 6..8))),
             ("'abc'%2", Err((Type, 5..6))),
-            ("1/0", Err((DivisionByZero, 1..2))),
-            ("1.0/0.0", Err((DivisionByZero, 3..4))),
+            ("1/0", Ok(Float(f64::INFINITY))),
+            ("1.0/0.0", Ok(Float(f64::INFINITY))),
             ("[1,2]==[1,2]", Ok(Bool(true))),
             ("[1,[2]]==[1,[2]]", Ok(Bool(true))),
             ("[1,[2]]!=[1,[3]]", Ok(Bool(true))),
@@ -585,7 +585,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
     group(
         &[],
         &[Text("10\t0".into()), Int(10), Int(0)],
-        &[("@1 / @2", Err((DivisionByZero, 3..4)))],
+        &[("@1 / @2", Ok(Float(f64::INFINITY)))],
     );
     group(
         &[],

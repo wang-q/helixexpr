@@ -19,7 +19,7 @@ fn branches() {
         "not 2 == 1",
         "not not true",
         "true or false and false",
-        "true or 1/0 > 0",
+        "true or 1%0 > 0",
         "5 == 5.0",
         "9007199254740993 > 9007199254740992.0",
         "9223372036854775807 < 9223372036854775808.0",
@@ -30,8 +30,8 @@ fn branches() {
         assert_eq!(both(s), Ok(Bool(true)), "{s}");
     }
     assert_eq!(both("false and (9223372036854775807 + 1)"), Ok(Bool(false)));
-    assert_eq!(both("if(true, 7, 1 / 0)"), Ok(Int(7)));
-    let p = parse("if(@flag, 7, 1 / 0)")
+    assert_eq!(both("if(true, 7, 1 % 0)"), Ok(Int(7)));
+    let p = parse("if(@flag, 7, 1 % 0)")
         .unwrap()
         .bind(&["flag"])
         .unwrap();
@@ -72,7 +72,7 @@ fn names_and_errors() {
         ("if(true,1)", Arity),
         ("@x as @x; @x", UnknownName),
         ("let x=1; @x", Syntax),
-        ("sqrt(-1)", Domain),
+        ("int(NaN)", Domain),
     ] {
         assert_eq!(both(src).unwrap_err().kind, k, "{src}");
     }
@@ -95,7 +95,7 @@ fn collections() {
         Ok(List(vec![List(vec![Int(4)]), List(vec![Int(5)])]))
     );
     assert_eq!(both("7 as @x; item(map([2], x => @x),0)+@x"), Ok(Int(9)));
-    assert_eq!(both("map([],x=>1/0)"), Ok(List(vec![])));
+    assert_eq!(both("map([],x=>1%0)"), Ok(List(vec![])));
     assert_eq!(both("item(sort([3,1,2]),0)"), Ok(Int(1)));
     assert_eq!(both("count([1,2])"), Ok(Int(2)));
     assert_eq!(both("len(\"中文\")"), Ok(Int(6)));
@@ -124,10 +124,8 @@ fn limits_and_boundaries() {
     );
     let p = parse("item(@values,0)").unwrap().bind(&["values"]).unwrap();
     assert_eq!(
-        p.eval(&[List(vec![Float(f64::INFINITY)])])
-            .unwrap_err()
-            .kind,
-        NonFinite
+        p.eval(&[List(vec![Float(f64::INFINITY)])]),
+        Ok(Float(f64::INFINITY))
     );
 }
 
@@ -151,14 +149,14 @@ fn null_is_distinct_from_zero_and_empty_text() {
     );
     assert_eq!(both("[{a:[1.0]}] == [{a:[1]}]"), Ok(Bool(true)));
     assert_eq!(
-        both("(x=>1/0) as @f; [type(@f),is_list(@f)]"),
+        both("(x=>1%0) as @f; [type(@f),is_list(@f)]"),
         Ok(List(vec![Text("lambda".into()), Bool(false)]))
     );
 }
 
 #[test]
 fn table_conditions_short_circuit_at_runtime() {
-    let p = parse("if(@x,1,1/0)").unwrap().bind(&["x"]).unwrap();
+    let p = parse("if(@x,1,1%0)").unwrap().bind(&["x"]).unwrap();
     for q in [&p, &p.optimized()] {
         for x in [
             Float(f64::MIN_POSITIVE),

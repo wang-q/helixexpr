@@ -66,16 +66,10 @@ fn numeric_and_defaults() {
         ("'中' as @x; int(@x)", Type, "int"),
         ("int('9223372036854775808')", Overflow, "int"),
         ("int('-9223372036854775809')", Overflow, "int"),
-        ("float('NaN')", NonFinite, "float"),
         ("round(1e30)", Overflow, "round"),
-        ("pow(0,-1)", DivisionByZero, "pow"),
-        ("pow(-2,0.5)", Domain, "pow"),
-        ("exp(1000)", NonFinite, "exp"),
-        ("ln(0)", Domain, "ln"),
-        ("log10(-1)", Domain, "log10"),
         ("sin('invalid')", Type, "sin"),
         ("min()", Arity, "min"),
-        ("default(1,1/0)", DivisionByZero, "/"),
+        ("default(1,1%0)", DivisionByZero, "%"),
     ] {
         fails(source, kind, token)
     }

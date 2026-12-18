@@ -93,7 +93,7 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("sqrt(true)", Ok(Float(1.0)));
     check("sqrt(false)", Ok(Float(0.0)));
     check("sqrt(null)", Ok(Null));
-    check("sqrt(-4.0)", Err(Domain));
+    check("sqrt(-4.0)", Ok(Float(f64::NAN)));
     check("pow(2.0, 3.0)", Ok(Float(8.0)));
     check("pow(2, 10)", Ok(Float(1024.0)));
     check("pow(5, 0)", Ok(Float(1.0)));
@@ -306,7 +306,7 @@ fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 
 // Use first([…]) to test placeholders inside binary expressions.
 fn runtime(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
-    check("10 / 0", Err(DivisionByZero));
+    check("10 / 0", Ok(Float(f64::INFINITY)));
     check("10 % 0", Err(DivisionByZero));
     check("\"hello\" eq \"hello\"", Ok(Bool(true)));
     check("\"hello\" ne \"world\"", Ok(Bool(true)));
@@ -1122,11 +1122,14 @@ fn numeric_edges(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     ] {
         check(source, Err(Type));
     }
-    for source in ["float('inf')", "float('-inf')", "exp(1000.0)"] {
-        check(source, Err(NonFinite));
-    }
-    for source in ["ln(0.0)", "log10(-1.0)"] {
-        check(source, Err(Domain));
+    for (src, x) in [
+        ("float('inf')", f64::INFINITY),
+        ("float('-inf')", f64::NEG_INFINITY),
+        ("exp(1000.0)", f64::INFINITY),
+        ("ln(0.0)", f64::NEG_INFINITY),
+        ("log10(-1.0)", f64::NAN),
+    ] {
+        check(src, Ok(Float(x)));
     }
     for (source, n) in [
         ("max('10','5')", 10),

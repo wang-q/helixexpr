@@ -1,5 +1,6 @@
 #[path = "fixtures/tva_cases.rs"]
 mod cases;
+mod support;
 use helix_expr::{Value::Float, parse};
 
 #[test]
@@ -9,7 +10,7 @@ fn tva_regressions() {
         count += 1;
         let actual = parse(source).and_then(|p| p.bind(&[])).and_then(|p| {
             let result = p.eval(&[]);
-            assert_eq!(result, p.optimized().eval(&[]), "{source}");
+            support::same(&result, &p.optimized().eval(&[]), source);
             result
         });
         if let Err(e) = &actual {
@@ -36,7 +37,10 @@ fn tva_regressions() {
         }
         let result = actual.map_err(|e| e.kind);
         if let (Ok(Float(a)), Ok(Float(b))) = (&result, &expected) {
-            assert!((a - b).abs() < 1e-10, "{source}: {a} vs {b}");
+            assert!(
+                a == b || a.is_nan() && b.is_nan() || (a - b).abs() < 1e-10,
+                "{source}: {a} vs {b}"
+            );
         } else {
             assert_eq!(result, expected, "{source}");
         }

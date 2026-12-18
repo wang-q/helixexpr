@@ -290,7 +290,7 @@ impl Expr {
             Expr::Underscore => "_".to_string(),
             Expr::LambdaParam(name) => format!("@{name}"),
             Expr::Int(n) => n.to_string(),
-            Expr::Float(n) => n.to_string(),
+            Expr::Float(n) => Value::Float(*n).to_string(),
             Expr::String(s) => format!("\"{}\"", s),
             Expr::Bool(b) => b.to_string(),
             Expr::Null => "null".to_string(),

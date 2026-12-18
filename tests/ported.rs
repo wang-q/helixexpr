@@ -1,6 +1,7 @@
 // Typed argument tests ported from tva 5cd509f. Binding values instead of
 // formatting literals preserves their original types and the UTF-8 bytes.
 #![allow(clippy::approx_constant)]
+mod support;
 use helix_expr::{Kind, Value, parse};
 
 fn call(name: &str, args: &[Value]) -> Result<Value, Kind> {
@@ -18,7 +19,7 @@ fn evaluate(src: &str, inputs: &[Value], names: &[&str]) -> Result<Value, Kind> 
         .and_then(|e| e.bind_row(names, &[]))
         .map_err(|e| e.kind)?;
     let v = p.eval(inputs);
-    assert_eq!(v, p.optimized().eval(inputs), "{src}");
+    support::same(&v, &p.optimized().eval(inputs), src);
     v.map_err(|e| e.kind)
 }
 
@@ -35,7 +36,7 @@ fn eval_expr(
         .and_then(|e| e.bind_row(&names, &[]))
         .map_err(|e| e.kind)?;
     let result = program.eval_row(&fields);
-    assert_eq!(result, program.optimized().eval_row(&fields), "{src}");
+    support::same(&result, &program.optimized().eval_row(&fields), src);
     result.map_err(|e| e.kind)
 }
 #[path = "ported/datetime.rs"]
