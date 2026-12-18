@@ -16,7 +16,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const HELP: &str = "Usage: hxe (-E EXPR | -F FILE) [--mode eval|skip-null|filter|extend|mutate] [FILE ...]
   -o, --outfile    Write results and print output to FILE
   -H, --header     Read column names from each file
-  -d, --delimiter  Input separator (default TAB)
+  -d, --delimiter  File or stdin separator (default TAB). Incompatible with --row
   --row ROW        Inline comma-separated row (repeatable)
   --colnames LIST  Inline column names. Use - for standard input instead of FILE
   -E, --expr       Evaluate an expression
@@ -37,10 +37,13 @@ fn evaluate(source: &str, skip: bool, output: &mut Output<'_>) -> Result<(), Str
     let program = parse_with_registry(source, standard::arity)
         .and_then(|expr| expr.bind(&[]))
         .map_err(diagnostic)?;
-    let out = output.open()?;
+
     let result = {
         let mut env = Environment::new(VERSION, |channel, line| match channel {
-            Channel::Stdout => out.write_all(line.as_bytes()),
+            Channel::Stdout => output
+                .open()
+                .map_err(io::Error::other)?
+                .write_all(line.as_bytes()),
             Channel::Stderr => io::stderr().lock().write_all(line.as_bytes()),
         });
         program
@@ -49,9 +52,9 @@ fn evaluate(source: &str, skip: bool, output: &mut Output<'_>) -> Result<(), Str
     };
     if !skip || !result.is_null() {
         let row = render(&result)?.join("\t");
-        writeln!(out, "{row}").map_err(|e| e.to_string())?;
+        writeln!(output.open()?, "{row}").map_err(|e| e.to_string())?;
     }
-    out.flush().map_err(|e| e.to_string())
+    output.open()?.flush().map_err(|e| e.to_string())
 }
 
 fn render(value: &Value) -> Result<Vec<String>, String> {
@@ -93,7 +96,17 @@ fn run() -> Result<(), (u8, String)> {
                 let text = match flag {
                     "--version" => concat!("hxe ", env!("CARGO_PKG_VERSION")),
                     "--help-expr" => {
-                        "Bind with as @name, separate expressions with ; and use @name to read a value.\nExample: 2 as @x; @x * 3"
+                        r#"HelixExpr syntax
+Values: null, true, false, 42, 3.14, "text", [1,2], {x:1}
+Operators: + - * / % **   == != < <= > >=   and or not
+Columns: @0 (whole row), @1 (first field), @price (named field)
+Stream: @__index (one-based), @__file (source), @__sum (bound state)
+Bind and reuse: 2 as @x; @x * 3
+Functions: if(@1 > 0, @1, 0), map([1,2], x => @x * 2)
+Pipeline: @1 | upper()
+Environment: version(), platform(), now(), cwd(), env("HOME")
+Output: print(@1), eprint(@1)
+Only run trusted scripts. See docs/LANGUAGE.md for the full language."#
                     }
                     _ => HELP,
                 };
@@ -148,8 +161,12 @@ fn run() -> Result<(), (u8, String)> {
     let single = input.files.is_empty() && input.rows.is_empty();
     if input.files.iter().filter(|v| *v == "-").count() > 1
         || input.names.is_some() && input.rows.is_empty()
-        || !input.rows.is_empty() && (!input.files.is_empty() || input.header)
-        || single && (input.header || !matches!(mode, "eval" | "skip-null"))
+        || !input.rows.is_empty()
+            && (!input.files.is_empty() || input.header || input.delim.is_some())
+        || single
+            && (input.delim.is_some()
+                || input.header
+                || !matches!(mode, "eval" | "skip-null"))
     {
         return Err(usage());
     }
@@ -170,6 +187,9 @@ fn run() -> Result<(), (u8, String)> {
         .chain(script.as_deref())
         .collect();
     let mut output = Output::new(dest.as_deref(), sources);
+    output
+        .check_sources()
+        .map_err(|e| (if output.conflict { 2 } else { 1 }, e.to_string()))?;
     let result = if single {
         evaluate(&text, mode == "skip-null", &mut output)
     } else {

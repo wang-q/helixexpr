@@ -35,13 +35,62 @@ impl<'a> Output<'a> {
         Ok(self.writer.as_mut().unwrap())
     }
 
-    fn file(&mut self, path: &Path) -> io::Result<File> {
-        for src in &self.sources {
-            if path == *src {
-                self.conflict = true;
-                return Err(io::Error::other("Output conflicts with input"));
+    pub fn check_sources(&mut self) -> io::Result<()> {
+        let Some(path) = self.path else { return Ok(()) };
+        if self.sources.contains(&path) {
+            return self.reject();
+        }
+        let target = match path.metadata() {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        #[cfg(unix)]
+        self.check_identity(&target)?;
+        #[cfg(not(unix))]
+        if target.is_file() {
+            let canonical = path.canonicalize()?;
+            for src in &self.sources {
+                if src.canonicalize()? == canonical {
+                    return self.reject();
+                }
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::OpenOptionsExt;
+                    // A read handle also detects aliases of read-only files.
+                    let _read = File::open(path)?;
+                    if let Err(e) =
+                        File::options().access_mode(0).share_mode(6).open(src)
+                    {
+                        if e.raw_os_error() == Some(32) {
+                            return self.reject();
+                        }
+                        return Err(e);
+                    }
+                }
             }
         }
+        Ok(())
+    }
+
+    fn reject(&mut self) -> io::Result<()> {
+        self.conflict = true;
+        Err(io::Error::other("Output conflicts with input"))
+    }
+
+    #[cfg(unix)]
+    fn check_identity(&mut self, target: &std::fs::Metadata) -> io::Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        for src in &self.sources {
+            let input = src.metadata()?;
+            if (target.dev(), target.ino()) == (input.dev(), input.ino()) {
+                return self.reject();
+            }
+        }
+        Ok(())
+    }
+
+    fn file(&mut self, path: &Path) -> io::Result<File> {
         let file = match File::options().write(true).open(path) {
             Ok(f) => f,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -50,13 +99,10 @@ impl<'a> Output<'a> {
             Err(e) => return Err(e),
         };
         let target = file.metadata()?;
+        #[cfg(unix)]
+        self.check_identity(&target)?;
+        #[cfg(not(unix))]
         for src in &self.sources {
-            #[cfg(unix)]
-            let same = {
-                use std::os::unix::fs::MetadataExt;
-                let input = src.metadata()?;
-                (target.dev(), target.ino()) == (input.dev(), input.ino())
-            };
             #[cfg(windows)]
             let same = {
                 use std::os::windows::fs::OpenOptionsExt;

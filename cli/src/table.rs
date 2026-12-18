@@ -12,7 +12,7 @@ pub struct Input {
     pub delim: Option<u8>,
 }
 
-fn write_line(out: &mut impl Write, fields: &[&[u8]]) -> Result<(), String> {
+fn write_line(out: &mut Output, fields: &[&[u8]]) -> Result<(), String> {
     if fields
         .iter()
         .any(|f| f.iter().any(|b| matches!(b, b'\r' | b'\n' | b'\t')))
@@ -21,7 +21,7 @@ fn write_line(out: &mut impl Write, fields: &[&[u8]]) -> Result<(), String> {
     }
     let mut bytes = fields.join(&b'\t');
     bytes.push(b'\n');
-    out.write_all(&bytes).map_err(|e| e.to_string())
+    out.open()?.write_all(&bytes).map_err(|e| e.to_string())
 }
 
 fn unique(names: &[String]) -> Result<(), String> {
@@ -146,7 +146,7 @@ pub fn execute(
                             }
                             unique(&labels)?;
                             write_line(
-                                dest.open()?,
+                                dest,
                                 &labels.iter().map(String::as_bytes).collect::<Vec<_>>(),
                             )?;
                         } else if keep {
@@ -167,10 +167,13 @@ pub fn execute(
                     return Err("Unexpected field count".into());
                 }
                 index += 1;
-                let out = dest.open()?;
+
                 let value = {
                     let mut env = Environment::new(VERSION, |ch, msg| match ch {
-                        Channel::Stdout => out.write_all(msg.as_bytes()),
+                        Channel::Stdout => dest
+                            .open()
+                            .map_err(io::Error::other)?
+                            .write_all(msg.as_bytes()),
                         Channel::Stderr => io::stderr().lock().write_all(msg.as_bytes()),
                     });
                     session
@@ -209,10 +212,13 @@ pub fn execute(
                     }
                     output.extend(rendered.iter().map(String::as_bytes));
                 }
-                write_line(out, &output)
+                write_line(dest, &output)
             };
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
         }
+    }
+    if mutation.is_some() && session.is_none() {
+        return Err("Missing header for mutation target".into());
     }
     dest.open()?.flush().map_err(|e| e.to_string())
 }

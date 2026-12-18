@@ -81,8 +81,8 @@ Use Rust 1.97.1 or newer. The playground build also uses Python 3 and Node.js 22
 
 ```sh
 cargo fmt --all --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked
 rustup target add wasm32-wasip1
 python3 tools/pages.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages

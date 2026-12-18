@@ -18,3 +18,4 @@ test-case = "3.3"
 
 [workspace]
 members = ["cli"]
+default-members = [".", "cli"]

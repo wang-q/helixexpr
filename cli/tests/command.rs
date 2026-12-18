@@ -381,3 +381,97 @@ fn independent_commands_start_fresh() {
         assert_eq!(out.stdout, b"3\n");
     }
 }
+
+#[test]
+fn first_output_validation() {
+    let dir = std::env::temp_dir().join(format!("hxe-first-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let input = dir.join("in");
+    let output = dir.join("out");
+    let i = input.to_str().unwrap();
+    let o = output.to_str().unwrap();
+    std::fs::write(&output, "keep\n").unwrap();
+    for (data, args) in [
+        (
+            "x\ty,z\n1,2\n",
+            vec!["-H", "-d", ",", "--mode", "filter", "-E", "true", i],
+        ),
+        ("", vec!["-H", "--mode", "mutate", "-E", "1 as @missing", i]),
+        ("", vec!["-E", r#"concat("a","\t","b")"#]),
+        (
+            "a,b\tc\n",
+            vec!["-d", ",", "--mode", "filter", "-E", "true", i],
+        ),
+    ] {
+        std::fs::write(&input, data).unwrap();
+        let mut cmd = args;
+        cmd.extend(["-o", o]);
+        let result = run(&cmd);
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert_eq!(std::fs::read(&output).unwrap(), b"keep\n");
+    }
+    assert_eq!(
+        run(&["-o", o, "-E", "print(1); 'bad\\tfield'"])
+            .status
+            .code(),
+        Some(1)
+    );
+    assert_eq!(std::fs::read(&output).unwrap(), b"1\n");
+    assert!(
+        run(&["-o", o, "--mode", "skip-null", "-E", "null"])
+            .status
+            .success()
+    );
+    assert_eq!(std::fs::read(&output).unwrap(), b"");
+    std::fs::remove_file(input).unwrap();
+    std::fs::remove_file(output).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn read_only_aliases() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let dir = std::env::temp_dir().join(format!("hxe-readonly-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let src = dir.join("in");
+    std::fs::write(&src, "1\n").unwrap();
+    std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o444)).unwrap();
+    for hard in [true, false] {
+        let alias = dir.join("out");
+        if hard {
+            std::fs::hard_link(&src, &alias).unwrap()
+        } else {
+            symlink(&src, &alias).unwrap()
+        }
+        let result = run(&[
+            "-E",
+            "@1",
+            src.to_str().unwrap(),
+            "-o",
+            alias.to_str().unwrap(),
+        ]);
+        assert_eq!(result.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("conflicts"));
+        assert_eq!(std::fs::read(&src).unwrap(), b"1\n");
+        std::fs::remove_file(alias).unwrap();
+    }
+    std::fs::remove_file(src).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn help_and_inline_delimiter() {
+    assert_eq!(
+        run(&["--row", "1;2", "-d", ";", "-E", "@1"]).status.code(),
+        Some(2)
+    );
+    let result = run(&["--help-expr"]);
+    assert!(result.status.success());
+    let help = String::from_utf8(result.stdout).unwrap();
+    for token in [
+        "null", "@1", "@__index", "as @", "|", "map(", "print(", "env(", "not",
+    ] {
+        assert!(help.contains(token), "{token}")
+    }
+}
