@@ -268,3 +268,66 @@ fn process_state_and_output_are_host_calls() {
         }
     }
 }
+
+#[test]
+fn explicit_text_conversion() {
+    for (src, want) in [
+        ("str(null)", ""),
+        ("str('null')", "null"),
+        ("str(true)", "true"),
+        ("str(1.5)", "1.5"),
+        ("str(9007199254740993)", "9007199254740993"),
+        ("str(-Inf)", "-Inf"),
+        ("str([])", "[]"),
+        ("str({})", "{}"),
+        (
+            "str({z:null,a:[1,1.0,'1',true,-0.0,Inf,-Inf,NaN]})",
+            r#"{"a":[1,1.0,"1",true,-0.0,Inf,-Inf,NaN],"z":null}"#,
+        ),
+        ("str([null,'null',''])", r#"[null,"null",""]"#),
+        ("'x=' ++ str([1,2])", "x=[1,2]"),
+        ("concat(123,str([]))", "123[]"),
+        ("fmt('%()',str([1,2,3]))", "[1,2,3]"),
+        ("[[1,2],[3]] | map(x=>str(@x)) | join(';')", "[1,2];[3]"),
+    ] {
+        check(src, Text(want.into()));
+    }
+    check("concat([1],[2])", List(vec![Int(1), Int(2)]));
+    for (src, k, token) in [
+        ("str()", Arity, "str"),
+        ("str(1,2)", Arity, "str"),
+        ("'x=' ++ [1]", Type, "++"),
+        ("join([[1]],',')", Type, "join"),
+        ("concat('x=',{a:1})", Type, "concat"),
+        ("fmt('%()',{x:1})", Type, "fmt"),
+    ] {
+        fails(src, k, token);
+    }
+}
+
+#[test]
+fn structured_text_escapes_and_limits() {
+    let p = parse("str(@v)").unwrap().bind(&["v"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        let v = Record(
+            [(
+                "a\"".into(),
+                List(vec![
+                    Text("中😀\n\r\t\\\"\0".into()),
+                    DateTime("2024-01-01T00:00:00Z".parse().unwrap()),
+                ]),
+            )]
+            .into(),
+        );
+        assert_eq!(
+            q.eval(&[v]),
+            Ok(Text(
+                r#"{"a\"":["中😀\n\r\t\\\"\u0000","2024-01-01T00:00:00+00:00"]}"#.into()
+            ))
+        );
+        let e = q
+            .eval(&[List(vec![Text("\0".repeat(180000))])])
+            .unwrap_err();
+        assert_eq!((e.kind, e.span), (Limit, 0..3));
+    }
+}

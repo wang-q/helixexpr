@@ -696,7 +696,7 @@ pub fn builtin_arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
         "replace" => 3..=3,
         "type" | "is_inf" | "is_nan" | "is_finite" | "is_null" | "is_int"
         | "is_float" | "is_numeric" | "is_bool" | "is_string" | "is_list" => 1..=1,
-        "unique" | "char_len" | "wordcount" => 1..=1,
+        "str" | "unique" | "char_len" | "wordcount" => 1..=1,
         "trim" | "lower" | "upper" | "reverse" => 1..=1,
         "fmt" | "concat" => 1..=usize::MAX,
         "zip" => 2..=usize::MAX,

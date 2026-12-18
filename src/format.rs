@@ -105,3 +105,76 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
     out.extend(std::iter::repeat_n(fill, pad - left));
     Ok(out)
 }
+
+// Charge escaped bytes and punctuation before growing the output.
+struct Output<'a> {
+    text: String,
+    budget: &'a mut usize,
+}
+
+impl std::fmt::Write for Output<'_> {
+    fn write_str(&mut self, part: &str) -> std::fmt::Result {
+        *self.budget = self.budget.checked_sub(part.len()).ok_or(std::fmt::Error)?;
+        self.text.push_str(part);
+        Ok(())
+    }
+}
+
+pub(super) fn structured(v: &Value, budget: &mut usize) -> Result<String, Kind> {
+    let mut out = Output {
+        text: String::new(),
+        budget,
+    };
+    out.value(v).map_err(|_| Kind::Limit)?;
+    Ok(out.text)
+}
+
+impl Output<'_> {
+    fn quoted(&mut self, s: &str) -> std::fmt::Result {
+        use std::fmt::Write;
+        self.write_char('"')?;
+        for ch in s.chars() {
+            match ch {
+                '"' | '\\' => write!(self, "\\{ch}")?,
+                '\n' => self.write_str("\\n")?,
+                '\r' => self.write_str("\\r")?,
+                '\t' => self.write_str("\\t")?,
+                c if c.is_control() => write!(self, "\\u{:04x}", c as u32)?,
+                c => self.write_char(c)?,
+            }
+        }
+        self.write_char('"')
+    }
+
+    fn value(&mut self, v: &Value) -> std::fmt::Result {
+        use std::fmt::Write;
+        match v {
+            List(items) => {
+                self.write_char('[')?;
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        self.write_char(',')?;
+                    }
+                    self.value(item)?;
+                }
+                self.write_char(']')
+            }
+            Record(fields) => {
+                self.write_char('{')?;
+                for (i, (key, item)) in fields.iter().enumerate() {
+                    if i > 0 {
+                        self.write_char(',')?;
+                    }
+                    self.quoted(key)?;
+                    self.write_char(':')?;
+                    self.value(item)?;
+                }
+                self.write_char('}')
+            }
+            Text(s) => self.quoted(s),
+            DateTime(d) => self.quoted(&d.to_rfc3339()),
+            Float(n) if n.is_finite() => write!(self, "{n:?}"),
+            _ => write!(self, "{v}"),
+        }
+    }
+}

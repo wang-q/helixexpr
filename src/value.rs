@@ -418,6 +418,14 @@ pub(super) fn apply(
             return super::transform::apply(name, args, budget);
         }
         ("range", _) => return range(args, budget),
+        ("str", [v @ (List(_) | Record(_))]) => {
+            return super::format::structured(v, budget).map(Text);
+        }
+        ("str", [v]) => {
+            let s = output_text(v)?;
+            *budget = budget.checked_sub(s.len()).ok_or(Kind::Limit)?;
+            return Ok(Text(s.into_owned()));
+        }
         (
             "upper" | "lower" | "trim" | "first" | "last" | "sort" | "reverse"
             | "unique" | "flatten" | "join" | "slice" | "nth" | "replace_nth"
