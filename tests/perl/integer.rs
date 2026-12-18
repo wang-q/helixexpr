@@ -23,13 +23,13 @@ fn remainder(src: &str, want: Value) {
     check(src, want);
 }
 
-#[test]
-fn minimum_remainder_overflow() {
-    let src = "(-9223372036854775808)%(-1)";
-    let p = parse(src).unwrap().bind(&[]).unwrap();
+#[test_case(1; "positive unit")]
+#[test_case(-1; "negative unit")]
+fn minimum_remainder(divisor: i64) {
+    check(&format!("(-9223372036854775808)%({divisor})"), Int(0));
+    let p = parse("@x%@y").unwrap().bind(&["x", "y"]).unwrap();
     for q in [&p, &p.optimized()] {
-        let e = q.eval(&[]).unwrap_err();
-        assert_eq!((e.kind, e.span), (helix_expr::Kind::Overflow, 22..23));
+        assert_eq!(q.eval(&[Int(i64::MIN), Int(divisor)]), Ok(Int(0)));
     }
 }
 

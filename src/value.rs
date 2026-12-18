@@ -873,6 +873,7 @@ pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
             "-" => x.checked_sub(*y),
             "*" => x.checked_mul(*y),
             "%" if *y == 0 => return Ok(Float(f64::NAN)),
+            "%" if *y == -1 => Some(0),
             "%" => x.checked_rem(*y),
             _ => unreachable!(),
         }
