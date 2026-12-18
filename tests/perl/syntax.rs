@@ -1,0 +1,37 @@
+use super::*;
+use test_case::test_case;
+#[test_case("-2**2",Int(-4); "unary after exponent")]
+#[test_case("(-2)**2",Int(4); "parenthesized base")]
+#[test_case("2**3**2",Int(512); "right associative")]
+#[test_case("1+2*3",Int(7); "multiply before add")]
+#[test_case("9-4-2",Int(3); "left associative subtraction")]
+#[test_case("2**-2",Float(0.25); "negative exponent")]
+fn precedence(src: &str, want: Value) {
+    check(src, want);
+}
+#[test_case("default(0,7)",Int(7); "zero")]
+#[test_case("default('0',7)",Text("0".into()); "zero text")]
+#[test_case("default(false,7)",Int(7); "false")]
+#[test_case("default([],7)",Int(7); "empty array")]
+#[test_case("default(null,7)",Int(7); "null")]
+#[test_case("default([null],7)",List(vec![Null]); "nonempty array")]
+fn fallback(src: &str, want: Value) {
+    check(src, want);
+}
+#[test_case("{x:null}:x",Null; "explicit null")]
+#[test_case("{x:{y:7}}:x:y",Int(7); "nested field")]
+#[test_case("{半径:2}:半径",Int(2); "unicode key")]
+#[test_case("{a:1,b:2}=={b:2,a:1}",Bool(true); "order independent")]
+#[test_case("{a:1}=={a:1.0}",Bool(true); "mixed numeric equality")]
+fn records(src: &str, want: Value) {
+    check(src, want);
+}
+use helix_expr::Kind::*;
+#[test_case("1<2<3",Syntax,3,4; "chain")]
+#[test_case("{x:1,x:2}",Duplicate,5,6; "duplicate")]
+#[test_case("{x:1}:y",UnknownName,6,7; "absent")]
+#[test_case("{半径:2}:值",UnknownName,11,14; "unicode absent")]
+#[test_case("default(1,int(NaN))",Domain,10,13; "eager fallback")]
+fn errors(src: &str, kind: helix_expr::Kind, start: usize, end: usize) {
+    check_error(src, kind, start..end);
+}

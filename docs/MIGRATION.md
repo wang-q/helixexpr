@@ -392,3 +392,22 @@ HelixLang 的 `crates/expr-check/tests/shared/errors-cases.tsv` 和 `errors-rows
 | op/numconvert.t、op/infnan.t | [带符号零](../tests/perl/zero.rs)的浮点位模式、条件判断和无穷运算 |
 | op/int.t | [整数转换和余数](../tests/perl/integer.rs)的向零截断、符号、整数极值和绑定输入 |
 | op/numconvert.t | [混合精度](../tests/perl/precision.rs)的相邻整数、浮点边界、成员查找、去重与稳定排序 |
+
+### Perl 测试目录复核
+
+按路径和内容关键词筛查 HelixLang 本地 `ref/perl-5.42.0/` 下 2979 个 `.t` 文件，结合现有回归测试选取下表场景。
+筛查范围包括核心测试和随 Perl 分发的模块。计数按 HelixExpr 可独立运行的用例统计，不代表逐条移植了 Perl 断言。
+本轮新增 118 条，连同前面的 177 条共 295 条。每条都检查优化前后结果，错误用例还核对 UTF-8 字节范围。
+
+| 来源与取舍 | 新增 | 对应测试 |
+| --- | ---: | --- |
+| t/op/cmpchain.t、dor.t、hash.t、defined.t 的运算优先级、缺失与空值。按公共规则拒绝连续比较 | 22 | [语法与记录](../tests/perl/syntax.rs) |
+| t/op/exp.t、infnan.t 和 Math-Complex 的实数函数边界。复数超出类型范围 | 12 | [数学函数](../tests/perl/math.rs) |
+| Scalar-List-Utils 的 sum、min、max、reduce、zip、uniq、head-tail。采用显式初值和公共配对规则 | 22 | [列表](../tests/perl/lists.rs) |
+| t/op/length.t、t/re/charset.t、pat.t、reg_fold.t 的字符、锚点和匹配顺序。环视按非法模式验证 | 17 | [Unicode 与正则](../tests/perl/unicode.rs) |
+| Time-Local 和 Time-Piece 的闰年、年内序号、偏移和同一时刻。按 UTC 验证 | 12 | [日期](../tests/perl/dates.rs) |
+| MIME-Base64、Digest-MD5、Digest-SHA 的字节长度、填充、NUL 和 UTF-8。用 Python 标准库独立计算预期，测试运行只需 Rust | 33 | [编码与摘要](../tests/perl/bytes.rs) |
+
+已有的闭包、短路、切片和格式化测试继续沿用。文件、进程、信号、线程、终端和操作系统接口留给宿主。
+Perl 的符号表、上下文、引用别名、原地修改、模块加载、编译器内部结构和 XS 没有对应的公共表达式接口。
+不采用依赖本机时区、语言环境、随机种子或外部网络的结果。摘要测试只覆盖公共库提供的文本接口。
