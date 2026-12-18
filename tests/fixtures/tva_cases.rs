@@ -26,9 +26,9 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("abs(-3.5)", Ok(Float(3.5)));
     check("abs(3.14)", Ok(Float(3.14)));
     check("abs(0.0)", Ok(Float(0.0)));
-    check("abs(null)", Err(Type)); // tva: Ok(Null)
-    check("abs(true)", Err(Type)); // tva: Ok(Int(1))
-    check("abs(false)", Err(Type)); // tva: Ok(Int(0))
+    check("abs(null)", Ok(Null));
+    check("abs(true)", Ok(Int(1)));
+    check("abs(false)", Ok(Int(0)));
     check("round(3.7)", Ok(Int(4)));
     check("round(3.2)", Ok(Int(3)));
     check("round(5.0)", Ok(Int(5)));
@@ -43,18 +43,18 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("min(3, 1, 2)", Ok(Int(1)));
     check("min(3.5, 1.2, 2.8)", Ok(Float(1.2)));
     check("min(42)", Ok(Int(42)));
-    check("min(null)", Err(Type)); // tva: Ok(Null)
-    check("min(null, null)", Err(Type)); // tva: Ok(Null)
-    check("min(true, false)", Err(Type)); // tva: Ok(Int(0))
-    check("min(\"10\", \"5\")", Ok(Text("10".into()))); // tva: Ok(Int(5))
-    check("min(3, 1.5, \"2\")", Err(Type)); // tva: Ok(Float(1.5))
+    check("min(null)", Ok(Null));
+    check("min(null, null)", Ok(Null));
+    check("min(true, false)", Ok(Int(0)));
+    check("min(\"10\", \"5\")", Ok(Int(5)));
+    check("min(3, 1.5, \"2\")", Ok(Float(1.5)));
     check("max(3, 5, 2)", Ok(Int(5)));
     check("max(3.5, 5.2, 2.8)", Ok(Float(5.2)));
     check("max(42)", Ok(Int(42)));
-    check("max(null)", Err(Type)); // tva: Ok(Null)
-    check("max(null, null)", Err(Type)); // tva: Ok(Null)
-    check("max(true, false)", Err(Type)); // tva: Ok(Int(1))
-    check("max(\"10\", \"5\")", Ok(Text("5".into()))); // tva: Ok(Int(10))
+    check("max(null)", Ok(Null));
+    check("max(null, null)", Ok(Null));
+    check("max(true, false)", Ok(Int(1)));
+    check("max(\"10\", \"5\")", Ok(Int(10)));
     check("int(3.7)", Ok(Int(3)));
     check("int(-3.7)", Ok(Int(-3)));
     check("int(42)", Ok(Int(42)));
@@ -85,9 +85,9 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("sqrt(16)", Ok(Float(4.0)));
     check("sqrt(0.0)", Ok(Float(0.0)));
     check("sqrt(1.0)", Ok(Float(1.0)));
-    check("sqrt(true)", Err(Type)); // tva: Ok(Float(1.0))
-    check("sqrt(false)", Err(Type)); // tva: Ok(Float(0.0))
-    check("sqrt(null)", Err(Type)); // tva: Ok(Null)
+    check("sqrt(true)", Ok(Float(1.0)));
+    check("sqrt(false)", Ok(Float(0.0)));
+    check("sqrt(null)", Ok(Null));
     check("sqrt(-4.0)", Err(Domain));
     check("pow(2.0, 3.0)", Ok(Float(8.0)));
     check("pow(2, 10)", Ok(Float(1024.0)));
@@ -118,9 +118,9 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("exp(1.0)", Ok(Float(2.718281828459045)));
     check("exp(null)", Err(Type)); // tva: Ok(Null)
     check("exp(true)", Err(Type)); // tva: Ok(Float(2.718281828459045))
-    check("abs(\"-42\")", Err(Type)); // tva: Ok(Int(42))
-    check("abs(\"-3.14\")", Err(Type)); // tva: Ok(Float(3.14))
-    check("abs(\"0\")", Err(Type)); // tva: Ok(Int(0))
+    check("abs(\"-42\")", Ok(Int(42)));
+    check("abs(\"-3.14\")", Ok(Float(3.14)));
+    check("abs(\"0\")", Ok(Int(0)));
     check("abs(\"abc\")", Err(Type));
     check("int(\"42\")", Ok(Int(42)));
     check("int(\"3.14\")", Ok(Int(3)));
@@ -129,14 +129,14 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("float(\"3.14\")", Ok(Float(3.14)));
     check("float(\"-3.14\")", Ok(Float(-3.14)));
     check("float(\"abc\")", Err(Type));
-    check("ceil(\"3.2\")", Err(Type)); // tva: Ok(Int(4))
+    check("ceil(\"3.2\")", Ok(Int(4)));
     check("ceil(\"abc\")", Err(Type));
-    check("floor(\"3.7\")", Err(Type)); // tva: Ok(Int(3))
+    check("floor(\"3.7\")", Ok(Int(3)));
     check("floor(\"abc\")", Err(Type));
-    check("sqrt(\"16\")", Err(Type)); // tva: Ok(Float(4.0))
+    check("sqrt(\"16\")", Ok(Float(4.0)));
     check("sqrt(\"abc\")", Err(Type));
-    check("round(\"3.7\")", Err(Type)); // tva: Ok(Int(4))
-    check("round(\"3.2\")", Err(Type)); // tva: Ok(Int(3))
+    check("round(\"3.7\")", Ok(Int(4)));
+    check("round(\"3.2\")", Ok(Int(3)));
     check("round(\"abc\")", Err(Type));
 }
 

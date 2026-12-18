@@ -91,34 +91,40 @@ fn text(v: &Value) -> Result<String, Kind> {
     })
 }
 
-fn convert(name: &str, v: &Value) -> Result<Value, Kind> {
-    let x = match v {
-        Null => return Ok(Null),
-        Bool(b) => f64::from(*b),
-        Int(i) if name != "float" => return Ok(Int(*i)),
-        Text(s) if matches!(name, "int" | "float") => {
-            if name == "int" {
-                match s.parse::<i64>() {
-                    Ok(i) => return Ok(Int(i)),
-                    Err(e)
-                        if matches!(
-                            e.kind(),
-                            std::num::IntErrorKind::PosOverflow
-                                | std::num::IntErrorKind::NegOverflow
-                        ) && !s.contains(['.', 'e', 'E']) =>
-                    {
-                        return Err(Kind::Overflow);
-                    }
-                    _ => {}
-                }
+// Scalar table functions accept numeric fields. Keep integer tokens exact.
+fn scalar(v: &Value) -> Result<Value, Kind> {
+    match v {
+        Null | Int(_) => Ok(v.clone()),
+        Bool(b) => Ok(Int(i64::from(*b))),
+        Float(x) => finite(*x),
+        Text(s) => match s.parse::<i64>() {
+            Ok(n) => Ok(Int(n)),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::num::IntErrorKind::PosOverflow
+                        | std::num::IntErrorKind::NegOverflow
+                ) && !s.contains(['.', 'e', 'E']) =>
+            {
+                Err(Kind::Overflow)
             }
-            s.parse::<f64>().map_err(|_| Kind::Type)?
-        }
-        _ => number(v)?,
-    };
-    if !x.is_finite() {
-        return Err(Kind::NonFinite);
+            _ => finite(s.parse().map_err(|_| Kind::Type)?),
+        },
+        _ => Err(Kind::Type),
     }
+}
+
+fn convert(name: &str, v: &Value) -> Result<Value, Kind> {
+    if name == "float"
+        && let Text(s) = v
+    {
+        return finite(s.parse().map_err(|_| Kind::Type)?);
+    }
+    let x = match scalar(v)? {
+        Null => return Ok(Null),
+        Int(i) if name != "float" => return Ok(Int(i)),
+        value => number(&value)?,
+    };
     let rounded = match name {
         "float" => return Ok(Float(x)),
         "ceil" => x.ceil(),
@@ -259,10 +265,23 @@ fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
         }
         return Ok(Int(sum));
     }
-    let mut sum = 0.;
-    for x in items {
-        sum += number(x)?;
+    // Neumaier summation also retains the low bits lost by the i64 to f64 cast.
+    let mut sum = 0.0_f64;
+    let mut correction = 0.0;
+    for item in items {
+        let x = number(item)?;
+        if let Int(n) = item {
+            correction += (i128::from(*n) - x as i128) as f64;
+        }
+        let next = sum + x;
+        correction += if sum.abs() >= x.abs() {
+            (sum - next) + x
+        } else {
+            (x - next) + sum
+        };
+        sum = next;
     }
+    let sum = sum + correction;
     finite(if name == "mean" {
         sum / items.len() as f64
     } else {
@@ -361,12 +380,19 @@ pub(super) fn apply(
         ("list", _) => return Ok(List(values)),
         ("not", [Bool(b)]) => return Ok(Bool(!b)),
         ("+", [v @ (Int(_) | Float(_))]) => return Ok(v.clone()),
-        ("abs", [Int(n)]) => return n.checked_abs().map(Int).ok_or(Kind::Overflow),
+        ("abs", [v]) => {
+            return match scalar(v)? {
+                Null => Ok(Null),
+                Int(n) => n.checked_abs().map(Int).ok_or(Kind::Overflow),
+                Float(n) => Ok(Float(n.abs())),
+                _ => unreachable!(),
+            };
+        }
         ("-", [Int(n)]) => return n.checked_neg().map(Int).ok_or(Kind::Overflow),
         ("-", [Float(n)]) => return Ok(Float(-n)),
-        ("abs", [Float(n)]) => return Ok(Float(n.abs())),
+        ("sqrt", [Null]) => return Ok(Null),
         ("sqrt", [v]) => {
-            let n = number(v)?;
+            let n = number(&scalar(v)?)?;
             return if n < 0.0 {
                 Err(Kind::Domain)
             } else {
@@ -572,7 +598,26 @@ pub(super) fn apply(
         ("sum" | "mean" | "min" | "max", [List(items)]) => {
             return aggregate(name, items);
         }
-        ("min" | "max", items) if items.len() != 2 => return aggregate(name, items),
+        ("min" | "max", _) => {
+            let mut best = Null;
+            for item in args {
+                let value = scalar(item)?;
+                if value == Null {
+                    continue;
+                }
+                if best == Null || compare(&value, &best)?.is_lt() == (name == "min") {
+                    best = value;
+                }
+            }
+            if let Float(x) = best
+                && x.fract() == 0.0
+                && x >= i64::MIN as f64
+                && x < -(i64::MIN as f64)
+            {
+                return Ok(Int(x as i64));
+            }
+            return Ok(best);
+        }
         ("sort", [List(_)]) => {
             let List(mut list) = values.pop().unwrap() else {
                 unreachable!()
@@ -601,14 +646,6 @@ pub(super) fn apply(
         ">" => return Ok(Bool(compare(a, b)?.is_gt())),
         "<=" => return Ok(Bool(compare(a, b)?.is_le())),
         ">=" => return Ok(Bool(compare(a, b)?.is_ge())),
-        "max" | "min" => {
-            return Ok(if compare(a, b)?.is_lt() == (name == "min") {
-                a
-            } else {
-                b
-            }
-            .clone());
-        }
         _ => {}
     }
     if let (Int(x), Int(y)) = (a, b)

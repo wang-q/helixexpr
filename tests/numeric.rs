@@ -90,3 +90,70 @@ fn long_expression() {
         Ok(Int(1))
     );
 }
+
+#[test]
+fn table_numbers_keep_integer_digits() {
+    for (src, expected) in [
+        ("min('10','5')", Int(5)),
+        ("min(null,'5.0',true)", Int(1)),
+        ("max(null,2.0)", Int(2)),
+        (
+            "max('9007199254740993',9007199254740992.0)",
+            Int(9007199254740993),
+        ),
+        (
+            "min(-9007199254740992.0,'-9007199254740993')",
+            Int(-9007199254740993),
+        ),
+        (
+            "max(9223372036854775807,9223372036854775808.0)",
+            Float(9223372036854775808.0),
+        ),
+        ("abs('-9223372036854775807')", Int(i64::MAX)),
+        ("round('9007199254740993')", Int(9007199254740993)),
+        ("sum([9007199254740993,0.5,-9007199254740992])", Float(1.5)),
+        ("mean([9007199254740993,0.5,-9007199254740992])", Float(0.5)),
+        ("sum([1e20,1.0,-1e20])", Float(1.0)),
+    ] {
+        let p = parse(src).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]), Ok(expected.clone()), "{src}");
+        }
+    }
+    for (src, kind) in [
+        ("abs('-9223372036854775808')", Overflow),
+        ("ceil('9223372036854775808')", Overflow),
+        ("max('NaN',1)", NonFinite),
+        ("min('abc','def')", Type),
+        ("min(1,[2])", Type),
+    ] {
+        let p = parse(src).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(
+                q.eval(&[]),
+                Err(Error {
+                    kind,
+                    span: 0..src.find('(').unwrap()
+                }),
+                "{src}"
+            );
+        }
+    }
+}
+
+#[test]
+fn adjacent_table_positions_survive_binding() {
+    let p = parse("[max(@a,@b), @a > @b, sum([@a,0.5,-@b])]")
+        .unwrap()
+        .bind(&["a", "b"])
+        .unwrap();
+    let a = 9007199254740993;
+    for q in [&p, &p.optimized()] {
+        for b in [Int(a - 1), Float((a - 1) as f64)] {
+            assert_eq!(
+                q.eval(&[Int(a), b]),
+                Ok(List(vec![Int(a), Bool(true), Float(1.5)]))
+            );
+        }
+    }
+}
