@@ -77,18 +77,19 @@ fn field_text(value: &Value) -> Result<String, String> {
 fn run() -> Result<(), (u8, String)> {
     use clap::{Arg, ArgAction, ArgGroup, Command};
     let mut cmd=Command::new("hxe").version(VERSION)
- .about("Evaluate a trusted expression once or per record. Use - for stdin.")
+ .about("Evaluate a trusted expression once or per record. Use stdin for standard input.")
  .after_long_help("Examples:\n  hxe -E '2 + 3'\n  hxe -HaE '@price * @qty as @total' sales.tsv")
  .arg(Arg::new("expr").short('E').long("expr").allow_hyphen_values(true).help("Evaluate an expression"))
  .arg(Arg::new("script").short('F').long("expr-file").value_parser(clap::value_parser!(PathBuf)).help("Read a UTF-8 script"))
  .arg(Arg::new("syntax").long("help-expr").action(ArgAction::SetTrue).exclusive(true).help("Show expression syntax"))
- .group(ArgGroup::new("source").args(["expr","script","syntax"]).required(true).multiple(false))
- .arg(Arg::new("files").num_args(0..).help("Input files in order"))
+ .group(ArgGroup::new("source").args(["expr","script","syntax"]).multiple(false))
+ .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","header","delimiter","dest","output-mode"]).help("Check syntax and function arity without running"))
+ .arg(Arg::new("files").num_args(0..).help("Script when -E/-F is absent, then data files (.gz supported) or stdin"))
  .arg(Arg::new("header").short('H').long("header").action(ArgAction::SetTrue).requires("files").help("Read column names from each file"))
  .arg(Arg::new("delimiter").short('d').long("delimiter").requires("files").help("ASCII field separator (default TAB)"))
- .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).conflicts_with_all(["files","header","delimiter"]).help("Comma-separated inline row (repeatable)"))
+ .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).conflicts_with_all(["header","delimiter"]).help("Comma-separated inline row (repeatable)"))
  .arg(Arg::new("names").short('n').long("colnames").requires("row").help("Comma-separated inline column names"))
- .arg(Arg::new("dest").short('o').long("outfile").value_parser(clap::value_parser!(PathBuf)).help("Write results and print output to this file"))
+ .arg(Arg::new("dest").short('o').long("outfile").value_parser(clap::value_parser!(PathBuf)).help("Write results and print output here (default stdout)"))
  .arg(Arg::new("mode").short('m').long("mode").value_parser(["eval","filter","extend","mutate","skip-null"]).help("Output mode (default eval)"))
  .group(ArgGroup::new("output-mode").args(["mode","filter","extend","mutate","skip-null"]).multiple(false));
     let switches = [
@@ -126,32 +127,64 @@ fn run() -> Result<(), (u8, String)> {
         Some(d) if d.len() == 1 && d != "\r" && d != "\n" => Some(d.as_bytes()[0]),
         _ => return Err((2, "Expected one ASCII delimiter other than CR or LF".into())),
     };
-    let input = table::Input {
+    let mut input = table::Input {
         files: m.remove_many("files").into_iter().flatten().collect(),
         rows: m.remove_many("row").into_iter().flatten().collect(),
         names: m.remove_one("names"),
         header: m.get_flag("header"),
         delim,
     };
+    let mut script = m.remove_one::<PathBuf>("script");
+    if script.is_none() && !m.contains_id("expr") {
+        if input.files.is_empty() {
+            return Err((2, "Expected an expression or script".into()));
+        }
+        script = Some(input.files.remove(0).into());
+    }
+    if script
+        .as_ref()
+        .is_some_and(|p| p.as_os_str() == "-" || p.as_os_str() == "stdin")
+    {
+        return Err((2, "Expected a script file, not stdin".into()));
+    }
+    if !input.files.is_empty() && (!input.rows.is_empty() || m.get_flag("check")) {
+        return Err((2, "Unexpected data files with --row or --check".into()));
+    }
+    for file in &mut input.files {
+        if file == "-" {
+            *file = "stdin".into()
+        }
+    }
     let single = input.files.is_empty() && input.rows.is_empty();
-    if single && !matches!(mode.as_str(), "eval" | "skip-null") {
+    if single
+        && (input.header
+            || input.delim.is_some()
+            || !matches!(mode.as_str(), "eval" | "skip-null"))
+    {
         return Err((2, format!("{mode} requires input")));
     }
-    if input.files.iter().filter(|s| *s == "-").count() > 1 {
+    if input.files.iter().filter(|s| *s == "stdin").count() > 1 {
         return Err((2, "Repeated stdin".into()));
     }
-    let script = m.remove_one::<PathBuf>("script");
-    let dest = m.remove_one::<PathBuf>("dest");
+
+    let dest = m
+        .remove_one::<PathBuf>("dest")
+        .filter(|p| p.as_os_str() != "stdout" && p.as_os_str() != "-");
     let text = if let Some(path) = &script {
         std::fs::read_to_string(path)
             .map_err(|e| (1, format!("{}: {e}", path.display())))?
     } else {
         m.remove_one::<String>("expr").unwrap()
     };
+    if m.get_flag("check") {
+        return parse_with_registry(&text, standard::arity)
+            .map(|_| ())
+            .map_err(|e| (1, diagnostic(e)));
+    }
     let sources = input
         .files
         .iter()
-        .filter(|s| *s != "-")
+        .filter(|s| *s != "stdin")
         .map(Path::new)
         .chain(script.as_deref())
         .collect();

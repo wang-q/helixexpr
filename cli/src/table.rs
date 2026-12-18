@@ -68,10 +68,16 @@ pub fn execute(
     for file in files {
         let stream: Box<dyn Read> = if inline {
             Box::new(io::empty())
-        } else if file == "-" {
+        } else if file == "stdin" {
             Box::new(io::stdin())
         } else {
-            Box::new(std::fs::File::open(&file).map_err(|e| format!("{file}: {e}"))?)
+            let reader =
+                std::fs::File::open(&file).map_err(|e| format!("{file}: {e}"))?;
+            if file.ends_with(".gz") {
+                Box::new(flate2::read::MultiGzDecoder::new(reader))
+            } else {
+                Box::new(reader)
+            }
         };
         let mut reader = TsvReader::new(stream);
         let mut width = None;

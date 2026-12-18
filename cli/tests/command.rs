@@ -510,3 +510,88 @@ fn exclusive_modes() {
     let out = run(&["-faE", "true", "-"]);
     assert!(String::from_utf8_lossy(&out.stderr).contains("cannot be used"));
 }
+
+#[test]
+fn stream_names() {
+    assert_eq!(
+        piped(&["-E", "@__file", "-o", "stdout"], b"1\n").stdout,
+        b"stdin\n"
+    );
+    assert_eq!(run(&["-E", "1", "stdin", "-"]).status.code(), Some(2));
+    let d = std::env::temp_dir().join(format!("streams-{}", std::process::id()));
+    std::fs::create_dir(&d).unwrap();
+    std::fs::write(d.join("stdin"), "7\n").unwrap();
+    std::fs::write(d.join("p.hxe"), "@1*2").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .current_dir(&d)
+        .args(["p.hxe", "./stdin", "-o", "./stdout"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(std::fs::read(d.join("stdout")).unwrap(), b"14\n");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn check_only() {
+    for (args, code) in [
+        (vec!["-c", "-E", "print(@missing)"], 0),
+        (vec!["-c", "-E", "version(1)"], 1),
+        (vec!["-c", "-E", "1", "stdin"], 2),
+        (vec!["-c", "-E", "1", "-s"], 2),
+        (vec!["-c"], 2),
+    ] {
+        let out = run(&args);
+        assert_eq!(out.status.code(), Some(code));
+        assert!(out.stdout.is_empty());
+    }
+}
+
+#[test]
+fn explicit_stream_and_script() {
+    let d = std::env::temp_dir().join(format!("hxe-source-{}", std::process::id()));
+    std::fs::create_dir(&d).unwrap();
+    let p = d.join("price.hxe");
+    std::fs::write(&p, "@price * @qty").unwrap();
+    let file = p.to_str().unwrap();
+    assert_eq!(
+        run(&["-n", "price,qty", "-r", "12,3", "--", file]).stdout,
+        b"36\n"
+    );
+    assert_eq!(run(&["-c", file]).status.code(), Some(0));
+    assert_eq!(run(&["-o", file, file]).status.code(), Some(2));
+    assert_eq!(std::fs::read(&p).unwrap(), b"@price * @qty");
+    std::fs::remove_file(p).unwrap();
+    std::fs::remove_dir(d).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(["-E", "@__file", "stdin", "-o", "stdout"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut child = result;
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), b"1\n").unwrap();
+    assert_eq!(child.wait_with_output().unwrap().stdout, b"stdin\n");
+}
+
+#[test]
+fn compressed_members() {
+    use std::io::Write;
+    let path = std::env::temp_dir().join(format!("hxe-{}.tsv.gz", std::process::id()));
+    let mut data = vec![];
+    for bytes in [b"x\n12".as_slice(), b"3\n4\n"] {
+        let mut encoder =
+            flate2::write::GzEncoder::new(&mut data, flate2::Compression::fast());
+        encoder.write_all(bytes).unwrap();
+        encoder.finish().unwrap();
+    }
+    std::fs::write(&path, &data).unwrap();
+    let args = ["-HE", "@x", path.to_str().unwrap()];
+    let out = run(&args);
+    assert_eq!(out.stdout, b"x\n123\n4\n");
+    assert!(out.status.success());
+    data.pop();
+    std::fs::write(&path, &data).unwrap();
+    assert_eq!(run(&args).status.code(), Some(1));
+    std::fs::remove_file(path).unwrap();
+}
