@@ -1,9 +1,12 @@
 #![forbid(unsafe_code)]
+mod output;
 mod table;
 use helix_expr::{
     Error, Value, parse_with_registry,
     standard::{self, Channel, Environment},
 };
+use output::Output;
+use std::path::{Path, PathBuf};
 use std::{
     io::{self, Write},
     process::ExitCode,
@@ -11,6 +14,7 @@ use std::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const HELP: &str = "Usage: hxe (-E EXPR | -F FILE) [--mode eval|skip-null|filter|extend|mutate] [FILE ...]
+  -o, --outfile    Write results and print output to FILE
   -H, --header     Read column names from each file
   -d, --delimiter  Input separator (default TAB)
   --row ROW        Inline comma-separated row (repeatable)
@@ -29,11 +33,11 @@ fn diagnostic(error: Error) -> String {
     )
 }
 
-fn evaluate(source: &str, skip: bool) -> Result<(), String> {
+fn evaluate(source: &str, skip: bool, output: &mut Output<'_>) -> Result<(), String> {
     let program = parse_with_registry(source, standard::arity)
         .and_then(|expr| expr.bind(&[]))
         .map_err(diagnostic)?;
-    let mut out = io::stdout().lock();
+    let out = output.open()?;
     let result = {
         let mut env = Environment::new(VERSION, |channel, line| match channel {
             Channel::Stdout => out.write_all(line.as_bytes()),
@@ -71,6 +75,7 @@ fn run() -> Result<(), (u8, String)> {
     let mut args = std::env::args_os().skip(1);
     let count = args.len();
     let mut source = None;
+    let mut dest = None;
     let mut input = table::Input::default();
     let mut mode = None;
     let mut positional = false;
@@ -92,6 +97,9 @@ fn run() -> Result<(), (u8, String)> {
                 };
                 return writeln!(io::stdout().lock(), "{text}")
                     .map_err(|e| (1, e.to_string()));
+            }
+            "-o" | "--outfile" if dest.is_none() => {
+                dest = Some(PathBuf::from(args.next().ok_or_else(usage)?))
             }
             "-E" | "--expr" | "-F" | "--expr-file" if source.is_none() => {
                 source = Some((
@@ -144,6 +152,7 @@ fn run() -> Result<(), (u8, String)> {
         return Err(usage());
     }
     let (file, arg) = source.ok_or_else(usage)?;
+    let script = file.then(|| PathBuf::from(&arg));
     let text = if file {
         std::fs::read_to_string(&arg)
             .map_err(|e| (1, format!("{}: {e}", arg.to_string_lossy())))?
@@ -151,12 +160,20 @@ fn run() -> Result<(), (u8, String)> {
         arg.into_string()
             .map_err(|_| (2, "Expected UTF-8 expression".into()))?
     };
-    if single {
-        evaluate(&text, mode == "skip-null")
+    let sources = input
+        .files
+        .iter()
+        .filter(|s| *s != "-")
+        .map(Path::new)
+        .chain(script.as_deref())
+        .collect();
+    let mut output = Output::new(dest.as_deref(), sources);
+    let result = if single {
+        evaluate(&text, mode == "skip-null", &mut output)
     } else {
-        table::execute(input, &text, mode)
-    }
-    .map_err(|e| (1, e))
+        table::execute(&input, &text, mode, &mut output)
+    };
+    result.map_err(|e| (if output.conflict { 2 } else { 1 }, e))
 }
 
 fn main() -> ExitCode {

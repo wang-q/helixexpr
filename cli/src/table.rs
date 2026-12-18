@@ -31,11 +31,16 @@ fn unique(names: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn execute(input: Input, source: &str, mode: &str) -> Result<(), String> {
+pub fn execute(
+    input: &Input,
+    source: &str,
+    mode: &str,
+    dest: &mut Output,
+) -> Result<(), String> {
     let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
     let tree = ast::parse(source).map_err(diagnostic)?;
     let mut session: Option<Session> = None;
-    let mut out = io::stdout().lock();
+
     let mut index = 0;
     let mut first: Vec<String> = vec![];
     let mut expected = None;
@@ -43,7 +48,7 @@ pub fn execute(input: Input, source: &str, mode: &str) -> Result<(), String> {
     let files = if inline {
         vec!["<inline>".to_string()]
     } else {
-        input.files
+        input.files.clone()
     };
     for file in files {
         let stream: Box<dyn Read> = if inline {
@@ -128,7 +133,7 @@ pub fn execute(input: Input, source: &str, mode: &str) -> Result<(), String> {
                             }
                             unique(&labels)?;
                             write_line(
-                                &mut out,
+                                dest.open()?,
                                 &labels.iter().map(String::as_bytes).collect::<Vec<_>>(),
                             )?;
                         } else if keep {
@@ -149,6 +154,7 @@ pub fn execute(input: Input, source: &str, mode: &str) -> Result<(), String> {
                     return Err("Unexpected field count".into());
                 }
                 index += 1;
+                let out = dest.open()?;
                 let value = {
                     let mut env = Environment::new(VERSION, |ch, msg| match ch {
                         Channel::Stdout => out.write_all(msg.as_bytes()),
@@ -190,10 +196,10 @@ pub fn execute(input: Input, source: &str, mode: &str) -> Result<(), String> {
                     }
                     output.extend(rendered.iter().map(String::as_bytes));
                 }
-                write_line(&mut out, &output)
+                write_line(out, &output)
             };
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
         }
     }
-    out.flush().map_err(|e| e.to_string())
+    dest.open()?.flush().map_err(|e| e.to_string())
 }

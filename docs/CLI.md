@@ -12,7 +12,7 @@ printf '%s\n' '2 as @x; @x * 3' > target/example.hxe
 cargo run --locked -p hxe -- -F target/example.hxe
 ```
 
-支持单次求值、标准环境、内联行、标准输入、多文件、表头和五种输出模式。当前写标准输出，-o 尚未实现。以下命令保留第二行。
+支持单次求值、标准环境、内联行、标准输入、多文件、表头和五种输出模式。默认写标准输出，使用 `-o 文件名` 将结果和 print 一起写入文件。以下命令保留第二行。
 
 ```sh
 printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- --mode filter -E '@2 > 5' -
@@ -131,3 +131,5 @@ TVA 的全局 --help-expr 对应语言帮助。原生 filter、select 等命令�
 | 参数与文件保护 | CLI 新增用例 | 断言退出码 0、1、2，检查无输入模式、CR/LF 分隔符、输出与脚本或第二个文件重合及链接别名，核对原文件字节 |
 | 输出边界 | CLI 新增用例 | 检查布尔文本、重复生成列名、追加列冲突、原始字段含制表符时无半行输出，以及多行累计超过预算仍成功、单次超限失败 |
 | 示例与格式 | cli_expr_fmt.rs、cli_expr_docs.rs、cli_expr_docs_functions.rs、cli_expr_docs_rosetta.rs | 逐例核对新语法、数值显示、标准输出和退出状态，迁移差异关联到语言规则 |
+
+首批进程回归已迁入 `cli/tests/command.rs`。保留 cli_expr.rs 的五条基础运算和一条按列名计算用例，以及 cli_expr_global_var.rs 中的累计加法、乘法。使用长选项传入内联记录，按完整输出字节断言。

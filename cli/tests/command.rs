@@ -153,3 +153,128 @@ fn stdin_keeps_unreferenced_bytes() {
     assert!(out.status.success());
     assert_eq!(out.stdout, b"\xff\t007\n");
 }
+
+#[test]
+fn outfile_protects_sources_and_preserves_output_order() {
+    let dir = std::env::temp_dir().join(format!("hxe-output-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let script = dir.join("script");
+    let data = dir.join("data");
+    let alias = dir.join("alias");
+    let output = dir.join("out");
+    std::fs::write(&script, "print(1); eprint(2); 3").unwrap();
+    std::fs::write(&data, "007\n").unwrap();
+    std::fs::hard_link(&data, &alias).unwrap();
+    let path = |p: &std::path::PathBuf| p.to_str().unwrap().to_owned();
+    let (s, d, a, o) = (path(&script), path(&data), path(&alias), path(&output));
+    for args in [vec!["-F", &s, "-o", &s], vec!["-E", "1", &s, &d, "-o", &a]] {
+        assert_eq!(run(&args).status.code(), Some(2));
+    }
+    assert_eq!(std::fs::read(&data).unwrap(), b"007\n");
+    let result = run(&["-F", &s, "--outfile", &o]);
+    assert!(result.status.success());
+    assert_eq!(result.stdout, b"");
+    assert_eq!(result.stderr, b"2\n");
+    for args in [
+        vec!["-E", "(", "-o", &o],
+        vec!["-E", "@missing", &d, "-o", &o],
+    ] {
+        assert_eq!(run(&args).status.code(), Some(1));
+        assert_eq!(std::fs::read(&output).unwrap(), b"1\n3\n");
+    }
+    assert!(run(&["-E", "@1", &d, "-o", &o]).status.success());
+    assert_eq!(std::fs::read(&output).unwrap(), b"7\n");
+    std::fs::write(&data, "").unwrap();
+    assert!(run(&["-E", "1", &d, "-o", &o]).status.success());
+    assert_eq!(std::fs::read(&output).unwrap(), b"");
+    for p in [script, data, alias, output] {
+        std::fs::remove_file(p).unwrap();
+    }
+    std::fs::remove_dir(dir).unwrap();
+}
+
+macro_rules! expr_case {
+ ($name:ident,$expr:literal,$expected:literal $(,$arg:literal)*)=>{
+ #[test]
+ fn $name(){
+ let out=run(&["-E",$expr $(,$arg)*]);
+ assert!(out.status.success(),"{out:?}");
+ assert_eq!(out.stdout,$expected.as_bytes());
+ }
+ }
+}
+expr_case!(simple_arithmetic, "10 + 20", "30\n");
+expr_case!(numeric_function, "abs(-5)", "5\n");
+expr_case!(min_function, "min(10, 5, 3)", "3\n");
+expr_case!(power_operator, "2 ** 10", "1024\n");
+expr_case!(modulo_operator, "10 % 3", "1\n");
+expr_case!(
+    test_expr_with_colnames_and_row,
+    "@price * @qty",
+    "200\n",
+    "--colnames",
+    "price,qty",
+    "--row",
+    "100,2"
+);
+expr_case!(
+    accumulator_sum,
+    "default(@__sum, 0) + @value as @__sum",
+    "10\n30\n60\n",
+    "--colnames",
+    "value",
+    "--row",
+    "10",
+    "--row",
+    "20",
+    "--row",
+    "30"
+);
+expr_case!(
+    accumulator_product,
+    "default(@__total, 1) * @value as @__total",
+    "5\n15\n30\n",
+    "--colnames",
+    "value",
+    "--row",
+    "5",
+    "--row",
+    "3",
+    "--row",
+    "2"
+);
+
+#[cfg(unix)]
+#[test]
+fn symlink_conflict() {
+    let dir = std::env::temp_dir().join(format!("hxe-link-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let data = dir.join("input");
+    let link = dir.join("output");
+    std::fs::write(&data, b"42\n").unwrap();
+    std::os::unix::fs::symlink(&data, &link).unwrap();
+    assert_eq!(
+        run(&[
+            "-E",
+            "@1",
+            data.to_str().unwrap(),
+            "-o",
+            link.to_str().unwrap()
+        ])
+        .status
+        .code(),
+        Some(2)
+    );
+    assert_eq!(std::fs::read(&data).unwrap(), b"42\n");
+    std::fs::remove_file(link).unwrap();
+    std::fs::remove_file(data).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn write_failure() {
+    let out = run(&["-E", "1", "-o", "/dev/full"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!out.stderr.is_empty());
+}
