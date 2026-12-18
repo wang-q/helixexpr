@@ -384,3 +384,28 @@ fn template_scope_and_alignment() {
         );
     }
 }
+
+#[test]
+fn pipeline_scope_and_static_call_checks() {
+    check("[1,2] | join(',')", Text("1,2".into()));
+    check("'abc' | first([_.upper()])", Text("ABC".into()));
+    check("10 | max(2 | pow(_,_))", Int(10));
+    check("2 | pow(3 | max(_,4),_)", Float(16.));
+    check("if(true,1,int('bad'))", Int(1));
+    fails("int('bad') | if(true,1,_)", Type, "int");
+    fails("if(true,1,@missing)", UnknownName, "@missing");
+    fails("if(true,1,missing())", UnknownName, "missing");
+    fails("if(true,1,2 + )", Syntax, ")");
+    for (source, name) in [
+        ("1 | pow(2,3)", "pow"),
+        ("truncate('abc',1,'!','?')", "truncate"),
+        ("[1,2].slice(0,1,2)", "slice"),
+        ("'ab' | regex_extract('(a)',1,2)", "regex_extract"),
+        ("if(true,1,map([],(a,b)=>@a))", "map"),
+        ("map(null,(a,b)=>@a)", "map"),
+        ("(x=>@x) as @f; null | reduce(0,@f)", "reduce"),
+        ("if(true,1,abs(1,2))", "abs"),
+    ] {
+        fails(source, Arity, name);
+    }
+}

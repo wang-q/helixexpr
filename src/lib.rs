@@ -487,12 +487,9 @@ fn evaluate(
                 _ => return Err(t.error(Kind::Type)),
             };
             let mut acc = arg(1)?;
-            let Node::Lambda(slot, n, body) = terms[args[2]].node else {
+            let Node::Lambda(slot, _, body) = terms[args[2]].node else {
                 return Err(t.error(Kind::Type));
             };
-            if n != 2 {
-                return Err(t.error(Kind::Arity));
-            }
             for item in items {
                 slots[slot] = Cow::Owned(acc);
                 slots[slot + 1] = Cow::Owned(item);
@@ -507,12 +504,9 @@ fn evaluate(
                 Null => return Ok(Null),
                 _ => return Err(t.error(Kind::Type)),
             };
-            let Node::Lambda(slot, n, body) = terms[args[1]].node else {
+            let Node::Lambda(slot, _, body) = terms[args[1]].node else {
                 return Err(t.error(Kind::Type));
             };
-            if n != 1 {
-                return Err(t.error(Kind::Arity));
-            }
             let mut out = Vec::new();
             let mut keyed: Vec<(Value, Value)> = Vec::new();
             let mut rejected = Vec::new();

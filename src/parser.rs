@@ -396,6 +396,22 @@ impl<'s> Reader<'s, '_> {
                 span,
             });
         }
+        // Check known callbacks before short-circuiting or null propagation.
+        let callback = match name {
+            "reduce" => Some((args[2], 2)),
+            "map" | "filter" | "sort_by" | "partition" | "take_while"
+            | "filter_index" | "flat_map" => Some((args[1], 1)),
+            _ => None,
+        };
+        if let Some((id, expected)) = callback
+            && let Node::Lambda(_, actual, _) = self.expr.terms[id].node
+            && actual != expected
+        {
+            return Err(Error {
+                kind: Kind::Arity,
+                span,
+            });
+        }
         if name == "fmt"
             && let Node::Literal(Value::Text(template)) = &self.expr.terms[args[0]].node
             && template.contains('@')

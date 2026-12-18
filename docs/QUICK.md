@@ -9,6 +9,9 @@
 | `42 + 3.14` | Float | `45.14` |
 | `"hello" \| upper()` | Text | `"HELLO"` |
 | `10 + 20` | Int | `30` |
+| `"abc" \| first([_.upper()])` | Text | `"ABC"` |
+| `10 \| max(2 \| pow(_,_))` | Int | `10` |
+| `if(true,1,int("bad"))` | Int | `1` |
 
 ## Formatting
 

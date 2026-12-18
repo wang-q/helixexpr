@@ -19,6 +19,19 @@ fn standard_calls_are_lazy_and_ordered() {
             vec![(Stderr, "中\n"), (Stdout, "中  [1,2]\n")],
         ),
         ("if(false,eprint(1),version())", Text("test".into()), vec![]),
+        ("print(3) | pow(_,_)", Float(27.), vec![(Stdout, "3\n")]),
+        (
+            "print(1).max(print(2),print(3))",
+            Int(3),
+            vec![(Stdout, "1\n"), (Stdout, "2\n"), (Stdout, "3\n")],
+        ),
+        (
+            "print(3) | if(true,print(1),_)",
+            Int(1),
+            vec![(Stdout, "3\n"), (Stdout, "1\n")],
+        ),
+        ("if(true,1,print(2))", Int(1), vec![]),
+        ("true or print(1)", Bool(true), vec![]),
         ("false and print(1)", Bool(false), vec![]),
         ("print(null)", Null, vec![(Stdout, "\n")]),
     ] {
@@ -124,5 +137,26 @@ fn row_inputs_and_custom_clock() {
             lines,
             "4 2024-02-29T00:00:00+00:00\n6 2024-02-29T00:00:00+00:00\n"
         );
+    }
+}
+
+#[test]
+fn first_error_stops_argument_evaluation() {
+    let src = "max(print('中'),int('bad'),print(3))";
+    let p = parse_with_registry(src, standard::arity)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for q in [&p, &p.optimized()] {
+        let mut seen = vec![];
+        let error = q
+            .eval_with(&[], &mut |_, args| {
+                seen.push(args[0].clone());
+                Ok(args[0].clone())
+            })
+            .unwrap_err();
+        let start = src.find(",int(").unwrap() + 1;
+        assert_eq!((error.kind, error.span), (Kind::Type, start..start + 3));
+        assert_eq!(seen, [Text("中".into())]);
     }
 }
