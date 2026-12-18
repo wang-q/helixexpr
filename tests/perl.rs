@@ -13,6 +13,8 @@ fn check(src: &str, expected: Value) {
 }
 #[path = "perl/arrays.rs"]
 mod arrays;
+#[path = "perl/closures.rs"]
+mod closures;
 #[path = "perl/format.rs"]
 mod format;
 #[path = "perl/logic.rs"]
