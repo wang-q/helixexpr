@@ -13,12 +13,17 @@ fn tva_regressions() {
             result
         });
         if let Err(e) = &actual {
-            let token = &source[e.span.clone()];
-            match e.kind {
-                Kind::Syntax => assert_eq!(token, ")", "{source}"),
-                Kind::Arity if source == "concat()" => assert_eq!(token, "concat"),
-                _ => assert!(!token.is_empty(), "{source}"),
-            }
+            let token = match (e.kind, source.split_once('(')) {
+                (Kind::Syntax, _) => ")",
+                (_, _) if source.starts_with("strftime(x=>") => "x",
+                (_, Some((function, _))) => function,
+                _ => source
+                    .split_whitespace()
+                    .find(|s| matches!(*s, "/" | "%" | "<" | ">" | "++"))
+                    .unwrap(),
+            };
+            let start = source.find(token).unwrap();
+            assert_eq!(e.span, start..start + token.len(), "{source}");
         }
         let result = actual.map_err(|e| e.kind);
         if let (Ok(Float(a)), Ok(Float(b))) = (&result, &expected) {
@@ -27,5 +32,5 @@ fn tva_regressions() {
             assert_eq!(result, expected, "{source}");
         }
     });
-    assert_eq!(count, 388);
+    assert_eq!(count, 502);
 }

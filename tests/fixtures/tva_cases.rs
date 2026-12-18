@@ -13,6 +13,10 @@ pub fn run(mut check: impl FnMut(&str, Result<Value, Kind>)) {
     lists(&mut check);
     runtime(&mut check);
     values(&mut check);
+    hashes(&mut check);
+    regex(&mut check);
+    dates(&mut check);
+    logical(&mut check);
 }
 
 fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
@@ -448,4 +452,246 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("if(is_float(null),null,null)", Ok(Null));
     check("if([],true,false)", Err(Type)); // tva: Ok(Bool(false))
     check("if([1],true,false)", Err(Type)); // tva: Ok(Bool(true))
+}
+
+fn hashes(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    for (source, output) in [
+        ("md5('hello')", "5d41402abc4b2a76b9719d911017c592"),
+        ("md5('')", "d41d8cd98f00b204e9800998ecf8427e"),
+        (
+            "md5('The quick brown fox jumps over the lazy dog')",
+            "9e107d9d372bb6826bd81d3542a419d6",
+        ),
+        ("md5('你好世界')", "65396ee4aad0b4f17aacd1c6112ee364"),
+        (
+            "sha256('hello')",
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        ),
+        (
+            "sha256('')",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        ),
+        (
+            "sha256('The quick brown fox jumps over the lazy dog')",
+            "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592",
+        ),
+        ("base64('hello')", "aGVsbG8="),
+        ("base64('')", ""),
+        ("base64('Hello, World! @#$%')", "SGVsbG8sIFdvcmxkISBAIyQl"),
+        ("base64('你好')", "5L2g5aW9"),
+        (
+            "unbase64(base64('Line 1\nLine 2\nLine 3'))",
+            "Line 1\nLine 2\nLine 3",
+        ),
+        ("unbase64('aGVsbG8=')", "hello"),
+        ("unbase64(base64('test 123'))", "test 123"),
+        ("unbase64('')", ""),
+    ] {
+        check(source, Ok(Text(output.into())));
+    }
+    for input in ["not-valid-base64!!!", "aGVsbG8@", "/w=="] {
+        check(&format!("unbase64('{input}')"), Err(Domain));
+    }
+    for source in [
+        "md5('test') eq md5('test')",
+        "sha256('test') eq sha256('test')",
+        "md5('test1') ne md5('test2')",
+    ] {
+        check(source, Ok(Bool(true)));
+    }
+}
+
+fn regex(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    for (input, pattern, expected) in [
+        ("hello world", "hello.*", true),
+        ("hello world", "^foo", false),
+        ("", "^$", true),
+        ("", ".+", false),
+        ("Hello World", "hello", false),
+        ("Hello World", "(?i)hello", true),
+        ("hello.world", r"hello\.world", true),
+        ("helloXworld", "hello.world", true),
+        ("user@example.com", r"^\S+@\S+\.\S+$", true),
+        ("https://example.com/path", "^https?://", true),
+        ("你好世界", "你好", true),
+        ("你好123", r"\p{Han}+", true),
+        ("line1\nline2\nline3", "^line2$", false),
+        ("line1\nline2\nline3", "(?m)^line2$", true),
+    ] {
+        check(
+            &format!("regex_match('{input}','{pattern}')"),
+            Ok(Bool(expected)),
+        );
+    }
+    for (source, output) in [
+        (r"regex_extract('hello 123 world','\d+')", "123"),
+        (r"regex_extract('hello 123 world','(\d+)',1)", "123"),
+        (
+            r"regex_extract('Call me at 123-456-7890','(\d{3}-\d{3}-\d{4})')",
+            "123-456-7890",
+        ),
+        (
+            r"regex_replace('hello 123 world 456','\d+','XXX')",
+            "hello XXX world XXX",
+        ),
+        (
+            "regex_replace('hello world','(world)','$1!')",
+            "hello world!",
+        ),
+        (r"regex_replace('hello world','\d+','XXX')", "hello world"),
+        ("regex_replace('ab','','-')", "-a-b-"),
+        (
+            r"regex_replace('hello 123 world 456','\d+','')",
+            "hello  world ",
+        ),
+        (
+            "regex_replace('hello world','(world)','[$1]')",
+            "hello [world]",
+        ),
+        ("regex_replace('hello world','world','$$100')", "hello $100"),
+        (
+            "regex_replace('hello world','(?<name>world)','$name')",
+            "hello world",
+        ),
+    ] {
+        check(source, Ok(Text(output.into())));
+    }
+    let pattern = r"(\d{4})-(\d{2})-(\d{2})";
+    for (i, output) in ["2024-03-15", "2024", "03", "15"].iter().enumerate() {
+        check(
+            &format!("regex_extract('Date: 2024-03-15','{pattern}',{i})"),
+            Ok(Text(output.to_string())),
+        );
+    }
+    for source in [
+        r"regex_extract('hello world','\d+')",
+        r"regex_extract('hello 123','(\d+)',5)",
+        r"regex_extract('','\d+')",
+    ] {
+        check(source, Ok(Null));
+    }
+    for source in [
+        "regex_match('hello','[invalid')",
+        "regex_extract('hello','[invalid')",
+        "regex_replace('hello','[invalid','replacement')",
+    ] {
+        check(source, Err(Domain));
+    }
+    check(r"regex_extract('hello 123','(\d+)','group')", Err(Type));
+    check(r"regex_extract('hello 123 world','(\d+)',1.0)", Err(Type)); // tva: "123"
+}
+
+fn dates(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    for (input, format, utc) in [
+        (
+            "2024-03-15 14:30:00",
+            "%Y-%m-%d %H:%M:%S",
+            "2024-03-15T14:30:00Z",
+        ),
+        (
+            "15-Mar-2024 14:30:00",
+            "%d-%b-%Y %H:%M:%S",
+            "2024-03-15T14:30:00Z",
+        ),
+        (
+            "2024-03-15 14:30:45",
+            "%Y-%m-%d %H:%M:%S",
+            "2024-03-15T14:30:45Z",
+        ),
+        (
+            "2024-03-15 14:30:00 +05:00",
+            "%Y-%m-%d %H:%M:%S %z",
+            "2024-03-15T09:30:00Z",
+        ),
+        (
+            "2024-03-15 14:30:00.123",
+            "%Y-%m-%d %H:%M:%S%.3f",
+            "2024-03-15T14:30:00.123Z",
+        ),
+    ] {
+        check(
+            &format!("strptime('{input}','{format}')"),
+            Ok(DateTime(utc.parse().unwrap())),
+        );
+    }
+    for (input, format, output) in [
+        ("2024-03-15 14:30:00", "%Y/%m/%d", "2024/03/15"),
+        (
+            "2024-03-15 14:30:45",
+            "%Y-%m-%d %H:%M:%S",
+            "2024-03-15 14:30:45",
+        ),
+        ("2024-03-15 14:30:45", "%H:%M", "14:30"),
+        ("2024-03-15 14:30:45", "%B %d, %Y", "March 15, 2024"),
+        (
+            "2024-12-25 10:00:00",
+            "%Y-%m-%d %H:%M:%S",
+            "2024-12-25 10:00:00",
+        ),
+        ("2024-06-15 18:30:00", "%Y", "2024"),
+        ("2024-06-15 18:30:00", "%m/%d/%Y", "06/15/2024"),
+        ("2024-06-15 18:30:00", "%H:%M", "18:30"),
+    ] {
+        check(
+            &format!("strftime(strptime('{input}','%Y-%m-%d %H:%M:%S'),'{format}')"),
+            Ok(Text(output.into())),
+        );
+    }
+    for (format, output) in [
+        ("%d-%m-%Y", "15-03-2024"),
+        ("%Y-%m-%dT%H:%M:%SZ", "2024-03-15T14:30:00Z"),
+        ("", ""),
+    ] {
+        check(
+            &format!("strftime('2024-03-15T14:30:00Z','{format}')"),
+            Ok(Text(output.into())),
+        );
+    }
+    for source in [
+        "strptime('2024-03-15','%Y-%m-%d')",
+        "strptime('not-a-date','%Y-%m-%d')",
+        "strptime('2024-03-15','%d/%m/%Y')",
+        "strftime('not-a-datetime','%Y-%m-%d')",
+    ] {
+        check(source, Err(Domain));
+    }
+    for input in ["123", "3.14", "true", "null"] {
+        check(&format!("strftime({input},'%Y-%m-%d')"), Err(Type));
+    }
+    check("strftime([1],'%Y')", Err(Type));
+    check("strftime(x=>1,'%Y')", Err(Type));
+}
+
+fn logical(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
+    check("if(true,1,0)", Ok(Int(1)));
+    check("if(false,1,0)", Ok(Int(0)));
+    check("if(true,'yes',null)", Ok(Text("yes".into())));
+    check("if(false,1,2.5)", Ok(Float(2.5)));
+    check("if(true,if(false,1,2),3)", Ok(Int(2)));
+    for condition in ["1", "0", "[1,2]", "[]"] {
+        check(&format!("if({condition},'true','false')"), Err(Type));
+    }
+    for condition in ["'hello'", "''", "0.1", "0.0", "-1.5"] {
+        check(&format!("if({condition},1,0)"), Err(Type));
+    }
+
+    check("default(null,'fallback')", Ok(Text("fallback".into())));
+    check("default(false,0)", Ok(Int(0)));
+    check("default('value','fallback')", Ok(Text("value".into())));
+    check("default(true,'fallback')", Ok(Bool(true)));
+    check("default(42,0)", Ok(Int(42)));
+    check("default(0,999)", Ok(Int(999)));
+    check("default(3.14,0.0)", Ok(Float(3.14)));
+    check("default(0.0,999.0)", Ok(Float(999.0)));
+    check("default('hello','fallback')", Ok(Text("hello".into())));
+    check("default('','fallback')", Ok(Text("fallback".into())));
+    check("default([1,2],null)", Ok(List(vec![Int(1), Int(2)])));
+    check("default([],'empty')", Ok(Text("empty".into())));
+    check(
+        "default(null,default(null,'final'))",
+        Ok(Text("final".into())),
+    );
+    check("default(null,default(42,'final'))", Ok(Int(42)));
+    check("default(10,20)", Ok(Int(10)));
+    check("default(0,20)", Ok(Int(20)));
 }
