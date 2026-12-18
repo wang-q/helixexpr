@@ -183,3 +183,56 @@ fn row_projection_follows_each_header_order() {
     let p = parse("@y").unwrap().bind(&["x", "y"]).unwrap();
     assert_eq!(p.input_indices(), [1]);
 }
+
+#[test]
+fn canonical_column_numbers_and_name_boundaries() {
+    use helix_expr::{Kind::*, ast};
+    for source in [
+        "@00",
+        "@01",
+        "@001",
+        "@00000000000000000000000000001",
+        "@1abc",
+        "@1_abc",
+        "@1and true",
+        "@1eq '1'",
+        "@1价格",
+    ] {
+        assert_eq!(parse(source).unwrap_err().kind, Syntax, "{source}");
+        assert_eq!(ast::parse(source).unwrap_err().kind, Syntax, "{source}");
+    }
+    for source in ["'中' ++ @001", "fmt('中%(@001)')", "if(true,1,@001)"] {
+        let err = parse(source).unwrap_err();
+        assert_eq!((err.kind, &source[err.span]), (Syntax, "@001"));
+    }
+    let source =
+        r#"[@0,@1,@"001",@'1abc',@true,@null,@价格2,@1 and true,fmt("%(@0) %(@1)")]"#;
+    let p = parse(source)
+        .unwrap()
+        .bind_row(&["x", "001", "1abc", "true", "null", "价格2"], &[])
+        .unwrap();
+    let row = vec![
+        Text("row".into()),
+        Int(1),
+        Int(2),
+        Int(3),
+        Int(4),
+        Int(5),
+        Int(6),
+    ];
+    let mut want = row.clone();
+    want.extend([Bool(true), Text("row 1".into())]);
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.eval(&row), Ok(List(want.clone())));
+    }
+    assert_eq!(ast::parse("@'001'").unwrap().format(), r#"@"001""#);
+    let p = parse("map([1],true_value=>@true_value+1) | map(notable=>@notable+1)")
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    assert_eq!(p.eval(&[]), Ok(List(vec![Int(3)])));
+    assert_eq!(
+        parse("@Price").unwrap().bind(&["price"]).unwrap_err().kind,
+        UnknownName
+    );
+}

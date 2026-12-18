@@ -467,6 +467,20 @@ impl<'s> Reader<'s, '_> {
         scope: usize,
     ) -> Result<Id, Error> {
         if word.as_bytes()[1].is_ascii_digit() {
+            if word.starts_with("@0") && word.len() > 2 {
+                return Err(Error {
+                    kind: Kind::Syntax,
+                    span,
+                });
+            }
+            // A word operator must not consume a suffix of a column number.
+            if self.span().start == span.end
+                && self
+                    .word()
+                    .starts_with(|c: char| c.is_alphanumeric() || c == '_')
+            {
+                return Err(self.err(Kind::Syntax));
+            }
             let index = word[1..].parse().map_err(|_| Error {
                 kind: Kind::Overflow,
                 span: span.clone(),
