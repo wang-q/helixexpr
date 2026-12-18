@@ -431,3 +431,17 @@ Perl 的符号表、上下文、引用别名、原地修改、模块加载、编
 | 格式方言 | `function-formatBase`、`function-formatInteger`、`function-formatNumber`、`function-fromMillis`、`function-parseInteger`、`function-tomillis`、`template-strings` | 7 | 565 | 保留 fmt 和日期格式规则，不移植专属模板 |
 | 执行模型 | `function-eval`、`function-signatures`、`partial-application`、`tail-recursion`、`performance`、`matchers` | 6 | 86 | 动态执行、类型签名、部分应用和引擎性能假设不适用 |
 | 其他专用接口 | `coalescing-operator`、`function-append`、`function-assert`、`function-decodeUrl`、`function-decodeUrlComponent`、`function-each`、`function-encodeUrl`、`function-encodeUrlComponent`、`function-error`、`function-exists`、`function-keys`、`function-lookup`、`function-merge`、`function-pad`、`function-shuffle`、`function-sift`、`function-spread`、`function-substringAfter`、`function-substringBefore`、`hof-single` | 20 | 160 | 没有直接对应的接口或调用约定，不添加别名 |
+
+## P4.5 测试质量验收
+
+在 HelixExpr 根目录运行 `cargo llvm-cov --locked --show-missing-lines`。本机原生测试的库源码行覆盖率由 96.04% 升至 97.08%，2806 行中有 82 行未执行。
+区域覆盖率由 93.49% 升至 94.59%。这是行和代码区域的统计，未测量分支覆盖率。剩余盲区包括平台专属输出、部分预算耗尽路径和内部不可达分支。
+
+[质量测试](../tests/quality.rs)用 781 个短数组检查反转、排序、去重与映射长度，用 Unicode 样本检查 Base64 往返。
+432 组算术输入对照优化前后的值、类型、错误类别与位置，并单独比较非 NaN 浮点结果的位模式。
+解析器检查 5000 个固定种子输入的错误范围和深度边界。连续括号可以合并，连续加法仍受表达式深度限制。
+这些有限样本不能排除所有异常输入。
+
+运行 `python3 tools/regressions.py` 对照原生和 wasm32-wasip1 的 release 求值输出，包括错误范围。
+通用表 896 条中有 870 个不同源码，重复的 26 条保留原测试出处。按行表以表头、类型化输入和表达式为键，487 条均不同。
+两表分别与原测试预期的检查仍由 Cargo 完成。Pages 工作流另跑跨平台对照。
