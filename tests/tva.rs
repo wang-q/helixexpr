@@ -83,7 +83,7 @@ fn invalid_sequences() {
         ("range(1,2,0)", Domain),
         ("range(9223372036854775807)", Limit),
         ("join(range(100000),'0123456789')", Limit),
-        ("join([null],',')", Type),
+        ("join([null,[]],',')", Type),
         ("split(1,'')", Type),
         ("split(1,2)", Type),
         ("join(1,2)", Type),
@@ -267,5 +267,49 @@ fn text_ordering_requires_word_operators() {
                 Ok(Bool(op.ends_with('=')))
             );
         }
+    }
+}
+
+#[test]
+fn null_in_text_output() {
+    for (src, want) in [
+        ("'a' ++ null", "a"),
+        ("null ++ null", ""),
+        ("'a' ++ 'null'", "anull"),
+        ("concat('a',null,'b')", "ab"),
+        ("concat(null,'x')", "x"),
+        ("join([1,null,3],',')", "1,,3"),
+        ("join([1,'null',3],',')", "1,null,3"),
+        ("join([null,null],',')", ","),
+        ("join([null],',')", ""),
+        ("join([null,0,false,null],'|')", "|0|false|"),
+        ("fmt('%()',null)", ""),
+        ("fmt('[%(:>3)]',null)", "[   ]"),
+        ("fmt('%(2)%[1]%{2}',null,'a')", "aa"),
+        ("type(null)", "null"),
+        ("type('null')", "string"),
+    ] {
+        let p = parse(src).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]), Ok(Text(want.into())), "{src}");
+        }
+    }
+    let p=parse("[@x,type(@x),@x=='',@x=='null',is_null(@x),'a' ++ @x,join([1,@x,3],','),fmt('%()',@x),concat(@x,'b'),join(@x,',')]").unwrap().bind(&["x"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        assert_eq!(
+            q.eval(&[Null]),
+            Ok(List(vec![
+                Null,
+                Text("null".into()),
+                Bool(false),
+                Bool(false),
+                Bool(true),
+                Text("a".into()),
+                Text("1,,3".into()),
+                Text("".into()),
+                Text("b".into()),
+                Null
+            ]))
+        );
     }
 }

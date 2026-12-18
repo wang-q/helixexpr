@@ -89,7 +89,7 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
             s.chars().take(precision.unwrap_or(usize::MAX)).collect()
         }
         Bool(b) if ty.is_none() => b.to_string(),
-        Null if ty.is_none() => "null".into(),
+        Null if ty.is_none() => String::new(),
         _ => return Err(Kind::Type),
     };
     let pad = width.saturating_sub(out.chars().count());

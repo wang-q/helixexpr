@@ -49,6 +49,11 @@
 | `replace("a,b,c",",","/")` | Text | `"a/b/c"` |
 | `wordcount("中文　English")` | Int | `2` |
 | `char_len("中😀")` | Int | `2` |
+| `"a" ++ null` | Text | `"a"` |
+| `concat("a",null,"b")` | Text | `"ab"` |
+| `join([1,null,3],",")` | Text | `"1,,3"` |
+| `fmt("[%()]",null)` | Text | `"[]"` |
+| `type(null)` | Text | `"null"` |
 | `substr("a中😀b",1,2)` | Text | `"中😀"` |
 | `substr("abcdef",-3)` | Text | `"def"` |
 | `substr("a中😀b",-3.9,-1.9)` | Text | `"中😀"` |

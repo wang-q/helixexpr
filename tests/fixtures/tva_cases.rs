@@ -434,7 +434,7 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("type(3.14)", Ok(Text("float".into())));
     check("type(\"hello\")", Ok(Text("string".into())));
     check("type([])", Ok(Text("list".into())));
-    check("fmt(\"%()\",null)", Ok(Text("null".into())));
+    check("fmt(\"%()\",null)", Ok(Text("".into())));
     check("fmt(\"%()\",true)", Ok(Text("true".into())));
     check("fmt(\"%()\",false)", Ok(Text("false".into())));
     check("fmt(\"%()\",42)", Ok(Text("42".into())));
@@ -442,7 +442,7 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("fmt(\"%()\",\"hello\")", Ok(Text("hello".into())));
     check("\"\" ++ \"hello\"", Ok(Text("hello".into())));
     check("\"\" ++ 42", Ok(Text("42".into())));
-    check("\"\" ++ null", Err(Type)); // tva: Ok(Text("null".into()))
+    check("\"\" ++ null", Ok(Text("".into()))); // tva: Ok(Text("null".into()))
     check("\"\" ++ true", Ok(Text("true".into())));
     check("int(42)", Ok(Int(42)));
     check("int(3.7)", Ok(Int(3)));

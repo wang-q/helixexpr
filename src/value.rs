@@ -102,6 +102,15 @@ fn sequence_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
     }
 }
 
+// Empty fields are specific to text output, not comparisons or display.
+fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
+    if matches!(v, Null) {
+        Ok("".into())
+    } else {
+        sequence_text(v)
+    }
+}
+
 fn text(v: &Value) -> Result<String, Kind> {
     Ok(match v {
         DateTime(dt) => dt.to_rfc3339(),
@@ -249,10 +258,8 @@ pub(super) fn format_args(args: &[Value], budget: &mut usize) -> Result<Value, K
         let arg = values.get(index).ok_or(Kind::Arity)?;
         let rendered = if let Some(spec) = spec {
             super::format::field(arg, spec, *budget)?
-        } else if matches!(arg, Null) {
-            "null".to_owned()
         } else {
-            text(arg)?
+            output_text(arg)?.into_owned()
         };
         *budget = budget.checked_sub(rendered.len()).ok_or(Kind::Limit)?;
         out.push_str(&rendered);
@@ -424,7 +431,7 @@ pub(super) fn apply(
         ("join", [List(items), Text(sep)]) => {
             let mut out = String::new();
             for (i, item) in items.iter().enumerate() {
-                let part = text(item)?;
+                let part = output_text(item)?;
                 let prefix = if i == 0 { "" } else { sep.as_str() };
                 *budget = budget
                     .checked_sub(prefix.len() + part.len())
@@ -441,7 +448,9 @@ pub(super) fn apply(
             items.reverse();
             return Ok(List(items));
         }
-        ("++", [a, b]) => return Ok(Text(text(a)? + &text(b)?)),
+        ("++", [a, b]) => {
+            return Ok(Text(output_text(a)?.into_owned() + &output_text(b)?));
+        }
         ("eq" | "ne" | "lt" | "le" | "gt" | "ge", [a, b]) => {
             let order = text(a)?.cmp(&text(b)?);
             return Ok(Bool(match name {
@@ -654,7 +663,7 @@ pub(super) fn apply(
         ("concat", [v, ..]) if !matches!(v, List(_)) => {
             let mut out = String::new();
             for v in args {
-                let part = sequence_text(v)?;
+                let part = output_text(v)?;
                 *budget = budget.checked_sub(part.len()).ok_or(Kind::Limit)?;
                 out.push_str(&part);
             }

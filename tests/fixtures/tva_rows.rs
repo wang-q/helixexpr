@@ -397,7 +397,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("sort([[1,3],[1,2]])", Err((Type, 0..4))),
             ("sort([[],[1]])", Err((Type, 0..4))),
             ("sort([null,1])", Err((Type, 0..4))),
-            ("fmt('%()',null)", Ok(Text("null".into()))),
+            ("fmt('%()',null)", Ok(Text("".into()))),
             ("fmt('%()',[1,2,3])", Err((Type, 0..3))),
             ("fmt('%()',true)", Ok(Text("true".into()))),
             ("fmt('%()',-2.5)", Ok(Text("-2.5".into()))),
