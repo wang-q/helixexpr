@@ -25,13 +25,13 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 
 - [First expression](docs/LANGUAGE.md#第一条表达式) and [language reference](docs/LANGUAGE.md)
 - [Runnable examples](docs/EXAMPLES.md) and [quick reference with expected results](docs/QUICK.md)
+- [Embed in Rust](docs/HOST.md) with typed inputs, table rows and diagnostics
 - [Design principles](docs/DESIGN.md) and [migration from tva](docs/MIGRATION.md)
 
 ## Embed in Rust
 
-The crate is named
-`helix-expr` and is currently unpublished. Both hosts still use their own
-evaluators in production.
+The crate is named `helix-expr` and is currently unpublished. Both hosts still use their own
+evaluators in production. See the [integration guide](docs/HOST.md) for a local path dependency and runnable Rust examples.
 
 ```rust
 use helix_expr::{parse, Value::{Int, List}};

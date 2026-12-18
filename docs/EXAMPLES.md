@@ -1,12 +1,21 @@
-# 从 tva 到 helixexpr
+# HelixExpr 在线示例手册
 
-这些例子在浏览器里运行公共库。命令行对照见 [tva 参考资料](../reference/tva/README.md)。每次构建都用 WebAssembly 核对示例结果。
+点击示例标题，在浏览器中编辑并运行。按 Ctrl+Enter 或 Command+Enter 重新计算。
+
+| 想完成的任务 | 示例 |
+| --- | --- |
+| 处理一组数字 | [逐项平方](https://wang-q.github.io/helixexpr/#squares)、[订单总额](https://wang-q.github.io/helixexpr/#order) |
+| 提取编号或生成标签 | [正则提取](https://wang-q.github.io/helixexpr/#sample-ids)、[格式化标签](https://wang-q.github.io/helixexpr/#sample-labels) |
+| 处理日期和连续输入 | [UTC 时间](https://wang-q.github.io/helixexpr/#utc)、[首行基准](https://wang-q.github.io/helixexpr/#row-baseline) |
+| 组合多个函数 | [词频统计](https://wang-q.github.io/helixexpr/#words)、[素数筛](https://wang-q.github.io/helixexpr/#sieve) |
+
+查单个函数的输入和输出可用[速查表](QUICK.md)。命令行对照见 [tva 参考资料](../reference/tva/README.md)。每次构建都用 WebAssembly 核对示例结果。
 
 ## Overview
 
 ### [Squares](https://wang-q.github.io/helixexpr/#squares)
 
-tva 会把数组展开成多列。网页显示完整数组，函数体中用 @x 读取形参。
+函数体用 @x 读取当前元素。map 将各项的平方按原顺序放入数组。
 
 ```helixexpr
 map([1,2,3,4,5], x => @x * @x)

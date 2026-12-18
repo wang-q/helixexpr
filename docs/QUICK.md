@@ -1,4 +1,8 @@
-# tva 单行示例对照
+# HelixExpr 表达式速查
+
+[基础运算](#overview) · [格式化](#formatting) · [函数](#functions) · [字面量](#literals) · [运算符](#operators) · [语法](#syntax)
+
+初次使用可从[第一条表达式](LANGUAGE.md#第一条表达式)开始。需要多步计算时查阅[示例手册](EXAMPLES.md)。
 
 每行给出可以在 helixexpr 中运行的表达式、返回类型和结果。管道中的竖线按 Markdown 表格规则转义。类型和结果由构建脚本逐字核对。
 
