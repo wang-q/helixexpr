@@ -70,14 +70,6 @@ fn self_application_is_bounded() {
 }
 
 #[test]
-fn session_rejects_nested_functions_before_committing() {
-    let e = parse("1 as @__n; [x=>@x] as @__fs; 2").unwrap();
-    let mut s = helix_expr::Session::new(&e, &[], &[]).unwrap();
-    assert_eq!(s.eval("", &[], 1, "a").unwrap_err().kind, Type);
-    assert_eq!(s.get("__n"), Some(&Null));
-}
-
-#[test]
 fn postfix_calls() {
     for (s, v) in [
         ("(x=>@x*2)(5)", 10),
@@ -170,4 +162,50 @@ fn function_conversion_and_comparison_errors() {
             assert_eq!(&src[e.span], token, "{expr}");
         }
     }
+}
+
+#[test]
+fn session_keeps_definition_row() {
+    let e=parse("if(@__index==1,[{f:x=>[@x-@a,@__index,@__file]}],@__fs) as @__fs; first(@__fs):f(@a)").unwrap();
+    let new = || helix_expr::Session::new(&e, &["a"], &[]).unwrap();
+    for mut s in [new(), new().optimized()] {
+        s.eval("", &[Int(100)], 1, "a").unwrap();
+        s.rebind(&["b", "a"]).unwrap();
+        assert_eq!(
+            s.eval("", &[Int(0), Int(120)], 2, "b"),
+            Ok(List(vec![Int(20), Int(1), Text("a".into())]))
+        );
+        s.reset();
+        assert_eq!(s.get("__fs"), Some(&Null));
+    }
+}
+
+#[test]
+fn session_capture_limits_are_atomic() {
+    let seed = parse("x=>@x")
+        .unwrap()
+        .bind(&[])
+        .unwrap()
+        .eval(&[])
+        .unwrap();
+    let e = parse("@__index as @__n; (x=>@__f(@x)+1) as @__f; 0").unwrap();
+    let mut s = helix_expr::Session::new(&e, &[], &[("__f", seed.clone())]).unwrap();
+    for i in 1..96 {
+        s.eval("", &[], i, "").unwrap();
+    }
+    assert_eq!(s.eval("", &[], 96, "").unwrap_err().kind, Limit);
+    assert_eq!(s.get("__n"), Some(&Int(95)));
+    s.reset();
+    assert_eq!(s.get("__f"), Some(&seed));
+    let e = parse("@__index as @__n; (x=>[@1,@__f]) as @__f; 0").unwrap();
+    let mut s = helix_expr::Session::new(&e, &["a"], &[]).unwrap();
+    let fields = [Text("a".repeat(150000))];
+    for i in 1..=6 {
+        s.eval("", &fields, i, "").unwrap();
+    }
+    let old = s.get("__f").cloned();
+    let err = s.eval("", &fields, 7, "").unwrap_err();
+    assert_eq!(err.kind, Limit);
+    assert_eq!(s.get("__n"), Some(&Int(6)));
+    assert_eq!(s.get("__f"), old.as_ref());
 }

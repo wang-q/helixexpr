@@ -158,24 +158,38 @@ impl<'s> Expression<'s> {
 }
 
 fn charge(v: &Value, depth: usize, budget: &mut usize) -> Result<(), Kind> {
+    charge_value(v, depth, budget, false)
+}
+
+fn charge_value(
+    v: &Value,
+    depth: usize,
+    budget: &mut usize,
+    retained: bool,
+) -> Result<(), Kind> {
     if depth > 96 {
         return Err(Kind::Limit);
     }
     let cost = match v {
         Value::List(items) => {
             for item in items {
-                charge(item, depth + 1, budget)?;
+                charge_value(item, depth + 1, budget, retained)?;
             }
             1
         }
         Value::Record(fields) => {
             for (key, value) in fields {
                 *budget = budget.checked_sub(key.len()).ok_or(Kind::Limit)?;
-                charge(value, depth + 1, budget)?;
+                charge_value(value, depth + 1, budget, retained)?;
             }
             1
         }
         Value::Lambda(f) => {
+            if retained {
+                for v in f.captured_values() {
+                    charge_value(v, depth + 1, budget, true)?;
+                }
+            }
             if depth + f.capture_depth() > 96 {
                 return Err(Kind::Limit);
             }

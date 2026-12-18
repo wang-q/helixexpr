@@ -22,13 +22,12 @@ impl<'s> Session<'s> {
         initial: &[(&str, Value)],
     ) -> Result<Self, Error> {
         let mut values = BTreeMap::new();
+        let mut budget = crate::LIMIT;
         for &(name, ref value) in initial {
-            if value.has_function() {
-                return Err(Error {
-                    kind: Kind::Type,
-                    span: 0..source.len,
-                });
-            }
+            crate::charge_value(value, 0, &mut budget, true).map_err(|kind| Error {
+                kind,
+                span: 0..source.len,
+            })?;
             if !name.starts_with("__") {
                 return Err(Error {
                     kind: Kind::UnknownName,
@@ -66,7 +65,14 @@ impl<'s> Session<'s> {
                     span: span.clone(),
                 });
             };
-            values.entry(*name).or_insert(Value::Null);
+            if let std::collections::btree_map::Entry::Vacant(entry) =
+                values.entry(*name)
+            {
+                budget = budget
+                    .checked_sub(1)
+                    .ok_or_else(|| source.terms[*id].error(Kind::Limit))?;
+                entry.insert(Value::Null);
+            }
             targets.insert(*name, slot);
         }
         let mut names = vec!["__index".to_owned(), "__file".to_owned()];
@@ -182,12 +188,16 @@ impl<'s> Session<'s> {
             host,
         )?;
         let result = evaluate(&e.terms, e.result, &mut slots, &mut budget, host)?;
-        if self
-            .exports
-            .iter()
-            .any(|&(slot, _)| slots[slot].has_function())
-        {
-            return Err(e.terms[e.result].error(Kind::Type));
+        // Exports follow state order. Include unchanged seeds in the same budget.
+        let mut retained = crate::LIMIT;
+        let mut pending = self.exports.iter().copied().peekable();
+        for (i, old) in self.state.iter().enumerate() {
+            let value = match pending.next_if(|&(_, index)| index == i) {
+                Some((slot, _)) => slots[slot].as_ref(),
+                None => old,
+            };
+            crate::charge_value(value, 0, &mut retained, true)
+                .map_err(|kind| e.terms[e.result].error(kind))?;
         }
         // Move completed locals out before releasing the borrowed input state.
         let updates = self

@@ -100,6 +100,10 @@ impl Function {
         })))
     }
 
+    pub(super) fn captured_values(&self) -> impl Iterator<Item = &Value> {
+        self.0.captures.iter().map(|(_, v)| v)
+    }
+
     pub(super) fn capture_depth(&self) -> usize {
         self.0.depth
     }

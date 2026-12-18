@@ -761,6 +761,7 @@ impl<'s> Reader<'s, '_> {
                 let target = self.span();
                 self.i += 1;
                 let binding = if self.tree.is_none()
+                    && !name.starts_with("__")
                     && matches!(self.expr.terms[left].node, Node::Lambda(..))
                 {
                     Binding::Lambda(left)
