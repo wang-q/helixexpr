@@ -7,7 +7,14 @@
 The browser runs the Rust evaluator locally in a Web Worker. Select an error
 location to highlight its source. Use Ctrl+Enter or Command+Enter to run again.
 
-A Rust expression evaluator for HelixLang and tva. The crate is named
+helixexpr is a standalone Rust expression engine derived from tva expr.
+It carries forward tva's general-purpose language and functions, replaces
+the Pest parser with Chumsky, and reworks evaluation to preserve numeric
+precision and fix inconsistencies in the original implementation.
+See the [migration principles](docs/MIGRATION.md#项目定位与迁移原则) for how
+tva and HelixLang extend the engine.
+
+The crate is named
 `helix-expr` and is currently unpublished. Both hosts still use their own
 evaluators in production.
 
