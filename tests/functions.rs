@@ -409,3 +409,44 @@ fn pipeline_scope_and_static_call_checks() {
         fails(source, Arity, name);
     }
 }
+
+#[test]
+fn utc_offsets_are_validated_before_conversion() {
+    for (input, fmt, want) in [
+        (
+            "2024-01-01 00:30:00 +08:00",
+            "%F %T %z",
+            "2023-12-31 16:30:00 +0000",
+        ),
+        (
+            "2024-12-31 23:30:00 -03:30",
+            "%F %T %:z",
+            "2025-01-01 03:00:00 +0000",
+        ),
+        ("2024-01-01 00:30:00", "%F %T", "2024-01-01 00:30:00 +0000"),
+        (
+            "2024-01-01 00:30:00 %Z",
+            "%F %T %%Z",
+            "2024-01-01 00:30:00 +0000",
+        ),
+        ("2024-01-01T00:30:00Z", "%+", "2024-01-01 00:30:00 +0000"),
+    ] {
+        check(
+            &format!("strftime(strptime('{input}','{fmt}'),'%F %T %z')"),
+            Text(want.into()),
+        );
+    }
+    for (zone, fmt) in [
+        ("+25:00", "%z"),
+        ("-24:00", "%:z"),
+        ("+05:60", "%z"),
+        ("PST", "%Z"),
+        ("America/New_York", "%Z"),
+    ] {
+        fails(
+            &format!("strptime('2024-01-01 00:30:00 {zone}','%F %T {fmt}')"),
+            Domain,
+            "strptime",
+        );
+    }
+}

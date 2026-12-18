@@ -1,6 +1,9 @@
 use super::{Kind, Value, Value::*};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use chrono::{NaiveDateTime, Utc};
+use chrono::{
+    Utc,
+    format::{Fixed, Item, Parsed, StrftimeItems, parse},
+};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
@@ -18,12 +21,21 @@ pub(super) fn apply(
             String::from_utf8(bytes).map_err(|_| Kind::Domain)?
         }
         ("strptime", [Text(s), Text(fmt)]) => {
-            let date = chrono::DateTime::parse_from_str(s, fmt)
-                .map(|dt| dt.with_timezone(&Utc))
-                .or_else(|_| {
-                    NaiveDateTime::parse_from_str(s, fmt).map(|dt| dt.and_utc())
-                })
-                .map_err(|_| Kind::Domain)?;
+            // Chrono consumes %Z without resolving the zone name.
+            let fields = StrftimeItems::new(fmt).map(|item| match item {
+                Item::Fixed(Fixed::TimezoneName) => Item::Error,
+                item => item,
+            });
+            let mut parsed = Parsed::new();
+            parse(&mut parsed, s, fields).map_err(|_| Kind::Domain)?;
+            // Default only missing offsets. Never retry an invalid offset as UTC.
+            if parsed.offset().is_none() {
+                parsed.set_offset(0).map_err(|_| Kind::Domain)?;
+            }
+            let date = parsed
+                .to_datetime()
+                .map_err(|_| Kind::Domain)?
+                .with_timezone(&Utc);
             return Ok(DateTime(date));
         }
         ("strftime", [v, Text(fmt)]) => {
