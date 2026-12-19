@@ -106,4 +106,4 @@ $ hxe -r 10 -r 20 -r 5 -E 'default(@__sum,0) + @1 as @__sum; [@__index,@__sum]'
 
 同样可以用 `default(@__n,0)+1 as @__n` 计数，或用 `concat(@__files,@__file,",") as @__files` 逐行记录来源。后者每条记录都追加一次，同一文件名会重复出现。只需要当前位置时直接取 `@__file`。
 
-整行成功后[会话](../spec/10-extensions.md#会话)才提交新值。被 filter 或 skip-null 跳过的成功行仍会提交。[多文件示例](../CLI.md#顺序执行与多文件)演示换文件后继续累计，[首行基准](syntax.md#跨行保存闭包)演示跨行保存闭包。Rust 调用方式见[连续求值环境](../HOST.md#连续求值环境)。
+整行成功后[会话](../spec/10-extensions.md#会话)才提交新值。被 filter 或 skip-null 跳过的成功行仍会提交。[多文件示例](../cli/input.md#顺序执行与多文件)演示换文件后继续累计，[首行基准](syntax.md#跨行保存闭包)演示跨行保存闭包。Rust 调用方式见[连续求值环境](../HOST.md#连续求值环境)。

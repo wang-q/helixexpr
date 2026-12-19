@@ -1,0 +1,115 @@
+# Perl 和 JSONata 测试的来源
+
+[维护与验证](README.md) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试)
+
+这里记录从两个项目选取的输入、舍弃的场景和覆盖范围。所有预期按 [HelixExpr 规范](../SPEC.md)独立判断。
+[迁自 TVA 的测试](tva/tests.md)另行统计。常规构建和测试都不需要上游源码或解释器。
+
+## Perl 边界用例
+
+[独立测试](../../tests/perl.rs)借鉴 Perl 5.42.0 的 `t/op/` 和 `t/re/`，按本语言规范编写预期。运行 `cargo test --test perl` 可检查优化前后的结果，无须安装 Perl。这组用例单独统计，不计入 tva 迁移数。
+
+Perl 和 JSONata 的本地参考源码放在 HelixExpr 根目录的 `ref/` 下，Git 忽略此目录。两组测试都可以脱离参考源码运行。
+Perl 源码来自 CPAN 的 `https://www.cpan.org/src/5.0/perl-5.42.0.tar.xz`。按同目录下的 `perl-5.42.0.tar.xz.sha256.txt` 核对压缩包后解压到 `ref/`。此次压缩包的 SHA-256 为 `73cf6cc1ea2b2b1c110a18c14bbbc73a362073003893ffcedc26d22ebdbdd0c3`。
+
+| 参考文件 | 检查范围 |
+| --- | --- |
+| split.t、split_unicode.t、substr.t、index.t | [文本](../../tests/perl/text.rs)中的空字段、Unicode 标量、NUL 和区间交集。搜索通过 contains 检查是否匹配 |
+| sort.t、pow.t、arith2.t | [排序与数值](../../tests/perl/order.rs)中的相同键、公共前缀、指数奇偶、整数边界与极小浮点数 |
+| sprintf.t | [格式化](../../tests/perl/format.rs)中的符号、进制前缀、宽度、精度和字符计数 |
+| op/lc.t | [大小写转换](../../tests/perl/text.rs)中的字符展开、词尾形式和 NUL |
+| re/pat.t、re/subst.t | [正则](../../tests/perl/regex.rs)中的空匹配、可选组、重复捕获和替换模板 |
+| op/join.t、op/reverse.t、op/grep.t | [数组](../../tests/perl/arrays.rs)的空字段、浅反转、映射层数和筛选结果 |
+| op/cond.t、op/bool.t | [条件与逻辑](../../tests/perl/logic.rs)的优先级、短路、分支切换和解析、绑定、求值各阶段的错误 |
+| op/closure.t | [闭包](../../tests/perl/closures.rs)的同名遮蔽、跨层捕获、交错调用和失败后重用 |
+| op/range.t | [范围与切片](../../tests/perl/ranges.rs)的降序、空区间、端点裁剪、整数极值与求值预算 |
+| op/numconvert.t、op/infnan.t | [带符号零](../../tests/perl/zero.rs)的浮点位模式、条件判断和无穷运算 |
+| op/int.t | [整数转换和余数](../../tests/perl/integer.rs)的向零截断、符号、整数极值和绑定输入 |
+| op/numconvert.t | [混合精度](../../tests/perl/precision.rs)的相邻整数、浮点边界、成员查找、去重与稳定排序 |
+
+### Perl 测试目录复核
+
+按路径和内容关键词筛查 `ref/perl-5.42.0/` 下 2979 个 `.t` 文件，结合现有回归测试选取下表场景。
+筛查范围包括核心测试和随 Perl 分发的模块。计数按 HelixExpr 可独立运行的用例统计，不代表逐条移植了 Perl 断言。
+本轮新增 118 条，连同前面的 177 条共 295 条。每条都检查优化前后结果，错误用例还核对 UTF-8 字节范围。
+
+| 来源与取舍 | 新增 | 对应测试 |
+| --- | ---: | --- |
+| t/op/cmpchain.t、dor.t、hash.t、defined.t 的运算优先级、缺失与空值。按公共规则拒绝连续比较 | 22 | [语法与按键访问](../../tests/perl/syntax.rs) |
+| t/op/exp.t、infnan.t 和 Math-Complex 的实数函数边界。复数超出类型范围 | 12 | [数学函数](../../tests/perl/math.rs) |
+| Scalar-List-Utils 的 sum、min、max、reduce、zip、uniq、head-tail。采用显式初值和公共配对规则 | 22 | [列表](../../tests/perl/lists.rs) |
+| t/op/length.t、t/re/charset.t、pat.t、reg_fold.t 的字符、锚点和匹配顺序。环视按非法模式验证 | 17 | [Unicode 与正则](../../tests/perl/unicode.rs) |
+| Time-Local 和 Time-Piece 的闰年、年内序号、偏移和同一时刻。按 UTC 验证 | 12 | [日期](../../tests/perl/dates.rs) |
+| MIME-Base64、Digest-MD5、Digest-SHA 的字节长度、填充、NUL 和 UTF-8。用 Python 标准库独立计算预期，测试运行只需 Rust | 33 | [编码与摘要](../../tests/perl/bytes.rs) |
+
+已有的闭包、短路、切片和格式化测试继续沿用。文件、进程、信号、线程、终端和操作系统接口留给宿主。
+Perl 的符号表、上下文、引用别名、原地修改、模块加载、编译器内部结构和 XS 没有对应的公共表达式接口。
+不采用依赖本机时区、语言环境、随机种子或外部网络的结果。摘要测试只覆盖公共库提供的文本接口。
+
+## JSONata 测试分组复核
+
+本地 `ref/jsonata/` 对应 jsonata-js/jsonata 提交 `8be5a9b5156c7daeb6f57da299a92ec3b067d565`，测试分组在该仓库的 `test/test-suite/groups/` 下。
+按分组审核 103 组，1416 个 JSON 文件中共有 2030 条顶层用例。下表计数来自上游，各组只计一次。
+前四个主题选取场景改写为[独立用例](../../tests/jsonata.rs)，运行 `cargo test --locked --test jsonata` 即可检查，无需 Node 或上游源码。
+同一分组也可用于检查语法，下面单独列出这些场景。
+
+| 主题 | 上游分组 | 组数 | 用例数 | 处理 |
+| --- | --- | ---: | ---: | --- |
+| 记录与集合 | `function-lookup`、`object-constructor`、`fields`、`missing-paths`、`null`、`function-distinct`、`inclusion-operator`、`comparison-operators` | 8 | 126 | 关联列表的顺序、查找、去重、缺键和空值 |
+| 映射与归约 | `array-constructor`、`flattening`、`hof-filter`、`hof-map`、`hof-reduce`、`hof-zip-map`、`function-zip`、`predicates` | 8 | 131 | 显式映射、筛选、配对、归约与嵌套层数 |
+| 组合与作用域 | `closures`、`higher-order-functions`、`lambdas`、`function-applications`、`blocks`、`variables` | 6 | 63 | 外层关联列表捕获、返回函数与变量遮蔽 |
+| 排序 | `sorting`、`function-sort` | 2 | 37 | 复合键、相同键和排序后筛选 |
+| 语法与运算 | `boolean-expresssions`、`comments`、`conditionals`、`default-operator`、`encoding`、`errors`、`literals`、`numeric-operators`、`parentheses`、`range-operator`、`string-concat` | 11 | 204 | 沿用公共语法、错误和 Perl 边界测试，补充[解析器用例](#从-perl-和-jsonata-借鉴的语法测试) |
+| 沿用函数测试 | `function-abs`、`function-average`、`function-boolean`、`function-ceil`、`function-contains`、`function-count`、`function-floor`、`function-join`、`function-length`、`function-lowercase`、`function-max`、`function-number`、`function-power`、`function-replace`、`function-reverse`、`function-round`、`function-split`、`function-sqrt`、`function-string`、`function-substring`、`function-sum`、`function-trim`、`function-typeOf`、`function-uppercase`、`regex` | 25 | 363 | 现有测试覆盖对应操作，保留本语言的参数、数值和正则规则 |
+| 路径和变换 | `context`、`descendent-operator`、`joins`、`multiple-array-selectors`、`parent-operator`、`quoted-selectors`、`simple-array-selectors`、`token-conversion`、`transform`、`transforms`、`wildcards` | 11 | 299 | 不引入隐式上下文、路径选择器或对象更新 |
+| 格式方言 | `function-formatBase`、`function-formatInteger`、`function-formatNumber`、`function-fromMillis`、`function-parseInteger`、`function-tomillis`、`template-strings` | 7 | 565 | 保留 fmt 和日期格式规则，不移植专属模板 |
+| 执行模型 | `function-eval`、`function-signatures`、`partial-application`、`tail-recursion`、`performance`、`matchers` | 6 | 86 | 动态执行、类型签名、部分应用和引擎性能假设不适用 |
+| 其他专用接口 | `coalescing-operator`、`function-append`、`function-assert`、`function-decodeUrl`、`function-decodeUrlComponent`、`function-each`、`function-encodeUrl`、`function-encodeUrlComponent`、`function-error`、`function-exists`、`function-keys`、`function-merge`、`function-pad`、`function-shuffle`、`function-sift`、`function-spread`、`function-substringAfter`、`function-substringBefore`、`hof-single` | 19 | 156 | 没有直接对应的接口或调用约定，不添加别名 |
+
+`function-lookup` 的四例见[按键查找测试](../../tests/jsonata/associations.rs)。带空格的键可以按文本查找，
+值为 `null` 时可用 `assoc` 确认该键仍在。JSONata 可以沿对象数组取同名字段，HelixExpr 用
+`map(@rows,r=>lookup(@r,@key))` 逐行查找，保留顺序和重复值。传入编号数组等结构不合的值时，
+JSONata 的相应用例没有结果，HelixExpr 报 `Type`。
+
+## 从 Perl 和 JSONata 借鉴的语法测试
+
+此前的 `tests/perl.rs` 有 295 项，`tests/jsonata.rs` 有 34 项，多从求值结果检查行为。
+有些分组错误不改变结果，例如 `-3**3` 和 `(-3)**3` 都得到 −27。前者的语法树根节点是一元负号，后者是乘方。
+测试直接比较 `ast::parse` 返回的语法树。用于显示表头的 `Expr::format()` 会省略分组括号。
+
+借鉴两套语法测试时，`tests/syntax.rs` 保留原来 234 项的全部测试名，新增 528 项，当时合计 762 项。
+关联列表改动后的数量见[规范验收](conformance.md#验收结果)。下表按可独立运行的 HelixExpr 测试计数。
+原有用例中有一条对 `"hello\nworld"` 同时接受换行和字面上的 `\n`。现按[文本规则](../expr/literals.md)只接受换行，
+另查 `q(\n)` 保留反斜杠和字母 n。`&&` 和 `||` 也补查了报错的具体位置。
+
+| 测试 | 新增 | 参考用例 | 在 HelixExpr 中检查什么 |
+| --- | ---: | --- | --- |
+| [优先级与结合方向](../../tests/syntax/precedence.rs) | 417 | Perl `t/op/cmpchain.t`、`t/op/pow.t`，JSONata `numeric-operators`、`parentheses` | 20 种二元运算符两两组合，另查一元运算、乘方与后缀调用 |
+| [分词](../../tests/syntax/tokens.rs) | 38 | Perl `t/base/lex.t`、`t/base/num.t`、`t/comp/multiline.t`，JSONata `literals`、`comments`、`boolean-expresssions`、`token-conversion` | 区分小数点与方法调用、引号内外的注释、转义与原文、保留字与带引号的名字 |
+| [分组与作用域](../../tests/syntax/grouping.rs) | 15 | Perl `t/op/closure.t`，JSONata `blocks`、`variables`、`function-applications`、`lambdas` | 核对括号改变的绑定范围、返回函数的调用顺序、字段与方法的结合，以及管道占位符的归属 |
+| [错误定位](../../tests/syntax/diagnostics.rs) | 58 | Perl `t/comp/parser.t`，JSONata `errors`、`test/parser-recovery.js`、`test/implementation-tests.js` | 截断后再补全、错用定界符、重复声明、检查调用，以及模板中第二次插值的 UTF-8 字节范围 |
+
+400 组二元运算符都检查显式左、右分组。去掉括号后，12 个比较符之间的 144 组组合须在第二个比较符处报 `Syntax`，
+包括数值和文本比较混用的情形。其余 256 组按[优先级表](../expr/operators.md#运算符优先级)构造预期语法树，还比较优化前后的类型和值。
+
+JSONata 的两个 JavaScript 文件在前述 2030 条 JSON 用例之外。HelixExpr 遇错即停止，借鉴其中的输入和定位方法，不生成带错误节点的语法树。
+例如 `@订单:` 报 `Syntax`，范围为 `8..8`，补成 `@订单:价格` 后两个入口都能解析。
+`ast::parse` 允许尚未注册的函数，`helix_expr::parse` 还检查函数名和参数数量。模板中的名字到绑定时才检查是否有对应输入。
+运行 `cargo test --locked -p helix-expr --test syntax` 即可复核，无需两个上游的源码或运行时。
+
+### 用临时改动检验测试
+
+从 `76be236` 导出临时副本，将原语法测试改名为 `original`，并列放入本轮的 `syntax`。
+每次只改 `src/parser.rs` 的一条规则，运行 `cargo test --workspace --locked --offline --no-fail-fast`，再恢复原实现。
+下表是失败项数。两组都包含原有的 234 项语法测试，不能把两列相加。改动前及全部恢复后，两列均为零。
+
+| 临时改动 | 原工作区 3071 项 | 新版语法测试 762 项 |
+| --- | ---: | ---: |
+| 将取余降到加减的优先级 | 0 | 4 |
+| 报输入结束位置前先去掉末尾空白 | 0 | 2 |
+| 构造语法树时退出嵌套管道后清空外层占位符状态 | 0 | 2 |
+| 乘方改为左结合 | 6 | 3 |
+| 将文本比较移到更高一级，连续比较检查仍只覆盖原来那一级 | 1 | 109 |
+| 把 `q(\n)` 中的 `\n` 解释为换行 | 2 | 2 |
+| 名字首字符后的字母和数字限于 ASCII | 8 | 15 |
+| 重复形参和记录字段改报 `Syntax` | 4 | 3 |

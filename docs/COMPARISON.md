@@ -33,7 +33,7 @@
 
 | 语言 | 输入中的记录 | 筛选并取出价格 |
 | --- | --- | --- |
-| [HelixExpr](expr/functions.md#关联列表的映射与归约) | `@rows` 中每行是关联列表 | `@rows \| filter(r => @r:price >= 2500) \| map(r => @r:price)` |
+| [HelixExpr](expr/collections.md#关联列表的映射与归约) | `@rows` 中每行是关联列表 | `@rows \| filter(r => @r:price >= 2500) \| map(r => @r:price)` |
 | [CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#macros) | `rows` 中每行是映射 | `rows.filter(r, r.price >= 2500).map(r, r.price)` |
 | [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#comprehensions) | `rows` 中每行是字典 | `[r["price"] for r in rows if r["price"] >= 2500]` |
 | [Luau](https://luau.org/syntax/#generalized-iteration) | `rows` 中每行是表 | `local out = {}; for _, r in rows do if r.price >= 2500 then table.insert(out, r.price) end end; return out` |
@@ -92,7 +92,7 @@ $ hxe -E 'str(flat_map([2], x => [@x, @x * 2]))'
 [2,4]
 ```
 
-HelixExpr 的 [map](expr/functions.md#高阶函数) 为每一项保留一个位置，`flat_map` 展开一层。这里用 `str` 显示完整数组，避免 hxe 将顶层数组拆成多列。[jq](https://jqlang.org/manual/v1.7/#map-map_values) 的 `[2] | map(., . * 2)` 和 [Perl](https://perldoc.perl.org/5.34.3/functions/map) 的 `[map { ($_, $_ * 2) } (2)]` 都得到 `[2,4]`。
+HelixExpr 的 [map](expr/collections.md#高阶函数) 为每一项保留一个位置，`flat_map` 展开一层。这里用 `str` 显示完整数组，避免 hxe 将顶层数组拆成多列。[jq](https://jqlang.org/manual/v1.7/#map-map_values) 的 `[2] | map(., . * 2)` 和 [Perl](https://perldoc.perl.org/5.34.3/functions/map) 的 `[map { ($_, $_ * 2) } (2)]` 都得到 `[2,4]`。
 
 如果只要两倍的值，HelixExpr 的 `map([2], x => @x * 2)` 得 `[4]`。[JSONata](https://docs.jsonata.org/higher-order-functions#map) 的 `$map([2], function($x){$x * 2})` 得 `4`，对空数组则没有结果。
 
@@ -121,7 +121,7 @@ $ hxe -n price,price,note -r 2880,3600, -E '[@price,@2,is_null(@note)]'
 2880	3600	true
 ```
 
-把字段作为值传递时，HelixExpr 的[关联列表](expr/functions.md#关联列表)能保留顺序和重名键。`@r:price` 取第一项匹配，`item(@r,1)` 取第二对。按值读 `@r:note` 和 `@r:tax` 都得到 `null`，用 `assoc` 才能看出有没有这一对。
+把字段作为值传递时，HelixExpr 的[关联列表](expr/collections.md#关联列表)能保留顺序和重名键。`@r:price` 取第一项匹配，`item(@r,1)` 取第二对。按值读 `@r:note` 和 `@r:tax` 都得到 `null`，用 `assoc` 才能看出有没有这一对。
 
 ```console
 $ hxe -E '[["price",2880],["price",3600]] as @r; [@r:price,item(@r,1)]'
@@ -157,7 +157,7 @@ null	null	["note",null]	null
 
 填补缺失价格时，jq 的 `0 // 9` 得 0，HelixExpr 的 `default(0,9)` 得 9。只想补空值时写 `if(is_null(@price), 9, @price)`，这样价格 0 仍是 0。
 
-保留编号时，要同时考虑输入转换和算术精度。HelixExpr 的 `"001"` 保持文本。hxe [按列读字段](CLI.md#字段转换)时会把 `001` 推断成整数 1，读整行则能保留前导零。
+保留编号时，要同时考虑输入转换和算术精度。HelixExpr 的 `"001"` 保持文本。hxe [按列读字段](cli/input.md#字段转换)时会把 `001` 推断成整数 1，读整行则能保留前导零。
 
 ```console
 $ hxe -r 001,0 -E '[@1,type(@1),@0]'
@@ -175,7 +175,7 @@ $ hxe -E '"钻石💎" as @s; [len(@s),substr(@s,1,1)]'
 3	石
 ```
 
-HelixExpr 用 [substr](expr/functions.md#文本处理) 截取文本。起点从 0 开始，第三个参数是长度。[JSONata](https://docs.jsonata.org/string-functions#substring) 的 `$substring($s,1,1)` 和 [Perl](https://perldoc.perl.org/5.34.3/functions/substr) 对已解码文本的 `substr($s,1,1)` 也得到“石”。jq 的 `.[1:2]` 指定起点和终点，截取时不包括终点。
+HelixExpr 用 [substr](expr/text.md#文本处理) 截取文本。起点从 0 开始，第三个参数是长度。[JSONata](https://docs.jsonata.org/string-functions#substring) 的 `$substring($s,1,1)` 和 [Perl](https://perldoc.perl.org/5.34.3/functions/substr) 对已解码文本的 `substr($s,1,1)` 也得到“石”。jq 的 `.[1:2]` 指定起点和终点，截取时不包括终点。
 
 [Luau](https://luau.org/library/#utf8-library) 的 `#s` 得 10，`utf8.len(s)` 得 3。`string.sub` 按字节截取，从 1 开始，两端都包括。这里可以写 `string.sub(s,4,6)`。商品名会变时，可以用 `utf8.offset` 找到每个字符的起始字节。
 [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#strings) 的 Go 实现中，`len(s)` 同样得 10，按码点取第二项可写 `list(s.codepoints())[1]`。
@@ -293,7 +293,7 @@ HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](spec/09
 
 Luau 用 `local function down(n) if n == 0 then return 0 end return down(n - 1) end` 定义同样的函数，`down(100)` 得 0。由于 Luau [不做尾调用优化](https://luau.org/compatibility/)，本文使用的解释器执行 `down(100000)` 会报 `stack overflow`。JSONata 的 JavaScript 实现可以把这种[尾递归](https://docs.jsonata.org/programming#tail-call-optimization-tail-recursion)改写成循环。
 
-在 HelixExpr 里，已知要遍历哪些项时，可用 [reduce](expr/functions.md#高阶函数) 逐项更新累计值。例如 `reduce(range(100), 100, (n,i) => @n - 1)` 也得到 0。每次调用都在下一项开始前返回，调用深度不会随项数增长。构造数组和逐项计算仍消耗工作量预算。
+在 HelixExpr 里，已知要遍历哪些项时，可用 [reduce](expr/collections.md#高阶函数) 逐项更新累计值。例如 `reduce(range(100), 100, (n,i) => @n - 1)` 也得到 0。每次调用都在下一项开始前返回，调用深度不会随项数增长。构造数组和逐项计算仍消耗工作量预算。
 
 ## 对照范围
 

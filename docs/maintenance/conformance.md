@@ -1,16 +1,16 @@
-# HelixExpr 语言规范编写与核验计划
+# 语言规范核验记录
 
-[文档目录](README.md) · [现行规范](SPEC.md) · [复核命令](#复核命令) · [验收结果](#验收结果) · [待审清单](#待审清单)
+[维护与验证](README.md) · [现行规范](../SPEC.md) · [逐章审核](#逐章审核) · [验收结果](#验收结果) · [待审清单](README.md#待审清单)
 
 从 HelixExpr `6f498b3` 开始。目标是让实现者只读规范就能判断一段程序如何分组、读取哪些输入、
 返回什么类型和值，或在哪一步因何失败。语言手册继续按使用任务编排。
-现行规则从[语言规范](SPEC.md)进入。五个阶段均已完成。实现改动见[反查实现](#反查实现)，
+现行规则从[语言规范](../SPEC.md)进入。五个阶段均已完成。实现改动见[反查实现](#反查实现)，
 复测范围见[验收结果](#验收结果)。[回调实参求值与绑定](#回调实参求值与绑定)和[首参类型与实参求值顺序](#首参类型与实参求值顺序)均已确认。
 
 ## 依据与边界
 
-- 先读 [设计原则](DESIGN.md)、[语言手册](LANGUAGE.md)和[迁移决定](MIGRATION.md#已确认)。
-  用 [TVA 差异记录](DIFFERENCES.md)核对历史原因。已审定的 32 项决定优先于从运行结果作出的推断。
+- 先读 [设计原则](../DESIGN.md)、[语言手册](../LANGUAGE.md)和[迁移决定](../MIGRATION.md#已确认)。
+  用 [TVA 差异记录](tva/differences.md)核对历史原因。已审定的 32 项决定优先于从运行结果作出的推断。
 - 借鉴本机 `cel-spec` 的 `doc/langdef.md`（`18643d3`）对文法、语义、扩展的分工，
   以及 `cel-conformance` 的 `tests/simple/testdata/`（`0f664b3`）按能力组织输入和预期的做法。
   例如 CEL 的逻辑与允许用右边的假值掩盖左边的运行时错误，HelixExpr 按从左到右的短路规则检查。
@@ -24,50 +24,33 @@
 
 | 阶段 | 要交付的内容 | 怎样验收 |
 | --- | --- | --- |
-| 1. 整理 | `SPEC.md` 总入口，`spec/` 十章，函数表和格式说明留在原处 | 逐项核对词法和 EBNF 能否描述完整程序，所有内置及可选函数都有定义，手册和规范能相互到达 |
+| 1. 整理 | [规范入口](../SPEC.md)和十章正文，函数表和格式说明留在原处 | 逐项核对词法和 EBNF 能否描述完整程序，所有内置及可选函数都有定义，手册和规范能相互到达 |
 | 2. 逐章审核 | 按章登记规则依据、已有测试和缺口，整理待审项 | 复核 32 项决定、两处已知语法边界及新发现的组合。逐个区分已决定、需补测试和需用户判断 |
 | 3. 一致性测试 | 复用既有测试，用可独立运行的数据用例补齐阶段、分组、值、错误范围和副作用 | 正例核对类型及值，反例核对失败阶段、类别和字节范围。核对优化前后首次错误及宿主事件，覆盖输入、闭包、会话和限制 |
 | 4. 反查实现 | 按规范复查解析、绑定、求值、优化、标准环境和宿主接口，回填审查结果 | 已定规则的偏差先加最小回归用例，再修复并复测。未决项保留复现和影响说明，不把偶然结果写成要求 |
-| 5. 合并检查 | 对齐入口、设计文档和主题页，检查引用和构建 | 运行下列命令，记录结果和未覆盖范围。区分原生与 WASI 的同源实现对照和按独立预期核验 |
-
-## 复核命令
-
-在 HelixExpr 根目录执行。逐章检查时先运行相关测试，交付前再运行全套。
-
-```sh
-cargo test --locked -p helix-expr --test syntax --test conformance
-cargo test --locked -p hxe --test handbook
-cargo fmt --all --check
-cargo clippy --workspace --locked --all-targets -- -D warnings
-cargo check --workspace --locked --examples
-RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps
-cargo test --workspace --locked
-cargo test --workspace --locked --release
-python3 tools/pages.py
-python3 tools/regressions.py
-```
+| 5. 合并检查 | 对齐入口、设计文档和主题页，检查引用和构建 | 运行[复核命令](README.md#复核命令)，记录结果和未覆盖范围。区分原生与 WASI 的同源实现对照和按独立预期核验 |
 
 ## 逐章审核
 
-编号沿用[迁移决定](MIGRATION.md#已确认)。同一项涉及多章时，表中标出主要负责该规则的章节。
+编号沿用[迁移决定](../MIGRATION.md#已确认)。同一项涉及多章时，表中标出主要负责该规则的章节。
 每章的核验表以无输入、无额外函数的程序为主，须结合下列已有测试核对。
 
 | 章节 | 决定 | 复核对象和已有测试 | 本轮重点 |
 | --- | --- | --- | --- |
-| [词法](spec/01-lexical.md) | 27 | [分词](../tests/syntax/tokens.rs)、[诊断](../tests/syntax/diagnostics.rs) | 转义、关键字边界、列号后缀、同名宿主函数 |
-| [文法](spec/02-grammar.md) | 26 | [运算符组合](../tests/syntax/precedence.rs)、[显式分组](../tests/syntax/grouping.rs) | 前缀和后缀、负号与乘方、分号和管道分组 |
-| [值与类型](spec/03-values.md) | 5、8、9.3、17、22 | [数值](../tests/numeric.rs)、[函数值](../tests/function_values.rs)、[Unicode](../tests/perl/unicode.rs) | 空值和显示、真假、标量计数、精确整数 |
-| [名称与绑定](spec/04-bindings.md) | 12、28、29 | [名字](../tests/bindings.rs)、[闭包](../tests/perl/closures.rs) | 形参、外部值、模板和跨行引用 |
-| [求值](spec/05-evaluation.md) | 11、19、20、31 | [运行时](../tests/semantics.rs)、[求值一致性](../tests/quality.rs) | 延迟分支、隐式与显式管道的首次错误和事件 |
-| [运算符](spec/06-operators.md) | 1、2、15、16、18 | [非有限数](../tests/nonfinite.rs)、[整数](../tests/perl/integer.rs) | 零、最小整数、混合数值与集合相等 |
-| [函数](spec/07-functions.md) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../cli/tests/handbook.rs)、[数组](../tests/arrays.rs)、[函数](../tests/functions.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
-| [错误](spec/08-errors.md) | 32 | [调用与诊断](../tests/syntax/diagnostics.rs) | 分开检查语法树、静态调用、输入绑定和求值，保留字节范围 |
-| [限制](spec/09-limits.md) | 9.4、19 | [边界](../tests/quality.rs)、[状态与捕获](../tests/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
-| [宿主](spec/10-extensions.md) | 10、14、30 | [标准环境](../tests/standard.rs)、[会话](../tests/session.rs)、[字节输入](../tests/session_fields.rs) | 注册与覆盖、重绑与回滚、空列名、只读输入 |
+| [词法](../spec/01-lexical.md) | 27 | [分词](../../tests/syntax/tokens.rs)、[诊断](../../tests/syntax/diagnostics.rs) | 转义、关键字边界、列号后缀、同名宿主函数 |
+| [文法](../spec/02-grammar.md) | 26 | [运算符组合](../../tests/syntax/precedence.rs)、[显式分组](../../tests/syntax/grouping.rs) | 前缀和后缀、负号与乘方、分号和管道分组 |
+| [值与类型](../spec/03-values.md) | 5、8、9.3、17、22 | [数值](../../tests/numeric.rs)、[函数值](../../tests/function_values.rs)、[Unicode](../../tests/perl/unicode.rs) | 空值和显示、真假、标量计数、精确整数 |
+| [名称与绑定](../spec/04-bindings.md) | 12、28、29 | [名字](../../tests/bindings.rs)、[闭包](../../tests/perl/closures.rs) | 形参、外部值、模板和跨行引用 |
+| [求值](../spec/05-evaluation.md) | 11、19、20、31 | [运行时](../../tests/semantics.rs)、[求值一致性](../../tests/quality.rs) | 延迟分支、隐式与显式管道的首次错误和事件 |
+| [运算符](../spec/06-operators.md) | 1、2、15、16、18 | [非有限数](../../tests/nonfinite.rs)、[整数](../../tests/perl/integer.rs) | 零、最小整数、混合数值与集合相等 |
+| [函数](../spec/07-functions.md) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../cli/tests/handbook.rs)、[数组](../../tests/arrays.rs)、[函数](../../tests/functions.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
+| [错误](../spec/08-errors.md) | 32 | [调用与诊断](../../tests/syntax/diagnostics.rs) | 分开检查语法树、静态调用、输入绑定和求值，保留字节范围 |
+| [限制](../spec/09-limits.md) | 9.4、19 | [边界](../../tests/quality.rs)、[状态与捕获](../../tests/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
+| [宿主](../spec/10-extensions.md) | 10、14、30 | [标准环境](../../tests/standard.rs)、[会话](../../tests/session.rs)、[字节输入](../../tests/session_fields.rs) | 注册与覆盖、重绑与回滚、空列名、只读输入 |
 
 ## 已确认的语法边界
 
-[最小整数和 q 文本](MIGRATION.md#两处语法边界的决定)已单独确认。
+[最小整数和 q 文本](../MIGRATION.md#两处语法边界的决定)已单独确认。
 负号必须遵守后缀和乘方的优先级。紧邻的 `q(` 固定引出文本，未转义的内层左括号报 `Syntax`。
 检查直接写法、带空白和注释的写法、括号分组、函数注册前后及无效输入。
 
@@ -81,32 +64,32 @@ python3 tools/regressions.py
 | --- | --- | --- |
 | `-9223372036854775808**0` | 过早合并负号，得 1 | 按已确认的优先级，在 `1..20` 报 `Overflow`。带括号仍得 1。覆盖注释、前导零和四种高优先级运算 |
 | `q(1+(2))` | 文本解析失败后退回普通调用，注册同名函数时会向宿主传入 3 | 按已确认的分词规则在 `4..5` 报 `Syntax`。核对转义、缺右括号、非 ASCII 前缀和同名宿主调用 |
-| `(x=>@x)()` | `ast::parse` 提前报 `Arity`，无法查看调用的语法树 | 按[公开语法树](../src/ast.rs)的接口约定生成 `Apply`。执行用的 `parse` 仍在 `7..8` 报 `Arity` |
-| `1 as @f; int('bad') \| @f()` | 先检查右侧，报 `Type` 的位置是 `22..24`。把左侧换成输出调用时没有输出 | 按[管道求值顺序](spec/05-evaluation.md#管道)先求左侧一次，在 `9..12` 报 `Type`。显式占位符和省略写法均检查目标、后续实参和输出次序 |
+| `(x=>@x)()` | `ast::parse` 提前报 `Arity`，无法查看调用的语法树 | 按[公开语法树](../../src/ast.rs)的接口约定生成 `Apply`。执行用的 `parse` 仍在 `7..8` 报 `Arity` |
+| `1 as @f; int('bad') \| @f()` | 先检查右侧，报 `Type` 的位置是 `22..24`。把左侧换成输出调用时没有输出 | 按[管道求值顺序](../spec/05-evaluation.md#管道)先求左侧一次，在 `9..12` 报 `Type`。显式占位符和省略写法均检查目标、后续实参和输出次序 |
 | 动态闭包体内的常量加法 | 普通程序在 `11..12` 报 `Limit`，优化后直接返回 49 | 使用缓存前同时核对剩余工作量和深度。不能保证安全时执行原子树，检查最后有效层和前两个超限位置 |
-| `int("9223372036854775808x")` | TVA 报类型错误，公共库因前缀过大报 `Overflow`。换成 `e` 后缀又报 `Type` | 按迁 18 和[转换规则](spec/03-values.md#输入和数值转换)检查完整文本。转换报 `Type`，表格输入保留原文。纯整数越界仍报 `Overflow`，允许合法小数及指数 |
+| `int("9223372036854775808x")` | TVA 报类型错误，公共库因前缀过大报 `Overflow`。换成 `e` 后缀又报 `Type` | 按迁 18 和[转换规则](../spec/03-values.md#输入和数值转换)检查完整文本。转换报 `Type`，表格输入保留原文。纯整数越界仍报 `Overflow`，允许合法小数及指数 |
 
 闭包的复现程序由 `first([()=>`、48 次 `1+`、`1]) as @f; `、48 个负号和 `@f()` 依次组成。
 静态检查时函数体和调用处分别符合限制，进入函数体后两部分共用运行深度。
-具体断言见[求值测试](../tests/conformance/evaluation.rs)的 `folded_calls_obey_runtime_depth`。
+具体断言见[求值测试](../../tests/conformance/evaluation.rs)的 `folded_calls_obey_runtime_depth`。
 
 ### 核验手段
 
-- 章末每行只保存一份源码和预期。[独立测试入口](../tests/fixtures/conformance_entries.rs)沿用 TVA 用例的生成方法，
+- 章末每行只保存一份源码和预期。[独立测试入口](../../tests/fixtures/conformance_entries.rs)沿用 TVA 用例的生成方法，
   只记录索引和便于筛选的名称。增删表格行后会要求刷新入口。核验时直接读取随测试编译的文档，无须访问宿主文件。
-- [语法](../tests/conformance/syntax.rs)、[求值](../tests/conformance/evaluation.rs)和[宿主](../tests/conformance/hosts.rs)
+- [语法](../../tests/conformance/syntax.rs)、[求值](../../tests/conformance/evaluation.rs)和[宿主](../../tests/conformance/hosts.rs)
   另测显式分组、调用事件、绑定和回滚。普通程序和优化程序各自与预期比较。
-- [跨平台脚本](../tools/regressions.py)在 Node.js 中运行整个表达式库的 WASI 测试，再对照两端的 TVA 回归输出。
+- [跨平台脚本](../../tools/regressions.py)在 Node.js 中运行整个表达式库的 WASI 测试，再对照两端的 TVA 回归输出。
   初次扩大测试范围时，标准环境测试把原生系统名、进程变量和目录也当成 WASI 的预期。
   现按迁 14 分别检查本机值及 `"wasm"`、`null`、`null`。两个目标都检验时钟返回类型，未改动环境函数的实现。
-- [平台索引限制](spec/09-limits.md#索引范围)沿用差异表的 V12、F25。测试在每个目标上分别构造最大编号及其后一位，
+- [平台索引限制](../spec/09-limits.md#索引范围)沿用差异表的 V12、F25。测试在每个目标上分别构造最大编号及其后一位，
   区分无法表示、缺少列和缺少格式实参。两端都用有符号 64 位整数表示表达式中的整数值。
-- 在线编辑器曾把 `q(a//b\(c\)) | len()` 的后半段标为注释。现在[高亮](../site/highlight.mjs)先识别完整文本，
-  保留后面的调用。[网页测试](../site/test.mjs)同时检查同名调用、引号引用、转义和错误选区。语法判断仍交给 Rust。
+- 在线编辑器曾把 `q(a//b\(c\)) | len()` 的后半段标为注释。现在[高亮](../../site/highlight.mjs)先识别完整文本，
+  保留后面的调用。[网页测试](../../site/test.mjs)同时检查同名调用、引号引用、转义和错误选区。语法判断仍交给 Rust。
 
 ## 验收结果
 
-以下结果包括 [S15](#回调实参求值与绑定)、[S16](#首参类型与实参求值顺序)、[关联列表](#关联列表复核)的复测和[递归深度](spec/09-limits.md#深度)的三条核验用例。测试数量按各入口分别列出，彼此有重叠。
+以下是调整手册分章前的验收记录，包括 [S15](#回调实参求值与绑定)、[S16](#首参类型与实参求值顺序)、[关联列表](#关联列表复核)的复测和[递归深度](../spec/09-limits.md#深度)的三条核验用例。测试数量按各入口分别列出，彼此有重叠。
 
 | 项目 | 复核结果 |
 | --- | --- |
@@ -139,9 +122,9 @@ python3 tools/regressions.py
 
 ## 回调实参求值与绑定
 
-初次核验时暂缓的[差异 S15](DIFFERENCES.md)现已确认。输入为 `null` 时恢复 TVA 的实参求值和绑定，
-保留 S14 的静态检查和 S26 对空数组的动态检查。规则见[第 07 章](spec/07-functions.md#高阶函数)，
-理由见[设计原则](DESIGN.md#取得回调与执行函数体)，旧脚本的写法见[迁移说明](MIGRATION.md#高阶函数的回调实参)。
+初次核验时暂缓的[差异 S15](tva/differences.md)现已确认。输入为 `null` 时恢复 TVA 的实参求值和绑定，
+保留 S14 的静态检查和 S26 对空数组的动态检查。规则见[第 07 章](../spec/07-functions.md#高阶函数)，
+理由见[设计原则](../DESIGN.md#取得回调与执行函数体)，旧脚本的写法见[迁移说明](../MIGRATION.md#高阶函数的回调实参)。
 
 下表保留修复前的对照。TVA 为 `5cd509f`，HelixExpr 为 `6f498b3`，在 `daec3ca` 仍能复现。
 TVA 旧式形参引用写成裸名字，表内统一写作 `@x`。
@@ -171,8 +154,8 @@ map([[],null], xs=>last([
 
 - 在不含 `ref/` 的独立副本中保留本轮测试和文档，只将 `src/lib.rs` 换回 `daec3ca` 的版本。
   25 项一致性测试、1 项命令行测试和 1 项手册测试失败。换回修复后的求值器，整个工作区 3845 项测试通过。
-- [求值测试](../tests/conformance/evaluation.rs)检查普通程序和优化程序中实参求值的次数、宿主事件、首次错误的位置和闭包捕获。
-  [会话测试](../tests/conformance/hosts.rs)验证回调实参失败时不提交当行状态，成功时也不把实参内的绑定当作跨行声明。
+- [求值测试](../../tests/conformance/evaluation.rs)检查普通程序和优化程序中实参求值的次数、宿主事件、首次错误的位置和闭包捕获。
+  [会话测试](../../tests/conformance/hosts.rs)验证回调实参失败时不提交当行状态，成功时也不把实参内的绑定当作跨行声明。
 - 用 hxe 的调试版和发布版分别检查八个函数的普通调用、方法、隐式管道和显式占位符管道。
   每种写法传入七种回调实参，分别为整数、输出、带绑定的输出、直接绑定的 Lambda、从数组取出后绑定的 Lambda、
   函数体内的错误以及实参本身的错误。`reduce` 另用 `print(2)` 作初值。
@@ -181,12 +164,12 @@ map([[],null], xs=>last([
   其中 8 例在检查实参数量之前就已因实参转换失败而停止。
 - 对 `[]`、`[2,1]` 和整数 1 另测七种实参，含非函数、直接和动态回调、错误形参数量、输出与转换失败。
   共 672 例，S15 修复前后 hxe 的退出码相同，标准输出和标准错误逐字节相同。整数输入在 S16 另行调整。
-- [命令行](../cli/tests/command.rs)和[网页](../site/test.mjs)都运行 `reduce(null,print("中😀"),int("bad"))`。
+- [命令行](../../cli/tests/command.rs)和[网页](../../site/test.mjs)都运行 `reduce(null,print("中😀"),int("bad"))`。
   先输出 `中😀`，再报 `Type`。hxe 报 UTF-8 字节范围 `29..32`，本机 Firefox 选中 UTF-16 位置 `25..28` 的 `int`。
 
 ## 首参类型与实参求值顺序
 
-[差异 S16](DIFFERENCES.md#调用管道和匿名函数) 已确认恢复 TVA 的顺序。八个高阶函数遵循[普通调用规则](spec/05-evaluation.md#一次求值)。
+[差异 S16](tva/differences.md#调用管道和匿名函数) 已确认恢复 TVA 的顺序。八个高阶函数遵循[普通调用规则](../spec/05-evaluation.md#一次求值)。
 实参求值失败立即停止。实参都成功后才检查首参类型，再决定是否检查和调用动态回调。
 保留静态检查、Lambda 函数体的执行时机以及 `if`、`and`、`or` 的短路行为。
 
@@ -202,8 +185,8 @@ map([[],null], xs=>last([
 ### S16 核验步骤和结果
 
 1. 在不含 `ref/` 的独立副本中，只把 `src/lib.rs` 换回 `fd12bdc`，19 项一致性测试和 2 项命令行测试失败。
-   换回修复后的求值器，整个工作区通过。普通程序和优化程序都检查[首次错误和宿主事件](../tests/conformance/evaluation.rs)。
-   [会话测试](../tests/conformance/hosts.rs)中，第二行报错前输出的 2 仍然可见，第三行从第一行提交的 1 继续计数。
+   换回修复后的求值器，整个工作区通过。普通程序和优化程序都检查[首次错误和宿主事件](../../tests/conformance/evaluation.rs)。
+   [会话测试](../../tests/conformance/hosts.rs)中，第二行报错前输出的 2 仍然可见，第三行从第一行提交的 1 继续计数。
 2. 八个函数各用普通调用、方法、隐式管道和显式占位符管道。首参分别为整数、布尔、浮点、文本、记录、时间和 Lambda。
    回调实参分别为整数、输出、带绑定的输出、直接 Lambda、从数组取出的 Lambda、输出后取出的 Lambda、
    从数组取出的三元 Lambda 和失败的整数转换。`reduce` 以 `print(2)` 为初值。
@@ -212,17 +195,17 @@ map([[],null], xs=>last([
    另测首参或初值求值失败 36 例、静态形参数量错误 32 例。以上共 2628 例，调试版和发布版一致。
 4. 用 TVA 对照其中 795 例，含四种标量首参的 768 例和实参求值失败的 27 例。
    只比较普通调用、方法和显式占位符管道，排除 S06 的传参差异。退出码、标准输出和首先报错的函数一致。
-5. 在 [hxe](../cli/tests/command.rs) 和[网页](../site/test.mjs)运行 `reduce(1,print("中😀"),int("bad"))`，
+5. 在 [hxe](../../cli/tests/command.rs) 和[网页](../../site/test.mjs)运行 `reduce(1,print("中😀"),int("bad"))`，
    先输出 `中😀`，再在 `int` 报 `Type`。hxe 报 UTF-8 字节范围 `26..29`，本机 Firefox 选中 UTF-16 位置 `22..25`。
 
 ## 关联列表复核
 
-以 `f7c7ea4` 为改动前的基线，按[改写表](MIGRATION.md#从早期记录改用关联列表)迁移原来的记录测试。
+以 `f7c7ea4` 为改动前的基线，按[改写表](../MIGRATION.md#从早期记录改用关联列表)迁移原来的记录测试。
 S16 实验中的记录指该版本当时支持的类型。现在有序键值对属于数组，能直接传给高阶函数。
 
-- [关联列表测试](../tests/associations.rs)共 85 项。对照字面量、绑定和宿主输入，核对首项匹配、
+- [关联列表测试](../../tests/associations.rs)共 85 项。对照字面量、绑定和宿主输入，核对首项匹配、
   缺键与显式空值、命中后的非法项、按键取出闭包以及工作量限制。原程序和优化程序均核对结果和错误位置。
-  [JSONata 复核](MIGRATION.md#jsonata-测试分组复核)新增逐行查找，保留重复值，拒绝隐式遍历。
+  [JSONata 复核](test-sources.md#jsonata-测试分组复核)新增逐行查找，保留重复值，拒绝隐式遍历。
 - 另用临时程序从 9 个合法键值对和 5 个非法项中有放回地选取 0 至 3 项，按顺序构成 2955 个数组。
   每个数组分别查 8 个键，测冒号、普通调用、方法及管道共 7 种写法。独立预期先检查全部元素的形状，
   再按顺序找第一项。165480 个组合中有 119560 个应报 `Type`，其余应返回匹配值、整对或 `null`。
@@ -234,12 +217,8 @@ S16 实验中的记录指该版本当时支持的类型。现在有序键值对�
   在 `first([r=>…@r:x]) as @f; …@f([['x',2]])` 中，两个省略处分别插入 48 和 47 个 `not `。
   修复前冒号写法返回假，换成 `lookup`、`assoc`、`item` 或 `nth` 时错误指向第二个实参。
   修复后五种写法都在深度 97 的 `@r` 报 `Limit`，外层减为 46 个 `not ` 时都能求值。
-- 旧版首页语法卡的 `{x: 2} as @r; @r:x` 在新引擎中报 `Syntax`。[网页测试](../site/test.mjs)
+- 旧版首页语法卡的 `{x: 2} as @r; @r:x` 在新引擎中报 `Syntax`。[网页测试](../../site/test.mjs)
   现在直接读取首页代码，三张卡分别得到 9、6、2。命令行手册另验重名列、末尾空字段和顶层数组的输出。
 - 在没有姊妹仓库和 `ref/` 的副本中，用 Rust 1.97.1 离线运行工作区测试、示例检查和 Rustdoc。
-  另建一个本地依赖宿主，分别运行 README 的两段和[宿主接入](HOST.md)的四段 Rust 示例。
+  另建一个本地依赖宿主，分别运行 README 的两段和[宿主接入](../HOST.md)的四段 Rust 示例。
   HelixLang 的 `tools/check_expr_hosts.py` 另验 14 项绘图联测、13 项 TVA 联测和 1323 项 TVA 原版测试。
-
-## 待审清单
-
-本次规范核验没有剩余待审项。历史差异的逐项确认进度仍见[原版差异](DIFFERENCES.md)。

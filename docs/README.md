@@ -13,30 +13,28 @@ HelixExpr 用表达式把输入数据转换成一个值。你可以在浏览器�
 
 [语言手册](LANGUAGE.md#按任务查阅)按主题讲解写法。[速查表](QUICK.md)给出单行表达式的类型和结果。
 [示例手册](EXAMPLES.md)收录可以编辑运行的程序，包括[九道 Rosetta Code 题](expr/rosetta.md)。
+按用途查[通用与数值函数](expr/functions.md)、[文本、正则与日期](expr/text.md)或[数组与高阶函数](expr/collections.md)。
 已知函数名时可以直接[搜索在线手册](https://wang-q.github.io/helixexpr/library.html#manual)。
 
 | 遇到的问题 | 从这里查 |
 | --- | --- |
 | 表格里的 `010` 为什么变成了 `10`？空字段和空文本有什么区别？ | [表格输入](expr/variables.md#表格输入)、[空值和空字段](expr/literals.md#空值和空字段) |
 | 怎样比较数字和文本？负号和乘方谁先算？ | [比较运算](expr/operators.md#比较运算)、[运算符优先级](expr/operators.md#运算符优先级) |
-| 函数接受几个参数？管道把左边的值放在哪里？ | [函数签名](expr/functions.md)、[管道调用](expr/syntax.md#管道调用) |
+| 方法和管道怎样传参？能否把函数保存在变量里？ | [管道调用](expr/syntax.md#管道调用)、[匿名函数值](expr/syntax.md#匿名函数值) |
 | 怎么给编号补零、给金额保留两位小数？ | [格式说明符](expr/fmt.md#格式说明符) |
-| 为什么 Shell 管道送了两行，hxe 只执行一次？ | [数据源与显式 stdin](CLI.md#命令参数与输入) |
-| 换文件后怎样继续累计？过滤掉的行算不算？ | [跨行变量](expr/variables.md#跨行变量)、[多文件处理](CLI.md#顺序执行与多文件)、[Rust 会话](HOST.md#连续求值环境) |
+| 为什么 Shell 管道送了两行，hxe 只执行一次？ | [数据源与显式 stdin](cli/input.md#命令参数与输入) |
+| 为什么一个数组写出了多列？出错会不会清空结果文件？ | [结果分列](cli/output.md#输出文本和各模式)、[结果文件和退出码](cli/output.md#结果文件和退出码) |
+| 换文件后怎样继续累计？过滤掉的行算不算？ | [跨行变量](expr/variables.md#跨行变量)、[多文件处理](cli/input.md#顺序执行与多文件)、[Rust 会话](HOST.md#连续求值环境) |
 | 报错指向哪段源码？遇到 `Limit` 该查什么？ | [诊断示例](HOST.md#定位输入错误)、[错误位置](spec/08-errors.md#位置)、[资源限制](spec/09-limits.md) |
 
 ## 查规则和设计理由
 
 - [语言规范](SPEC.md)定义语法、类型、求值顺序和错误。[第 07 章](spec/07-functions.md)引用的函数签名表和格式规则也是规范的一部分。
-- 文件、参数和终端输出查 [hxe 手册](CLI.md)，Rust 接口查[宿主指南](HOST.md)。[项目分工](PROJECTS.md)说明哪些工作交给 hxe、TVA 或其他宿主。
+- 文件、参数和终端输出查 [hxe 手册](CLI.md)，Rust 接口查[宿主指南](HOST.md)。[项目分工](DESIGN.md#项目分工)说明哪些工作交给 hxe、TVA 或其他宿主。
 - [设计原则](DESIGN.md)解释为什么要保留[数值精度](DESIGN.md#共享语义按数据精度设计)，以及[递归能否保证终止](DESIGN.md#计算能力与终止性)。[语言对照](COMPARISON.md)用同一份数据展示不同工具的用法。
 
 ## 复核实现和历史记录
 
-| 要核对的内容 | 依据和方法 |
-| --- | --- |
-| 实现是否符合现行规范 | [一致性判据与测试命令](SPEC.md#如何判定一致)、[规范核验记录](SPEC_PLAN.md#验收结果)、[待审清单](SPEC_PLAN.md#待审清单) |
-| 旧脚本为什么要改写 | [迁移决定](MIGRATION.md#兼容性审核清单)说明影响和改法。[逐项差异](DIFFERENCES.md)里的“现版”指对照时的固定提交 |
-| 旧命令、手册和测试迁到了哪里 | [命令行对照](TVA.md#重跑命令行对照)、[手册章节去向](TVA.md#文档来源与章节对照)、[原测试与公共接口](MIGRATION.md#原测试与公共接口的对应关系) |
-
-在本地构建、测试和预览网页，见[开发说明](../README.md#local-development)。修改文档时可查阅[规范用例的维护方法](../AGENTS.md#测试与迁移)和[手册示例的验证方法](../AGENTS.md#手册与在线演示)。
+- 修改实现或文档前，查[维护与验证](maintenance/README.md)了解哪些文件要同步。构建和预览网页见[开发说明](../README.md#local-development)。
+- 判断实现是否符合规范，先看[一致性判据](SPEC.md#如何判定一致)。已完成的[规范核验记录](maintenance/conformance.md)和[待审清单](maintenance/README.md#待审清单)分开保存。
+- [TVA 迁移记录](maintenance/tva/README.md)列出原函数、测试和[手册章节去向](maintenance/tva/README.md#文档来源与章节对照)。[逐项差异](maintenance/tva/differences.md)中的“现版”指对照时的固定提交。旧脚本改法见[迁移决定](MIGRATION.md#兼容性审核清单)。

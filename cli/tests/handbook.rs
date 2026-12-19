@@ -8,10 +8,14 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 #[test_case("LANGUAGE")]
 #[test_case("COMPARISON")]
 #[test_case("CLI")]
+#[test_case("cli/input")]
+#[test_case("cli/output")]
 #[test_case("expr/literals")]
 #[test_case("expr/variables")]
 #[test_case("expr/operators")]
 #[test_case("expr/functions")]
+#[test_case("expr/text")]
+#[test_case("expr/collections")]
 #[test_case("expr/fmt")]
 #[test_case("expr/syntax")]
 #[test_case("expr/rosetta")]
@@ -84,11 +88,17 @@ fn fizzbuzz_chapter_writes_one_value_per_line() {
 
 #[test]
 fn function_signatures_match_the_registry() {
-    let book =
-        std::fs::read_to_string(Path::new(ROOT).join("docs/expr/functions.md")).unwrap();
+    let pages = [
+        include_str!("../../docs/expr/functions.md"),
+        include_str!("../../docs/expr/text.md"),
+        include_str!("../../docs/expr/collections.md"),
+    ];
     let mut names = std::collections::BTreeSet::new();
     let mut environment = 0;
-    for section in book.split("\n## ").skip(1) {
+    for section in pages
+        .into_iter()
+        .flat_map(|page| page.split("\n## ").skip(1))
+    {
         let Some((_, table)) = section.split_once("| 调用 | 返回 | 说明 |\n")
         else {
             continue;

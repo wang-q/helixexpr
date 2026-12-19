@@ -1,6 +1,7 @@
 const get = id => document.getElementById(id);
 const query = get("query"), topic = get("topic"), entries = get("entries");
 const docs = "https://github.com/wang-q/helixexpr/blob/main/docs/";
+const slug = text => text.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-");
 let manual = false;
 const element = (tag, text) => {
   const node = document.createElement(tag);
@@ -11,9 +12,9 @@ const element = (tag, text) => {
 async function load() {
   const [catalog, reference] = await Promise.all(["catalog", "reference"].map(async name =>
     (await fetch("./" + name + ".json")).json()));
-  for (const name of Object.keys(reference)) topic.add(new Option(name, name));
-
-  const chapters = new Map(Object.entries(reference).map(([name, {path}]) => [path, name]));
+  const chapters = new Map(Object.entries(reference));
+  const topics = new Set(Array.from(chapters.values(), chapter => chapter.topic));
+  for (const name of topics) topic.add(new Option(name, name));
 
   // Render the handbook's code, links and tables as text nodes. Resolve
   // chapter links locally and keep the source path for supporting files.
@@ -65,9 +66,10 @@ async function load() {
     entries.replaceChildren();
     entries.className = manual ? "chapters" : "cards";
     if (manual) {
-      for (const [name, {path, text}] of Object.entries(reference)) {
+      for (const [path, {topic: name, text}] of chapters) {
         if (!matches(name, text)) continue;
         const chapter = document.createElement("details");
+        chapter.id = path;
         chapter.open = Boolean(topic.value || term);
         const link = element("a", "Read on GitHub ↗");
         link.href = docs + path;
@@ -88,8 +90,7 @@ async function load() {
             if (!block || block.startsWith("# ")) continue;
             if (block.startsWith("##")) {
               heading = inline(document.createElement("h3"), block.replace(/^#+ /, ""), path);
-              heading.id = path + "#" + heading.textContent.toLowerCase()
-                .replace(/[^\p{L}\p{N}_ -]/gu,"").replaceAll(" ", "-");
+              heading.id = path + "#" + slug(heading.textContent);
               sectionMatches = whole || matches(name, block);
               heading.hidden = !sectionMatches;
               chapter.append(heading);
@@ -130,13 +131,21 @@ async function load() {
   function navigate() {
     manual = location.hash === "#tva" || location.hash === "#manual" || location.hash.startsWith("#manual/");
     const [file, section] = location.hash.slice("#manual/".length).split("#");
-    topic.value = chapters.get(file) ?? "";
+    topic.value = chapters.get(file)?.topic ?? "";
     query.value = "";
     render();
     if (manual && chapters.has(file)) {
-      const target = section && Array.from(entries.querySelectorAll("h3"))
-        .find(h => encodeURIComponent(h.id.split("#")[1]) === section);
-      (target || entries).scrollIntoView();
+      const page = get(file);
+      // Old bookmarks may name a section now in a sibling chapter or
+      // replaced by a link to another guide.
+      const findSection = (root, selector) => Array.from(root.querySelectorAll(selector))
+        .find(node => encodeURIComponent(slug(node.textContent)) === section);
+      const target = section && (findSection(page, "h3") || findSection(entries, "h3")
+        || findSection(page, "a"));
+      const chapter = target ? target.closest("details") : page;
+      for (const entry of entries.children) entry.open = entry === chapter;
+      if (target && target.matches("a")) target.focus();
+      (target || page).scrollIntoView();
     }
   }
   query.oninput = topic.onchange = () => {

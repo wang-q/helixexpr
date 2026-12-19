@@ -1,4 +1,4 @@
-"""Compare the CLI against TVA 5cd509f. See docs/TVA.md."""
+"""Compare the CLI against TVA 5cd509f. See docs/maintenance/tva/cli.md."""
 
 import argparse
 import gzip

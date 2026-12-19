@@ -1,4 +1,4 @@
-// Adapted scenarios from jsonata-js/jsonata 8be5a9b. See docs/MIGRATION.md.
+// Adapted scenarios from jsonata-js/jsonata 8be5a9b. See docs/maintenance/test-sources.md.
 use helix_expr::{
     Value::{self, *},
     parse,

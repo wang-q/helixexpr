@@ -112,7 +112,9 @@ from the [language specification](docs/SPEC.md), check function signatures
 and execute the manual's CLI examples. The site build
 checks examples and browser diagnostics. `tools/regressions.py` runs the
 core tests on WASI, then compares the native and WASI results for
-the original tva cases.
+the original tva cases. The [maintenance guide](docs/maintenance/README.md)
+shows which tests read each part of the manual.
+
 The editor accepts up to 16,384 UTF-16 code units and stops a run after
 three seconds. GitHub Actions checks pull requests and deploys the tested
 static site from main.
@@ -124,4 +126,4 @@ It carries forward tva's general-purpose language and functions, replaces
 the Pest parser with Chumsky, and reworks evaluation to preserve numeric
 precision and fix inconsistencies in the original implementation.
 See the [design principles](docs/DESIGN.md) for the pure expression core,
-evaluation order, and [how hxe and tva divide the work](docs/PROJECTS.md).
+evaluation order, and [how hxe and tva divide the work](docs/DESIGN.md#项目分工).
