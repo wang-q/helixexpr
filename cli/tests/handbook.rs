@@ -55,6 +55,33 @@ fn transcripts(page: &str) {
 }
 
 #[test]
+fn fizzbuzz_chapter_writes_one_value_per_line() {
+    let chapter = include_str!("../../docs/expr/rosetta.md");
+    let (_, task) = chapter.split_once("### [FizzBuzz]").unwrap();
+    let (_, code) = task.split_once("```helixexpr\n").unwrap();
+    let (source, _) = code.split_once("\n```").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(["-E", source])
+        .output()
+        .unwrap();
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    let mut expected = String::new();
+    for n in 1..=100 {
+        if n % 3 == 0 {
+            expected.push_str("Fizz");
+        }
+        if n % 5 == 0 {
+            expected.push_str("Buzz");
+        }
+        if n % 3 != 0 && n % 5 != 0 {
+            expected.push_str(&n.to_string());
+        }
+        expected.push('\n');
+    }
+    assert_eq!(out.stdout, expected.as_bytes());
+}
+
+#[test]
 fn function_signatures_match_the_registry() {
     let book =
         std::fs::read_to_string(Path::new(ROOT).join("docs/expr/functions.md")).unwrap();

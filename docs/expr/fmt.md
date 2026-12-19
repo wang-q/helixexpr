@@ -34,6 +34,13 @@ $ hxe -E 'fmt("%[2] %{1} %() %%","001","中文")'
 编号从 1 开始，显式编号和变量引用都不推进 `%()` 的计数。上例中 `%{1}` 和随后的 `%()` 都取第一个参数。
 `%(0)` 报 `Bounds`，缺少顺序参数报 `Arity`，没有引用到的多余参数不会追加到结果。`%(name)` 不表示名字，写成 `%(@name)`。
 
+字面量模板中的名字按进入 `fmt` 调用时可见的绑定解析。下面的 `%(@x)` 读取原来的 2，`%()` 读取实参的结果 3。若去掉开头的 `2 as @x;`，又没有名为 `x` 的输入，绑定模板时会报 `UnknownName`。
+
+```console
+$ hxe -E '2 as @x; fmt("%(@x) %()",3 as @x)'
+2 3
+```
+
 ## 格式说明符
 
 圆括号可换成方括号或花括号。格式说明写在冒号后，依次为填充与对齐、正负号、
@@ -115,7 +122,16 @@ printf '%s\n' 'fmt("%(@__file) #%(@__index): %(@0)")' > label.hxe
 parallel -k 'hxe label.hxe {}' ::: docs/data/diamonds.tsv cli/tests/data/expr/us_rent_income.tsv
 ```
 
-每个进程都从第 1 行开始，例子把表头也当作普通记录，第一行以 `docs/data/diamonds.tsv #1:` 开头。如果需要跨文件累计，改用一次 hxe 命令传入多个文件。
+这是按记录处理。每个进程都从第 1 行开始，例子把表头也当作普通记录，第一行以 `docs/data/diamonds.tsv #1:` 开头。多行文件会重复输出文件名，空文件没有输出。跨文件累计要改用一次 hxe 命令传入多个文件。
+
+只想为每个文件名生成一个标签时，把路径本身作为一行送给 `stdin`，用 `@0` 取整行。下面的命令不打开数据文件，路径中可以有空格和逗号，不能有回车或换行。
+
+```sh
+printf '%s\n' 'fmt("File: %(@0)")' > name.hxe
+parallel -k 'printf "%s\n" {} | hxe name.hxe stdin' ::: 'empty file.tsv' 'two,records.tsv'
+```
+
+输出两行，依次为 `File: empty file.tsv` 和 `File: two,records.tsv`。
 
 ## 与 Rust 格式化对照
 

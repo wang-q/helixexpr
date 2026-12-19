@@ -95,6 +95,20 @@ fn depth_limit(src: String) {
 }
 
 #[test]
+fn depth_limit_counts_nested_additions_not_list_items() {
+    let chain = "1+".repeat(96) + "1";
+    let sum = format!("sum([{}])", ["1"; 98].join(","));
+    for (source, expected) in [(&chain, 97), (&sum, 98)] {
+        let p = parse(source).unwrap().bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&[]), Ok(Int(expected)));
+        }
+    }
+    let e = parse(&(chain + "+1")).unwrap_err();
+    assert_eq!((e.kind, e.span), (Kind::Limit, 193..194));
+}
+
+#[test]
 fn reject_oversized_seed() {
     let e = parse("@__x").unwrap();
     let err = Session::new(&e, &[], &[("__x", Text("x".repeat(1_000_000)))])

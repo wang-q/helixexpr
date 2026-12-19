@@ -131,7 +131,8 @@ fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
 }
 
 pub(super) fn stringify(v: &Value, budget: &mut usize) -> Result<String, Kind> {
-    if matches!(v, List(_) | Record(_)) {
+    // Explicit display uses the same function marker at every nesting depth.
+    if matches!(v, List(_) | Record(_) | Lambda(_)) {
         return super::format::structured(v, budget);
     }
     let s = output_text(v)?;
@@ -464,12 +465,7 @@ pub(super) fn apply(
     mut values: Vec<Value>,
     budget: &mut usize,
 ) -> Result<Value, Kind> {
-    if let ("str", [v @ Lambda(_)]) = (name, values.as_slice()) {
-        let s = v.to_string();
-        *budget = budget.checked_sub(s.len()).ok_or(Kind::Limit)?;
-        return Ok(Text(s));
-    }
-    if matches!(name, "unique" | "contains" | "str" | "fmt")
+    if matches!(name, "unique" | "contains" | "fmt")
         && values.iter().any(Value::has_function)
     {
         return Err(Kind::Type);

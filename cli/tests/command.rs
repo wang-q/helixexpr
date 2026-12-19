@@ -40,6 +40,51 @@ fn usage_errors() {
     }
 }
 
+#[test_case::test_case(&["--help","--bad"],"--bad"; "unknown flag")]
+#[test_case::test_case(&["-V","-m","bad"],"bad"; "unknown mode")]
+fn help_and_version_still_validate_options(args: &[&str], invalid: &str) {
+    let out = run(args);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8(out.stderr).unwrap().contains(invalid));
+}
+
+// This test creates files whose names contain invalid UTF-8 bytes.
+#[cfg(target_os = "linux")]
+#[test]
+fn native_paths_are_accepted_only_for_file_options() {
+    use std::{ffi::OsStr, fs, os::unix::ffi::OsStrExt};
+    let dir = std::env::temp_dir().join(format!("hxe-path-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let script = dir.join(OsStr::from_bytes(b"script-\xff"));
+    let result = dir.join(OsStr::from_bytes(b"result-\xff"));
+    fs::write(&script, "42").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .arg("-F")
+        .arg(&script)
+        .arg("-o")
+        .arg(&result)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stdout.is_empty() && out.stderr.is_empty());
+    for args in [&[][..], &["-E", "1"]] {
+        let out = Command::new(env!("CARGO_BIN_EXE_hxe"))
+            .args(args)
+            .arg(&script)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8(out.stderr).unwrap().contains("UTF-8"));
+    }
+    assert_eq!(fs::read(&script).unwrap(), b"42");
+    assert_eq!(fs::read(&result).unwrap(), b"42\n");
+    fs::remove_file(script).unwrap();
+    fs::remove_file(result).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
 #[test]
 fn version_matches_host() {
     let version = run(&["--version"]);
@@ -220,6 +265,49 @@ fn symlink_conflict() {
     std::fs::remove_dir(dir).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn symlink_output_lifecycle() {
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("hxe-target-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let target = dir.join("result");
+    let link = dir.join("link");
+    std::os::unix::fs::symlink("result", &link).unwrap();
+    let write =
+        |input: &[u8]| piped(&["-E", "int(@1)", "-o", link.to_str().unwrap()], input);
+
+    let failed = write(b"bad\n");
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(failed.stdout.is_empty());
+    assert_eq!(failed.stderr, b"hxe: stdin:1: Type at bytes 0..3\n");
+    assert!(!target.exists());
+
+    let created = write(b"12345\n");
+    assert_eq!(created.status.code(), Some(0), "{created:?}");
+    assert!(created.stdout.is_empty() && created.stderr.is_empty());
+    assert_eq!(fs::read(&target).unwrap(), b"12345\n");
+    assert_eq!(write(b"bad\n"), failed);
+    assert_eq!(fs::read(&target).unwrap(), b"12345\n");
+
+    let partial = write(b"6\nbad\n");
+    assert_eq!(partial.status.code(), Some(1));
+    assert!(partial.stdout.is_empty());
+    assert_eq!(partial.stderr, b"hxe: stdin:2: Type at bytes 0..3\n");
+    assert_eq!(fs::read(&target).unwrap(), b"6\n");
+
+    fs::remove_file(&target).unwrap();
+    assert_eq!(write(b""), created);
+    assert_eq!(fs::read(&target).unwrap(), b"");
+    assert_eq!(
+        fs::read_link(&link).unwrap(),
+        std::path::Path::new("result")
+    );
+    fs::remove_file(link).unwrap();
+    fs::remove_file(target).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn write_failure() {
@@ -374,6 +462,44 @@ fn independent_commands_start_fresh() {
         ]);
         assert_eq!(out.stdout, b"3\n");
     }
+}
+
+#[test_case::test_case(b"bad\n",1,b"old\n"; "before first result")]
+#[test_case::test_case(b"12\nbad\n",2,b"12\n"; "after one result")]
+fn printing_a_function_before_a_row_error(data: &[u8], row: usize, expected: &[u8]) {
+    let path =
+        std::env::temp_dir().join(format!("hxe-print-{row}-{}", std::process::id()));
+    std::fs::write(&path, "old\n").unwrap();
+    let out = piped(
+        &[
+            "-E",
+            r#"print(x=>int("坏"));int(@1)"#,
+            "-o",
+            path.to_str().unwrap(),
+        ],
+        data,
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"<lambda>\n".repeat(row));
+    assert_eq!(
+        out.stderr,
+        format!("hxe: stdin:{row}: Type at bytes 21..24\n").as_bytes()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), expected);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn missing_output_directory_is_reported_after_print() {
+    let parent = std::env::temp_dir().join(format!("hxe-absent-{}", std::process::id()));
+    let output = parent.join("out");
+    let path = output.to_str().unwrap();
+    assert!(!parent.exists());
+    let out = run(&["-E", "print(1)", "-o", path]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"1\n");
+    assert!(String::from_utf8(out.stderr).unwrap().contains(path));
+    assert!(!parent.exists());
 }
 
 #[test]
@@ -684,12 +810,17 @@ fn header_help() {
 #[test_case::test_case("[@0,@1]","1\t2\t1\n"; "row in list")]
 #[test_case::test_case("@0 as @tmp; @tmp","1\t2\n"; "local row")]
 #[test_case::test_case(r#""a\tb\nc""#,"a\tb\nc\n"; "multiline text")]
+#[test_case::test_case("x=>int('坏')","<lambda>\n"; "function")]
+#[test_case::test_case("[x=>1,2]","<lambda>\t2\n"; "one function column")]
+#[test_case::test_case("[[x=>1],{f:x=>1}]","[<lambda>]\t{\"f\":<lambda>}\n"; "nested functions")]
+#[test_case::test_case("print([x=>1])","[<lambda>]\n<lambda>\n"; "print then expand returned list")]
 fn text_output(expr: &str, want: &str) {
     for out in [
         run(&["-E", expr, "-r", "1,2"]),
         piped(&["-E", expr], b"1\t2\n"),
     ] {
         assert!(out.status.success(), "{out:?}");
+        assert!(out.stderr.is_empty(), "{out:?}");
         assert_eq!(out.stdout, want.as_bytes());
     }
 }
@@ -892,6 +1023,26 @@ fn invalid_mutation_keeps_file_and_runs_print() {
     std::fs::remove_file(path).unwrap();
 }
 
+#[test_case::test_case("-uE", b"", 1, b"hxe: Missing header for mutation target\n", b"keep\n"; "empty input")]
+#[test_case::test_case("-HuE", b"x\n", 0, b"", b"x\n"; "matching header only")]
+fn mutation_without_data_rows(
+    mode: &str,
+    data: &[u8],
+    status: i32,
+    stderr: &[u8],
+    expected: &[u8],
+) {
+    let path =
+        std::env::temp_dir().join(format!("hxe-mutation-{mode}-{}", std::process::id()));
+    std::fs::write(&path, "keep\n").unwrap();
+    let out = piped(&[mode, "1 as @x", "-o", path.to_str().unwrap()], data);
+    assert_eq!(out.status.code(), Some(status));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, stderr);
+    assert_eq!(std::fs::read(&path).unwrap(), expected);
+    std::fs::remove_file(path).unwrap();
+}
+
 #[test_case::test_case("direct")]
 #[test_case::test_case("hard")]
 #[cfg_attr(unix, test_case::test_case("symbolic"))]
@@ -1002,6 +1153,19 @@ fn prebinding_precedes_print() {
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Bounds at bytes 10..12"));
+}
+
+#[test]
+fn referenced_field_conversion_precedes_short_circuit() {
+    let data = b"9223372036854775808\n";
+    let out = piped(&["-E", "print(1);false and @1"], data);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"hxe: stdin:1: Overflow at bytes 19..21\n");
+    let unused = piped(&["-E", "print(1);false and int('bad')"], data);
+    assert!(unused.status.success());
+    assert_eq!(unused.stdout, b"1\nfalse\n");
+    assert!(unused.stderr.is_empty());
 }
 
 #[test]

@@ -85,6 +85,7 @@ footer{padding:24px 0}
 #entries h3{font-size:17px;margin:6px 0 12px}
 #entries pre{font:13px/1.6 var(--mono);overflow:auto;background:#f5f6fc;padding:12px;border-radius:8px}
 #entries.cards pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:124px;overflow:hidden}
+#entries.cards code{overflow-wrap:anywhere}
 details{margin-top:14px;overflow-wrap:anywhere}
 summary{cursor:pointer;font-weight:650}
 details[open] summary{margin-bottom:16px}

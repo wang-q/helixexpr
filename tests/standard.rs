@@ -62,6 +62,59 @@ fn standard_calls_are_lazy_and_ordered() {
 }
 
 #[test]
+fn printing_returns_the_callable_and_preserves_event_order() {
+    let source = "(x=>@x+1) as @f; print(eprint(@f),[@f],{f:@f},@f)(4)";
+    let p = parse_with_registry(source, standard::arity)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for q in [&p, &p.optimized()] {
+        let mut events = vec![];
+        let mut env = Environment::new("test", |channel, line| {
+            events.push((channel, line.to_owned()));
+            Ok(())
+        });
+        assert_eq!(q.eval_with(&[], &mut |n, a| env.call(n, a)), Ok(Int(5)));
+        drop(env);
+        assert_eq!(
+            events,
+            [
+                (Stderr, "<lambda>\n".into()),
+                (
+                    Stdout,
+                    "<lambda> [<lambda>] {\"f\":<lambda>} <lambda>\n".into()
+                ),
+            ]
+        );
+    }
+}
+
+#[test]
+fn function_display_charges_all_bytes_before_printing() {
+    let f = helix_expr::parse("x=>1")
+        .unwrap()
+        .bind(&[])
+        .unwrap()
+        .eval(&[])
+        .unwrap();
+    let mut lengths = vec![];
+    let mut env = Environment::new("test", |_, line| {
+        lengths.push(line.len());
+        Ok(())
+    });
+    // Exactly nine bytes remain for a bare function and the newline.
+    env.call("print", &[Text("x".repeat(999_990))]).unwrap();
+    assert_eq!(
+        env.call("eprint", &[List(vec![f.clone()])]),
+        Err(Kind::Limit)
+    );
+    assert!(matches!(env.call("eprint", &[f]), Ok(Lambda(_))));
+    assert_eq!(env.call("print", &[Null]), Err(Kind::Limit));
+    drop(env);
+    assert_eq!(lengths, [999_991, 9]);
+}
+
+#[test]
 fn native_environment() {
     let mut env = Environment::native("host");
     let source = "[version(),platform(),env('CARGO_PKG_NAME'),env('HELIXEXPR_MISSING_TEST_VAR'),cwd(),type(now())]";

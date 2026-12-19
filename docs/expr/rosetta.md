@@ -47,9 +47,18 @@ range(1,101) | map(n =>
   if(@n % 15 == 0, "FizzBuzz",
     if(@n % 3 == 0, "Fizz",
       if(@n % 5 == 0, "Buzz", @n))))
+| join("\n")
 ```
 
-计算 1 到 100。每个数先检查能否被 3 和 5 同时整除，单独的倍数分别替换成 `Fizz` 或 `Buzz`。开头六项为 `[1,2,"Fizz",4,"Buzz","Fizz"]`，第 15 项为 `"FizzBuzz"`。若想在终端每行输出一个值，在最后追加 `| join("\n")`。
+`map` 处理 1 到 100，同时被 3 和 5 整除的数换成 `"FizzBuzz"`，只被其中一个整除的数换成 `"Fizz"` 或 `"Buzz"`。
+`join("\n")` 把这 100 项连接成文本。hxe 写出最后一个换行，终端得到 100 行，第 15 行是 `FizzBuzz`。
+
+去掉最后一行可以保留数组，继续用 `take`、`filter` 等函数处理。下面只取前六项，hxe 将它们写成一行六列。
+
+```console
+$ hxe -E 'range(1,101) | map(n=>if(@n%15==0,"FizzBuzz",if(@n%3==0,"Fizz",if(@n%5==0,"Buzz",@n)))) | take(6)'
+1	2	Fizz	4	Buzz	Fizz
+```
 
 ### [Factorial](https://wang-q.github.io/helixexpr/#factorial)
 

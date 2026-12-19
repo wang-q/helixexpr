@@ -17,6 +17,12 @@ assert.equal(evaluate(wasm, "version()").type, "Text");
 assert.deepEqual(evaluate(wasm, "if(false,print(0),1)"), {type:"Int", value:"1"});
 assert.deepEqual(evaluate(wasm, 'print("😀\\nError 0"); int(NaN)').events, [["stdout","😀\nError 0\n"]]);
 assert.equal(evaluate(wasm, "print()").error, "Arity");
+assert.deepEqual(evaluate(wasm, 'print(eprint(x=>int("bad")))'), {
+  type:"Lambda", value:"<lambda>", events:[["stderr","<lambda>\n"],["stdout","<lambda>\n"]]
+});
+assert.equal(evaluate(wasm, 'str([{f:x=>1}])').value, JSON.stringify('[{"f":<lambda>}]'));
+assert.equal(evaluate(wasm, 'fmt("%()",x=>1)').error, "Type");
+assert.equal(evaluate(wasm, 'min([x=>1,2])').value, "2");
 assert.equal(evaluate(wasm, "env(1)").error, "Type");
 assert.deepEqual(evaluate(wasm, "9007199254740993"), {type:"Int", value:"9007199254740993"});
 assert.deepEqual(evaluate(wasm, "3 as @半径;\n@半径 % false"), {error:"Type", start:14, end:15});

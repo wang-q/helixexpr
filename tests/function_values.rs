@@ -1,4 +1,5 @@
 use helix_expr::{Kind::*, Value::*, parse};
+use test_case::test_case;
 
 #[test]
 fn pass_return_select_and_store_functions() {
@@ -137,6 +138,24 @@ fn function_data_operations() {
     }
 }
 
+#[test_case("@f", "<lambda>"; "function")]
+#[test_case("[@f]", "[<lambda>]"; "list")]
+#[test_case("{f:@f}", r#"{"f":<lambda>}"#; "record")]
+#[test_case("[{g:@f},'<lambda>',null]", r#"[{"g":<lambda>},"<lambda>",null]"#; "nested and literal text")]
+fn explicit_function_text(expr: &str, expected: &str) {
+    // Rendering the closure must neither execute its body nor expose its capture.
+    let src = format!("'坏' as @s; (x=>int(@s)) as @f; {expr}");
+    let p = parse(&src).unwrap().bind(&[]).unwrap();
+    let convert = parse("str(@v)").unwrap().bind(&["v"]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let v = program.eval(&[]).unwrap();
+        assert_eq!(v.expression_text().as_deref(), Ok(expected));
+        for q in [&convert, &convert.optimized()] {
+            assert_eq!(q.eval(std::slice::from_ref(&v)), Ok(Text(expected.into())));
+        }
+    }
+}
+
 #[test]
 fn function_conversion_and_comparison_errors() {
     let prefix = "(x=>'坏') as @f; ";
@@ -146,6 +165,11 @@ fn function_conversion_and_comparison_errors() {
         "@f lt @f",
         "int(@f)",
         "upper(@f)",
+        "concat('x=',@f)",
+        "join([@f],',')",
+        "fmt('%()',@f)",
+        "fmt('%(@f)')",
+        "fmt('%(:?)',@f)",
         "contains([@f],1)",
         "unique([{f:@f}])",
         "sort_by([1],x=>@f)",

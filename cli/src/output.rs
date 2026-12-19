@@ -140,13 +140,12 @@ impl<'a> Output<'a> {
     }
 
     fn file(&mut self, path: &Path) -> io::Result<File> {
-        let file = match File::options().write(true).open(path) {
-            Ok(f) => f,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return File::create_new(path);
-            }
-            Err(e) => return Err(e),
-        };
+        // Follow dangling links, but check the opened file before truncating it.
+        let file = File::options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)?;
         let target = file.metadata()?;
         #[cfg(unix)]
         self.check_identity(&target)?;
@@ -177,5 +176,32 @@ impl<'a> Output<'a> {
             file.set_len(0)?;
         }
         Ok(file)
+    }
+}
+
+#[cfg(all(test, any(unix, windows)))]
+mod tests {
+    use super::Output;
+    use std::fs;
+
+    #[test]
+    fn destination_becoming_an_input_alias_after_precheck_is_not_truncated() {
+        let dir =
+            std::env::temp_dir().join(format!("hxe-recheck-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let source = dir.join("source");
+        let dest = dir.join("dest");
+        fs::write(&source, b"original\n").unwrap();
+        let mut out = Output::new(Some(&dest), vec![&source], false, false);
+        out.check_sources().unwrap();
+
+        // Change the destination between the two checks without racing a writer.
+        fs::hard_link(&source, &dest).unwrap();
+        let err = out.line(b"replacement\n").unwrap_err();
+        assert!(out.conflict && err.contains("Output conflicts with input"));
+        assert_eq!(fs::read(&source).unwrap(), b"original\n");
+        fs::remove_file(dest).unwrap();
+        fs::remove_file(source).unwrap();
+        fs::remove_dir(dir).unwrap();
     }
 }

@@ -59,7 +59,8 @@ fn main() {
 
 更多接口见[宿主调用](#宿主调用)。需要逐行累计时，可先在浏览器运行[首行基准示例](https://wang-q.github.io/helixexpr/#row-baseline)。
 
-宿主可调用 `Value::expression_text()`，按表达式 `str()` 的规则输出集合和标量，超限返回错误。
+宿主可调用 `Value::expression_text()`，按表达式 [`str()` 的规则](expr/functions.md#通用函数)输出集合和标量，超限返回错误。
+函数单独出现或作为集合成员时都写成 `<lambda>`，不执行函数体。Rust 的 `Display` 对数组和记录使用调试格式，要输出表达式里的紧凑文本请用 `expression_text()`。
 
 输入含非法 UTF-8 时，hxe 先按 TVA 规则替换，再交给下述严格接口。
 
