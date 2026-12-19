@@ -379,6 +379,9 @@ HelixLang 的 `crates/expr-check/tests/shared/errors-cases.tsv` 和 `errors-rows
 
 [独立测试](../tests/perl.rs)借鉴 Perl 5.42.0 的 `t/op/` 和 `t/re/`，按本语言规范编写预期。运行 `cargo test --test perl` 可检查优化前后的结果，无须安装 Perl。这组用例单独统计，不计入 tva 迁移数。
 
+Perl 和 JSONata 的本地参考源码放在 HelixExpr 根目录的 `ref/` 下，Git 忽略此目录。两组测试都可以脱离参考源码运行。
+Perl 源码来自 CPAN 的 `https://www.cpan.org/src/5.0/perl-5.42.0.tar.xz`。按同目录下的 `perl-5.42.0.tar.xz.sha256.txt` 核对压缩包后解压到 `ref/`。此次压缩包的 SHA-256 为 `73cf6cc1ea2b2b1c110a18c14bbbc73a362073003893ffcedc26d22ebdbdd0c3`。
+
 | 参考文件 | 检查范围 |
 | --- | --- |
 | split.t、split_unicode.t、substr.t、index.t | [文本](../tests/perl/text.rs)中的空字段、Unicode 标量、NUL 和区间交集。搜索通过 contains 检查是否匹配 |
@@ -396,7 +399,7 @@ HelixLang 的 `crates/expr-check/tests/shared/errors-cases.tsv` 和 `errors-rows
 
 ### Perl 测试目录复核
 
-按路径和内容关键词筛查 HelixLang 本地 `ref/perl-5.42.0/` 下 2979 个 `.t` 文件，结合现有回归测试选取下表场景。
+按路径和内容关键词筛查 `ref/perl-5.42.0/` 下 2979 个 `.t` 文件，结合现有回归测试选取下表场景。
 筛查范围包括核心测试和随 Perl 分发的模块。计数按 HelixExpr 可独立运行的用例统计，不代表逐条移植了 Perl 断言。
 本轮新增 118 条，连同前面的 177 条共 295 条。每条都检查优化前后结果，错误用例还核对 UTF-8 字节范围。
 
@@ -416,7 +419,7 @@ Perl 的符号表、上下文、引用别名、原地修改、模块加载、编
 
 ## JSONata 测试分组复核
 
-参考 jsonata-js/jsonata 提交 `8be5a9b5156c7daeb6f57da299a92ec3b067d565` 的 `test/test-suite/groups/`。
+本地 `ref/jsonata/` 对应 jsonata-js/jsonata 提交 `8be5a9b5156c7daeb6f57da299a92ec3b067d565`，测试分组在该仓库的 `test/test-suite/groups/` 下。
 按分组审核 103 组，1416 个 JSON 文件中共有 2030 条顶层用例。下表计数来自上游，前四组主题选取场景改写，
 其余说明复用或排除理由。各组只计一次。运行 `cargo test --locked --test jsonata` 检查[独立用例](../tests/jsonata.rs)，无需 Node 或上游源码。
 
