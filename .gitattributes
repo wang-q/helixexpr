@@ -1,1 +1,16 @@
+# Handbook transcripts and generated example indexes rely on LF on every OS.
 * text=auto eol=lf
+
+# Show the enclosing function or heading in patch headers.
+*.rs text diff=rust
+*.py text diff=python
+*.md text diff=markdown
+
+# Trailing tabs and empty records are significant in sample input.
+docs/data/*.tsv whitespace=-blank-at-eol,-blank-at-eof
+cli/tests/data/**/*.tsv whitespace=-blank-at-eol,-blank-at-eof
+
+# Preserve exact bytes, including CRLF in raw test inputs stored as .bin.
+*.bin binary -eol
+*.gz binary -eol
+*.wasm binary -eol

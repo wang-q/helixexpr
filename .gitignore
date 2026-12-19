@@ -1,2 +1,52 @@
+# Cargo workspace, including the WASI build and the generated Pages site.
+# Keep the root Cargo.lock for both helix-expr and hxe.
 /target/
+*.rs.bk
+
+# Local checkouts of Perl and JSONata, scratch files and browser captures.
 /ref/
+/.tmp/
+/shots/
+
+# Files created by the examples in docs/CLI.md and docs/expr/fmt.md.
+# Scripts and TSV fixtures elsewhere belong in version control.
+/unit.hxe
+/total.tsv
+/label.hxe
+/name.hxe
+
+# Coverage and diagnostics
+/coverage/
+/lcov.info
+*.profraw
+*.profdata
+*.log
+
+# Python tools
+__pycache__/
+*.py[co]
+
+# Local editors and assistants
+.idea/
+.vscode/
+.zed/
+.trae/
+.trae-html-share-packages/
+.workbuddy/
+*.swp
+*.swo
+*.tmp
+*~
+*.orig
+*.rej
+
+# Desktop and filesystem metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.nfs*
+.fuse_hidden*
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
