@@ -119,6 +119,35 @@ fn standard_environment_separates_events_from_the_result() {
 
 #[test_case(false; "ordinary")]
 #[test_case(true; "optimized")]
+fn a_failed_callback_argument_discards_pending_state(optimized: bool) {
+    let source = "default(@__n,0)+1 as @__n; map(null,int(@v) as @__x); [@__n,@__x]";
+    let expr = parse(source).unwrap();
+    let mut session = Session::new(&expr, &["v"], &[]).unwrap();
+    if optimized {
+        session = session.optimized();
+    }
+    assert_eq!(
+        session.eval_fields(&[b"7"], 1, "a"),
+        Ok(List(vec![Int(1), Int(7)]))
+    );
+    assert_eq!(session.get("__x"), None);
+    let at = source.find("int").unwrap();
+    assert_eq!(
+        session.eval_fields(&[b"bad"], 2, "a"),
+        Err(Error {
+            kind: Kind::Type,
+            span: at..at + 3
+        })
+    );
+    assert_eq!(session.get("__n"), Some(&Int(1)));
+    assert_eq!(
+        session.eval_fields(&[b"9"], 3, "a"),
+        Ok(List(vec![Int(2), Int(9)]))
+    );
+}
+
+#[test_case(false; "ordinary")]
+#[test_case(true; "optimized")]
 fn rebind_and_commit_are_independent(optimized: bool) {
     let expr = parse("default(@__n,0)+@v as @__n").unwrap();
     let session = Session::new(&expr, &["v"], &[]).unwrap();

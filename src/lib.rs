@@ -567,34 +567,38 @@ fn run(
             }
             run(terms, body, slots, budget, host, depth + 1)
         }
-        "reduce" => {
-            let items = match arg(0)? {
-                List(items) => items,
-                Null => return arg(1),
-                _ => return Err(t.error(Kind::Type)),
-            };
-            let mut acc = arg(1)?;
-            let Node::Lambda(slot, _, body) = terms[args[2]].node else {
-                let f = callback(2, arg(2)?)?;
-                for item in items {
-                    acc = f.invoke(vec![acc, item], budget, host, depth)?;
+        "map" | "filter" | "sort_by" | "partition" | "take_while" | "filter_index"
+        | "flat_map" | "reduce" => {
+            let input = arg(0)?;
+            if !matches!(input, List(_) | Null) {
+                return Err(t.error(Kind::Type));
+            }
+            let mut acc = if name == "reduce" { arg(1)? } else { Null };
+            let List(items) = input else {
+                // Null skips callback validation and invocation, but the
+                // argument still produces bindings, host calls and errors.
+                // A direct lambda has no work until its body is invoked.
+                let last = args.len() - 1;
+                if !matches!(terms[args[last]].node, Node::Lambda(..)) {
+                    arg(last)?;
                 }
                 return Ok(acc);
             };
-            for item in items {
-                slots[slot] = Cow::Owned(acc);
-                slots[slot + 1] = Cow::Owned(item);
-                acc = run(terms, body, slots, budget, host, depth + 1)?;
+            if name == "reduce" {
+                let Node::Lambda(slot, _, body) = terms[args[2]].node else {
+                    let f = callback(2, arg(2)?)?;
+                    for item in items {
+                        acc = f.invoke(vec![acc, item], budget, host, depth)?;
+                    }
+                    return Ok(acc);
+                };
+                for item in items {
+                    slots[slot] = Cow::Owned(acc);
+                    slots[slot + 1] = Cow::Owned(item);
+                    acc = run(terms, body, slots, budget, host, depth + 1)?;
+                }
+                return Ok(acc);
             }
-            Ok(acc)
-        }
-        "map" | "filter" | "sort_by" | "partition" | "take_while" | "filter_index"
-        | "flat_map" => {
-            let items = match arg(0)? {
-                List(items) => items,
-                Null => return Ok(Null),
-                _ => return Err(t.error(Kind::Type)),
-            };
             let dynamic = if matches!(terms[args[1]].node, Node::Lambda(..)) {
                 None
             } else {

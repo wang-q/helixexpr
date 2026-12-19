@@ -33,6 +33,12 @@ assert.deepEqual(evaluate(wasm, examples[5].source), {
 assert.equal(evaluate(wasm, "[platform(),env('HOME'),cwd(),type(now())]").value, '["wasm", null, null, "datetime"]');
 assert.equal(evaluate(wasm, "version()").type, "Text");
 assert.deepEqual(evaluate(wasm, "if(false,print(0),1)"), {type:"Int", value:"1"});
+assert.deepEqual(evaluate(wasm, "map(null,print(8) as @x); @x"), {
+  type:"Int", value:"8", events:[["stdout","8\n"]]
+});
+assert.deepEqual(evaluate(wasm, 'reduce(null,print("中😀"),int("bad"))'), {
+  error:"Type", start:25, end:28, events:[["stdout","中😀\n"]]
+});
 assert.deepEqual(evaluate(wasm, 'print("😀\\nError 0"); int(NaN)').events, [["stdout","😀\nError 0\n"]]);
 assert.equal(evaluate(wasm, "print()").error, "Arity");
 assert.deepEqual(evaluate(wasm, 'print(eprint(x=>int("bad")))'), {

@@ -278,9 +278,8 @@ $ hxe -E '[replace_nth([1,2],0,3),flatten([[1],2,[[3]]]),zip([1,2],[3]),grouped(
 `grouped` 的组长截断后小于 1 报 `Domain`。`count(null)` 和 `item(null,0)` 报 `Type`。
 
 `first`、`last`、`nth`、`replace_nth`、`slice`、`sort`、`reverse`、`unique`、`flatten`、
-`join`、`grouped` 的首参为 `null` 时返回 `null`。`map`、`filter`、`sort_by`、`partition`、
-`take_while`、`filter_index`、`flat_map` 同样返回 `null`，不调用函数体。
-`reduce` 此时返回初值，输入空数组时也返回初值。`zip` 至少接受两个数组，把 `null` 当成空数组。
+`join`、`grouped` 的首参为 `null` 时返回 `null`。`zip` 至少接受两个数组，把 `null` 当成空数组。
+`map`、`reduce` 等函数对空值和空数组的处理见[高阶函数](#高阶函数)。
 
 ### 去重和查找
 
@@ -322,6 +321,30 @@ $ hxe -E '[if(true,1,int("bad")),default(0,9),default("0",9)]'
 | `take_while(xs, predicate)` | 数组 | 取满足条件的最长前缀 |
 | `partition(xs, predicate)` | 数组 | 按谓词结果分到两个数组 |
 | `flat_map(xs, f)` | 数组 | 映射后展开一层 |
+
+这八个函数都先求出实参，再遍历数组。输入为 `null` 或 `[]` 时，回调函数体一次也不执行。
+`reduce` 在这两种情况下都返回初值。其余七个函数遇到 `null` 返回 `null`。
+输入为 `[]` 时，`partition` 返回 `[[],[]]`，其他六个函数返回 `[]`。
+
+`map(null,int("bad"))` 在计算第二个实参时就报 `Type`。改成 `map(null,x=>int("bad"))`，
+转换在函数体内，无元素可处理，结果为 `null`。实参里的输出和绑定在遍历前就生效。
+
+```console
+$ hxe -E 'map(null,print(8) as @x); @x'
+8
+8
+$ hxe -E 'map(null,first([x=>@x+1]) as @f); @f(3)'
+4
+$ hxe -E 'reduce(null,print(2),print(3))'
+2
+3
+2
+```
+
+第一条命令先由 `print` 输出 8，随后 hxe 输出 `@x` 的值。最后一条先打印初值和回调实参，再返回初值。
+只有输入为数组时才检查动态取得的值能否作回调，因此 `map(null,1)` 得 `null`，`map([],1)` 报 `Type`。
+直接写出的 `map(null,(x,y)=>@x)` 在执行前就因形参数量不合报 `Arity`。
+要让输入为 `null` 时连回调实参也不计算，可写 `if(is_null(@xs),null,map(@xs,first(@fs)))`。
 
 `map([1,null],x=>[@x])` 得 `[[1],[null]]`。每次调用产生一个元素，返回数组时保留该层。
 `flat_map` 展开一层，返回空数组时不添加元素。例如 `flat_map([1,2,3],x=>if(@x==2,[],@x))` 得 `[1,3]`。

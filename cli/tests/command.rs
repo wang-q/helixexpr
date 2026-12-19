@@ -109,6 +109,14 @@ fn output_modes() {
 }
 
 #[test]
+fn failed_callback_argument_preserves_the_initial_value_output() {
+    let out = run(&["-E", r#"reduce(null,print("中😀"),int("bad"))"#]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, "中😀\n".as_bytes());
+    assert_eq!(out.stderr, b"hxe: Type at bytes 29..32\n");
+}
+
+#[test]
 fn inline_table() {
     let out = run(&[
         "-E",
