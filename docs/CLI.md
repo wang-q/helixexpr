@@ -1,6 +1,6 @@
 # hxe 命令行手册
 
-[文档目录](README.md) · [五种模式](#输出模式) · [输入与表头](cli/input.md#命令参数与输入) · [脚本检查](cli/input.md#位置脚本与静态检查) · [多文件](cli/input.md#顺序执行与多文件) · [输出与退出码](cli/output.md)
+[文档目录](README.md) · [五种模式](#输出模式) · [参数速查](#按参数查用法) · [输入与表头](cli/input.md#命令参数与输入) · [输出与退出码](cli/output.md) · [表格处理实例](cli/recipes.md) · [脚本排错](TROUBLESHOOTING.md#检查通过后仍然报错)
 
 hxe 可以计算一条[表达式](LANGUAGE.md)，也能把同一段脚本应用到表格的每一行。只运行可信脚本，本机标准环境允许读取工作目录和环境变量。
 
@@ -14,8 +14,8 @@ export PATH="$PWD/target/debug:$PATH"
 hxe -E '2 as @x; @x * 3'
 ```
 
-结果是 6。命令行参数见 `hxe --help`，表头选项见 `hxe --help-headers`，语法速查见 `hxe --help-expr`。`-h` 显示简短帮助，`-V` 或 `--version` 显示版本。
-显示帮助或版本前仍会检查选项。`hxe --help --bad` 和 `hxe -V -m bad` 都报告参数错误并返回 2。
+结果是 6。`-E` 后写表达式，`-n` 给各列命名，每个 `-r` 提供一条逗号分隔的记录。
+先试一条没有输入的算式，再传入一条或多条记录。
 
 ```console
 $ hxe -E '2 + 3 * 4'
@@ -29,31 +29,8 @@ fail
 pass
 ```
 
-## 从 Perl 单行命令出发
-
-hxe 的设计起点是反复使用 `perl -nla -F'\t'` 处理 TSV。逐行读取、去掉行尾、按制表符拆列和按行输出都是常规工作。给出数据源后，用户只需描述要保留的列和计算方式。
-
-下面两条命令都保留第一列样本名，计算第二列和第三列的乘积。示例假定样本名是普通文本，后两列是整数。
-
-```sh
-printf 'A\t3\t4\nB\t2\t5\n' | perl -nla -F'\t' -e 'print join("\t", $F[0], $F[1] * $F[2])'
-printf 'A\t3\t4\nB\t2\t5\n' | hxe -E '[@1, @2 * @3]' stdin
-```
-
-两条命令的输出相同。
-
-```tsv
-A	12
-B	10
-```
-
-Perl 的字段数组从 0 开始。hxe 的列号从 1 开始，`@0` 表示整行。顶层数组直接输出为多列。hxe 保留行末空字段的位置，引用空字段得到 `null`。取列会推断类型，保留前导零的方法见[字段转换](cli/input.md#字段转换)。
-
-将数据通过管道送入时，在数据源位置写 `stdin`。下面只有第二行满足条件。
-
-```sh
-printf 'a\t3\nb\t7\n' | hxe -fE '@2 > 5' stdin
-```
+把管道当成数据源时写 `stdin`，例如 `printf 'a\t3\nb\t7\n' | hxe -fE '@2 > 5' stdin`。
+省略数据源只求值一次。接下来用同一张表试算五种输出模式。
 
 ## 输出模式
 
@@ -138,7 +115,7 @@ if(@carat > 1 and @cut eq "Premium" and @price < 3000, @0, null)
 
 ### filter 保留原行
 
-将同样的筛选条件直接写作表达式，表头和结果都保留输入的三列。[浏览器示例](https://wang-q.github.io/helixexpr/#diamonds)用关联列表表示每一行，演示相同条件。
+将同样的筛选条件直接写作表达式，表头和结果都保留输入的三列。
 
 ```console
 $ hxe -HfE '@carat > 1 and @cut eq q(Premium) and @price < 3000' docs/data/diamonds.tsv
@@ -146,8 +123,67 @@ carat	cut	price
 1.2	Premium	2880
 ```
 
+在浏览器中可以用关联列表试同一条条件。下面是两行独立的练习数据，第一行价格为 2800。网页筛选数组里的元素，不读取 TSV 文件。[试算](https://wang-q.github.io/helixexpr/#diamonds)
+
+```helixexpr
+[
+  [["carat",1.2], ["cut","Premium"], ["price",2800]],
+  [["carat",0.8], ["cut","Ideal"], ["price",2000]]
+] as @rows;
+filter(@rows,r => @r:carat > 1 and
+  @r:cut eq q(Premium) and @r:price < 3000)
+```
+
 不同模式怎样处理空数组、空文本和空值，见[输出规则](cli/output.md#空结果和替换目标)。要把脚本保存为文件，
 先[检查脚本](cli/input.md#位置脚本与静态检查)，再指定[输入文件和表头](cli/input.md#表头和分隔符)。
+想把条件和计算结合起来，可以试试[只累计达标行](cli/recipes.md#只累计达标行)，或[换文件继续累计](cli/input.md#顺序执行与多文件)。
+
+## 按参数查用法
+
+命令的基本写法是 `hxe -E '表达式' 数据源…` 或 `hxe 脚本文件 数据源…`。不写数据源时只算一次。
+文件名和 `stdin` 可按处理顺序混排。要把结果存到文件，用 `-o` 指定路径。
+
+| 任务 | 参数 | 用法和限制 |
+| --- | --- | --- |
+| 选择脚本 | `-E`、`--expr`，`-F`、`--expr-file` | [脚本来源和优先级](cli/input.md#源码和路径)。两者都省略时，首个位置参数是脚本 |
+| 检查源码 | `-c`、`--check` | [只检查脚本](cli/input.md#位置脚本与静态检查)。要检查列名还需[带一行数据试算](TROUBLESHOOTING.md#检查通过后仍然报错) |
+| 内联输入 | `-r`、`--row`，`-n`、`--colnames` | [记录与列名](cli/input.md#选择数据源)。提供内联记录后不处理文件 |
+| 读取列名 | `-H`、`--header`，`--header-hash1` | [按第一行或首个非注释行取列名](cli/input.md#表头和分隔符) |
+| 保留元数据 | `--header-hash`、`--header-lines` | [保留开头的注释或指定行数](cli/input.md#表头和分隔符)。四种表头选项互斥 |
+| 改输入分隔符 | `-d`、`--delimiter` | [文件和标准输入](cli/input.md#表头和分隔符)默认按制表符拆列 |
+| 选择输出模式 | `-m`、`--mode`，或 `-a`、`-u`、`-s`、`-f` | [选择模式](#输出模式)，再查[空结果和替换目标](cli/output.md#空结果和替换目标) |
+| 指定结果文件 | `-o`、`--outfile` | 默认为 `stdout`。先核对[路径冲突与失败时的文件内容](cli/output.md#结果文件和退出码) |
+| 逐行刷新 | `--line-buffered` | [让结果和 print 按顺序出现](cli/output.md#标准环境与输出通道) |
+| 查看帮助 | `-h`、`--help`、`--help-expr`、`--help-headers` | 依次显示简短帮助、完整帮助、表达式写法和表头规则 |
+| 查看版本 | `-V`、`--version` | 与 [version()](expr/functions.md#时钟版本和进程信息) 返回的版本号相同 |
+
+显示帮助或版本前仍会检查选项。`hxe --help --bad` 和 `hxe -V -m bad` 都报告参数错误并返回 [退出码 2](cli/output.md#退出码)。
+
+## 从 Perl 单行命令出发
+
+hxe 的设计起点是反复使用 `perl -nla -F'\t'` 处理 TSV。逐行读取、去掉行尾、按制表符拆列和按行输出都是常规工作。给出数据源后，用户只需描述要保留的列和计算方式。
+
+下面两条命令都保留第一列样本名，计算第二列和第三列的乘积。示例假定样本名是普通文本，后两列是整数。
+
+```sh
+printf 'A\t3\t4\nB\t2\t5\n' | perl -nla -F'\t' -e 'print join("\t", $F[0], $F[1] * $F[2])'
+printf 'A\t3\t4\nB\t2\t5\n' | hxe -E '[@1, @2 * @3]' stdin
+```
+
+两条命令的输出相同。
+
+```tsv
+A	12
+B	10
+```
+
+Perl 的字段数组从 0 开始。hxe 的列号从 1 开始，`@0` 表示整行。顶层数组直接输出为多列。hxe 保留行末空字段的位置，引用空字段得到 `null`。取列会推断类型，保留前导零的方法见[字段转换](cli/input.md#字段转换)。
+
+将数据通过管道送入时，在数据源位置写 `stdin`。下面只有第二行满足条件。
+
+```sh
+printf 'a\t3\nb\t7\n' | hxe -fE '@2 > 5' stdin
+```
 
 ## 什么时候用哪个工具
 

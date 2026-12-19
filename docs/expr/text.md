@@ -1,53 +1,71 @@
-# 文本、正则与日期
+# 文本、正则与编码
 
-[语言手册](../LANGUAGE.md) · [上一章 · 通用函数与数值](functions.md) · [下一章 · 数组与高阶函数](collections.md)
+[函数索引](functions.md) · [参数类型](#文本参数的类型) · [转成文本](#把值转成文本) · [正则表达式](#正则表达式) · [编码和摘要](#编码和摘要) · [日期时间](datetime.md#日期时间) · [格式化](fmt.md)
 
-[文本处理](#文本处理) · [参数类型](#文本参数的类型) · [转成文本](#把值转成文本) · [正则表达式](#正则表达式) · [编码和摘要](#编码和摘要) · [日期时间](#日期时间)
-
-`substr` 只接受文本。要同时处理文本和数组，可以用[通用函数](functions.md#通用函数)里的 `len`、`take`、`drop`、`contains` 和 `concat`。
+`substr` 只接受文本。要同时处理文本和数组，可以用[文本和数组共用的函数](collections.md#通用函数)里的 `len`、`take`、`drop`、`contains` 和 `concat`。
 将数组拼成一段文本用 `join`，见[用分隔符拼接](collections.md#用分隔符拼接)。
-函数表中的 `?` 标记可选参数，`...` 表示可继续传参，详见[调用约定](../spec/07-functions.md#调用约定)。
 
 ## 文本处理
 
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `trim(s)` | 文本 | 去掉两端空白 |
-| `upper(s)` | 文本 | 转大写 |
-| `lower(s)` | 文本 | 转小写 |
-| `char_len(s)` | 整数 | 文本的 Unicode 标量数 |
-| `wordcount(s)` | 整数 | 按空白分词并计数 |
-| `substr(s, start, length?)` | 文本 | 从起点取指定长度，省略长度时取到末尾 |
-| `split(s, separator)` | 数组 | 按字面分隔符拆分 |
-| `starts_with(s, prefix)` | 布尔 | 检查前缀 |
-| `ends_with(s, suffix)` | 布尔 | 检查后缀 |
-| `replace(s, from, to)` | 文本 | 替换全部不重叠的匹配 |
-| `truncate(s, length, suffix?)` | 文本 | 超长时截短，默认后缀 `...` |
-| `fmt(template, ...)` | 文本 | 填入参数或绑定值，见[格式化](fmt.md) |
-| `str(x)` | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
+### trim、upper 和 lower
+
+去掉首尾空白后转为大写，结果为 `"HELIX"`。[试算](https://wang-q.github.io/helixexpr/#tidy)
+
+```helixexpr
+"  Helix  " | trim() | upper()
+```
 
 | 写法 | 结果 |
 | --- | --- |
 | `trim("  a b  ")` | `"a b"`，保留中间的空白 |
 | `upper("Straße")`、`lower("ABC")` | `"STRASSE"`、`"abc"`，按 Unicode 规则转换大小写 |
-| `split("a,,b,", ",")` | `["a","","b",""]`，相邻分隔符和末尾的空项都保留 |
-| `split("中😀", "")` | `["中","😀"]`，按 Unicode 标量拆开，两端不补空项，`split("","")` 得 `[]` |
 
-`char_len` 按 Unicode 标量计数，`char_len("中文")` 和 `len("中文")` 都得 2。两者允许的[输入类型](#文本参数的类型)不同。
 大小写转换可能改变字符数。`upper("ﬃ")` 得 `"FFI"`，`lower("İ")` 得字母 i 和组合点 U+0307。
 希腊字母 Σ 的小写取决于位置，`lower("ΟΣ")` 得 `"ος"`，`lower("ΟΣΑ")` 得 `"οσα"`。
 
+### char_len 和 wordcount
+
+`char_len` 按 Unicode 标量计数，`char_len("中文")` 和 `len("中文")` 都得 2。两者允许的[输入类型](#文本参数的类型)不同。
+
 `wordcount` 按连续空白分词。
 `char_len("👩‍💻")` 得 3，两个图形字符之间的零宽连接符也占一个 Unicode 标量。
+
+```console
+$ hxe -E '[char_len("中😀"),wordcount("中文　English")]'
+2	2
+```
+
+### starts_with、ends_with 和 replace
+
 `contains`、`starts_with` 和 `ends_with` 分别检查子串、前缀和后缀，区分大小写。
 `replace("aaa","aa","x")` 从左到右替换不重叠的匹配，得到 `"xa"`。空模式在首尾
 和相邻字符之间插入替换文本。结果超过求值预算时报 `Limit`。
+
+```console
+$ hxe -E '[starts_with("sample.tsv","sam"),ends_with("sample.tsv",".tsv"),replace("aaa","aa","x")]'
+true	true	xa
+```
+
+### split
+
+把逗号分隔的三项拆开，翻转顺序，再用连字符拼回文本，得到 `"3-2-1"`。[试算](https://wang-q.github.io/helixexpr/#parts)
+
+```helixexpr
+split("1,2,3", ",") | reverse() | join("-")
+```
+
+| 写法 | 结果 |
+| --- | --- |
+| `split("a,,b,", ",")` | `["a","","b",""]`，相邻分隔符和末尾的空项都保留 |
+| `split("中😀", "")` | `["中","😀"]`，按 Unicode 标量拆开，两端不补空项，`split("","")` 得 `[]` |
 
 `split` 从左向右按字面匹配，匹配区间不重叠。`split("aaa","aa")` 得 `["","a"]`，
 `split("a.b.",".")` 得 `["a","b",""]`。空文本用非空分隔符拆分得到 `[""]`，用空分隔符拆分得到 `[]`。
 
 文本中的 NUL（U+0000）参与匹配和计数。`contains("","")` 为真。匹配时不做 Unicode 规范化。
 例如预组字符 é 与字母 e 后接组合重音符 U+0301 无法互相匹配。后者用空分隔符拆分得到两个元素。
+
+### substr
 
 `substr("a中😀b",1,2)` 从下标 1 起取两个字符，得 `"中😀"`。起点从 0 开始，起点和长度都按 Unicode 标量计数。
 省略长度时取到末尾。负起点从末尾倒数，负长度表示从末尾排除相应数量的字符。
@@ -57,6 +75,8 @@
 
 起点和长度允许浮点数，向零截断。例如 `substr("abc",1.9,1.9)` 得 `"b"`。
 非有限数报 `Domain`，超出整数范围报 `Overflow`，数字文本等非数值参数报 `Type`。
+
+### truncate
 
 `truncate("hello world",5)` 得 `"he..."`。原文超长时才添加后缀，第三个参数可以指定后缀。
 长度包含后缀，后缀放不下时只返回完整后缀。`truncate` 按 Unicode 标量计数，长度允许浮点数，向零截断后为负时报 `Bounds`。
@@ -68,7 +88,7 @@ $ hxe -E 'split("a,,b,",",") | join("/")'
 a//b/
 ```
 
-### 文本参数的类型
+## 文本参数的类型
 
 hxe 读入表格时会把 `123` 识别为整数。为让已有的清理和筛选脚本继续适用于这类列，部分函数沿用标量转文本的规则。若[字段转换](../cli/input.md#字段转换)已把 `001` 读成整数 1，调用 `str` 只能得到 `"1"`。要保留原始拼写可用 `@0` 读取整行。
 
@@ -87,7 +107,7 @@ $ hxe -E '[take(123,1),len(123),contains("123",1),substr(str(123),1,1)]'
 1	3	true	2
 ```
 
-### 把值转成文本
+## 把值转成文本
 
 `str(值)` 返回文本。顶层文本保持原样，`str(null)` 得空字符串，数字、布尔值和日期时间沿用标量拼接的写法。
 数组按原序递归写成紧凑文本。
@@ -111,38 +131,65 @@ $ hxe -E 'str([["f",x=>1]])'
 
 ## 正则表达式
 
-| 调用 | 返回 | 说明 |
+要保留编号前面的零，提取捕获组的文本。三个文件名分别得到 `"003"`、`null` 和 `"012"`。[试算](https://wang-q.github.io/helixexpr/#sample-ids)
+
+```helixexpr
+["sample-003.tsv", "readme", "sample-012.tsv"] |
+map(path => regex_extract(@path, "^sample-([0-9]+)[.]tsv$", 1))
+```
+
+三个正则函数都使用 Rust 的 `regex` 语法。只查找或替换固定文本时，也可以直接用 [contains 和 replace](#starts_withends_with-和-replace)。
+
+| 目的 | 表达式 | 结果 |
 | --- | --- | --- |
-| `regex_match(s, pattern)` | 布尔 | 字符串中是否有匹配 |
-| `regex_extract(s, pattern, group?)` | 文本或空值 | 首次匹配的全文或指定捕获组 |
-| `regex_replace(s, pattern, replacement)` | 文本 | 替换全部匹配，替换文本可引用捕获组 |
-
-`regex_match("id42","^id[0-9]+$")` 得 `true`。模式采用 Rust 的 `regex` 语法。
-`regex_extract("id42","id([0-9]+)",1)` 得文本 `"42"`，省略组号或传入 0 时取首次匹配的全文。
-未匹配、分组未参与匹配或组号超出范围时返回 `null`。组号接受整数或浮点数，浮点数按最近整数取整，正好居中时远离零。取整后为负报 `Bounds`。
-`regex_replace("r12","([0-9]+)","<$1>")` 得 `"r<12>"`，替换全部匹配。
-捕获组参与匹配时可以得到空文本。例如 `regex_extract("b","(a*)b",1)` 得 `""`，换成 `(a)?b` 则得 `null`。
-空模式在每个 Unicode 标量之间和两端匹配，`regex_replace("中🙂","","-")` 得 `"-中-🙂-"`。
-替换模板中的 `$1` 和 `$name` 指捕获组，`$$` 输出一个美元符号。
-未加花括号时，组名会连续读取字母、数字和下划线。不存在或未参与匹配的组替换为空文本。
-例如 `regex_replace("ab","(a)","${1}x")` 得 `"axb"`，写成 `"$1x"` 会查找组名 `1x`，结果为 `"b"`。
-无效模式报 `Domain`，编译或展开超过限制报 `Limit`。字面模式在第一次执行到调用处时编译，后续各行复用。
-
-`regex_extract("abc","a|ab")` 得 `"a"`，同一位置优先采用第一个匹配的分支。正则不支持环视，`regex_match("a","(?=a)")` 报 `Domain`。
+| 判断是否匹配 | `regex_match("id42","^id[0-9]+$")` | `true` |
+| 取首次匹配的全文 | `regex_extract("id42","id([0-9]+)")` | `"id42"` |
+| 只取第一个捕获组 | `regex_extract("id42","id([0-9]+)",1)` | `"42"` |
+| [替换全部匹配](#替换模板) | `regex_replace("id42","([0-9]+)","<$1>")` | `"id<42>"` |
 
 ```console
 $ hxe -E '[regex_match("id42","^id[0-9]+$"),regex_extract("id42","id([0-9]+)",1),regex_replace("r12","([0-9]+)","<$1>")]'
 true	42	r<12>
 ```
 
+### 捕获组和空结果
+
+省略组号或传入 0 时取首次匹配的全文。同一位置优先采用第一个匹配的分支，`regex_extract("abc","a|ab")` 得 `"a"`。
+组号接受整数或浮点数，浮点数按最近整数取整，正好居中时远离零。取整后为负报 `Bounds`。
+
+未匹配、分组未参与匹配或组号超出范围时返回 `null`。分组参与了匹配却没有消耗字符时，结果是空文本。
+下面两个模式都匹配 `"b"`。第一个模式让组内的 `a` 重复零次，第二个模式允许跳过整组。用 `str` 可以看清区别。
+
+```console
+$ hxe -E '[regex_extract("b","(a*)b",1),regex_extract("b","(a)?b",1)] | str()'
+["",null]
+```
+
+无效模式报 `Domain`，例如正则不支持环视，`regex_match("a","(?=a)")` 会报错。
+编译或展开超过限制报 `Limit`。字面模式在第一次执行到调用处时编译，后续各行复用。
+
+### 替换模板
+
+`regex_replace` 替换全部匹配。模板中的 `$1` 和 `$name` 指捕获组，`$$` 输出一个美元符号。
+未加花括号时，组名会连续读取字母、数字和下划线。不存在或未参与匹配的组替换为空文本。
+
+```console
+$ hxe -E '[regex_replace("ab","(a)","${1}x"),regex_replace("ab","(a)","$1x")]'
+axb	b
+```
+
+第一项在第 1 组后追加 `x`，第二项查找名为 `1x` 的组。空模式在每个 Unicode 标量之间和两端匹配，
+`regex_replace("中🙂","","-")` 得 `"-中-🙂-"`。
+
 ## 编码和摘要
 
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `md5(s)` | 文本 | MD5 摘要 |
-| `sha256(s)` | 文本 | SHA-256 摘要 |
-| `base64(s)` | 文本 | 将 UTF-8 编码成 Base64 |
-| `unbase64(s)` | 文本 | 将 Base64 还原为 UTF-8 文本 |
+解码后重新编码，检查结果是否与原文相同，再对解出的文本计算摘要。[试算](https://wang-q.github.io/helixexpr/#decode)
+
+```helixexpr
+"YWJj" as @encoded;
+unbase64(@encoded) as @plain;
+[@plain, base64(@plain) == @encoded, md5(@plain)]
+```
 
 `base64("中文")` 将 UTF-8 字节编码为 `"5Lit5paH"`。`unbase64` 反向解码，
 无效编码或解码结果不是 UTF-8 时报 `Domain`。`md5` 和 `sha256` 对文本的 UTF-8 字节
@@ -153,29 +200,4 @@ true	42	r<12>
 ```console
 $ hxe -E '[base64("中文"),unbase64("YWJj"),md5("abc"),len(sha256("abc"))]'
 5Lit5paH	abc	900150983cd24fb0d6963f7d28e17f72	64
-```
-
-## 日期时间
-
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `strptime(s, format)` | 日期时间 | 按格式解析时间，换算到 UTC |
-| `strftime(time, format)` | 文本 | 将时间或 RFC 3339 文本格式化为 UTC 文本 |
-
-`strptime("2024-02-29 01:02:03","%F %T")` 返回 UTC 日期时间，`type` 给出 `"datetime"`。
-只给日期不能确定一个时刻。`strptime("2024-02-29","%F")` 报 `Domain`，需要当天零点时补上 `00:00:00` 并在格式中加入 `%T`。
-格式采用 chrono 的日期时间说明符。未提供时区时按 UTC 解释，不读取系统时区。
-`%z` 或 `%:z` 读入数字偏移量，换算到 UTC 后不保留原偏移量。`strftime` 按 UTC 输出。
-例如 `2024-01-01 00:30:00 +08:00` 对应 UTC 的 `2023-12-31 16:30:00`。
-非法偏移量报 `Domain`。`strptime` 不解析时区名称，使用 `%Z` 也报 `Domain`。
-输入含地区名或夏令时规则时，先由宿主确定该时刻的数字偏移量。
-`strftime` 接受日期时间或 RFC 3339 文本，例如
-`strftime("2020-01-01T00:01:00+02:00","%F")` 得 `"2019-12-31"`。
-无效日期或格式报 `Domain`。读取当前时间用[标准环境](functions.md#标准环境)的 `now()`。
-
-```console
-$ hxe -E 'strftime("2024-01-01T00:15:00+05:30","%F %T")'
-2023-12-31 18:45:00
-$ hxe -E 'strptime("2024-02-29 01:02:03","%F %T") | strftime("%Y/%m/%d")'
-2024/02/29
 ```

@@ -1,6 +1,6 @@
 # Rosetta Code
 
-[语言手册](../LANGUAGE.md) · [上一章 · 表达式语法](syntax.md)
+[示例索引](../EXAMPLES.md#rosetta-code) · [函数索引](functions.md) · [匿名函数与递归](lambda.md)
 
 本章沿用 TVA 选取的九道 [Rosetta Code](https://rosettacode.org/) 编程题。点击题目可在浏览器中运行和修改。也可以把任一 `helixexpr` 代码块保存为 `task.hxe`，在终端执行 `hxe task.hxe`。浏览器保留数组结构，hxe 默认把最外层数组写成一行多列。
 

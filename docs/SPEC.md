@@ -19,8 +19,8 @@
 | [05 求值](spec/05-evaluation.md) | 哪些部分必须执行，按什么顺序，优化能改变什么 | [管道调用](expr/syntax.md#管道调用) |
 | [06 运算符](spec/06-operators.md) | 每种操作接受什么值，结果的类型、精度和特殊情况 | [比较运算](expr/operators.md#比较运算) |
 | [07 函数](spec/07-functions.md) | 怎样选择和调用函数，内置函数的参数与边界行为 | [函数签名](expr/functions.md)、[格式化](expr/fmt.md) |
-| [08 错误](spec/08-errors.md) | 在哪一步停止，报告哪一处源码 | [错误示例](expr/syntax.md#输出与错误) |
-| [09 资源限制](spec/09-limits.md) | 何时拒绝过深、过大或计算量过高的程序 | [递归与深度](expr/syntax.md#用匿名函数递归) |
+| [08 错误](spec/08-errors.md) | 在哪一步停止，报告哪一处源码 | [排查错误](TROUBLESHOOTING.md#读懂错误位置) |
+| [09 资源限制](spec/09-limits.md) | 何时拒绝过深、过大或计算量过高的程序 | [递归与深度](expr/lambda.md#用匿名函数递归) |
 | [10 宿主与扩展](spec/10-extensions.md) | 如何提供输入、注册函数、跨行保存状态及嵌入 HXS | [Rust 接入](HOST.md#选择输入方式)、[跨行累计](expr/variables.md#跨行变量) |
 
 ## 适用范围

@@ -1,4 +1,11 @@
 {
+  "offset": 3,
+  "named-start": [3,10],
+  "map-positions": [0,3,10],
+  "keep-distances": [3,10],
+  "label-distances": "3, 10",
+  "distance-rows": [null,3,10],
+  "demo-rows": [["001",1,1,1,"demo"],["10",10,10,2,"demo"]],
   "row-baseline": [0,20,-15],
   "environment": ["datetime","string",true,true,true],
   "output-channels": ["out","err"],

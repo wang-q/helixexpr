@@ -8,7 +8,7 @@
 /.tmp/
 /shots/
 
-# Files created by the examples in docs/cli/ and docs/expr/fmt.md.
+# Files created by the examples in docs/cli/.
 # Scripts and TSV fixtures elsewhere belong in version control.
 /unit.hxe
 /total.tsv

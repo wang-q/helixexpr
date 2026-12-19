@@ -1,6 +1,81 @@
 # 列引用和变量
 
-[语言手册](../LANGUAGE.md) · [上一章 · 字面量与类型](literals.md) · [下一章 · 运算符](operators.md)
+[语言入门](../LANGUAGE.md) · [名字和作用域](#名字和作用域) · [列引用](#列引用) · [表格输入](#表格输入) · [跨行变量](#跨行变量)
+
+## 名字和作用域
+
+用 `表达式 as @名字` 给结果命名，用 `@名字` 读值。分号隔开依次求值的表达式，最后一项给出结果。
+`10 as @x; @x * 2 as @x; @x + 3 as @x; @x` 得 23。每次先计算左边的表达式，再引入新绑定。
+同名绑定遮蔽旧绑定，可以改变类型。先前的引用和闭包仍读原值。旧脚本里的 `let x = 3` 改写为 `3 as @x`。
+
+普通名字区分大小写，首字符为 Unicode 字母或下划线，后续还允许数字。
+`@价格2`、`@true` 和 `@null` 都引用名字。关键字按完整单词识别，`true_value` 和 `notable` 可以作为 Lambda 参数名。
+未绑定的名字报 `UnknownName`。下例用中文名字保存[入门教程](../LANGUAGE.md#对每个位置做同一件事)中的起点。
+
+```console
+$ hxe -E '180000000 as @起点; [180000000,180000003,180000010] | map(p=>@p-@起点)'
+0	3	10
+```
+
+下例先读旧价格，再把翻倍后的结果绑定到同一个名字，得到 200。[试算](https://wang-q.github.io/helixexpr/#shadow)
+
+```helixexpr
+100 as @price;
+@price * 2 as @price;
+@price
+```
+
+如果在两次绑定之间定义一个函数，它还会记得第一次的值。[试算](https://wang-q.github.io/helixexpr/#closure)
+
+```helixexpr
+10 as @x;
+(n => @n + @x) as @f;
+20 as @x;
+[@f(1), @x]
+```
+
+结果为 `[11,20]`。箭头右侧是函数体，把匿名函数绑定到变量时把整个 Lambda 括起来。
+哪些名字对后续表达式可见，由[绑定规则](../spec/04-bindings.md#引入绑定)决定。
+
+### 绑定与分号
+
+`as` 返回刚绑定的值，后面可以接管道。分号分隔的各项依次计算，最终只返回最后一项。长表达式里，给多次使用的结果起一个名字可以避免反复拆分同一字段。
+
+```console
+$ hxe -n name -r John_Smith -E '@name | split("_") as @parts; concat(first(@parts),".",last(@parts))'
+John.Smith
+$ hxe -n price,qty,discount -r 100,5,0.1 -E '@price * @qty as @subtotal; @subtotal * (1 - @discount)'
+450
+$ hxe -E '[1,2,3] as @list | len()'
+3
+```
+
+这里既要保留数组，又要在后面使用总和。把管道的结果命名为 `@total`，最后一起返回，得到 `[[1,2,3],6]`。[试算](https://wang-q.github.io/helixexpr/#bind)
+
+```helixexpr
+[1,2,3] as @xs; @xs | sum() as @total;
+[@xs, @total]
+```
+
+### 名字查找与函数参数
+
+普通名字先查当前可见的最近绑定，再向外查找，最后读取输入。Lambda 的参数会遮蔽外层同名绑定。保留原列时可用列号或事先另取一个名字。
+
+```console
+$ hxe -n x -r 100 -E '@x as @base; map([1,2,3],x => @x + @base)'
+101	102	103
+$ hxe -n price -r 100 -E '@price * 2 as @price; [@price,@1]'
+200	100
+```
+
+外面的 `@x` 是 100。`map` 内部读到的 `@x` 依次是 1、2、3。最后一个 `@x` 仍然是 100。[试算](https://wang-q.github.io/helixexpr/#scope)
+
+```helixexpr
+100 as @x;
+[map([1,2,3], x => @x + 10), @x]
+```
+
+普通绑定只在本次求值中生效。`if` 分支、`and` 和 `or` 的右侧、Lambda 函数体中的局部绑定不会泄漏到外层。函数如何捕获外层值见[闭包捕获](lambda.md#闭包捕获)。
 
 ## 列引用
 
@@ -28,9 +103,9 @@ $ hxe -n price,qty,tax -r 10,5,0.1 -E '@price * @qty * (1 + @tax) as @total; fmt
 55.00
 ```
 
-## 表格输入
+### 表格输入
 
-文件通过 `-H` 或 `--header-hash1` 提供列名，内联输入通过 `-n` 提供。取列时，空字段是 `null`，其余按整数、浮点数、文本依次尝试。`@0` 保留数字原来的拼写，`@1` 可能丢掉前导零。
+文件通过 `-H` 或 `--header-hash1` 提供列名，内联输入通过 `-n` 提供。取列时，空字段是 `null`，其余按整数、浮点数、文本依次尝试。`@0` 保留数字原来的拼写，`@1` 可能丢掉前导零。提取文本编号见[保留编号开头的零](../cli/recipes.md#保留编号开头的零)。
 
 表头中明确给出的空名字可用 `@""` 或 `@''` 读取。无表头和超出表头的字段只有位置，按空名字查找这些字段报 `UnknownName`。
 
@@ -43,53 +118,7 @@ $ hxe -n price,qty,tax -r 10,5,0.1 -E '@price * @qty * (1 + @tax) as @total; fmt
 列号不能紧接名字或单词运算符，`@1abc`、`@1_abc` 和 `@1and true` 都报 `Syntax`。逻辑运算写成 `@1 and true`。
 列号超出列数报 `Bounds`，附加值不占列号。表头为 `001` 或 `1abc` 时写 `@"001"` 或 `@"1abc"`。
 
-普通名字区分大小写，首字符为 Unicode 字母或下划线，后续还允许数字。
-`@价格2`、`@true` 和 `@null` 都引用名字。关键字按完整单词识别，`true_value` 和 `notable` 可以作为 Lambda 参数名。
-未绑定的名字报 `UnknownName`。
-
-无表头时可以按列号取值，例如 `@2 * 10 as @total`。`as` 的目标只能是普通名字，写 `as @2` 报 `Syntax`。宿主提供原始行与额外输入的方式见[表格绑定](../HOST.md#表格输入)。
-
-## 名字和作用域
-
-用 `表达式 as @名字` 给结果命名，用 `@名字` 读值。分号隔开依次求值的表达式，最后一项给出结果。
-`10 as @x; @x * 2 as @x; @x + 3 as @x; @x` 得 23。每次先计算左边的表达式，再引入新绑定。
-同名绑定遮蔽旧绑定，可以改变类型。先前的引用和闭包仍读原值。公共表达式不再接受 `let x = 3`。
-
-```text
-10 as @x;
-(n => @n + @x) as @f;
-20 as @x;
-[@f(1), @x]
-```
-
-结果为 `[11,20]`。箭头右侧是函数体，把匿名函数绑定到变量时把整个 Lambda 括起来。
-哪些名字对后续表达式可见，由[绑定规则](../spec/04-bindings.md#引入绑定)决定。
-
-## 绑定与分号
-
-`as` 返回刚绑定的值，后面可以接管道。分号分隔的各项依次计算，最终只返回最后一项。长表达式里，给多次使用的结果起一个名字可以避免反复拆分同一字段。
-
-```console
-$ hxe -n name -r John_Smith -E '@name | split("_") as @parts; concat(first(@parts),".",last(@parts))'
-John.Smith
-$ hxe -n price,qty,discount -r 100,5,0.1 -E '@price * @qty as @subtotal; @subtotal * (1 - @discount)'
-450
-$ hxe -E '[1,2,3] as @list | len()'
-3
-```
-
-### 名字查找与函数参数
-
-普通名字先查当前可见的最近绑定，再向外查找，最后读取输入。Lambda 的参数会遮蔽外层同名绑定。保留原列时可用列号或事先另取一个名字。
-
-```console
-$ hxe -n x -r 100 -E '@x as @base; map([1,2,3],x => @x + @base)'
-101	102	103
-$ hxe -n price -r 100 -E '@price * 2 as @price; [@price,@1]'
-200	100
-```
-
-普通绑定只在当前行生效。`if` 分支、`and` 和 `or` 的右侧、Lambda 函数体中的局部绑定不会泄漏到外层。函数如何捕获外层值见[闭包捕获](syntax.md#闭包捕获)。
+无表头时可以按列号取值，例如 `@2 * 10 as @total`。`as` 的目标只能是普通名字，写 `as @2` 报 `Syntax`。宿主提供原始行与额外输入的方式见[表格绑定](../host/rows.md#表格输入)。
 
 ## 跨行变量
 
@@ -106,4 +135,4 @@ $ hxe -r 10 -r 20 -r 5 -E 'default(@__sum,0) + @1 as @__sum; [@__index,@__sum]'
 
 同样可以用 `default(@__n,0)+1 as @__n` 计数，或用 `concat(@__files,@__file,",") as @__files` 逐行记录来源。后者每条记录都追加一次，同一文件名会重复出现。只需要当前位置时直接取 `@__file`。
 
-整行成功后[会话](../spec/10-extensions.md#会话)才提交新值。被 filter 或 skip-null 跳过的成功行仍会提交。[多文件示例](../cli/input.md#顺序执行与多文件)演示换文件后继续累计，[首行基准](syntax.md#跨行保存闭包)演示跨行保存闭包。Rust 调用方式见[连续求值环境](../HOST.md#连续求值环境)。
+整行成功后[会话](../spec/10-extensions.md#会话)才提交新值。被 filter 或 skip-null 跳过的成功行仍会提交。怎样只对部分记录累计，见[按条件累计](../cli/recipes.md#只累计达标行)。[多文件示例](../cli/input.md#顺序执行与多文件)演示换文件后继续累计，[首行基准](lambda.md#跨行保存闭包)演示跨行保存闭包。Rust 调用方式见[连续求值环境](../host/rows.md#连续求值环境)。

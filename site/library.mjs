@@ -1,161 +1,224 @@
+import {docs, indexManual, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
+
 const get = id => document.getElementById(id);
 const query = get("query"), topic = get("topic"), entries = get("entries");
-const docs = "https://github.com/wang-q/helixexpr/blob/main/docs/";
-const slug = text => text.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-");
-let manual = false;
-const element = (tag, text) => {
+
+function element(tag, text = "") {
   const node = document.createElement(tag);
   node.textContent = text;
   return node;
-};
+}
+
+function link(text, href) {
+  const node = element("a", text);
+  node.href = href;
+  return node;
+}
 
 async function load() {
   const [catalog, reference] = await Promise.all(["catalog", "reference"].map(async name =>
     (await fetch("./" + name + ".json")).json()));
-  const chapters = new Map(Object.entries(reference));
-  const topics = new Set(Array.from(chapters.values(), chapter => chapter.topic));
-  for (const name of topics) topic.add(new Option(name, name));
+  const chapters = indexManual(reference);
+  const quick = new Map(catalog.filter(x => x.expected !== undefined).map(x => [x.source, x.id]));
+  let manual;
 
-  // Render the handbook's code, links and tables as text nodes. Resolve
-  // chapter links locally and keep the source path for supporting files.
-  function inline(node, text, path) {
+  // Render only the Markdown used in the handbooks, always as text nodes.
+  function inline(node, text, file) {
     let start = 0;
-    for (const match of text.matchAll(/`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g)) {
+    for (const match of text.matchAll(/`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*(.+?)\*\*/g)) {
       node.append(text.slice(start, match.index));
       if (match[1]) node.append(element("code", match[1]));
-      else {
-        const link = element("a", match[2]);
-        const dest = new URL(match[3], docs + path);
-        const file = dest.href.split("#")[0].slice(docs.length);
-        if (dest.href.startsWith(docs) && chapters.has(file)) {
-          link.href = "#manual/" + file + dest.hash;
-        } else if (dest.href.startsWith("https://wang-q.github.io/helixexpr/")) {
-          link.href = "./" + dest.hash;
-        } else if (dest.protocol === "https:") link.href = dest.href;
-        node.append(link);
-      }
+      else if (match[2]) node.append(inline(link("", manualLink(chapters, file, match[3])), match[2], file));
+      else node.append(inline(element("strong"), match[4], file));
       start = match.index + match[0].length;
     }
     node.append(text.slice(start));
     return node;
   }
 
-  function table(block, path) {
-    const wrapper = document.createElement("div");
+  function table(block, file) {
+    const wrapper = element("div");
     wrapper.className = "table";
-    const grid = document.createElement("table");
+    const grid = element("table");
     for (const [i, line] of block.split("\n").entries()) {
       if (i === 1) continue;
       const row = grid.insertRow();
       for (const cell of line.slice(1, -1).split(/(?<!\\)\|/)) {
-        row.append(inline(document.createElement(i ? "td" : "th"),
-          cell.trim().replaceAll("\\|", "|"), path));
+        const node = inline(element(i ? "td" : "th"), cell.trim().replaceAll("\\|", "|"), file);
+        if (file === "QUICK.md" && i && !row.cells.length) {
+          const run = link("", "./#" + quick.get(node.textContent));
+          run.append(...node.childNodes);
+          node.append(run);
+        }
+        row.append(node);
       }
     }
     wrapper.append(grid);
     return wrapper;
   }
 
+  function appendBody(page, body, file) {
+    for (const [i, part] of body.split(/^```\w*[ \t]*$/m).entries()) {
+      if (i % 2) {
+        page.append(element("pre", part.slice(1, -1)));
+        continue;
+      }
+      for (const block of part.trim().split(/\n\n+/)) {
+        if (!block) continue;
+        if (block.startsWith("|")) page.append(table(block, file));
+        else if (/^(-|1\.) /.test(block)) {
+          const list = element(block.startsWith("-") ? "ul" : "ol");
+          for (const item of block.split(/^(?:-|\d+\.) /m).slice(1)) {
+            list.append(inline(element("li"), item, file));
+          }
+          page.append(list);
+        } else page.append(inline(element("p"), block, file));
+      }
+    }
+  }
+
+  function read(bookmark) {
+    const id = resolveChapter(chapters, bookmark);
+    const file = id.split("#")[0];
+    const {topic, title, sections} = chapters.get(file);
+    document.title = title + " · helixexpr";
+    const page = element("article");
+    page.lang = "zh";
+    const bar = element("div");
+    bar.className = "chapter-tools";
+    bar.lang = "en";
+    const jump = element("select");
+    jump.setAttribute("aria-label", "On this page");
+    jump.add(new Option("On this page", ""));
+    jump.onchange = () => {
+      if (jump.value) location.assign("#manual/" + jump.value);
+      jump.value = "";
+    };
+    bar.append(link("← All chapters", "#manual"), jump, link("GitHub ↗", docs + file));
+    for (const section of sections) {
+      const heading = inline(element("h" + (section.level + 1)), section.heading, file);
+      // Repeating the current link scrolls natively without a hashchange.
+      heading.id = "manual/" + section.id;
+      heading.tabIndex = -1;
+      if (section.level > 1) {
+        jump.add(new Option((section.level === 3 ? "　" : "") + section.title, section.id));
+        const anchor = link("#", "#" + heading.id);
+        anchor.className = "permalink";
+        anchor.setAttribute("aria-label", section.title);
+        heading.append(anchor);
+      }
+      page.append(heading);
+      if (section.level === 1) page.append(bar);
+      appendBody(page, section.body, file);
+    }
+    page.append(link("↑ " + title, "#manual/" + file));
+    entries.className = "reader";
+    entries.replaceChildren(page);
+    get("matches").textContent = topic + " · " + title;
+    const target = get("manual/" + id);
+    target.focus({preventScroll:true});
+    target.scrollIntoView();
+  }
+
+  function contents(term) {
+    entries.className = "chapters";
+    let count = 0;
+    for (const name of topicsFor(chapters.values())) {
+      if (topic.value && topic.value !== name) continue;
+      const group = element("article");
+      group.append(element("h2", name));
+      for (const [file, chapter] of chapters) {
+        if (chapter.topic !== name) continue;
+        const whole = (name + " " + chapter.title).toLowerCase().includes(term);
+        const matches = whole ? [] : chapter.sections.filter(s =>
+          (s.title + " " + s.body).toLowerCase().includes(term));
+        if (!whole && !matches.length) continue;
+        const item = element("div");
+        item.lang = "zh";
+        item.append(link(chapter.title, "#manual/" + file));
+        for (const section of matches) {
+          if (section.level > 1) item.append(link(section.title, "#manual/" + section.id));
+        }
+        group.append(item);
+        count++;
+      }
+      if (group.childElementCount > 1) entries.append(group);
+    }
+    // Point a function-name lookup directly at the explanation, using the
+    // signature table itself so the search index cannot drift from the guide.
+    if (term && (!topic.value || topic.value === "Functions")) {
+      const file = "expr/functions.md";
+      const signatures = reference[file].text.split("\n").filter(line =>
+        line.startsWith("| [`") && line.slice(4).startsWith(term));
+      if (signatures.length) {
+        const result = element("article");
+        result.className = "signatures";
+        result.lang = "zh";
+        result.append(table(["| 调用 | 返回 | 说明 |", "", ...signatures].join("\n"), file));
+        entries.prepend(result);
+      }
+    }
+    return count;
+  }
+
+  function examples(term) {
+    entries.className = "cards";
+    for (const example of catalog) {
+      if (topic.value && topic.value !== example.topic) continue;
+      if (![example.topic, example.name, example.source].some(t => t.toLowerCase().includes(term))) continue;
+      const card = link("", "./#" + example.id);
+      if (example.expected !== undefined) {
+        card.append(element("small", example.topic + " · " + example.name + " ↗"),
+          element("pre", example.source), element("code", "→ " + example.expected));
+      } else {
+        card.append(element("small", example.topic), element("h3", example.name + " ↗"),
+          element("pre", example.source));
+      }
+      entries.append(card);
+    }
+    return entries.childElementCount;
+  }
+
   function render() {
+    entries.replaceChildren();
+    const term = query.value.trim().toLowerCase();
+    const count = manual ? contents(term) : examples(term);
+    const unit = manual ? "chapter" : "example";
+    get("matches").textContent = count ? count + " " + unit + (count === 1 ? "" : "s") : "No matches";
+    document.title = "helixexpr · " + (manual ? "Manual" : "Example library");
+  }
+
+  function navigate() {
+    const [path, args] = location.hash.split("?");
+    manual = path === "#tva" || path === "#manual" || path.startsWith("#manual/");
+    const filters = new URLSearchParams(args);
     get("native").setAttribute("aria-pressed", !manual);
     get("manual").setAttribute("aria-pressed", manual);
     get("notice").hidden = !manual;
-    const term = query.value.trim().toLowerCase();
-    const matches = (name, text) => (!topic.value || topic.value === name)
-      && (name + " " + text).toLowerCase().includes(term);
-    entries.replaceChildren();
-    entries.className = manual ? "chapters" : "cards";
-    if (manual) {
-      for (const [path, {topic: name, text}] of chapters) {
-        if (!matches(name, text)) continue;
-        const chapter = document.createElement("details");
-        chapter.id = path;
-        chapter.open = Boolean(topic.value || term);
-        const link = element("a", "Read on GitHub ↗");
-        link.href = docs + path;
-        const title = text.split("\n", 1)[0].slice(2);
-        const whole = matches(name, title);
-        chapter.lang = "zh";
-        chapter.append(element("summary", name === title ? name : name + " · " + title), link);
-        let sectionMatches = whole, heading;
-        for (const [i, part] of text.split(/^```\w*[ \t]*$/m).entries()) {
-          if (i % 2) {
-            if (sectionMatches || matches(name, part)) {
-              if (heading) heading.hidden = false;
-              chapter.append(element("pre", part.slice(1, -1)));
-            }
-            continue;
-          }
-          for (const block of part.trim().split(/\n\n+/)) {
-            if (!block || block.startsWith("# ")) continue;
-            if (block.startsWith("##")) {
-              heading = inline(document.createElement("h3"), block.replace(/^#+ /, ""), path);
-              heading.id = path + "#" + slug(heading.textContent);
-              sectionMatches = whole || matches(name, block);
-              heading.hidden = !sectionMatches;
-              chapter.append(heading);
-            } else if (sectionMatches || matches(name, block)) {
-              if (heading) heading.hidden = false;
-              if (block.startsWith("|")) chapter.append(table(block, path));
-              else if (block.startsWith("- ")) {
-                const list = document.createElement("ul");
-                for (const item of block.slice(2).split("\n- ")) {
-                  list.append(inline(document.createElement("li"), item, path));
-                }
-                chapter.append(list);
-              } else chapter.append(inline(document.createElement("p"), block, path));
-            }
-          }
-        }
-        entries.append(chapter);
-      }
-    } else {
-      for (const example of catalog) {
-        if (!matches(example.topic, example.name + " " + example.source)) continue;
-        const card = document.createElement("a");
-        card.href = "./#" + example.id;
-        if (example.expected !== undefined) {
-          card.append(element("small", example.topic + " · " + example.name + " ↗"),
-            element("pre", example.source), element("code", "→ " + example.expected));
-        } else {
-          card.append(element("small", example.topic), element("h3", example.name + " ↗"),
-            element("pre", example.source));
-        }
-        entries.append(card);
-      }
+    topic.replaceChildren(new Option("All topics", ""));
+    for (const name of topicsFor(manual ? chapters.values() : catalog)) topic.add(new Option(name, name));
+    topic.value = filters.get("topic") || "";
+    if (topic.selectedIndex < 0) topic.value = "";
+    query.value = filters.get("q") || "";
+    if (path.startsWith("#manual/")) {
+      return read(path.slice(8));
     }
-    const count = entries.childElementCount;
-    const unit = manual ? "chapter" : "example";
-    get("matches").textContent = count ? count + " " + unit + (count === 1 ? "" : "s") : "No matches";
-  }
-  function navigate() {
-    manual = location.hash === "#tva" || location.hash === "#manual" || location.hash.startsWith("#manual/");
-    const [file, section] = location.hash.slice("#manual/".length).split("#");
-    topic.value = chapters.get(file)?.topic ?? "";
-    query.value = "";
     render();
-    if (manual && chapters.has(file)) {
-      const page = get(file);
-      // Old bookmarks may name a section now in a sibling chapter or
-      // replaced by a link to another guide.
-      const findSection = (root, selector) => Array.from(root.querySelectorAll(selector))
-        .find(node => encodeURIComponent(slug(node.textContent)) === section);
-      const target = section && (findSection(page, "h3") || findSection(entries, "h3")
-        || findSection(page, "a"));
-      const chapter = target ? target.closest("details") : page;
-      for (const entry of entries.children) entry.open = entry === chapter;
-      if (target && target.matches("a")) target.focus();
-      (target || page).scrollIntoView();
-    }
+    window.scrollTo(0, 0);
+  }
+
+  function route(isManual, name) {
+    const filters = new URLSearchParams();
+    if (name) filters.set("topic", name);
+    if (query.value) filters.set("q", query.value);
+    return (isManual ? "#manual" : "#examples") + (filters.size ? "?" + filters : "");
   }
   query.oninput = topic.onchange = () => {
-    history.replaceState(null, "", manual ? "#manual" : "#examples");
+    history.replaceState(null, "", route(manual, topic.value));
     render();
   };
   for (const id of ["native", "manual"]) get(id).onclick = () => {
-    manual = id === "manual";
-    history.replaceState(null, "", manual ? "#manual" : "#examples");
-    render();
+    location.hash = route(id === "manual", "");
   };
   window.addEventListener("hashchange", navigate);
   navigate();

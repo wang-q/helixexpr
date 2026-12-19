@@ -28,11 +28,11 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 
 ## Documentation in Chinese
 
-Use the [documentation index](docs/README.md) to find examples, look up
-common questions, or trace a rule to the specification and its tests.
+Use the [documentation index](docs/README.md) or read the [online manual](https://wang-q.github.io/helixexpr/library.html#manual).
 
-- [Write your first expression](docs/LANGUAGE.md#第一条表达式) or [look up a function](docs/expr/functions.md).
-- [Process a TSV file with hxe](docs/CLI.md) or [embed the engine in Rust](docs/HOST.md).
+- [Work through six examples](docs/LANGUAGE.md), [look up a function](docs/expr/functions.md) or [troubleshoot a script](docs/TROUBLESHOOTING.md).
+- [Process a TSV file with hxe](docs/CLI.md) or try [common table tasks](docs/cli/recipes.md).
+- [Embed the engine in Rust](docs/HOST.md), [evaluate rows](docs/host/rows.md) or [register a function](docs/host/functions.md).
 - [Check the language specification](docs/SPEC.md) or [migrate a tva script](docs/MIGRATION.md).
 
 ## Embed in Rust
@@ -53,7 +53,7 @@ assert_eq!(program.eval(&[positions, Int(180000000)]),
 
 With unbounded resources, the core language is
 [Turing-complete](docs/DESIGN.md#计算能力与终止性). Functions can
-[recurse](docs/expr/syntax.md#用匿名函数递归) indefinitely. The Rust evaluator
+[recurse](docs/expr/lambda.md#用匿名函数递归) indefinitely. The Rust evaluator
 reports `Limit` when evaluation exceeds its [depth or work budget](docs/spec/09-limits.md).
 Time limits for native callbacks are up to the host.
 
@@ -73,7 +73,7 @@ p.eval_with(&[], &mut |name, args| env.call(name, args)).unwrap();
 ## Examples and command line
 
 - [Browse and run examples](https://wang-q.github.io/helixexpr/library.html)
-  from the [handbook](docs/EXAMPLES.md) and [one-line reference](docs/QUICK.md).
+  from the [example index](docs/EXAMPLES.md) and [one-line reference](docs/QUICK.md).
 - Try [regular expressions](https://wang-q.github.io/helixexpr/#sample-ids),
   [UTC timestamps](https://wang-q.github.io/helixexpr/#utc) or
   [formatted labels](https://wang-q.github.io/helixexpr/#sample-labels).
@@ -109,7 +109,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 Visit http://127.0.0.1:8000/ and rebuild after edits. Workspace tests need
 no local checkout of tva or HelixLang. They run the [conformance cases](tests/conformance.rs)
 from the [language specification](docs/SPEC.md), check function signatures
-and execute the manual's CLI examples. The site build
+and execute the manual's CLI transcripts and Rust integration examples. The site build
 checks examples and browser diagnostics. `tools/regressions.py` runs the
 core tests on WASI, then compares the native and WASI results for
 the original tva cases. The [maintenance guide](docs/maintenance/README.md)

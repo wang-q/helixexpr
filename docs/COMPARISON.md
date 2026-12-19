@@ -33,7 +33,7 @@
 
 | 语言 | 输入中的记录 | 筛选并取出价格 |
 | --- | --- | --- |
-| [HelixExpr](expr/collections.md#关联列表的映射与归约) | `@rows` 中每行是关联列表 | `@rows \| filter(r => @r:price >= 2500) \| map(r => @r:price)` |
+| [HelixExpr](expr/higher-order.md#关联列表的映射与归约) | `@rows` 中每行是关联列表 | `@rows \| filter(r => @r:price >= 2500) \| map(r => @r:price)` |
 | [CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#macros) | `rows` 中每行是映射 | `rows.filter(r, r.price >= 2500).map(r, r.price)` |
 | [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#comprehensions) | `rows` 中每行是字典 | `[r["price"] for r in rows if r["price"] >= 2500]` |
 | [Luau](https://luau.org/syntax/#generalized-iteration) | `rows` 中每行是表 | `local out = {}; for _, r in rows do if r.price >= 2500 then table.insert(out, r.price) end end; return out` |
@@ -92,7 +92,7 @@ $ hxe -E 'str(flat_map([2], x => [@x, @x * 2]))'
 [2,4]
 ```
 
-HelixExpr 的 [map](expr/collections.md#高阶函数) 为每一项保留一个位置，`flat_map` 展开一层。这里用 `str` 显示完整数组，避免 hxe 将顶层数组拆成多列。[jq](https://jqlang.org/manual/v1.7/#map-map_values) 的 `[2] | map(., . * 2)` 和 [Perl](https://perldoc.perl.org/5.34.3/functions/map) 的 `[map { ($_, $_ * 2) } (2)]` 都得到 `[2,4]`。
+HelixExpr 的 [map](expr/higher-order.md#高阶函数) 为每一项保留一个位置，`flat_map` 展开一层。这里用 `str` 显示完整数组，避免 hxe 将顶层数组拆成多列。[jq](https://jqlang.org/manual/v1.7/#map-map_values) 的 `[2] | map(., . * 2)` 和 [Perl](https://perldoc.perl.org/5.34.3/functions/map) 的 `[map { ($_, $_ * 2) } (2)]` 都得到 `[2,4]`。
 
 如果只要两倍的值，HelixExpr 的 `map([2], x => @x * 2)` 得 `[4]`。[JSONata](https://docs.jsonata.org/higher-order-functions#map) 的 `$map([2], function($x){$x * 2})` 得 `4`，对空数组则没有结果。
 
@@ -110,7 +110,7 @@ HelixExpr 的 [map](expr/collections.md#高阶函数) 为每一项保留一个�
 
 如果只让用户配置判断条件，应用可以保留更新界面的代码，只向表达式传入两个数。如果希望脚本决定接下来更新哪个控件，可以让 Luau 脚本调用应用提供的界面函数。
 
-当规则多到需要分文件维护时，[Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#load-statements) 可以用 `load` 从其他模块导入函数和常量，宿主负责查找模块。HelixExpr 的 `as` 绑定只在当前程序的作用域中可见。要让多条独立表达式共用门槛，可以让宿主传入同一个 `minimum` 值。要共用领域操作，可以[注册宿主函数](HOST.md#宿主调用)。
+当规则多到需要分文件维护时，[Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#load-statements) 可以用 `load` 从其他模块导入函数和常量，宿主负责查找模块。HelixExpr 的 `as` 绑定只在当前程序的作用域中可见。要让多条独立表达式共用门槛，可以让宿主传入同一个 `minimum` 值。要共用领域操作，可以[注册宿主函数](host/functions.md#宿主调用)。
 
 ## 缺字段和空值能否区分
 
@@ -233,7 +233,7 @@ return function(price: number): number?
 end
 ```
 
-两个购物车要分开累计时，每个购物车各运行一次脚本，分别保存返回的函数。HelixExpr 宿主则为每个购物车创建一个 [Session](HOST.md#连续求值环境)，清空购物车时调用 `reset`。
+两个购物车要分开累计时，每个购物车各运行一次脚本，分别保存返回的函数。HelixExpr 宿主则为每个购物车创建一个 [Session](host/rows.md#连续求值环境)，清空购物车时调用 `reset`。
 
 例如甲车已累计到 4880，乙车刚创建。同一件 3600 的商品分别加入两车，甲车得到 8480，乙车得到 3600。重置甲车后再加入这件商品，甲车也得到 3600，乙车的累计值不受影响。
 如果某一行计算失败，`Session` 保留上次成功的状态。宿主可以决定是否继续，hxe 遇错停止。已经写出的内容不会随一次失败自动撤回。
@@ -261,7 +261,7 @@ Luau 中，`local minimum = 2500; local function ok(p) return p >= minimum end; 
 
 即便用保证终止的 CEL，给每条记录遍历一遍全部记录也会做大量工作。`rows.map(r, rows.map(s, r.price - s.price))` 比较每对价格，3 条记录产生 9 个差值，1000 条就有 100 万个。CEL 规范专门说明了[嵌套宏的代价](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#macro-performance)。[cel-go](https://github.com/cel-expr/cel-go/blob/114eca5ad73444ab645be93792b3f25a56dd857b/cel/options.go#L1011-L1019) 可以限制求值成本，[cel-rust](https://github.com/cel-rust/cel-rust/blob/bf9d201c4d80292872830b5e57a5c0544d9850d9/example/src/budget.rs) 可以限制集合迭代次数。
 
-HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](spec/09-limits.md)。用 hxe 逐行计算时，每行重新获得预算，整份文件的耗时还取决于行数。预算单位不能换算成毫秒，也无法中断正在执行的 [Rust 回调](HOST.md#宿主调用)。回调要访问外部服务时，宿主需要单独处理超时。
+HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](spec/09-limits.md)。用 hxe 逐行计算时，每行重新获得预算，整份文件的耗时还取决于行数。预算单位不能换算成毫秒，也无法中断正在执行的 [Rust 回调](host/functions.md#宿主调用)。回调要访问外部服务时，宿主需要单独处理超时。
 
 ## 函数能否调用自己
 
@@ -272,7 +272,7 @@ HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](spec/09
 | --- | --- | --- |
 | [CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#overview) | `map`、`all` 等宏遍历给定的集合，表达式不能定义递归函数 | 是 |
 | [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#functions) | `for` 遍历有限集合。调用栈中已有同一声明的函数时，再次进入会报错 | 按规范保证。部分实现允许关闭递归检查 |
-| [HelixExpr](expr/syntax.md#用匿名函数递归) | 把函数显式传给自身，例如 `@fact(@fact, 5)` | 否。Rust 求值器在深度或工作量超限时报 `Limit` |
+| [HelixExpr](expr/lambda.md#用匿名函数递归) | 把函数显式传给自身，例如 `@fact(@fact, 5)` | 否。Rust 求值器在深度或工作量超限时报 `Limit` |
 | [Luau](https://luau.org/grammar/) | `local function` 定义的函数可以按名字调用自己，也能用 `while` 写循环 | 否。宿主可以通过虚拟机的中断回调停止脚本 |
 | [JSONata](https://docs.jsonata.org/programming#recursive-functions) | 用 `:=` 把函数绑定到 `$fact`，函数体可以直接调用 `$fact` | 否。JavaScript 实现可分别限制[栈深度和执行时间](https://docs.jsonata.org/guardrails) |
 | [jq](https://jqlang.org/manual/v1.7/#recursion) | 用 `def` 定义过滤器，定义体可以按名字调用自身 | 否。满足条件的尾调用可以复用栈空间 |
@@ -293,7 +293,7 @@ HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](spec/09
 
 Luau 用 `local function down(n) if n == 0 then return 0 end return down(n - 1) end` 定义同样的函数，`down(100)` 得 0。由于 Luau [不做尾调用优化](https://luau.org/compatibility/)，本文使用的解释器执行 `down(100000)` 会报 `stack overflow`。JSONata 的 JavaScript 实现可以把这种[尾递归](https://docs.jsonata.org/programming#tail-call-optimization-tail-recursion)改写成循环。
 
-在 HelixExpr 里，已知要遍历哪些项时，可用 [reduce](expr/collections.md#高阶函数) 逐项更新累计值。例如 `reduce(range(100), 100, (n,i) => @n - 1)` 也得到 0。每次调用都在下一项开始前返回，调用深度不会随项数增长。构造数组和逐项计算仍消耗工作量预算。
+在 HelixExpr 里，已知要遍历哪些项时，可用 [reduce](expr/higher-order.md#高阶函数) 逐项更新累计值。例如 `reduce(range(100), 100, (n,i) => @n - 1)` 也得到 0。每次调用都在下一项开始前返回，调用深度不会随项数增长。构造数组和逐项计算仍消耗工作量预算。
 
 ## 对照范围
 

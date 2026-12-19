@@ -91,7 +91,7 @@ HelixExpr 继承通用语言能力和函数，用 Chumsky 替换 Pest，重写�
 
 ### 数组第一批
 
-[速查表](../../QUICK.md#functions)前 13 例分别用 tva CLI 和网页求值器核对过。tva 的
+当时分别用 tva CLI 和网页求值器核对了 13 个例子。按原顺序涉及 `take`、`drop`、`nth`、`replace_nth`、`is_empty`、`concat`、`flatten`、`zip`、`grouped`、`partition`、`flat_map`、`take_while` 和 `filter_index`。今天的[速查表](../../QUICK.md#数组和排序)按用途归类。tva 的
 Lambda 参数引用去掉 `@`，比较数组时按元素核对，忽略 CLI 的制表符和调试格式。
 [原生测试](../../../tests/tva.rs)还核对短路、外层变量捕获、空数组和错误位置。
 
@@ -101,13 +101,13 @@ Lambda 参数引用去掉 `@`，比较数组时按元素核对，忽略 CLI 的�
 
 | TVA 的来源 | 现在查阅 | 核对或修订内容 |
 | --- | --- | --- |
-| `docs/expr.md` | [总览](../../LANGUAGE.md)、[五种输出模式](../../CLI.md#用同一张表比较五种模式)、[多文件表头](../../cli/input.md#列顺序和行宽变化) | 快速示例、主题索引、输入和输出列对照、多文件表头。使用本仓库的三行样例 |
+| `docs/expr.md` | [语言入门](../../LANGUAGE.md)、[快速示例](../../EXAMPLES.md#快速示例)、[五种输出模式](../../CLI.md#用同一张表比较五种模式)、[多文件表头](../../cli/input.md#列顺序和行宽变化) | 快速示例、主题索引、输入和输出列对照、多文件表头。使用本仓库的三行样例 |
 | `expr/literals.md` | [字面量与类型](../../expr/literals.md) | 类型表、转换、空字段、引号、q 字符串、数组、整数、浮点、布尔和 Lambda。新增关联列表用法并区分空值与 NaN |
 | `expr/variables.md` | [列引用和变量](../../expr/variables.md) | 列名与列号、类型推断、绑定和遮蔽、参数作用域、分号、累计。换文件延续会话，内置只读名字为 `@__index`、`@__file` |
 | `expr/operators.md` | [运算符](../../expr/operators.md) | 优先级、算术、文本、比较、短路、管道及分组。拼接用 `concat`，连续加号仍是算术 |
-| `expr/functions.md` | [通用与数值](../../expr/functions.md)、[文本](../../expr/text.md)、[集合](../../expr/collections.md) | 按用途查看签名和用例。订正 `int` 转换失败、`len` 字符计数、负下标、`if` 参数数量、日期和标准环境 |
-| `expr/fmt.md` | [字符串格式化](../../expr/fmt.md) | 占位符、格式说明、列与变量、转义、GNU Parallel 和 Rust 对照。Lambda 参数也通过 `@` 引用 |
-| `expr/syntax.md` | [表达式语法](../../expr/syntax.md) | 三种调用、组合、Lambda、复杂管道、多步计算、注释、输出和错误。加入闭包与预绑定 |
+| `expr/functions.md` | [函数索引](../../expr/functions.md)、[数值](../../expr/numbers.md)、[文本](../../expr/text.md)、[日期时间](../../expr/datetime.md)、[集合](../../expr/collections.md)、[高阶函数](../../expr/higher-order.md) | 按用途查看签名和用例。订正 `int` 转换失败、`len` 字符计数、负下标、`if` 参数数量、日期和标准环境 |
+| `expr/fmt.md` | [字符串格式化](../../expr/fmt.md)、[GNU Parallel](../../cli/recipes.md#与-gnu-parallel-一起使用) | 占位符、格式说明、列与变量、转义、GNU Parallel 和 Rust 对照。Lambda 参数也通过 `@` 引用 |
+| `expr/syntax.md` | [函数调用](../../expr/syntax.md)、[闭包](../../expr/lambda.md)、[排错](../../TROUBLESHOOTING.md#输出与错误) | 三种调用、组合、Lambda、复杂管道、多步计算、注释、输出和错误。加入闭包与预绑定 |
 | `expr/rosetta.md` | [Rosetta Code](../../expr/rosetta.md) | 九道题保留输入、程序和结果说明，网页直接提取这里的程序 |
 | `help/expr.md` 和 `--help-expr` | [命令行](../../CLI.md)、[输入](../../cli/input.md)、[输出](../../cli/output.md)、[速查](../../QUICK.md) | 输入选项、结果列名、表头、条件、选列和更新。以 hxe 帮助及实跑结果为准 |
 | `docs/benchmarks.md` 第 7 节 | [历史实验](tests.md#历史实验) | 保留两个工作负载和原数据的测量范围，不推断当前版本的速度 |

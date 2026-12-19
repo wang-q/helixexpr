@@ -108,7 +108,8 @@ function choose(index) {
   const example = examples[index];
   get("title").textContent = example.topic || "Expression";
   if (example.id && example.expected === undefined) get("title").textContent = example.name;
-  source.value = examples[index].source;
+  get("explanation").href = "./library.html#manual/" + example.section;
+  source.value = example.source;
   source.scrollTop = source.scrollLeft = 0;
   document.querySelectorAll(".choices button").forEach((b,i) =>
     b.setAttribute("aria-pressed", i === index));

@@ -1,4 +1,6 @@
 //! Run the printed hxe transcripts directly, without a shell or a TVA checkout.
+mod common;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 use test_case::test_case;
@@ -6,16 +8,23 @@ use test_case::test_case;
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 
 #[test_case("LANGUAGE")]
+#[test_case("EXAMPLES")]
 #[test_case("COMPARISON")]
+#[test_case("TROUBLESHOOTING")]
 #[test_case("CLI")]
+#[test_case("cli/recipes")]
 #[test_case("cli/input")]
 #[test_case("cli/output")]
 #[test_case("expr/literals")]
 #[test_case("expr/variables")]
 #[test_case("expr/operators")]
 #[test_case("expr/functions")]
+#[test_case("expr/numbers")]
 #[test_case("expr/text")]
+#[test_case("expr/datetime")]
 #[test_case("expr/collections")]
+#[test_case("expr/higher-order")]
+#[test_case("expr/lambda")]
 #[test_case("expr/fmt")]
 #[test_case("expr/syntax")]
 #[test_case("expr/rosetta")]
@@ -87,27 +96,48 @@ fn fizzbuzz_chapter_writes_one_value_per_line() {
 }
 
 #[test]
+fn cli_option_index_matches_help() {
+    let (help, _) = common::run(&["-h"]);
+    let options = help
+        .lines()
+        .flat_map(|line| {
+            line.split_ascii_whitespace()
+                .take_while(|word| word.starts_with('-'))
+        })
+        .map(|word| word.trim_end_matches(','))
+        .collect::<BTreeSet<_>>();
+    let index = include_str!("../../docs/CLI.md")
+        .split_once("\n## 按参数查用法\n")
+        .expect("missing CLI option index")
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    let documented = index
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|word| word.starts_with('-'))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(documented, options);
+}
+
+#[test]
 fn function_signatures_match_the_registry() {
-    let pages = [
-        include_str!("../../docs/expr/functions.md"),
-        include_str!("../../docs/expr/text.md"),
-        include_str!("../../docs/expr/collections.md"),
-    ];
-    let mut names = std::collections::BTreeSet::new();
+    let index = include_str!("../../docs/expr/functions.md");
+    let mut names = BTreeSet::new();
     let mut environment = 0;
-    for section in pages
-        .into_iter()
-        .flat_map(|page| page.split("\n## ").skip(1))
-    {
+    for section in index.split("\n## ").skip(1) {
         let Some((_, table)) = section.split_once("| 调用 | 返回 | 说明 |\n")
         else {
             continue;
         };
+        let mut previous = "";
         for row in table.lines().skip(1).take_while(|s| s.starts_with('|')) {
             let signature = row
-                .strip_prefix("| `")
+                .strip_prefix("| [`")
                 .unwrap()
-                .split_once("` |")
+                .split_once("`](")
                 .unwrap()
                 .0;
             let (name, args) = signature
@@ -122,6 +152,8 @@ fn function_signatures_match_the_registry() {
                 helix_expr::builtin_arity(name)
             }
             .unwrap_or_else(|| panic!("Unknown function in this section: {signature}"));
+            assert!(name > previous, "Out of order: {previous}, {name}");
+            previous = name;
             assert!(names.insert(name), "{signature}");
             let params: Vec<_> = args.split(", ").filter(|p| !p.is_empty()).collect();
             let min = params

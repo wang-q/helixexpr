@@ -736,3 +736,16 @@ mod tests {
         assert_eq!(c.call(Value::Bool(false)), Ok(Value::Null));
     }
 }
+
+// Keep each reported snippet location relative to its source document.
+#[cfg(doctest)]
+mod guide {
+    #[doc = include_str!("../docs/HOST.md")]
+    struct GettingStarted;
+
+    #[doc = include_str!("../docs/host/rows.md")]
+    struct Rows;
+
+    #[doc = include_str!("../docs/host/functions.md")]
+    struct Functions;
+}

@@ -1,63 +1,109 @@
-# HelixExpr 语言手册
+# HelixExpr 语言入门
 
-[文档目录](README.md) · [按任务查阅](#按任务查阅) · [在线示例](EXAMPLES.md) · [单行速查](QUICK.md) · [语言规范](SPEC.md)
+[文档目录](README.md) · [按任务查阅](#按任务查阅) · [函数索引](expr/functions.md) · [单行速查](QUICK.md) · [在线示例](EXAMPLES.md)
 
-HelixExpr 用一条表达式把输入数据转换成一个值。
+一段区间从 180000000 开始。手里有三个位置，想知道它们离起点多远，并只留下距离至少为 3 的结果。
+每一步都可以单独运行。点“试算”会在浏览器里打开这一段代码。修改后按 Ctrl+Enter 或 Command+Enter 重新计算。
 
 ## 第一条表达式
 
-一段区间从 180000000 开始。要算出三个位置离起点有多远，可以从每个位置减去起点。打开[在线演示](https://wang-q.github.io/helixexpr/)，输入下面的表达式。
+先算一个位置。用位置减去起点。[试算](https://wang-q.github.io/helixexpr/#offset)
+
+```helixexpr
+180000003 - 180000000
+```
+
+结果是整数 `3`。最后一个表达式的值就是整个程序的结果，不需要写 `return` 或 `print`。
+
+## 给起点取名
+
+算两个位置时，可以让它们共用一个起点。`as @start` 把刚算出的值取名为 `start`，后面写 `@start` 就能读到它。[试算](https://wang-q.github.io/helixexpr/#named-start)
+
+```helixexpr
+180000000 as @start;
+[180000003 - @start, 180000010 - @start]
+```
+
+方括号把两个结果放进一个数组，得到 `[3, 10]`。分号隔开前后两步，最后不加分号。
+把第一行的起点改成 `179999999`，再运行一次，两个距离就都增加了 1。
+
+## 对每个位置做同一件事
+
+现在把起点也放进位置列表。位置再多，也只写一次减法。[试算](https://wang-q.github.io/helixexpr/#map-positions)
 
 ```helixexpr
 180000000 as @start;
 [180000000, 180000003, 180000010] as @positions;
-@positions | map(p => @p - @start)
+map(@positions, p => @p - @start)
 ```
 
-按 Ctrl+Enter 或 Command+Enter 运行，得到 `[0, 3, 10]`。前两行用 `as` 给值命名，分号隔开各步。
-最后一行用 `|` 把数组交给 `map`。箭头左侧的 `p` 声明参数，右侧的 `@p` 依次读取每个位置。
-`@start` 在函数外定义，三个位置共用这个起点。
+`map` 把数组里的位置依次交给 `p => @p - @start`。这是一段匿名函数，箭头左侧用 `p` 声明参数，右侧用 `@p` 读当前的位置。
+第一次 `@p` 等于起点，距离是 0。三次计算共用同一个 `@start`，结果按输入顺序排成 `[0, 3, 10]`。
 
-只保留距离至少为 3 的位置时，把最后一行换成下面这一行。结果为 `[3, 10]`。
+## 只留下达标的距离
 
-```text
-@positions | map(p => @p - @start) | filter(d => @d >= 3)
+把上一步的数组交给 `filter`。竖线 `|` 把左边的结果传到右边调用的第一个参数位置。
+所以 `@positions | map(p => @p - @start)` 和刚才最后一行的意思相同。[试算](https://wang-q.github.io/helixexpr/#keep-distances)
+
+```helixexpr
+180000000 as @start;
+[180000000, 180000003, 180000010] as @positions;
+@positions
+  | map(p => @p - @start)
+  | filter(d => @d >= 3)
 ```
 
-网页默认求值一次。如果数据来自表格，可以在[首行基准](https://wang-q.github.io/helixexpr/#row-baseline)中用 `// rows:` 逐行试算。
-在终端运行时，用 hxe 指定[输入文件和表头](cli/input.md#表头和分隔符)，再按希望保留的列选择[输出模式](CLI.md#输出模式)。
+这里 `@d` 已经是距离。`filter` 保留条件为真的项，得到 `[3, 10]`。把 `>=` 改成 `>`，等于 3 的项也会被去掉，剩下 `[10]`。
 
-## 快速示例
+## 组合成一段文本
 
-在[浏览器](https://wang-q.github.io/helixexpr/)中只输入表达式。要从终端运行，先按 [hxe 手册](CLI.md#运行第一条命令)构建命令。下文的 `$` 表示 Shell 提示符，制表符分隔输出列。
+要在标签上显示这些距离，可以在末尾再接一步 `join`，指定用什么文本隔开相邻的值。[试算](https://wang-q.github.io/helixexpr/#label-distances)
+
+```helixexpr
+180000000 as @start;
+[180000000, 180000003, 180000010] as @positions;
+@positions
+  | map(p => @p - @start)
+  | filter(d => @d >= 3)
+  | join(", ")
+```
+
+结果是文本 `"3, 10"`。试着把门槛从 3 提到 11。没有一项满足条件，`filter` 产生空数组 `[]`，`join` 把它变成空文本 `""`。
+想看中间结果时，删去最后一行再运行即可。
+
+## 每次只读一个位置
+
+如果位置来自文件，每行一个，就让宿主逐行调用表达式。在网页中用首行的 `// rows:` [模拟三行输入](EXAMPLES.md#模拟逐行输入)。
+每次运行到 `@value` 时，它只代表当前行的数。[试算](https://wang-q.github.io/helixexpr/#distance-rows)
+
+```helixexpr
+// rows: 180000000 180000003 180000010
+@value - 180000000 as @distance;
+if(@distance >= 3, @distance, null)
+```
+
+网页收集了三次求值的结果 `[null, 3, 10]`。第一行不满足条件，`if` 返回空值 `null`，它仍占一个位置。
+首行注释由网页解释。在终端里，按 [hxe 入门](CLI.md#运行第一条命令)构建命令，用三个 `-r` 提供同样的数据，用 `-s` 跳过空结果。
 
 ```console
-$ hxe -E '42 + 3.14'
-45.14
-$ hxe -E '"hello" | upper()'
-HELLO
-$ hxe -E 'map([1,2,3,4,5], x => @x * @x)'
-1	4	9	16	25
+$ hxe -n value -r 180000000 -r 180000003 -r 180000010 -sE '@value - 180000000 as @distance; if(@distance >= 3, @distance, null)'
+3
+10
 ```
 
-最后一条命令产生一个数组。浏览器中可以[逐项平方](https://wang-q.github.io/helixexpr/#squares)，看到完整数组。hxe 把顶层数组的每一项写到单独一列。
-
-要把整个数组写进一列，用 `str([1,2])` [转成文本](expr/text.md#把值转成文本)。空数组、嵌套数组和匿名函数的显示方式见 [hxe 输出规则](cli/output.md#输出文本和各模式)。
+把命令中的 `-sE` 换成 `-E` 就能看到第一行的 `null`。要保留满足条件的原始位置，改用 [filter 模式](CLI.md#filter-保留原行)。
 
 ## 按任务查阅
 
-| 章节 | 从这里开始 |
+| 接下来想做什么 | 手册 |
 | --- | --- |
-| [字面量与类型](expr/literals.md) | 区分 `null`、空文本、空字段和 `NaN`，构造数组和[关联列表](expr/collections.md#关联列表) |
-| [列引用和变量](expr/variables.md) | 用 `@1`、`@price` 取列，用 `as @total` 绑定中间值，用 `@__sum` 跨行累计 |
-| [运算符](expr/operators.md) | 比较数字和文本，检查乘方、负号和逻辑非的优先级 |
-| [通用函数与数值](expr/functions.md) | 按用途查函数签名，处理数值精度、类型转换、缺省值和标准环境 |
-| [文本、正则与日期](expr/text.md) | 截取或替换文本、提取匹配项、编解码、转换时间 |
-| [数组与高阶函数](expr/collections.md) | 按下标或键取值，筛选、映射、排序和归约 |
-| [字符串格式化](expr/fmt.md) | 用 `fmt` 组合列值，控制对齐、补零和小数位数 |
-| [表达式语法](expr/syntax.md) | 组合调用、管道、匿名函数和闭包，了解[递归](expr/syntax.md#用匿名函数递归)和资源限制，定位错误 |
-| [Rosetta Code](expr/rosetta.md) | 用完整程序计算词频、生成数列和筛选素数 |
+| 读懂一条表达式 | [值和类型](expr/literals.md)、[名字和列](expr/variables.md)、[运算符与优先级](expr/operators.md) |
+| 写多步脚本或自己的函数 | [函数调用、管道和注释](expr/syntax.md)、[匿名函数、闭包与递归](expr/lambda.md) |
+| 找一个函数，或确认它接受几个参数 | [函数索引](expr/functions.md)、[按名字查签名](expr/functions.md#内置函数) |
+| 转换和汇总数值 | [数值与统计](expr/numbers.md)、[判断类型](expr/literals.md#类型判断)、[选择备用值](expr/operators.md#逻辑和控制) |
+| 处理文本和时间 | [文本、正则与编码](expr/text.md)、[日期时间与 UTC](expr/datetime.md)、[字符串格式化](expr/fmt.md) |
+| 操作数组和键值对 | [数组与关联列表](expr/collections.md)、[映射、筛选、排序和归约](expr/higher-order.md) |
+| 把计算用到真实数据上 | [表格处理实例](cli/recipes.md)、[输出模式](CLI.md#输出模式)、[在 Rust 中传入数据](HOST.md) |
 
-需要判断一种写法是否合法、表达式怎样分组或在哪一步报错时，查[文法](spec/02-grammar.md)和[错误阶段](spec/08-errors.md#失败阶段)。
-在 Rust 中提供输入、注册函数或管理会话，见[宿主接入](HOST.md)。
-[从 TVA 迁移](MIGRATION.md#改写表达式)时，先核对参数引用、管道和文本连接。还可以用同一张价格表[对照七种语言](COMPARISON.md)。
+遇到报错可以[按错误名查找](TROUBLESHOOTING.md#按错误名查找)。想练习组合多步计算，可以继续做[九道编程题](expr/rosetta.md)，也可以查[语言规范](SPEC.md)核对边界行为。
+[从 TVA 迁移](MIGRATION.md#改写表达式)时请核对参数引用、管道和文本连接。

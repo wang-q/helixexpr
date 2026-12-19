@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import {evaluate} from "./engine.mjs";
 import {examples} from "./examples.mjs";
 import {highlights} from "./highlight.mjs";
+import {indexManual, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
 
 const wasm = await WebAssembly.compile(await readFile(process.argv[2]));
 const colors = source => Array.from(highlights(source), token => [token.kind, token.text]);
@@ -62,6 +63,8 @@ assert.equal(evaluate(wasm, "[item([1,2],-1),nth([1,2],0.9),slice([1,2],-2,-1),r
 assert.equal(evaluate(wasm, "substr('a中😀b',-3.9,-1.9)").value, '"中😀"');
 assert.equal(evaluate(wasm, "substr('abc',-1)").value, '"c"');
 assert.equal(evaluate(wasm, "[is_finite(0),is_inf(-Inf),is_nan(0/0)]").value, "[true, true, true]");
+assert.deepEqual(evaluate(wasm, '"中文" + 1'), {error:"Type", start:5, end:6});
+assert.deepEqual(evaluate(wasm, "is_empty(x=>@x)"), {error:"Type", start:0, end:8});
 assert.deepEqual(evaluate(wasm, "😀"), {error:"Syntax", start:0, end:2});
 assert.equal(evaluate(wasm, "@missing").error, "UnknownName");
 assert.equal(evaluate(wasm, "null").type, "Null");
@@ -85,6 +88,65 @@ assert.equal(evaluate(wasm, "map([1,2], first([x=>@x*2]))").value, "[2, 4]");
 assert.equal(evaluate(wasm, "(a=>(x=>@a+@x)) as @make; @make(10)(5)").value, "15");
 assert.equal(evaluate(wasm, "[['f',x=>@x*2]] as @r; @r:f(3)").value, "6");
 const catalog = JSON.parse(await readFile(process.argv[3], "utf8"));
+const chapters = indexManual(JSON.parse(await readFile(process.argv[5], "utf8")));
+const destinations = new Set();
+for (const {sections} of chapters.values()) {
+  for (const {id} of sections) {
+    assert.ok(!destinations.has(id), "Duplicate section: " + id);
+    destinations.add(id);
+  }
+}
+for (const [file, {sections}] of chapters) {
+  for (const {heading, body} of sections) {
+    for (const [, href] of (heading + "\n" + body).matchAll(/\]\(([^)\n]+)\)/g)) {
+      const link = manualLink(chapters, file, href);
+      if (link.startsWith("#manual/")) {
+        assert.ok(destinations.has(link.slice(8)), file + " links to " + link);
+      }
+    }
+  }
+}
+for (const {name, section} of [...catalog, ...examples]) {
+  assert.ok(destinations.has(section), name + " links to " + section);
+}
+for (const [source, section] of [
+  ['concat(1,2,3)', "expr/collections.md#concat"],
+  ['split("1,2,3", ",")', "expr/text.md#split"],
+  ['sin(0)', "expr/numbers.md#三角函数"],
+  ['2 | pow(3,_)', "expr/syntax.md#管道调用"],
+  ['fmt("%(:.2)",3.14159)', "expr/fmt.md#格式说明符"],
+]) {
+  assert.equal(catalog.find(e => e.source === source).section, section, source);
+}
+assert.ok(topicsFor(catalog).includes("Tutorial"));
+assert.ok(!topicsFor(catalog).includes("Rust"));
+assert.ok(topicsFor(chapters.values()).includes("Rust"));
+assert.equal(manualLink(chapters, "expr/functions.md", "higher-order.md#map"), "#manual/expr/higher-order.md#map");
+assert.equal(manualLink(chapters, "LANGUAGE.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
+assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
+for (const [bookmark, target] of [
+  ["expr/functions.md#类型判断", "expr/literals.md#类型判断"],
+  ["expr/functions.md#高阶函数", "expr/higher-order.md#高阶函数"],
+  ["expr/syntax.md#用匿名函数递归", "expr/lambda.md#用匿名函数递归"],
+  ["expr/fmt.md#与-gnu-parallel-一起使用", "cli/recipes.md#与-gnu-parallel-一起使用"],
+  ["expr/text.md#日期时间", "expr/datetime.md#日期时间"],
+  ["expr/functions.md#日期时间", "expr/datetime.md#日期时间"],
+  ["expr/syntax.md#输出与错误", "TROUBLESHOOTING.md#输出与错误"],
+  ["CLI.md#表头和分隔符", "cli/input.md#表头和分隔符"],
+  ["LANGUAGE.md#从-tva-迁移", "MIGRATION.md#改写表达式"],
+  ["LANGUAGE.md#快速示例", "EXAMPLES.md#快速示例"],
+  ["HOST.md#连续求值环境", "host/rows.md#连续求值环境"],
+  ["HOST.md#调用函数值", "host/functions.md#调用函数值"],
+  ["spec/07-functions.md#高阶函数", "spec/07-functions.md#高阶函数"],
+  ["expr/functions.md#" + encodeURIComponent("标准环境"), "expr/functions.md#标准环境"],
+  ["expr/functions.md#%", "expr/functions.md"],
+  ["expr/functions.md#%E4%B8", "expr/functions.md"],
+  ["%zz", "README.md"],
+]) {
+  assert.equal(resolveChapter(chapters, bookmark), target);
+  assert.ok(destinations.has(target));
+}
+console.log("Verified " + chapters.size + " manual chapters and their section links");
 const expected = JSON.parse(await readFile(new URL("./expected.json", import.meta.url), "utf8"));
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
@@ -104,6 +166,10 @@ for (const example of catalog) {
 console.log("Verified " + catalog.length + " handbook examples");
 
 const rows = "// rows: 100 120 85\n";
+assert.deepEqual(evaluate(wasm, "// rows: 001  10\n@value"), {type:"List", value:"[1, 10]"});
+assert.deepEqual(evaluate(wasm, "// rows:\n@value"), {type:"List", value:"[]"});
+assert.equal(evaluate(wasm, " // rows: 1 4\n@value").error, "UnknownName");
+assert.equal(evaluate(wasm, "// rows: " + "1 ".repeat(1001) + "\n@1").error, "Limit");
 const delta = "if(@__index==1,x=>@x-@1,@__f) as @__f; @__f(@1)";
 assert.equal(evaluate(wasm, rows + delta).value, "[0, 20, -15]");
 assert.equal(evaluate(wasm, "// rows: 1 4\n" + delta).value, "[0, 3]");

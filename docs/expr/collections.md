@@ -1,17 +1,49 @@
-# 数组与高阶函数
+# 数组与关联列表
 
-[语言手册](../LANGUAGE.md) · [上一章 · 文本、正则与日期](text.md) · [下一章 · 字符串格式化](fmt.md)
+[函数索引](functions.md) · [通用函数](#通用函数) · [范围](#范围生成) · [取值](#取值和组合) · [按键查找](#关联列表) · [高阶函数](higher-order.md)
 
-[范围](#范围生成) · [数组操作](#数组操作) · [关联列表](#关联列表) · [高阶函数](#高阶函数) · [排序](#稳定排序)
+## 通用函数
 
-按位置取值见[取值和组合](#取值和组合)，按键取值见[关联列表](#关联列表)。`len`、`take`、`drop`、`contains` 和 `concat` 同时接受数组和文本，见[通用函数](functions.md#通用函数)。
-函数表中的 `?` 标记可选参数，`...` 表示可继续传参，详见[调用约定](../spec/07-functions.md#调用约定)。
+长度、查找、切分和连接都可以作用于文本或数组。
+
+### len、is_empty 和 contains
+
+`len` 对数组计算元素个数，对文本计算 Unicode 标量个数。`len([1,null])` 和 `len("中文")` 都得 2，`len(null)` 得 0。
+`is_empty` 对空数组、空文本及 `null` 返回真，对数字、布尔值和日期时间返回假。传入函数值时，`len` 和 `is_empty` 都报 `Type`。
+`contains` 在文本中查找子串，在数组中按[值比较](#去重和查找)查找元素。
+
+### take 和 drop
+
+`take` 和 `drop` 的数量向零截断。
+`take` 取前若干项，`drop` 去掉前若干项。负数从末尾倒数确定切分位置，位置限制在两端之间。
+例如 `take("abcdef",-2)` 得 `"abcd"`，`drop("abcdef",-2)` 得 `"ef"`。
+`take`、`drop`、`contains` 的首参为数组时按数组处理，其他标量按文本处理。
+文本截取按 Unicode 标量计数。`take(null,2)` 得 `"nu"`，`drop(null,2)` 得 `"ll"`。
+其他标量能否用作文本，见[文本参数的类型](text.md#文本参数的类型)。
+
+### concat
+
+`concat` 的首参为数组时连接各数组，跳过 `null`。首参为标量时按文本拼接各标量，
+例如 `concat("count: ",42)` 得 `"count: 42"`。混用数组和非空标量报 `Type`。
+
+`concat([1],[2])` 得数组 `[1,2]`。要在文本中拼入数组，先[转成文本](text.md#把值转成文本)。
+文本版 `concat` 遇到 `null` 时写入空文本，`concat("a",null)` 得 `"a"`，`concat("a","null")` 得 `"anull"`。
+直接求值 `null` 仍显示为空值，`type(null)` 返回类型名 `"null"`，`null == ""` 仍为假。
+
+```console
+$ hxe -E '[len("中文"),is_empty([]),contains([1],1.0),take("abcdef",-2),drop("abcdef",-2)]'
+2	true	true	abcd	ef
+$ hxe -E 'concat([1,2],null,[3])'
+1	2	3
+```
 
 ## 范围生成
 
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `range(start_or_end, end?, step?)` | 数组 | 单个参数是终点，两个参数给出起点和终点，第三个参数指定步长 |
+`range` 不包含终点。最后一项的步长为负，从 0 开始递减到 −4。[试算](https://wang-q.github.io/helixexpr/#step)
+
+```helixexpr
+[range(4), range(0,10,3), range(0,-5,-1)]
+```
 
 `range(4)` 生成 `[0,1,2,3]`。`range(2,5)` 从 2 开始，`range(4,-1,-2)`
 每次减 2，得到 `[4,2,0]`。终点不计入结果。步长默认为 1。全整数参数生成整数序列，有浮点参数时生成浮点序列。
@@ -31,24 +63,14 @@ S000/S001/S002/S003
 
 这些函数处理一次求值得到的数组。例如 `sum([@1,@2])` 将当前行的两列相加。跨行求和见[跨行变量](variables.md#跨行变量)。
 
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `count(xs)` | 整数 | 元素总数，`null` 元素也计入 |
-| `first(xs)` | 值 | 第一项，空数组返回 `null` |
-| `last(xs)` | 值 | 最后一项，空数组返回 `null` |
-| `item(xs, index)` | 值 | 取一项，越界报 `Bounds` |
-| `nth(xs, index)` | 值 | 取一项，越界返回 `null` |
-| `replace_nth(xs, index, value)` | 数组 | 生成替换一项后的新数组 |
-| `slice(xs, start, end?)` | 数组 | 从起点取到终点之前 |
-| `join(xs, separator)` | 文本 | 在相邻项之间插入分隔符 |
-| `reverse(xs)` | 数组 | 翻转最外层顺序 |
-| `sort(xs)` | 数组 | 按元素值稳定排序 |
-| `unique(xs)` | 数组 | 去重，保留最先出现的一项 |
-| `flatten(xs)` | 数组 | 展开一层嵌套数组 |
-| `zip(xs, ys, ...)` | 数组 | 按位置组成多个数组，长度取最短 |
-| `grouped(xs, size)` | 数组 | 按组长切分，保留最后不足一组的部分 |
-
 ### 取值和组合
+
+`count` 统计数组长度，包括值为 `null` 的项。`first` 和 `last` 取首尾，空数组时返回 `null`。
+
+```console
+$ hxe -E '[count([1,null]),first([]),last([1,2]),slice([10,20,30],-3,-1)]'
+2	null	2	[10,20]
+```
 
 `item`、`nth`、`replace_nth` 的下标和 `slice` 的两个端点都从 0 开始。
 浮点下标向零截断，再从末尾换算负下标。`item([10,20,30],-1.9)` 得 30，
@@ -59,6 +81,11 @@ S000/S001/S002/S003
 `[3,2]`，原数组不变。
 
 `slice([10,20,30],-8,2)` 得 `[10,20]`，`slice([10,20,30],1)` 得 `[20,30]`。数组下标从 0 开始，与从 1 开始的输入列号不同。
+
+### 修改和组合数组
+
+`replace_nth` 返回替换后的数组，`flatten` 展开一层，`zip` 按位置把多个数组的项配成一组，长度取最短。
+`grouped` 按给定的组长切分，最后一组可以少几项。
 
 ```console
 $ hxe -E '[item([1,2],-1),nth([1,2],2),count([1,null,3])]'
@@ -72,7 +99,9 @@ $ hxe -E '[replace_nth([1,2],0,3),flatten([[1],2,[[3]]]),zip([1,2],[3]),grouped(
 
 `first`、`last`、`nth`、`replace_nth`、`slice`、`sort`、`reverse`、`unique`、`flatten`、
 `join`、`grouped` 的首参为 `null` 时返回 `null`。`zip` 至少接受两个数组，把 `null` 当成空数组。
-`map`、`reduce` 等函数对空值和空数组的处理见[高阶函数](#高阶函数)。
+`map`、`reduce` 等函数对空值和空数组的处理见[高阶函数](higher-order.md#实参和回调何时执行)。
+
+按元素值排序用 `sort`，按每项的属性排序用 `sort_by`，两者共用[稳定排序](higher-order.md#稳定排序)规则。
 
 ### 用分隔符拼接
 
@@ -97,10 +126,13 @@ $ hxe -E '[replace_nth([1,2],0,3),flatten([[1],2,[[3]]]),zip([1,2],[3]),grouped(
 
 ## 关联列表
 
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `assoc(xs, key)` | 数组或空值 | 第一对匹配的 `[键,值]`，缺键返回 `null` |
-| `lookup(xs, key)` | 值 | 第一对匹配的值，缺键返回 `null` |
+用 `lookup` 取值，用 `assoc` 取整对。下面的 `"x"` 出现两次，第一对的值恰好为 `null`。键 `"y"` 则完全缺失。[试算](https://wang-q.github.io/helixexpr/#association-list)
+
+```helixexpr
+[["id","001"], ["x",null], ["x",2]] as @r;
+"x" as @key;
+[@r:id, lookup(@r,@key), assoc(@r,@key), assoc(@r,"y")]
+```
 
 `@r:x` 按固定键 `"x"` 查找。键保存在 `@key` 中时用 `lookup(@r,@key)`。
 用 `zip` 按列组合表头和值时，两个数组只有配得上的部分会进入结果。重名列仍可按下标取出。
@@ -120,110 +152,4 @@ null	null	["y",null]	null
 对 `null` 取键也报 `Type`。例如 `@r:address:city` 要求第一步得到另一个关联列表。
 完整规则见[函数规范](../spec/07-functions.md#关联列表)。
 
-## 高阶函数
-
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `map(xs, f)` | 数组 | 每项映射到一个结果 |
-| `filter(xs, predicate)` | 数组 | 保留满足条件的原元素 |
-| `filter_index(xs, predicate)` | 数组 | 返回这些元素从 0 开始的下标 |
-| `reduce(xs, initial, f)` | 值 | 从左向右归约，函数参数依次是累计值、当前项 |
-| `sort_by(xs, key)` | 数组 | 按计算出的键稳定排序 |
-| `take_while(xs, predicate)` | 数组 | 取满足条件的最长前缀 |
-| `partition(xs, predicate)` | 数组 | 按谓词结果分到两个数组 |
-| `flat_map(xs, f)` | 数组 | 映射后展开一层 |
-
-这八个函数从左到右各求一次实参，全部成功后才检查输入类型。
-`map(1,print(2))` 先打印 2，随后 `map` 报 `Type`。`map(1,int("bad"))` 在 `int` 报错。
-若首参本身求值失败，如 `map(int("bad"),print(2))`，后面的 `print` 不执行。
-
-输入为 `null` 或 `[]` 时，回调函数体一次也不执行。
-`reduce` 在这两种情况下都返回初值。其余七个函数遇到 `null` 返回 `null`。
-输入为 `[]` 时，`partition` 返回 `[[],[]]`，其他六个函数返回 `[]`。
-
-`map(null,int("bad"))` 在计算第二个实参时就报 `Type`。改成 `map(null,x=>int("bad"))`，
-转换在函数体内，无元素可处理，结果为 `null`。实参里的输出和绑定在遍历前就生效。
-
-```console
-$ hxe -E 'map(null,print(8) as @x); @x'
-8
-8
-$ hxe -E 'map(null,first([x=>@x+1]) as @f); @f(3)'
-4
-$ hxe -E 'reduce(null,print(2),print(3))'
-2
-3
-2
-```
-
-第一条命令先由 `print` 输出 8，随后 hxe 输出 `@x` 的值。最后一条先打印初值和回调实参，再返回初值。
-只有输入为数组时才检查动态取得的值能否作回调，因此 `map(null,1)` 得 `null`，`map([],1)` 报 `Type`。
-直接写出的 `map(null,(x,y)=>@x)` 在执行前就因形参数量不合报 `Arity`。
-要让输入为 `null` 时连回调实参也不计算，可写 `if(is_null(@xs),null,map(@xs,first(@fs)))`。
-
-如果只在输入为数组时才需要计算初值，可以用 `if` 包住整个调用。下例只输出结果 `null`。
-
-```console
-$ hxe -E '1 as @xs; if(is_list(@xs),reduce(@xs,print(0),(s,x)=>@s+@x),null)'
-null
-```
-
-`map([1,null],x=>[@x])` 得 `[[1],[null]]`。每次调用产生一个元素，返回数组时保留该层。
-`flat_map` 展开一层，返回空数组时不添加元素。例如 `flat_map([1,2,3],x=>if(@x==2,[],@x))` 得 `[1,3]`。
-`filter` 保留满足条件的原元素，包括重复项。非空文本 `"0"` 为真，`filter([0,"0","",null],x=>@x)` 得 `["0"]`。
-
-| 写法 | 结果 |
-| --- | --- |
-| `flat_map([1,2],x=>[@x,@x])` | `[1,1,2,2]`，逐项映射后展开一层，非数组结果保留 |
-| `partition([1,2,3],x=>@x>1)` | `[[2,3],[1]]`，满足条件的在第一组，各组保留原顺序 |
-| `take_while([1,2,1],x=>@x<2)` | `[1]`，首次遇到假值就停止求值 |
-| `filter_index([1,2,3],x=>@x>1)` | `[1,2]`，返回满足条件的元素下标 |
-
-`filter`、`filter_index` 和 `take_while` 按 `if` 的规则判断真假。
-例如 `filter([0,1,null,2],x=>@x)` 得 `[1,2]`。
-`partition` 按谓词的返回值分组，只有返回布尔值 `true` 的元素进入第一组。
-例如 `partition([true,1,false],x=>@x)` 得 `[[true],[1,false]]`。
-
-```console
-$ hxe -E 'reduce([3,2],18,(a,b) => @a / @b)'
-3
-$ hxe -E '["pear","apple","fig"] | sort_by(s => len(@s))'
-fig	pear	apple
-```
-
-### 稳定排序
-
-按 `x` 排序时，第二行和第三行的排序键都为 1。结果中 `"002"` 仍排在 `"001"` 前面。
-
-```text
-[[["id","003"],["x",2]], [["id","002"],["x",1]], [["id","001"],["x",1]]] as @rows;
-@rows | sort_by(r=>@r:x) | map(r=>@r:id)
-```
-
-结果为 `["002","001","003"]`。
-`sort(@xs)` 和 `sort_by(@xs,x=>@x)` 使用相同的稳定排序规则。
-键相等时保留输入顺序，整数 1 和浮点数 1.0 作为键时也相等。
-例如 `sort_by([3,2,1,4],x=>@x%2)` 得 `[2,4,3,1]`，两组内的先后次序都保持不变。
-键按空值、布尔值、数值、文本、数组、日期时间的顺序排列。布尔值中 `false` 在前。
-整数和浮点数按数值比较，NaN 排在正无穷之后。文本按 Unicode 码点顺序排列，日期时间按时间先后排列。
-数组逐项递归比较，前缀相同时较短的排在前面。
-例如 `sort(["a",2,null,true])` 得 `[null,true,2,"a"]`，
-`sort([[1,10],[],[1,2],[1]])` 得 `[[],[1],[1,2],[1,10]]`。
-
-直接对关联列表排序时逐对比较。若要按每行中的几个指定字段排序，可写
-`sort_by(@rows,r=>[@r:chr,@r:start,@r:end])`。
-类型顺序只用于排序，`1 < "2"` 仍报 `Type`。
-
-### 关联列表的映射与归约
-
-`map` 保留每个输入元素的位置。`map([[["x",null]],[]],r=>@r:x)` 得 `[null,null]`。
-若元素是数值，按键访问时在键名处报 `Type`。
-
-归约的初值可以是关联列表。下例每一步用累计值构造一个新数组，结果为 `[["n",5]]`。
-
-```console
-$ hxe -E 'reduce([[["x",2]],[["x",3]]],[["n",0]],(a,r)=>[["n",@a:n+@r:x]]) | str()'
-[["n",5]]
-```
-
-若输入为空数组，结果为初值 `[["n",0]]`。
+把多行装入一个数组后，可以[按键排序](higher-order.md#稳定排序)，或[逐行提取字段并汇总](higher-order.md#关联列表的映射与归约)。

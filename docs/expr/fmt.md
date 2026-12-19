@@ -1,10 +1,17 @@
 # 字符串格式化
 
-[语言手册](../LANGUAGE.md) · [上一章 · 数组与高阶函数](collections.md) · [下一章 · 表达式语法](syntax.md)
+[函数索引](functions.md) · [占位符](#占位符) · [格式说明符](#格式说明符) · [列和变量](#列lambda-参数和变量) · [转义](#选择定界符和转义)
 
 ## 格式化
 
-`fmt(template, ...)` 返回一段文本。把要显示的数值作为实参传入，在模板中标明位置和格式。[在线调整标签](https://wang-q.github.io/helixexpr/#sample-labels)。
+`fmt(template, ...)` 返回一段文本。把要显示的数值作为实参传入，在模板中标明位置和格式。
+
+给编号补足三位，测量值保留两位小数。第一项生成 `"S003 = 1.25"`。[试算](https://wang-q.github.io/helixexpr/#sample-labels)
+
+```helixexpr
+[[["id",3], ["value",1.25]], [["id",12], ["value",0.5]]] |
+map(r => fmt("S%(:03) = %(:.2)", @r:id, @r:value))
+```
 
 ```console
 $ hxe -E 'fmt("Hello, %()!", "world")'
@@ -25,6 +32,12 @@ progress: 75%
 | `%(@name)` | 当前作用域里的名字，包括列、局部绑定和 Lambda 参数 |
 | `%(@__index)` | 只读行号 |
 | `%%` | 字面百分号，不消耗参数 |
+
+显式编号从 1 开始。用 `%{1}` 指定第一个值后，`%()` 仍然从第一个值取起。[试算](https://wang-q.github.io/helixexpr/#fmt)
+
+```helixexpr
+fmt("%[2] %{1} %() %%", "001", "中文")
+```
 
 ```console
 $ hxe -E 'fmt("%[2] %{1} %() %%","001","中文")'
@@ -86,7 +99,7 @@ $ hxe -E '[fmt("%(:.4)",42),fmt("%(:+.2)",3.125),fmt("%(:.2e)",1234.0),fmt("%(:.
 浮点数的 `?` 保留调试表示，非有限数仍用 `Inf`、`-Inf` 或 `NaN`。数值与类型码不匹配报 `Syntax`。
 
 文本、布尔值和空值可以设置宽度与对齐，不能指定类型码。精度只截短文本。
-`null` 插入空文本，若有宽度则照常填充。日期时间可用 `%()` 直接显示，使用带冒号的格式时先调用 `strftime` 或 `str`。
+`null` 插入空文本，若有宽度则照常填充。日期时间可用 `%()` 直接显示，使用带冒号的格式时先调用 [strftime](datetime.md#按指定格式输出) 或 `str`。
 集合和函数要先用 `str` [转成文本](text.md#把值转成文本)，例如 `fmt("values=%()",str([1,2]))` 得 `"values=[1,2]"`。
 
 ## 列、Lambda 参数和变量
@@ -97,6 +110,13 @@ $ hxe -E '[fmt("%(:.4)",42),fmt("%(:+.2)",3.125),fmt("%(:.2e)",1234.0),fmt("%(:.
 按行绑定时，`%(@0)` 取整行，`%(@1)` 取第一列，`%(@__sum)` 可读取宿主提供的累计值。
 引用使用调用处的作用域，未定义的名字在绑定时报 `UnknownName`。
 模板内只写名字或列号，字段和计算式作为显式参数传入。动态模板只能使用显式参数。
+
+要插入 `@r:name` 和 `@r:n`，先按键取出值，再作为实参传给 `fmt`。[试算](https://wang-q.github.io/helixexpr/#labels)
+
+```helixexpr
+[[["name","Ada"], ["n",2]], [["name","Lin"], ["n",3]]] as @rows;
+map(@rows, r => fmt("%(): %()", @r:name, @r:n))
+```
 
 ```console
 $ hxe -r Alice,100 -E 'fmt("%(@1) has %(@2) points")'
@@ -121,33 +141,7 @@ $ hxe -E 'fmt("(%[1]) [%{2:+}]", "score",42)'
 (score) [+42]
 ```
 
-## 与 GNU Parallel 一起使用
-
-GNU Parallel 会先在命令模板中替换 `{}`、`{1}` 等串，单引号和 `-q` 都不能保护其中的表达式。
-内联格式优先用 `%()`、`%(1)` 或 `%[]`。例如 `fmt("%{1}",42)` 中的 `{1}` 也会被替换。
-正则表达式、文本或模板确实需要这些字符时，把源码放进脚本文件。
-
-```sh
-parallel -q hxe -E 'fmt("%()",@1)' -r {} ::: 7 8
-```
-
-在安装 GNU Parallel 的终端中，可以把文件路径作为位置参数传给 hxe，表达式由脚本文件提供。这样文件名中的引号不会进入表达式源码。下面的脚本给每条记录添加来源，`{}` 留给 Parallel，`%(@__file)` 留给 hxe。命令在仓库根目录运行。
-
-```sh
-printf '%s\n' 'fmt("%(@__file) #%(@__index): %(@0)")' > label.hxe
-parallel -k 'hxe label.hxe {}' ::: docs/data/diamonds.tsv cli/tests/data/expr/us_rent_income.tsv
-```
-
-这是按记录处理。每个进程都从第 1 行开始，例子把表头也当作普通记录，第一行以 `docs/data/diamonds.tsv #1:` 开头。多行文件会重复输出文件名，空文件没有输出。跨文件累计要改用一次 hxe 命令传入多个文件。
-
-只想为每个文件名生成一个标签时，把路径本身作为一行送给 `stdin`，用 `@0` 取整行。下面的命令不打开数据文件，路径中可以有空格和逗号，不能有回车或换行。
-
-```sh
-printf '%s\n' 'fmt("File: %(@0)")' > name.hxe
-parallel -k 'printf "%s\n" {} | hxe name.hxe stdin' ::: 'empty file.tsv' 'two,records.tsv'
-```
-
-输出两行，依次为 `File: empty file.tsv` 和 `File: two,records.tsv`。
+在 Shell 中组合多个程序时，另见[与 GNU Parallel 一起使用](../cli/recipes.md#与-gnu-parallel-一起使用)。
 
 ## 与 Rust 格式化对照
 

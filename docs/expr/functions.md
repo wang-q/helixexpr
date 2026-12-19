@@ -1,198 +1,163 @@
-# 通用函数与数值
+# 函数索引
 
-[语言手册](../LANGUAGE.md) · [上一章 · 运算符](operators.md) · [下一章 · 文本、正则与日期](text.md)
+[文档目录](../README.md) · [语言入门](../LANGUAGE.md) · [按用途查函数](#按用途查函数) · [内置函数 A–Z](#内置函数) · [标准环境](#标准环境) · [函数调用与管道](syntax.md#函数调用)
+
+已知函数名时，在本页搜索 `名字(`，点击签名可跳到用法和示例。找不到 `print`、`env` 或 `now` 时，先核对宿主是否启用了[标准环境](#标准环境)。
 
 ## 按用途查函数
 
-| 要做什么 | 函数表与示例 |
+| 要做什么 | 从这里查 |
 | --- | --- |
-| 转换、取整、求和、检查类型 | [数值与缺省值](#数值与缺省值)、[类型判断](#类型判断) |
-| 查长度、截取、拼接文本或数组 | [通用函数](#通用函数)、[用分隔符拼接](collections.md#用分隔符拼接) |
-| 选择分支、提供备用值、读取环境或输出 | [逻辑和控制](#逻辑和控制)、[标准环境](#标准环境) |
-| 把值转成文本，拆分、替换和匹配 | [显式转换](text.md#把值转成文本)、[文本处理](text.md#文本处理)、[正则表达式](text.md#正则表达式)、[格式化](fmt.md) |
-| 编解码、计算摘要、处理时间 | [编码和摘要](text.md#编码和摘要)、[日期时间](text.md#日期时间) |
+| 判断类型、处理空值、选择分支 | [类型判断](literals.md#类型判断)、[空值和空字段](literals.md#空值和空字段)、[if 和 default](operators.md#逻辑和控制) |
+| 转换数字、取整、求和、检查精度 | [数值转换与统计](numbers.md)、[非有限浮点数](operators.md#非有限浮点数) |
+| 计算长度、查找、切分、拼接 | [文本和数组共用的函数](collections.md#通用函数)、[用分隔符拼接](collections.md#用分隔符拼接) |
+| 清理文本、匹配模式、生成标签 | [文本处理](text.md#文本处理)、[正则表达式](text.md#正则表达式)、[格式化](fmt.md) |
+| 编解码、计算摘要 | [编码和摘要](text.md#编码和摘要) |
+| 解析和比较时间、按日期分组 | [日期时间与 UTC](datetime.md)、[读取时钟](datetime.md#读取当前时间) |
 | 生成序列、按下标或键取值 | [范围生成](collections.md#范围生成)、[数组操作](collections.md#数组操作)、[关联列表](collections.md#关联列表) |
-| 筛选、映射、排序和归约 | [高阶函数](collections.md#高阶函数)、[稳定排序](collections.md#稳定排序) |
+| 映射、筛选、排序和归约 | [选用高阶函数](higher-order.md#高阶函数)、[编写回调](lambda.md#lambda-参数) |
 
-签名中的 `?` 标记可省略的参数，`...` 表示还能继续传参。三页的签名表都属于[函数规范](../spec/07-functions.md#调用约定)。
-表中列出常见输入的返回类型，空值和错误等特殊情况跟在表后。示例中的 `$` 表示终端提示符。
-需要核对单行表达式的返回类型和结果时，查[速查表](../QUICK.md#functions)。
+## 内置函数
 
-## 数值与缺省值
-
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `abs(x)` | 数值 | 绝对值，最小整数的绝对值越界 |
-| `ceil(x)` | 整数 | 向上取整 |
-| `floor(x)` | 整数 | 向下取整 |
-| `round(x)` | 整数 | 舍入到最近整数，正好居中时远离零 |
-| `int(x)` | 整数 | 向零截断，整数文本保留全部有效位 |
-| `float(x)` | 浮点 | 转为双精度数 |
-| `sqrt(x)` | 浮点 | 平方根，负数得 `NaN` |
-| `pow(x, y)` | 浮点 | x 的 y 次方 |
-| `exp(x)` | 浮点 | 自然指数 |
-| `ln(x)` | 浮点 | 自然对数 |
-| `log10(x)` | 浮点 | 以 10 为底的对数 |
-| `sin(x)` | 浮点 | 正弦，输入弧度 |
-| `sin_rad(x)` | 浮点 | 与 `sin` 相同 |
-| `sin_deg(x)` | 浮点 | 正弦，输入度数 |
-| `cos(x)` | 浮点 | 余弦，输入弧度 |
-| `tan(x)` | 浮点 | 正切，输入弧度 |
-| `sum(xs)` | 数值 | 数组求和，空数组得整数 0 |
-| `mean(xs)` | 浮点或空值 | 算术平均数，空数组得 `null` |
-| `min(x, ...)` | 数值或空值 | 选择最小值，允许一维数组 |
-| `max(x, ...)` | 数值或空值 | 选择最大值，允许一维数组 |
-
-```console
-$ hxe -E '[abs(-42),ceil(3.14),floor(3.14),round(-2.5),sqrt(16)]'
-42	4	3	-3	4
-$ hxe -E '[pow(2,10),exp(0),ln(1),log10(100),sin_deg(90),cos(0),tan(0)]'
-1024	1	0	2	1	1	0
-$ hxe -E '[sum([1,null,3]),mean([1,null,3]),min(7,[3,9]),max(1,5,3)]'
-4	2	3	5
-```
-
-`int` 和 `float` 接受数字、数字文本、布尔值和空值。布尔值转为 1 或 0，
-空值仍为 `null`。`int("9007199254740993")` 直接读取整数，保留低位。
-`int("-3.8")` 向零截断，得到 −3。无法转换的文本报 `Type`，
-超出整数范围报 `Overflow`，将 NaN 转为整数报 `Domain`，将无穷转为整数报 `Overflow`。
-数字后有单位或空格时，整个文本不再是数字。即使前面的数字很大，`int("9223372036854775808x")` 也报 `Type`。
-
-`round`、`ceil`、`floor` 依次按最近整数、向上和向下取整，返回整数。
-`round(-2.5)` 得 −3。这三个函数以及 `abs` 和 `sqrt` 接受数字文本，保留空值，布尔值按 1 或 0 处理。
-整数文本先按 `i64` 读取，`round("9007199254740993")` 保留末位。含小数点或指数的文本按 `f64` 读取。
-即使结果为浮点数，`sqrt("9223372036854775808")` 也在读取整数时就报 `Overflow`，避免先舍入再计算。
-允许近似时写 `sqrt(float("9223372036854775808"))` 或 `sqrt("9.223372036854776e18")`。
-
-`sum`、`mean`、`min` 和 `max` 跳过 `null`，均值的分母只计数值。全为空值时按空数组处理。
-`sum` 和 `mean` 的数组只接受数值和空值。`sum([x=>1,2])` 和 `mean([x=>1,2])` 都报 `Type`。
-
-`min` 和 `max` 按参数顺序展开一层数组。两者都跳过函数，无论函数是单独的参数还是数组元素。
-单独传入的数字文本按数值比较，布尔值按 1 或 0 处理，日期时间跳过。
-数组内的文本、布尔值、日期时间和嵌套数组都报 `Type`，例如 `min(["2",3])`。
-没有可选数值时返回 `null`。数值相等时保留第一个，结果保留选中数值的类型。
-
-```console
-$ hxe -E '[min([x=>1,2]),max([x=>1,2]),min([x=>1])]'
-2	2	null
-```
-
-全整数数组的 `sum` 和 `mean` 用 `i128` 累加。`sum` 只在最终总和超出 `i64` 时报 `Overflow`，
-例如 `sum([9223372036854775807,1,-1])` 仍得 9223372036854775807。`mean` 将总和转为浮点数后除以元素个数。
-`sum` 和 `mean` 遇到浮点元素时用双精度补偿求和，计入大整数转为浮点数时丢失的低位。
-例如 `sum([9007199254740993,0.5,-9007199254740992])` 得 1.5。
-结果仍受双精度表示范围和舍入限制。
-
-`pow`、`exp`、`ln`、`log10` 和三角函数接受数字文本和布尔值，保留空值。
-`sin`、`cos`、`tan` 按弧度计算。`sin_rad` 等同于 `sin`，`sin_deg` 按度计算。
-`pow(2,3)` 得浮点数 8.0，`2 ** 3` 得整数 8。`exp` 计算自然指数，
-`ln` 和 `log10` 分别计算自然对数和常用对数，参数为零时得 `-Inf`，为负时得 `NaN`。
-
-更多例子见[非有限浮点数](operators.md#非有限浮点数)和[在线统计](https://wang-q.github.io/helixexpr/#stats)。
-
-## 类型判断
+核心提供以下 86 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
+例如 `substr(s, start, length?)` 接受两个或三个参数，`zip(xs, ys, ...)` 至少需要两个。
+本页两张签名表属于[函数规范](../spec/07-functions.md#调用约定)。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
 | 调用 | 返回 | 说明 |
 | --- | --- | --- |
-| `type(x)` | 文本 | 返回类型名 |
-| `is_null(x)` | 布尔 | 是否为空值 |
-| `is_bool(x)` | 布尔 | 是否为布尔值 |
-| `is_int(x)` | 布尔 | 是否为整数 |
-| `is_float(x)` | 布尔 | 是否为浮点数 |
-| `is_numeric(x)` | 布尔 | 是否为整数或浮点数 |
-| `is_string(x)` | 布尔 | 是否为文本 |
-| `is_list(x)` | 布尔 | 是否为数组 |
-| `is_finite(x)` | 布尔 | 是否为有限数值 |
-| `is_inf(x)` | 布尔 | 是否为正无穷或负无穷 |
-| `is_nan(x)` | 布尔 | 是否为浮点 NaN |
-
-`type` 返回小写的类型名。空值、布尔值、整数、浮点数、文本和数组依次为
-`"null"`、`"bool"`、`"int"`、`"float"`、`"string"` 和 `"list"`。
-这六种类型分别用 `is_null`、`is_bool`、`is_int`、`is_float`、`is_string` 和 `is_list` 判断。
-日期时间和匿名函数的类型名分别是 `"datetime"` 和 `"lambda"`。
-上述所有 `is_` 判断函数对 Lambda 都返回 `false`，不执行函数体。
-`is_numeric` 只对整数和浮点数返回 `true`。例如 `filter([1,"001",2.5,null],x=>is_numeric(@x))`
-得 `[1,2.5]`。
-
-```console
-$ hxe -E '[type(now()),type(x=>@x),is_numeric("42"),is_numeric(NaN),is_finite(1/0),is_inf(1/0),is_nan(0/0)]'
-datetime	lambda	false	true	false	true	true
-```
-
-## 通用函数
-
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `len(x)` | 整数 | 文本的字符数或数组的元素数 |
-| `is_empty(x)` | 布尔 | 检查空值、空文本或空数组 |
-| `contains(x, part)` | 布尔 | 检查子串或数组成员 |
-| `take(x, n)` | 文本或数组 | 取切分点以前的部分 |
-| `drop(x, n)` | 文本或数组 | 取切分点及其后的部分 |
-| `concat(x, ...)` | 文本或数组 | 按首参选择文本拼接或数组连接 |
-
-`len` 对数组计算元素个数，对文本计算 Unicode 标量个数。`len([1,null])` 和 `len("中文")` 都得 2，`len(null)` 得 0。
-`is_empty` 对空数组、空文本及 `null` 返回真，对数字、布尔值和日期返回假。
-`contains` 在文本中查找子串，在数组中按[值比较](collections.md#去重和查找)查找元素。
-
-`take` 和 `drop` 的数量向零截断。
-`take` 取前若干项，`drop` 去掉前若干项。负数从末尾倒数确定切分位置，位置限制在两端之间。
-例如 `take("abcdef",-2)` 得 `"abcd"`，`drop("abcdef",-2)` 得 `"ef"`。
-`take`、`drop`、`contains` 的首参为数组时按数组处理，其他标量按文本处理。
-文本截取按 Unicode 标量计数。`take(null,2)` 得 `"nu"`，`drop(null,2)` 得 `"ll"`。
-其他标量能否用作文本，见[文本参数的类型](text.md#文本参数的类型)。
-
-`concat` 的首参为数组时连接各数组，跳过 `null`。首参为标量时按文本拼接各标量，
-例如 `concat("count: ",42)` 得 `"count: 42"`。混用数组和非空标量报 `Type`。
-
-`concat([1],[2])` 得数组 `[1,2]`。要在文本中拼入数组，先[转成文本](text.md#把值转成文本)。
-文本版 `concat` 遇到 `null` 时写入空文本，`concat("a",null)` 得 `"a"`，`concat("a","null")` 得 `"anull"`。
-直接求值 `null` 仍显示为空值，`type(null)` 返回类型名 `"null"`，`null == ""` 仍为假。
-
-```console
-$ hxe -E '[len("中文"),is_empty([]),contains([1],1.0),take("abcdef",-2),drop("abcdef",-2)]'
-2	true	true	abcd	ef
-$ hxe -E 'concat([1,2],null,[3])'
-1	2	3
-```
-
-## 逻辑和控制
-
-| 调用 | 返回 | 说明 |
-| --- | --- | --- |
-| `if(condition, yes, no)` | 值 | 只求选中一支，三个实参都要写 |
-| `default(value, fallback)` | 值 | 按真假选择原值或备用值，两个实参都求值 |
-
-`default(值,备用值)` 对 `null`、`false`、数值零、空文本和空数组返回备用值，
-其他输入返回原值。文本 `"0"` 保留。两个参数都求值，因此 `default(1,int(NaN))` 也报 `Domain`。
-若只在缺失时求值，可写 `if(is_null(@x),备用值,@x)`。
-
-```console
-$ hxe -E '[if(true,1,int("bad")),default(0,9),default("0",9)]'
-1	9	0
-```
+| [`abs(x)`](numbers.md#absceilfloorround-和-sqrt) | 数值 | 绝对值，最小整数的绝对值越界 |
+| [`assoc(xs, key)`](collections.md#关联列表) | 数组或空值 | 第一对匹配的 `[键,值]`，缺键返回 `null` |
+| [`base64(s)`](text.md#编码和摘要) | 文本 | 将 UTF-8 编码成 Base64 |
+| [`ceil(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向上取整 |
+| [`char_len(s)`](text.md#char_len-和-wordcount) | 整数 | 文本的 Unicode 标量数 |
+| [`concat(x, ...)`](collections.md#concat) | 文本或数组 | 按首参选择文本拼接或数组连接 |
+| [`contains(x, part)`](collections.md#lenis_empty-和-contains) | 布尔 | 检查子串或数组成员 |
+| [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
+| [`count(xs)`](collections.md#取值和组合) | 整数 | 元素总数，`null` 元素也计入 |
+| [`default(value, fallback)`](operators.md#逻辑和控制) | 值 | 按真假选择原值或备用值，两个实参都求值 |
+| [`drop(x, n)`](collections.md#take-和-drop) | 文本或数组 | 取切分点及其后的部分 |
+| [`ends_with(s, suffix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查后缀 |
+| [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |
+| [`filter(xs, predicate)`](higher-order.md#filter-和-filter_index) | 数组 | 保留满足条件的原元素 |
+| [`filter_index(xs, predicate)`](higher-order.md#filter-和-filter_index) | 数组 | 返回这些元素从 0 开始的下标 |
+| [`first(xs)`](collections.md#取值和组合) | 值 | 第一项，空数组返回 `null` |
+| [`flat_map(xs, f)`](higher-order.md#flat_map) | 数组 | 映射后展开一层 |
+| [`flatten(xs)`](collections.md#修改和组合数组) | 数组 | 展开一层嵌套数组 |
+| [`float(x)`](numbers.md#int-和-float) | 浮点 | 转为双精度数 |
+| [`floor(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向下取整 |
+| [`fmt(template, ...)`](fmt.md#格式化) | 文本 | 把参数或绑定值填入模板 |
+| [`grouped(xs, size)`](collections.md#修改和组合数组) | 数组 | 按组长切分，保留最后不足一组的部分 |
+| [`if(condition, yes, no)`](operators.md#逻辑和控制) | 值 | 只求选中一支，三个实参都要写 |
+| [`int(x)`](numbers.md#int-和-float) | 整数 | 向零截断，整数文本保留全部有效位 |
+| [`is_bool(x)`](literals.md#类型判断) | 布尔 | 是否为布尔值 |
+| [`is_empty(x)`](collections.md#lenis_empty-和-contains) | 布尔 | 检查空值、空文本或空数组 |
+| [`is_finite(x)`](operators.md#非有限浮点数) | 布尔 | 是否为有限数值 |
+| [`is_float(x)`](literals.md#类型判断) | 布尔 | 是否为浮点数 |
+| [`is_inf(x)`](operators.md#非有限浮点数) | 布尔 | 是否为正无穷或负无穷 |
+| [`is_int(x)`](literals.md#类型判断) | 布尔 | 是否为整数 |
+| [`is_list(x)`](literals.md#类型判断) | 布尔 | 是否为数组 |
+| [`is_nan(x)`](operators.md#非有限浮点数) | 布尔 | 是否为浮点 NaN |
+| [`is_null(x)`](literals.md#类型判断) | 布尔 | 是否为空值 |
+| [`is_numeric(x)`](literals.md#类型判断) | 布尔 | 是否为整数或浮点数 |
+| [`is_string(x)`](literals.md#类型判断) | 布尔 | 是否为文本 |
+| [`item(xs, index)`](collections.md#取值和组合) | 值 | 取一项，越界报 `Bounds` |
+| [`join(xs, separator)`](collections.md#用分隔符拼接) | 文本 | 在相邻项之间插入分隔符 |
+| [`last(xs)`](collections.md#取值和组合) | 值 | 最后一项，空数组返回 `null` |
+| [`len(x)`](collections.md#lenis_empty-和-contains) | 整数 | 文本的 Unicode 标量数或数组的元素数 |
+| [`ln(x)`](numbers.md#幂和对数) | 浮点 | 自然对数 |
+| [`log10(x)`](numbers.md#幂和对数) | 浮点 | 以 10 为底的对数 |
+| [`lookup(xs, key)`](collections.md#关联列表) | 值 | 第一对匹配的值，缺键返回 `null` |
+| [`lower(s)`](text.md#trimupper-和-lower) | 文本 | 转小写 |
+| [`map(xs, f)`](higher-order.md#map) | 数组 | 每项映射到一个结果 |
+| [`max(x, ...)`](numbers.md#min-和-max) | 数值或空值 | 选择最大值，允许一维数组 |
+| [`md5(s)`](text.md#编码和摘要) | 文本 | MD5 摘要 |
+| [`mean(xs)`](numbers.md#sum-和-mean) | 浮点或空值 | 算术平均数，空数组得 `null` |
+| [`min(x, ...)`](numbers.md#min-和-max) | 数值或空值 | 选择最小值，允许一维数组 |
+| [`nth(xs, index)`](collections.md#取值和组合) | 值 | 取一项，越界返回 `null` |
+| [`partition(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 按是否返回布尔值 `true` 分为两组 |
+| [`pow(x, y)`](numbers.md#幂和对数) | 浮点 | 计算 `x` 的 `y` 次方 |
+| [`range(start_or_end, end?, step?)`](collections.md#范围生成) | 数组 | 单参为终点，双参为起点和终点，第三参为步长 |
+| [`reduce(xs, initial, f)`](higher-order.md#reduce) | 值 | 从左向右归约，每次传入累计值和当前项 |
+| [`regex_extract(s, pattern, group?)`](text.md#正则表达式) | 文本或空值 | 首次匹配的全文或指定捕获组 |
+| [`regex_match(s, pattern)`](text.md#正则表达式) | 布尔 | 字符串中是否有匹配 |
+| [`regex_replace(s, pattern, replacement)`](text.md#替换模板) | 文本 | 替换全部匹配，替换文本可引用捕获组 |
+| [`replace(s, from, to)`](text.md#starts_withends_with-和-replace) | 文本 | 替换全部不重叠的匹配 |
+| [`replace_nth(xs, index, value)`](collections.md#修改和组合数组) | 数组 | 生成替换一项后的新数组 |
+| [`reverse(xs)`](collections.md#修改和组合数组) | 数组 | 翻转最外层顺序 |
+| [`round(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 舍入到最近整数，正好居中时远离零 |
+| [`sha256(s)`](text.md#编码和摘要) | 文本 | SHA-256 摘要 |
+| [`sin(x)`](numbers.md#三角函数) | 浮点 | 正弦，输入弧度 |
+| [`sin_deg(x)`](numbers.md#三角函数) | 浮点 | 正弦，输入度数 |
+| [`sin_rad(x)`](numbers.md#三角函数) | 浮点 | 与 `sin` 相同 |
+| [`slice(xs, start, end?)`](collections.md#取值和组合) | 数组 | 从起点取到终点之前 |
+| [`sort(xs)`](higher-order.md#稳定排序) | 数组 | 按元素值稳定排序 |
+| [`sort_by(xs, key)`](higher-order.md#稳定排序) | 数组 | 按计算出的键稳定排序 |
+| [`split(s, separator)`](text.md#split) | 数组 | 按字面分隔符拆分 |
+| [`sqrt(x)`](numbers.md#absceilfloorround-和-sqrt) | 浮点 | 平方根，负数得 `NaN` |
+| [`starts_with(s, prefix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查前缀 |
+| [`str(x)`](text.md#把值转成文本) | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
+| [`strftime(time, format)`](datetime.md#按指定格式输出) | 文本 | 将时间或 RFC 3339 文本格式化为 UTC 文本 |
+| [`strptime(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按格式解析时间，换算到 UTC |
+| [`substr(s, start, length?)`](text.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
+| [`sum(xs)`](numbers.md#sum-和-mean) | 数值 | 数组求和，空数组得整数 0 |
+| [`take(x, n)`](collections.md#take-和-drop) | 文本或数组 | 取切分点以前的部分 |
+| [`take_while(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 取满足条件的最长前缀 |
+| [`tan(x)`](numbers.md#三角函数) | 浮点 | 正切，输入弧度 |
+| [`trim(s)`](text.md#trimupper-和-lower) | 文本 | 去掉两端空白 |
+| [`truncate(s, length, suffix?)`](text.md#truncate) | 文本 | 超长时截短，默认后缀 `...` |
+| [`type(x)`](literals.md#类型判断) | 文本 | 返回类型名 |
+| [`unbase64(s)`](text.md#编码和摘要) | 文本 | 将 Base64 还原为 UTF-8 文本 |
+| [`unique(xs)`](collections.md#去重和查找) | 数组 | 去重，保留最先出现的一项 |
+| [`upper(s)`](text.md#trimupper-和-lower) | 文本 | 转大写 |
+| [`wordcount(s)`](text.md#char_len-和-wordcount) | 整数 | 按空白分词并计数 |
+| [`zip(xs, ys, ...)`](collections.md#修改和组合数组) | 数组 | 按位置组成多个数组，长度取最短 |
 
 ## 标准环境
 
-hxe、在线演示和原生演示都启用以下七个函数。只有执行到调用处才读取环境或写入输出。
-未选中的条件分支不产生输出，常量折叠也不会提前调用这些函数。
+以下七个函数由宿主选择注册。hxe、在线演示和原生演示都启用它们，普通 Rust `parse` 不启用。
+只有执行到调用处才读取环境或写出内容，未选中的分支和常量折叠都不会提前调用这些函数。
 
 | 调用 | 返回 | 说明 |
 | --- | --- | --- |
-| `now()` | 日期时间 | 当前 UTC 时间，浏览器使用用户设备的时钟 |
-| `print(value, ...)` | 最后一个实参 | 向标准输出写一行 |
-| `eprint(value, ...)` | 最后一个实参 | 向标准错误写一行 |
-| `env(name)` | 文本或空值 | 读取指定环境变量，参数为文本，未设置或无法读取时返回 `null`，已设置的空串仍为空串 |
-| `cwd()` | 文本或空值 | 当前工作目录，读取失败返回 `null` |
-| `version()` | 文本 | 宿主提供的程序版本 |
-| `platform()` | 文本 | 本机为编译目标系统名，如 `linux`、`macos`、`windows`，浏览器为 `wasm` |
+| [`cwd()`](#时钟版本和进程信息) | 文本或空值 | 当前工作目录，读取失败返回 `null` |
+| [`env(name)`](#时钟版本和进程信息) | 文本或空值 | 读取环境变量，未设置或无法读取时返回 `null` |
+| [`eprint(value, ...)`](#输出和返回值) | 最后一个实参 | 向标准错误写一行 |
+| [`now()`](#时钟版本和进程信息) | 日期时间 | 当前 UTC 时间，浏览器使用用户设备的时钟 |
+| [`platform()`](#时钟版本和进程信息) | 文本 | 编译目标系统名，浏览器为 `wasm` |
+| [`print(value, ...)`](#输出和返回值) | 最后一个实参 | 向标准输出写一行 |
+| [`version()`](#时钟版本和进程信息) | 文本 | 宿主提供的程序版本 |
 
-WebAssembly 目标（包括浏览器和 WASI）中 `platform()` 返回 `"wasm"`，`env` 和 `cwd` 返回 `null`。
-浏览器输出区按调用顺序标明两个通道，表达式结果单独显示。
+### 时钟、版本和进程信息
+
+`now()` 读取当前 UTC 时间，浏览器使用设备时钟。`version()` 由宿主提供。`platform()` 在本机返回 `linux`、`macos`、`windows` 等编译目标系统名。
+原生环境下 `env` 要求变量名为文本，已设置的空串仍为空串。`cwd()` 读取工作目录。
+在 WebAssembly 目标上，包括浏览器和 WASI，`platform()` 返回 `"wasm"`，`env` 和 `cwd` 返回 `null`。
+
+下面只检查类型和版本是否为空。同一段表达式也能在原生环境运行。[试算](https://wang-q.github.io/helixexpr/#environment)
+
+```helixexpr
+[type(now()),type(platform()),len(version())>0,is_null(env("")),is_null(cwd()) or is_string(cwd())]
+```
+
+原生环境可读取进程变量，只应向可信表达式开放。Rust 接入见[注册标准环境](../host/functions.md#注册标准环境)。
+
+### 输出和返回值
+
+浏览器按调用顺序显示两个输出通道，表达式结果单独显示为 `["out", "err"]`。[试算](https://wang-q.github.io/helixexpr/#output-channels)
+
+```helixexpr
+[print("out"),eprint("err")]
+```
+
 `print` 和 `eprint` 至少接受一个参数，各参数按 `str` 的规则[转成文本](text.md#把值转成文本)，用一个空格分隔，末尾加换行。
 返回最后一个参数的原值。例如 `[1,2,3] | map(x=>print(@x*2)) | sum()` 依次写出 2、4、6，结果为 12。
 `print(x=>@x+1)(4)` 先写出 `<lambda>`，再调用返回的函数，得到 5。hxe 会对返回值另行[分列输出](../cli/output.md#输出文本和各模式)。
 输出失败报 `Io`，同一个标准环境实例的输出累计超过 1,000,000 字节报 `Limit`，先前写出的内容保留。
 
-原生环境可读取进程变量，只应向可信表达式开放。Rust 宿主可以选择开放的函数，见[注册标准环境](../HOST.md#注册标准环境)。
+hxe 在每行求值前重置输出预算。下面先输出一行，再写出返回的整数 42。如何单独保存结果见[输出通道](../cli/output.md#标准环境与输出通道)。
 
-[运行输出通道示例](https://wang-q.github.io/helixexpr/#output-channels)。在 hxe 中每行求值重置输出预算。`print("x",42)` 写出 `x 42` 并返回整数 42。
+```console
+$ hxe -E 'print("x",42)'
+x 42
+42
+```
