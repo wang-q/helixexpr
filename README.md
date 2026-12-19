@@ -3,10 +3,13 @@
 [![Build](https://github.com/wang-q/helixexpr/actions/workflows/build.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/build.yml)
 [![Playground](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml)
 
-HelixExpr is a Rust expression engine for transforming data. Give it values such
-as numbers, text or arrays and it returns a value. A row can travel as an ordered
-array of key-value pairs, such as `[["id","001"],["x",2]]`. Read a value
-with `@row:x` or `lookup(@row,"x")`.
+HelixExpr is a Rust expression engine for transforming data. Each successful
+evaluation returns a value, such as a number, text or an array. A row can travel
+as an ordered array of key-value pairs, such as `[["id","001"],["x",2]]`.
+Read a value with `@row:x` or `lookup(@row,"x")`.
+
+Embed the engine in Rust to evaluate a rule against many inputs, or use the
+`hxe` command to filter TSV rows, add columns and keep running totals.
 
 ## Try it in the browser
 
@@ -26,6 +29,8 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 ## Documentation in Chinese
 
 - [First expression](docs/LANGUAGE.md#第一条表达式) and [language guide](docs/LANGUAGE.md)
+- [Compare HelixExpr with CEL, Starlark, Luau, JSONata, jq and Perl](docs/COMPARISON.md)
+  on the same data, from filtering rows to handling missing values and tracking running totals
 - [Language specification](docs/SPEC.md), [grammar](docs/spec/02-grammar.md) and
   [executable conformance cases](tests/conformance.rs)
 - [Literals](docs/expr/literals.md), [variables and columns](docs/expr/variables.md),
@@ -52,6 +57,12 @@ let positions = List(vec![Int(180000000), Int(180000003), Int(180000010)]);
 assert_eq!(program.eval(&[positions, Int(180000000)]),
            Ok(List(vec![Int(0), Int(3), Int(10)])));
 ```
+
+With unbounded resources, the core language is
+[Turing-complete](docs/DESIGN.md#计算能力与终止性). Functions can
+[recurse](docs/expr/syntax.md#用匿名函数递归) indefinitely. The Rust evaluator
+reports `Limit` when evaluation exceeds its [depth or work budget](docs/spec/09-limits.md).
+Time limits for native callbacks are up to the host.
 
 The playground shows `print` and `eprint` in call order, separately from the result.
 Browser calls to `env` and `cwd` return `null`. Plain `parse` keeps environment

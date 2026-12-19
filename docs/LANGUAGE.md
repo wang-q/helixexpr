@@ -48,10 +48,11 @@ $ hxe -E 'map([1,2,3,4,5], x => @x * @x)'
 | [运算符](expr/operators.md) | 比较数字和文本，检查乘方、负号和逻辑非的优先级 |
 | [函数](expr/functions.md) | 查参数、返回值、下标、数值精度、正则和时间处理 |
 | [字符串格式化](expr/fmt.md) | 用 `fmt` 组合列值，控制对齐、补零和小数位数 |
-| [表达式语法](expr/syntax.md) | 组合调用、管道、匿名函数和闭包，定位错误 |
+| [表达式语法](expr/syntax.md) | 组合调用、管道、匿名函数和闭包，了解[递归](expr/syntax.md#用匿名函数递归)和资源限制，定位错误 |
 | [Rosetta Code](expr/rosetta.md) | 用完整程序计算词频、生成数列和筛选素数 |
 
 [示例手册](EXAMPLES.md)的标题链接到可编辑的程序。[速查表](QUICK.md)逐条列出返回类型和结果。
+用同一张价格表[对照七种语言](COMPARISON.md)，看 HelixExpr、CEL、Starlark、Luau、JSONata、jq 和 Perl 如何筛选记录、处理空值和保留数值精度。
 需要判断一种写法是否合法、表达式怎样分组或在哪一步报错时，查[语言规范](SPEC.md)。
 在 Rust 中提供输入、注册函数或管理会话，见[宿主接入](HOST.md)。设计取舍见[设计原则](DESIGN.md)。
 

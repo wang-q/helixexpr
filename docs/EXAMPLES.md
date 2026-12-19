@@ -7,6 +7,7 @@
 | 处理一组数字 | [逐项平方](https://wang-q.github.io/helixexpr/#squares)、[订单总额](https://wang-q.github.io/helixexpr/#order) |
 | 提取编号或生成标签 | [正则提取](https://wang-q.github.io/helixexpr/#sample-ids)、[格式化标签](https://wang-q.github.io/helixexpr/#sample-labels) |
 | 处理日期和连续输入 | [UTC 时间](https://wang-q.github.io/helixexpr/#utc)、[首行基准](https://wang-q.github.io/helixexpr/#row-baseline) |
+| 比较筛选与累计 | [筛出达标价格](https://wang-q.github.io/helixexpr/#price-filter)、[累计全部价格](https://wang-q.github.io/helixexpr/#running-prices) |
 | 组合多个函数 | [词频统计](https://wang-q.github.io/helixexpr/#words)、[素数筛](https://wang-q.github.io/helixexpr/#sieve) |
 
 查单个函数的输入和输出可用[速查表](QUICK.md)。按主题查阅[语言手册](LANGUAGE.md)，表格处理见 [hxe 命令示例](CLI.md#用同一张表比较五种模式)。每次构建都用 WebAssembly 核对示例结果。
@@ -298,6 +299,40 @@ map(@rows, r => fmt("%(): %()", @r:name, @r:n))
 (a => (x => @x + @a)) as @make;
 [@make(10), @make(20)] as @fs;
 map(@fs, f => @f(1))
+```
+
+## Comparison
+
+### [Filter prices](https://wang-q.github.io/helixexpr/#price-filter)
+
+从[三行样本](COMPARISON.md#筛出价格至少为-2500-的记录)中取出达标的价格。把 2500 改成 3000 或 4000，看数组中还剩几项。
+
+```helixexpr
+[
+  [["price",2880]],
+  [["price",2000]],
+  [["price",3600]]
+] as @rows;
+@rows | filter(r => @r:price >= 2500) | map(r => @r:price)
+```
+
+### [Running prices](https://wang-q.github.io/helixexpr/#running-prices)
+
+逐行累计全部价格，只在达标时返回累计值。第二行返回 null，第三行的累计值仍包括第二行的 2000。见[跨行累计](COMPARISON.md#跳过输出会改变累计值吗)。
+
+```helixexpr
+// rows: 2880 2000 3600
+default(@__total, 0) + @1 as @__total;
+if(@1 >= 2500, @__total, null)
+```
+
+### [Recursive countdown](https://wang-q.github.io/helixexpr/#countdown)
+
+从 5 开始倒数，返回 0。把 5 改成 100，观察[递归深度限制](COMPARISON.md#从-100-倒数到-0)。
+
+```helixexpr
+((self,n) => if(@n == 0, 0, @self(@self, @n - 1))) as @down;
+@down(@down, 5)
 ```
 
 ## Rosetta Code

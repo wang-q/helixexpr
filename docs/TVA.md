@@ -114,4 +114,4 @@ hxe 位于 `cli/`，以工作区成员身份依赖根目录的 `helix-expr`、cl
 
 原始集成测试的来源及数量见[迁移记录](MIGRATION.md#迁移与复核记录)。`cli/tests/handbook.rs` 逐章读取 `console` 代码块，以 `$ hxe` 开头的每一行是一条命令，后续各行为预期标准输出。`-E` 的表达式用单引号包围，其余选项和数据文件名用空格分隔。测试直接传递参数，不执行 Shell。带管道或重定向的例子另用 `sh` 代码块，行为由命令行集成测试覆盖。
 
-[函数页](expr/functions.md)每组签名使用相同表头，测试核对函数名、必需参数、可选参数与可变参数。`tools/pages.py` 构建九个主题并验证[示例手册](EXAMPLES.md)、[单行速查](QUICK.md)和 [Rosetta 程序](expr/rosetta.md)。`site/test.mjs` 在原生和 WASM 两端核对结果，已有示例的链接标识保持不变。
+[函数页](expr/functions.md)每组签名使用相同表头，测试核对函数名、必需参数、可选参数与可变参数。`tools/pages.py` 构建在线手册并验证[示例手册](EXAMPLES.md)、[单行速查](QUICK.md)和 [Rosetta 程序](expr/rosetta.md)。`site/test.mjs` 在原生和 WASM 两端核对结果，已有示例的链接标识保持不变。

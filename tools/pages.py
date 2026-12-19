@@ -18,7 +18,7 @@ topics = {
     "Overview": "LANGUAGE.md", "Literals": "expr/literals.md", "Variables": "expr/variables.md",
     "Operators": "expr/operators.md", "Functions": "expr/functions.md",
     "Formatting": "expr/fmt.md", "Syntax": "expr/syntax.md",
-    "Rosetta Code": "expr/rosetta.md", "CLI": "CLI.md",
+    "Comparison": "COMPARISON.md", "Rosetta Code": "expr/rosetta.md", "CLI": "CLI.md",
 }
 reference = {topic: dict(path=path, text=(root / "docs" / path).read_text(encoding="utf-8"))
              for topic, path in topics.items()}
