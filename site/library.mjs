@@ -197,7 +197,8 @@ async function load() {
     get("notice").hidden = !manual;
     topic.replaceChildren(new Option("All topics", ""));
     for (const name of topicsFor(manual ? chapters.values() : catalog)) topic.add(new Option(name, name));
-    topic.value = filters.get("topic") || "";
+    const selected = filters.get("topic") || "";
+    topic.value = manual && selected === "Specification" ? "Language" : selected;
     if (topic.selectedIndex < 0) topic.value = "";
     query.value = filters.get("q") || "";
     if (path.startsWith("#manual/")) {

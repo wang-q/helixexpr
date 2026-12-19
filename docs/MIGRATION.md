@@ -50,7 +50,7 @@ $ hxe -r 2,3 -r 4,5 -E 'map([@1,@2], x => @x * @x)'
 | `fmt("%(@name)")` | 原先只查变量，现可直接读同名输入列。动态模板改用显式传参，如 `fmt(@template,@name)` 配合模板 `"%()"` |
 | `@1`、`@0`、`@__file` | hxe 提供列、整行和文件名。Rust 接入时用 [bind_row](host/rows.md#表格输入)，网页里可[模拟逐行输入](examples/playground.md#模拟逐行输入) |
 
-检查[管道调用](language/calls.md#管道调用)时，要把自动传入的首参也算进去。原来传入多余参数的
+检查[管道调用](spec/functions.md#管道)时，要把自动传入的首参也算进去。原来传入多余参数的
 `truncate`、`slice` 和 `regex_extract` 也可能报 `Arity`，按[签名](functions/README.md#内置函数)删去多余实参。
 
 ## 函数和数据
@@ -115,7 +115,7 @@ HelixLang 路径中的相对坐标、引号内的字面文本和原版 tva 中�
 | --- | --- | --- |
 | `2**3` 输出 8，类型为浮点 | 仍输出 8，类型为整数 | 需要浮点结果时用 [pow](functions/numbers.md#幂和对数)。除乘方外，整数结果越界报 `Overflow` |
 | `9007199254740993 > 9007199254740992.0` 为假 | 为真 | [大整数比较](spec/values.md#比较)保留低位，复查筛选边界 |
-| `1/0` 和 `1%0` 使计算停止 | 分别得到 `Inf` 和 `NaN` | 先检查除数，或用 [is_finite](language/operators.md#非有限浮点数) 检查结果 |
+| `1/0` 和 `1%0` 使计算停止 | 分别得到 `Inf` 和 `NaN` | 先检查除数，或用 [is_finite](spec/values.md#非有限浮点数) 检查结果 |
 | `min([1,2],5)` 得 5 | 展开一层数组后得到 1 | [四个聚合函数](functions/numbers.md#数值与缺省值)都跳过空值，只有 `min`、`max` 还跳过函数 |
 | 模板里的 `%(0)` 取第一个参数 | 报 `Bounds` | 改成 `%(1)`。整数补零写 `%(:05)`，浮点左对齐写 `%(:<5.2)`，见[格式说明符](functions/fmt.md#格式说明符) |
 | `fmt("%()",[1,2,3])` 输出 `[list]` | 报 `Type` | 用 `fmt("%()",str([1,2,3]))` 写出数组内容 |
@@ -139,7 +139,7 @@ $ hxe -r 007,3 -r 0007,4 -E '[fmt("%(@1)"),fmt("%(@1:03)"),first(split(@0,"\t"))
 
 `if`、`and`、`or` 和 `default` 沿用 TVA 的[真假判据](spec/values.md#真假)。
 旧版 `if` 会计算三个实参，hxe 只计算条件和选中的分支。因此 `if(true,1,int("bad"))` 从报错变为返回 1，
-`if(true,1,print("bad"))` 也不再打印 `bad`。[`default`](language/operators.md#逻辑和控制) 仍然计算两个实参。
+`if(true,1,print("bad"))` 也不再打印 `bad`。[`default`](spec/evaluation.md#条件选择与短路) 仍然计算两个实参。
 
 下面第一条命令在 TVA 中最后读到 3。在 hxe 中，分支内的绑定只在分支内有效，最后仍读到最初的 1。
 要继续使用选中的值，把绑定放到 `if` 外面，像第二条那样写。
@@ -210,7 +210,7 @@ HelixExpr `f7c7ea4` 及此前的记录写法按下表迁移。设计理由见[�
 归约时可先把初值绑定为 `@init`，再写 `if(is_null(@xs),@init,reduce(@xs,@init,first(@fs)))`。
 要在条件外继续引用回调，应在条件之前绑定它。只想延后逐项转换时，把转换写进 Lambda 体即可。
 仍要核对回调的参数个数。静态已知的回调和空数组的动态检查分别见 [S14、S26](maintenance/tva/differences.md#调用管道和匿名函数)，
-现行规则见[高阶函数](spec/functions.md#高阶函数)。
+现行规则见[高阶函数](functions/higher-order.md#实参和回调何时执行)。
 
 管道继续按 HelixExpr 的传参和绑定规则处理。TVA 的多参数函数需要显式写 `_`（S06），
 管道右侧的普通绑定也只在管道副本内有效（S10）。例如 `null | map(_,print(8) as @x); @x`

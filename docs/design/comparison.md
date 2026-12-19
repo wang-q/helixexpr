@@ -1,6 +1,6 @@
 # HelixExpr 与其他语言
 
-[语言手册](../language/README.md) · [hxe 命令行](../cli/README.md) · [宿主接入](../host/README.md) · [从 TVA 迁移](../MIGRATION.md)
+[语言规范与示例](../spec/README.md) · [hxe 命令行](../cli/README.md) · [宿主接入](../host/README.md) · [从 TVA 迁移](../MIGRATION.md)
 
 要筛出价格至少为 2500 的商品，表格工具可以逐行写出结果，JSON 接口可能要求始终返回一个数组，结算页面则只需要知道当前商品是否达标。
 选择语言时，先看数据放在哪里，谁负责遍历和保存状态，以及下游需要什么结果。
@@ -33,7 +33,7 @@
 
 | 语言 | 输入中的记录 | 筛选并取出价格 |
 | --- | --- | --- |
-| [HelixExpr](../language/associations.md#关联列表的映射与归约) | `@rows` 中每行是关联列表 | `@rows \| filter(r => @r:price >= 2500) \| map(r => @r:price)` |
+| [HelixExpr](../functions/higher-order.md#关联列表的映射与归约) | `@rows` 中每行是关联列表 | `@rows \| filter(r => @r:price >= 2500) \| map(r => @r:price)` |
 | [CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#macros) | `rows` 中每行是映射 | `rows.filter(r, r.price >= 2500).map(r, r.price)` |
 | [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#comprehensions) | `rows` 中每行是字典 | `[r["price"] for r in rows if r["price"] >= 2500]` |
 | [Luau](https://luau.org/syntax/#generalized-iteration) | `rows` 中每行是表 | `local out = {}; for _, r in rows do if r.price >= 2500 then table.insert(out, r.price) end end; return out` |
@@ -121,7 +121,7 @@ $ hxe -n price,price,note -r 2880,3600, -E '[@price,@2,is_null(@note)]'
 2880	3600	true
 ```
 
-把字段作为值传递时，HelixExpr 的[关联列表](../language/associations.md#关联列表)能保留顺序和重名键。`@r:price` 取第一项匹配，`item(@r,1)` 取第二对。按值读 `@r:note` 和 `@r:tax` 都得到 `null`，用 `assoc` 才能看出有没有这一对。
+把字段作为值传递时，HelixExpr 的[关联列表](../spec/values.md#关联列表)能保留顺序和重名键。`@r:price` 取第一项匹配，`item(@r,1)` 取第二对。按值读 `@r:note` 和 `@r:tax` 都得到 `null`，用 `assoc` 才能看出有没有这一对。
 
 ```console
 $ hxe -E '[["price",2880],["price",3600]] as @r; [@r:price,item(@r,1)]'
@@ -247,7 +247,7 @@ $ hxe -E '2500 as @minimum; (p => @p >= @minimum) as @ok; 3000 as @minimum; [@ok
 true	false
 ```
 
-HelixExpr 的 `as` 引入[新绑定](../language/variables.md#名字和作用域)。旧函数保留创建时的 2500，直接比较则读到 3000。
+HelixExpr 的 `as` 引入[新绑定](../spec/evaluation.md#引入绑定)。旧函数保留创建时的 2500，直接比较则读到 3000。
 
 Luau 中，`local minimum = 2500; local function ok(p) return p >= minimum end; minimum = 3000; return ok(2880)` 返回 `false`，因为赋值改了同一个局部变量。把第二次赋值改成 `local minimum = 3000`，新变量就会[遮蔽](https://luau.org/lint/#localshadow-4)旧变量，函数仍用 2500，返回 `true`。
 
@@ -255,7 +255,7 @@ Luau 中，`local minimum = 2500; local function ok(p) return p >= minimum end; 
 
 ## 嵌入脚本时谁负责中止计算
 
-脚本能访问什么，取决于宿主开放的接口。HelixExpr 的普通 `parse` 只启用核心函数，时钟、环境变量和输出要由宿主[显式注册](../spec/evaluation.md#核心和注册表)。原生 hxe 开启了标准环境，能读取进程环境变量，只应运行可信脚本。浏览器中 `env` 和 `cwd` 返回 `null`。
+脚本能访问什么，取决于宿主开放的接口。HelixExpr 的普通 `parse` 只启用核心函数，时钟、环境变量和输出要由宿主[显式注册](../spec/functions.md#核心和注册表)。原生 hxe 开启了标准环境，能读取进程环境变量，只应运行可信脚本。浏览器中 `env` 和 `cwd` 返回 `null`。
 
 限制脚本权限后，仍要考虑它能运行多久。Luau 的 `while true do end` 不访问文件，也不增加调用深度，却能一直执行。宿主可以用[沙箱](https://luau.org/sandbox/#environment)限制脚本能访问的对象，另用[中断回调](https://luau.org/sandbox/#interrupts)在循环和函数调用等位置检查是否超时。
 
@@ -272,7 +272,7 @@ HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](../spec
 | --- | --- | --- |
 | [CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#overview) | `map`、`all` 等宏遍历给定的集合，表达式不能定义递归函数 | 是 |
 | [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#functions) | `for` 遍历有限集合。调用栈中已有同一声明的函数时，再次进入会报错 | 按规范保证。部分实现允许关闭递归检查 |
-| [HelixExpr](../language/lambda.md#用匿名函数递归) | 把函数显式传给自身，例如 `@fact(@fact, 5)` | 否。Rust 求值器在深度或工作量超限时报 `Limit` |
+| [HelixExpr](../spec/functions.md#用匿名函数递归) | 把函数显式传给自身，例如 `@fact(@fact, 5)` | 否。Rust 求值器在深度或工作量超限时报 `Limit` |
 | [Luau](https://luau.org/grammar/) | `local function` 定义的函数可以按名字调用自己，也能用 `while` 写循环 | 否。宿主可以通过虚拟机的中断回调停止脚本 |
 | [JSONata](https://docs.jsonata.org/programming#recursive-functions) | 用 `:=` 把函数绑定到 `$fact`，函数体可以直接调用 `$fact` | 否。JavaScript 实现可分别限制[栈深度和执行时间](https://docs.jsonata.org/guardrails) |
 | [jq](https://jqlang.org/manual/v1.7/#recursion) | 用 `def` 定义过滤器，定义体可以按名字调用自身 | 否。满足条件的尾调用可以复用栈空间 |

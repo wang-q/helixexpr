@@ -31,9 +31,8 @@ export function manualLink(chapters, file, href) {
   return dest.protocol === "https:" ? dest.href : "";
 }
 
-// A chapter may have split more than once. Keep the primary destination
-// first, and only search its successors for a matching section. Otherwise
-// names such as 关联列表 could lead to the specification or the quick table.
+// Only look in the successors of the requested chapter. A heading such
+// as 关联列表 also occurs in the quick reference.
 const previous = new Map([
   ["LANGUAGE.md", ["language/README.md", "cli/README.md", "cli/options.md", "examples/playground.md"]],
   ["CLI.md", ["cli/README.md", "cli/options.md", "cli/input.md", "cli/output.md", "design/cli.md"]],
@@ -75,18 +74,69 @@ const oldSpec = new Map([
   ["spec/10-extensions.md", ["spec/evaluation.md#核心和注册表", "10-宿主与扩展"]],
 ]);
 
-const movedSections = new Map([
+// Renamed sections take priority over a whole-page move. Entries in
+// previous and oldSpec can still refer to the former handbook paths.
+const moved = new Map([
+  ["README.md#查写法", "README.md#查写法和规则"],
+  ["README.md#查规则和设计理由", "README.md#设计与验证"],
+  ["README.md#复核实现和历史记录", "README.md#设计与验证"],
   ["LANGUAGE.md#从-tva-迁移", "MIGRATION.md#改写表达式"],
-  ["language/values.md#布尔值与匿名函数", "spec/values.md#真假"],
-  ["language/operators.md#乘方与负号", "spec/syntax.md#乘方和前缀"],
-  ["language/operators.md#取余", "spec/values.md#算术"],
-  ["language/operators.md#管道和分组", "language/calls.md#管道和分组"],
-  ["language/calls.md#表达式元素与求值", "language/evaluation.md"],
-  ["spec/04-bindings.md#模板与跨次求值", "spec/evaluation.md#模板引用"],
+  ["spec/04-bindings.md#模板与跨次求值", "functions/fmt.md#模板引用"],
   ["spec/07-functions.md#关联列表", "spec/values.md#关联列表"],
   ["spec/07-functions.md#集合比较", "spec/values.md#集合比较"],
   ["spec/09-limits.md#可观察行为", "spec/diagnostics.md#资源限制"],
   ["spec/10-extensions.md#嵌入-hxs", "design/hosts.md#嵌入-hxs"],
+  ["language/README.md", "TUTORIAL.md"],
+  ["language/README.md#按任务查阅", "TUTORIAL.md#接下来做什么"],
+  ["language/values.md", "spec/values.md"],
+  ["language/values.md#字面量写法", "spec/values.md#类型判断"],
+  ["language/values.md#布尔值与匿名函数", "spec/values.md#真假"],
+  ["language/values.md#空值和空字段", "spec/values.md#空值空文本和空数组"],
+  ["language/values.md#类型转换", "spec/values.md#输入和数值转换"],
+  ["language/values.md#值和字段", "cli/output.md#数组和输出字段"],
+  ["language/values.md#文本和转义", "spec/syntax.md#文本"],
+  ["language/variables.md", "spec/evaluation.md"],
+  ["language/variables.md#列引用", "spec/evaluation.md#表格输入"],
+  ["language/variables.md#名字和作用域", "spec/evaluation.md#引入绑定"],
+  ["language/evaluation.md", "cli/recipes.md#一次处理一个数组"],
+  ["language/evaluation.md#字段什么时候变成值", "spec/evaluation.md#字段什么时候变成值"],
+  ["language/evaluation.md#为什么没选中的分支也会报错", "spec/evaluation.md#为什么没选中的分支也会报错"],
+  ["language/operators.md", "spec/values.md#算术"],
+  ["language/operators.md#运算符优先级", "spec/syntax.md#分组规则"],
+  ["language/operators.md#乘方与负号", "spec/syntax.md#乘方和前缀"],
+  ["language/operators.md#算术运算", "spec/values.md#算术"],
+  ["language/operators.md#取余", "spec/values.md#算术"],
+  ["language/operators.md#比较运算", "spec/values.md#比较"],
+  ["language/operators.md#逻辑运算", "spec/evaluation.md#条件选择与短路"],
+  ["language/operators.md#逻辑和控制", "spec/evaluation.md#条件选择与短路"],
+  ["language/operators.md#管道和分组", "spec/syntax.md#管道和绑定"],
+  ["language/calls.md", "spec/functions.md"],
+  ["language/calls.md#函数调用", "spec/functions.md#调用约定"],
+  ["language/calls.md#管道调用", "spec/functions.md#管道"],
+  ["language/calls.md#管道和分组", "spec/syntax.md#管道和绑定"],
+  ["language/calls.md#多步计算和注释", "spec/syntax.md#多步计算和注释"],
+  ["language/calls.md#表达式元素与求值", "cli/recipes.md#一次处理一个数组"],
+  ["language/lambda.md", "spec/functions.md#lambda-参数"],
+  ["language/lambda.md#闭包捕获", "spec/functions.md#闭包"],
+  ["language/lambda.md#跨行保存闭包", "spec/evaluation.md#跨行保存闭包"],
+  ["language/associations.md", "spec/values.md#关联列表"],
+  ["language/associations.md#按固定键读取字段", "spec/values.md#固定键和动态键"],
+  ["language/associations.md#关联列表的映射与归约", "functions/higher-order.md#关联列表的映射与归约"],
+  ["spec/evaluation.md#核心和注册表", "spec/functions.md#核心和注册表"],
+  ["spec/evaluation.md#管道", "spec/functions.md#管道"],
+  ["spec/evaluation.md#闭包", "spec/functions.md#闭包"],
+  ["spec/evaluation.md#模板引用", "functions/fmt.md#模板引用"],
+  ["spec/values.md#逻辑和组合", "spec/evaluation.md#条件选择与短路"],
+  ["spec/functions.md#数值函数", "functions/numbers.md"],
+  ["spec/functions.md#文本与序列", "functions/text.md#文本参数的类型"],
+  ["spec/functions.md#数组与空值", "functions/collections.md#数组与空值"],
+  ["spec/functions.md#位置与数量", "functions/collections.md#位置与数量"],
+  ["spec/functions.md#范围", "functions/collections.md#范围生成"],
+  ["spec/functions.md#高阶函数", "functions/higher-order.md#实参和回调何时执行"],
+  ["spec/functions.md#格式模板", "functions/fmt.md#格式模板"],
+  ["spec/functions.md#正则编码和日期", "functions/README.md#按用途查函数"],
+  ["spec/functions.md#标准环境", "functions/environment.md"],
+  ["functions/text.md#把值转成文本", "spec/values.md#文本表示"],
 ]);
 
 export function resolveChapter(chapters, bookmark) {
@@ -96,19 +146,20 @@ export function resolveChapter(chapters, bookmark) {
     // Keep the chapter readable even if a copied fragment ends mid-character.
     bookmark = bookmark.split("#")[0];
   }
-  if (movedSections.has(bookmark)) return movedSections.get(bookmark);
+  if (moved.has(bookmark)) return moved.get(bookmark);
   const [file, anchor] = bookmark.split("#");
   const [entry, group] = oldSpec.get(file) ?? [];
   if (group && anchor === "核验用例") return "spec/cases.md#" + group;
   const paths = previous.get(file) ?? [entry?.split("#")[0] ?? file];
-  if (!chapters.has(paths[0])) return "README.md";
   if (anchor) {
     for (const path of paths) {
-      const dest = path + "#" + anchor;
-      // Some sections moved again after expr/ was split into handbooks.
-      if (movedSections.has(dest)) return movedSections.get(dest);
-      if (chapters.get(path).sections.some(section => section.id === dest)) return dest;
+      const redirect = moved.get(path + "#" + anchor);
+      if (redirect) return redirect;
+      const current = (moved.get(path) ?? path).split("#")[0];
+      const dest = current + "#" + anchor;
+      if (chapters.get(current)?.sections.some(section => section.id === dest)) return dest;
     }
   }
-  return entry ?? paths[0];
+  const home = entry ?? paths[0];
+  return moved.get(home) ?? (chapters.has(paths[0]) ? home : "README.md");
 }

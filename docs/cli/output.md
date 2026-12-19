@@ -33,7 +33,18 @@ hxe -n price,qty -r 12,3 -E 'print("price",@price); @price * @qty' -o total.tsv
 | 非空顶层数组 | 每项一列，只展开一层，列数可以随记录变化 |
 | 空数组、嵌套数组 | 单个字段，采用 `str` 的紧凑表示，内部文本转义控制字符 |
 
-[关联列表](../language/associations.md#关联列表)作为顶层数组时，每一对单独占一列。要把整个数组写进一列，先用 `str` [转成文本](../functions/text.md#把值转成文本)。
+### 数组和输出字段
+
+hxe 把下面第一条命令的四项写成四列。第二条先把 `[4,6]` 用 [join](../functions/collections.md#用分隔符拼接) 拼成一个文本，因此只写一列。
+
+```console
+$ hxe -E '[1,2,3] as @xs; [first(@xs),last(@xs),item(@xs,1),count(@xs)]'
+1	3	2	3
+$ hxe -E '[1,2,3] | filter(x => @x > 1) | map(x => @x * 2) | join("-")'
+4-6
+```
+
+[关联列表](../spec/values.md#关联列表)作为顶层数组时，每一对单独占一列。要把整个数组写进一列，先用 `str` [转成文本](../spec/values.md#文本表示)。
 
 ```console
 $ hxe -E '[[],[1,2],[["b",false],["a",null]]]'
@@ -78,7 +89,7 @@ B	0	null
 
 允许输入和输出重名。按名读取和替换都选择第一项。双下划线开头的列名保留在输出表头中。用位置或 `@"__file"` 读取这样的列，不带引号的 `@__file` 读取来源名。
 
-要把重名列一起传给函数，可以按列号取值，用 `zip` 与列名组成[关联列表](../language/associations.md#关联列表)。
+要把重名列一起传给函数，可以按列号取值，用 `zip` 与列名组成[关联列表](../spec/values.md#关联列表)。
 下例的 `@name` 和 `@r:name` 都取第一列。按下标仍能取到第二个名字。末列为空，`email` 键仍在。
 
 ```console

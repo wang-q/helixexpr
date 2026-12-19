@@ -62,7 +62,7 @@
 
 ## 03 值与类型
 
-[类型](values.md#值的集合) · [真假](values.md#真假) · [数值转换](values.md#输入和数值转换) · [文本表示](values.md#文本表示)
+[类型](values.md#值的集合) · [真假](values.md#真假) · [数字文本](values.md#输入和数值转换) · [数值转换](../functions/numbers.md#int-和-float) · [文本表示](values.md#文本表示)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -90,7 +90,7 @@
 
 ## 04 名称与绑定
 
-[名字空间](evaluation.md#名字空间) · [引入绑定](evaluation.md#引入绑定) · [闭包](evaluation.md#闭包) · [模板引用](evaluation.md#模板引用)
+[名字空间](evaluation.md#名字空间) · [引入绑定](evaluation.md#引入绑定) · [闭包](functions.md#闭包) · [模板引用](../functions/fmt.md#模板引用)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -114,7 +114,7 @@
 
 ## 05 求值
 
-[求值顺序](evaluation.md#一次求值) · [条件选择与短路](evaluation.md#条件选择与短路) · [管道](evaluation.md#管道) · [高阶函数](functions.md#高阶函数)
+[求值顺序](evaluation.md#一次求值) · [条件选择与短路](evaluation.md#条件选择与短路) · [管道](functions.md#管道) · [高阶函数](../functions/higher-order.md#实参和回调何时执行)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -143,7 +143,7 @@
 
 ## 06 运算符
 
-[算术](values.md#算术) · [比较](values.md#比较) · [逻辑和组合](values.md#逻辑和组合)
+[算术](values.md#算术) · [比较](values.md#比较) · [逻辑和组合](evaluation.md#条件选择与短路)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -163,7 +163,7 @@
 
 ## 07 函数
 
-[数值](functions.md#数值函数) · [文本与序列](functions.md#文本与序列) · [关联列表](values.md#关联列表) · [集合比较](values.md#集合比较) · [高阶函数](functions.md#高阶函数) · [格式模板](functions.md#格式模板) · [正则、编码和日期](functions.md#正则编码和日期)
+[数值](../functions/numbers.md) · [文本](../functions/text.md#文本参数的类型) · [数组与序列](../functions/collections.md) · [关联列表](values.md#关联列表) · [集合比较](values.md#集合比较) · [高阶函数](../functions/higher-order.md#实参和回调何时执行) · [格式模板](../functions/fmt.md#格式模板) · [正则](../functions/regex.md) · [编码](../functions/text.md#编码和摘要) · [日期](../functions/datetime.md)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -237,7 +237,7 @@
 
 ## 09 资源限制
 
-[深度](diagnostics.md#深度) · [工作量和容量](diagnostics.md#工作量和容量) · [范围生成](functions.md#范围)
+[深度](diagnostics.md#深度) · [工作量和容量](diagnostics.md#工作量和容量) · [范围生成](../functions/collections.md#范围生成)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -252,7 +252,7 @@
 
 ## 10 宿主与扩展
 
-[注册表](evaluation.md#核心和注册表) · [标准环境](functions.md#标准环境) · [会话](evaluation.md#会话) · [有宿主输入和回调的专项测试](../../tests/conformance/hosts.rs)
+[注册表](functions.md#核心和注册表) · [标准环境](../functions/environment.md) · [会话](evaluation.md#会话) · [有宿主输入和回调的专项测试](../../tests/conformance/hosts.rs)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |

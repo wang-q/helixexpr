@@ -2,7 +2,7 @@
 
 [文档目录](../README.md) · [选择输入方式](#选择输入方式) · [定位输入错误](#定位输入错误) · [语法树和程序复用](programs.md) · [表格与会话](rows.md) · [宿主函数](functions.md)
 
-[入门教程](../language/README.md#第一条表达式)把起点写在表达式里。这里由 Rust 传入起点和位置，解析一次就能处理多组数据。
+[入门教程](../TUTORIAL.md#第一条表达式)把起点写在表达式里。这里由 Rust 传入起点和位置，解析一次就能处理多组数据。
 下列 Rust 示例都可以单独放进 `src/main.rs` 运行。成功时断言通过，程序没有输出。
 
 ## 从本地源码引入
@@ -78,12 +78,12 @@ fn main() {
 
 ## 显示求值结果
 
-宿主可调用 `Value::expression_text()`，按表达式 [`str` 的规则](../functions/text.md#把值转成文本)输出集合和标量，超限返回错误。
+宿主可调用 `Value::expression_text()`，按表达式 [`str` 的规则](../spec/values.md#文本表示)输出集合和标量，超限返回错误。
 函数单独出现或作为集合成员时都写成 `<lambda>`，不执行函数体。Rust 的 `Display` 对数组使用调试格式，要输出表达式里的紧凑文本请用 `expression_text()`。
 
 ## 传入关联列表
 
-把[关联列表](../language/associations.md)的每项构造成包含两个值的 `Value::List`，首项为 `Value::Text`。按源顺序收集各项，保留重名键。
+把[关联列表](../spec/values.md#关联列表)的每项构造成包含两个值的 `Value::List`，首项为 `Value::Text`。按源顺序收集各项，保留重名键。
 例如输入两次位置时，按键取到第一个，按下标仍能取到第二个。
 
 ```rust

@@ -1,31 +1,31 @@
 # 函数索引
 
-[文档目录](../README.md) · [语言入门](../language/README.md) · [按用途查函数](#按用途查函数) · [内置函数 A–Z](#内置函数) · [标准环境](#标准环境) · [函数调用与管道](../language/calls.md#函数调用)
+[文档目录](../README.md) · [语言入门](../TUTORIAL.md) · [按用途查函数](#按用途查函数) · [内置函数 A–Z](#内置函数) · [标准环境](#标准环境) · [函数调用与管道](../spec/functions.md#调用约定)
 
-已知函数名时，在本页搜索 `名字(`，点击签名可跳到用法和示例。找不到 `print`、`env` 或 `now` 时，先核对宿主是否启用了[标准环境](#标准环境)。
+已知函数名时，在本页搜索 `名字(`，点击签名可跳到该函数的规则与示例。找不到 `print`、`env` 或 `now` 时，先核对宿主是否启用了[标准环境](#标准环境)。
 
 ## 按用途查函数
 
-- 先[判断类型](../language/values.md#类型判断)，再决定怎样[处理空字段](../language/values.md#空值和空字段)或[选择备用值](../language/operators.md#逻辑和控制)。
-- [转换数字、取整和统计](numbers.md)，检查[无穷和 NaN](../language/operators.md#非有限浮点数)。
+- 先[判断类型](../spec/values.md#类型判断)，再决定怎样[处理空字段](../spec/evaluation.md#字段什么时候变成值)或[选择备用值](../spec/evaluation.md#选择备用值)。
+- [转换数字、取整和统计](numbers.md)，检查[无穷和 NaN](../spec/values.md#非有限浮点数)。
 - 对文本或数组[计算长度、查找、切分](collections.md#通用函数)，或[用分隔符拼接](collections.md#用分隔符拼接)。
 - [清理文本](text.md#文本处理)，用[正则表达式](regex.md#正则表达式)提取内容，再[格式化成标签](fmt.md)。
 - [编解码或计算摘要](text.md#编码和摘要)。
 - [解析、比较和显示日期时间](datetime.md)，或[读取当前时间](datetime.md#读取当前时间)。
-- [生成序列](collections.md#范围生成)，从数组中[按位置取值](collections.md#数组操作)，从关联列表中[按键取值](../language/associations.md#关联列表)。
-- 对数组[映射、筛选、排序和归约](higher-order.md#高阶函数)，为每项[编写回调](../language/lambda.md#lambda-参数)。
+- [生成序列](collections.md#范围生成)，从数组中[按位置取值](collections.md#数组操作)，从关联列表中[按键取值](../spec/values.md#关联列表)。
+- 对数组[映射、筛选、排序和归约](higher-order.md#高阶函数)，为每项[编写回调](../spec/functions.md#lambda-参数)。
 - [读取进程信息](environment.md#时钟版本和进程信息)，或[输出中间值](environment.md#输出和返回值)。
 
 ## 内置函数
 
 核心提供以下 86 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
 例如 `substr(s, start, length?)` 接受两个或三个参数，`zip(xs, ys, ...)` 至少需要两个。
-本页两张签名表属于[函数规范](../spec/functions.md#调用约定)。返回列给出常规类型，空值和错误等特殊情况见各项链接。
+两张签名表和各项链接中的函数规则都是[语言规范](../spec/README.md#适用范围)的一部分。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
 | 调用 | 返回 | 说明 |
 | --- | --- | --- |
 | [`abs(x)`](numbers.md#absceilfloorround-和-sqrt) | 数值 | 绝对值，最小整数的绝对值越界 |
-| [`assoc(xs, key)`](../language/associations.md#关联列表) | 数组或空值 | 第一对匹配的 `[键,值]`，缺键返回 `null` |
+| [`assoc(xs, key)`](../spec/values.md#关联列表) | 数组或空值 | 第一对匹配的 `[键,值]`，缺键返回 `null` |
 | [`base64(s)`](text.md#编码和摘要) | 文本 | 将 UTF-8 编码成 Base64 |
 | [`ceil(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向上取整 |
 | [`char_len(s)`](text.md#char_len-和-wordcount) | 整数 | 文本的 Unicode 标量数 |
@@ -33,7 +33,7 @@
 | [`contains(x, part)`](collections.md#lenis_empty-和-contains) | 布尔 | 检查子串或数组成员 |
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
 | [`count(xs)`](collections.md#取值和组合) | 整数 | 元素总数，`null` 元素也计入 |
-| [`default(value, fallback)`](../language/operators.md#逻辑和控制) | 值 | 按真假选择原值或备用值，两个实参都求值 |
+| [`default(value, fallback)`](../spec/evaluation.md#条件选择与短路) | 值 | 按真假选择原值或备用值，两个实参都求值 |
 | [`drop(x, n)`](collections.md#take-和-drop) | 文本或数组 | 取切分点及其后的部分 |
 | [`ends_with(s, suffix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查后缀 |
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |
@@ -46,26 +46,26 @@
 | [`floor(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向下取整 |
 | [`fmt(template, ...)`](fmt.md#格式化) | 文本 | 把参数或绑定值填入模板 |
 | [`grouped(xs, size)`](collections.md#修改和组合数组) | 数组 | 按组长切分，保留最后不足一组的部分 |
-| [`if(condition, yes, no)`](../language/operators.md#逻辑和控制) | 值 | 只求选中一支，三个实参都要写 |
+| [`if(condition, yes, no)`](../spec/evaluation.md#条件选择与短路) | 值 | 只求选中一支，三个实参都要写 |
 | [`int(x)`](numbers.md#int-和-float) | 整数 | 向零截断，整数文本保留全部有效位 |
-| [`is_bool(x)`](../language/values.md#类型判断) | 布尔 | 是否为布尔值 |
+| [`is_bool(x)`](../spec/values.md#类型判断) | 布尔 | 是否为布尔值 |
 | [`is_empty(x)`](collections.md#lenis_empty-和-contains) | 布尔 | 检查空值、空文本或空数组 |
-| [`is_finite(x)`](../language/operators.md#非有限浮点数) | 布尔 | 是否为有限数值 |
-| [`is_float(x)`](../language/values.md#类型判断) | 布尔 | 是否为浮点数 |
-| [`is_inf(x)`](../language/operators.md#非有限浮点数) | 布尔 | 是否为正无穷或负无穷 |
-| [`is_int(x)`](../language/values.md#类型判断) | 布尔 | 是否为整数 |
-| [`is_list(x)`](../language/values.md#类型判断) | 布尔 | 是否为数组 |
-| [`is_nan(x)`](../language/operators.md#非有限浮点数) | 布尔 | 是否为浮点 NaN |
-| [`is_null(x)`](../language/values.md#类型判断) | 布尔 | 是否为空值 |
-| [`is_numeric(x)`](../language/values.md#类型判断) | 布尔 | 是否为整数或浮点数 |
-| [`is_string(x)`](../language/values.md#类型判断) | 布尔 | 是否为文本 |
+| [`is_finite(x)`](../spec/values.md#非有限浮点数) | 布尔 | 是否为有限数值 |
+| [`is_float(x)`](../spec/values.md#类型判断) | 布尔 | 是否为浮点数 |
+| [`is_inf(x)`](../spec/values.md#非有限浮点数) | 布尔 | 是否为正无穷或负无穷 |
+| [`is_int(x)`](../spec/values.md#类型判断) | 布尔 | 是否为整数 |
+| [`is_list(x)`](../spec/values.md#类型判断) | 布尔 | 是否为数组 |
+| [`is_nan(x)`](../spec/values.md#非有限浮点数) | 布尔 | 是否为浮点 NaN |
+| [`is_null(x)`](../spec/values.md#类型判断) | 布尔 | 是否为空值 |
+| [`is_numeric(x)`](../spec/values.md#类型判断) | 布尔 | 是否为整数或浮点数 |
+| [`is_string(x)`](../spec/values.md#类型判断) | 布尔 | 是否为文本 |
 | [`item(xs, index)`](collections.md#取值和组合) | 值 | 取一项，越界报 `Bounds` |
 | [`join(xs, separator)`](collections.md#用分隔符拼接) | 文本 | 在相邻项之间插入分隔符 |
 | [`last(xs)`](collections.md#取值和组合) | 值 | 最后一项，空数组返回 `null` |
 | [`len(x)`](collections.md#lenis_empty-和-contains) | 整数 | 文本的 Unicode 标量数或数组的元素数 |
 | [`ln(x)`](numbers.md#幂和对数) | 浮点 | 自然对数 |
 | [`log10(x)`](numbers.md#幂和对数) | 浮点 | 以 10 为底的对数 |
-| [`lookup(xs, key)`](../language/associations.md#关联列表) | 值 | 第一对匹配的值，缺键返回 `null` |
+| [`lookup(xs, key)`](../spec/values.md#关联列表) | 值 | 第一对匹配的值，缺键返回 `null` |
 | [`lower(s)`](text.md#trimupper-和-lower) | 文本 | 转小写 |
 | [`map(xs, f)`](higher-order.md#map) | 数组 | 每项映射到一个结果 |
 | [`max(x, ...)`](numbers.md#min-和-max) | 数值或空值 | 选择最大值，允许一维数组 |
@@ -94,7 +94,7 @@
 | [`split(s, separator)`](text.md#split) | 数组 | 按字面分隔符拆分 |
 | [`sqrt(x)`](numbers.md#absceilfloorround-和-sqrt) | 浮点 | 平方根，负数得 `NaN` |
 | [`starts_with(s, prefix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查前缀 |
-| [`str(x)`](text.md#把值转成文本) | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
+| [`str(x)`](../spec/values.md#文本表示) | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
 | [`strftime(time, format)`](datetime.md#按指定格式输出) | 文本 | 将时间或 RFC 3339 文本格式化为 UTC 文本 |
 | [`strptime(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按格式解析时间，换算到 UTC |
 | [`substr(s, start, length?)`](text.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
@@ -104,7 +104,7 @@
 | [`tan(x)`](numbers.md#三角函数) | 浮点 | 正切，输入弧度 |
 | [`trim(s)`](text.md#trimupper-和-lower) | 文本 | 去掉两端空白 |
 | [`truncate(s, length, suffix?)`](text.md#truncate) | 文本 | 超长时截短，默认后缀 `...` |
-| [`type(x)`](../language/values.md#类型判断) | 文本 | 返回类型名 |
+| [`type(x)`](../spec/values.md#类型判断) | 文本 | 返回类型名 |
 | [`unbase64(s)`](text.md#编码和摘要) | 文本 | 将 Base64 还原为 UTF-8 文本 |
 | [`unique(xs)`](collections.md#去重和查找) | 数组 | 去重，保留最先出现的一项 |
 | [`upper(s)`](text.md#trimupper-和-lower) | 文本 | 转大写 |

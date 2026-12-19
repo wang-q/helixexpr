@@ -74,7 +74,7 @@ hxe --header-hash1 -E '[@x,@y]' data.tsv
 
 TVA 的七份测试在 `cli/tests/` 保留同名文件，使用本仓库的测试数据，直接启动 hxe。按独立运行的用例计数，cli_expr 59 条、docs 61 条、docs_functions 107 条、docs_rosetta 28 条、fmt 26 条、global_var 8 条、headers 1 条，共 290 条。首批八条已归回对应文件。
 
-- 按[语言手册](../../language/README.md)改写旧脚本。Lambda 参数引用带 @，拼接用 concat，管道省略占位符时自动插入首参。两条旧管道错例改验结果。未声明的跨行名字报 UnknownName。
+- 按[语言规范与示例](../../spec/README.md)改写旧脚本。Lambda 参数引用带 @，拼接用 concat，管道省略占位符时自动插入首参。两条旧管道错例改验结果。未声明的跨行名字报 UnknownName。
 - 独立测试覆盖单字母模式值、短开关及互斥。嵌套集合使用语言规定的紧凑文本。整行引用和多行歌词直接输出。
 - `command.rs` 单独检查输出保护、行号、字段文本、失败后输出、跨命令隔离、列宽和预算。单次求值本身也有资源上限，可能早于输出预算报 Limit。
 - 普通求值和替换均将 `null` 写成字面文本。空文件仍检查 mutate 末项绑定，空输入的目标校验按[输出规则](../../cli/output.md#mutate-的目标检查)处理。

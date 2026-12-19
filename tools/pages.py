@@ -19,9 +19,9 @@ docs = root / "docs"
 # Each handbook starts at its README. Read siblings in the order they
 # first appear there, independently of the runnable example catalog.
 topics = {
-    "Start here": ".", "Language": "language", "Functions": "functions",
+    "Start here": ".", "Language": "spec", "Functions": "functions",
     "Examples": "examples", "CLI": "cli", "Rust": "host",
-    "Specification": "spec", "Background": "design",
+    "Background": "design",
 }
 example_index = "examples/README.md"
 quick_index = "examples/quick.md"
@@ -103,7 +103,8 @@ def sections(path, level):
 programs = {}
 rosetta = []
 for path, chapter in reference.items():
-    if not path.startswith(("language/", "functions/", "examples/", "cli/")):
+    # Design notes also quote programs that intentionally fail.
+    if path.startswith("design/"):
         continue
     for section in re.split(r"^#{2,3} ", chapter["text"], flags=re.M)[1:]:
         title = section.split("\n", 1)[0]

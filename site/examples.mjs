@@ -1,5 +1,5 @@
 export const examples = [
-  {name: "Offsets", section: "language/README.md#对每个位置做同一件事", source: `180000000 as @start;
+  {name: "Offsets", section: "TUTORIAL.md#对每个位置做同一件事", source: `180000000 as @start;
 [180000000, 180000003, 180000010] as @positions;
 
 @positions | map(p => @p - @start)`},

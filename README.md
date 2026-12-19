@@ -30,11 +30,11 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 
 Use the [documentation index](docs/README.md) or read the [online manual](https://wang-q.github.io/helixexpr/library.html#manual).
 
-- [Work through six examples](docs/language/README.md) and [see how arrays and rows are evaluated](docs/language/evaluation.md).
+- [Work through six examples](docs/TUTORIAL.md) and [see how arrays and rows are evaluated](docs/cli/recipes.md#一次处理一个数组).
 - [Look up a function](docs/functions/README.md), [find a CLI option](docs/cli/options.md) or [troubleshoot a script](docs/TROUBLESHOOTING.md).
 - [Process a TSV file with hxe](docs/cli/README.md) or try [common table tasks](docs/cli/recipes.md).
 - [Embed the engine in Rust](docs/host/README.md), [evaluate rows](docs/host/rows.md) or [register a function](docs/host/functions.md).
-- [Check the language specification](docs/spec/README.md) or [migrate a tva script](docs/MIGRATION.md).
+- [Look up language rules and worked examples](docs/spec/README.md) or [migrate a tva script](docs/MIGRATION.md).
 
 ## Embed in Rust
 
@@ -54,7 +54,7 @@ assert_eq!(program.eval(&[positions, Int(180000000)]),
 
 With unbounded resources, the core language is
 [Turing-complete](docs/design/README.md#计算能力与终止性). Functions can
-[recurse](docs/language/lambda.md#用匿名函数递归) indefinitely. The Rust evaluator
+[recurse](docs/spec/functions.md#用匿名函数递归) indefinitely. The Rust evaluator
 reports `Limit` when evaluation exceeds its [depth or work budget](docs/spec/diagnostics.md#资源限制).
 Time limits for native callbacks are up to the host.
 
@@ -109,7 +109,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 
 Visit http://127.0.0.1:8000/ and rebuild after edits. Workspace tests need
 no local checkout of tva or HelixLang. They run the [conformance cases](tests/conformance.rs)
-from the [language specification](docs/spec/README.md), check function signatures
+from the [specification appendix](docs/spec/cases.md), check function signatures
 and execute the manual's CLI transcripts and Rust integration examples. The site build
 checks examples and browser diagnostics. `tools/regressions.py` runs the
 core tests on WASI, then compares the native and WASI results for

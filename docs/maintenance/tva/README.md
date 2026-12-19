@@ -20,7 +20,7 @@
 | TVA 的表达式解析器、求值器和通用函数 | HelixExpr 核心，语义差异见[迁移清单](../../MIGRATION.md) |
 | expr 的求值、跳过空值和表达式过滤 | hxe 的 eval、skip-null、filter 模式 |
 | extend、mutate 及 expr 中的同名模式 | hxe 的 extend、mutate 模式 |
-| 语言手册、演示和测试 | HelixExpr 仓库，语言行为由库测试，进程和文件行为由 CLI 测试 |
+| 语言文档、演示和测试 | HelixExpr 仓库，语言行为由库测试，进程和文件行为由 CLI 测试 |
 | 原生 filter、select 等命令 | 继续由 TVA 维护 |
 
 先用原有脚本和测试验证 hxe，再在 TVA 中安排旧入口的迁移和移除。对有意改变的行为记录原因和改写方法。旧入口的移除时间另行决定。长期保留转发命令会让 TVA 同时承担参数兼容、帮助同步和 hxe 版本匹配，因此目标架构不要求 tva 调用 hxe 或链接 HelixExpr。
@@ -43,7 +43,7 @@ HelixExpr 继承通用语言能力和函数，用 Chumsky 替换 Pest，重写�
 下表合并原注册表的迁移批次和固定版本的审核编号。点击编号前往对应分组，再按编号查找。
 表中“未见专属变化”只覆盖当时查过的实现和输入。
 
-对照时的 10 个新增名字见 [M23](differences.md#原书与现版手册)。所有调用都受 [S02](differences.md#调用管道和匿名函数) 的静态检查和 [I08](differences.md#嵌入接口和错误) 的资源限制，转文本时还要留意 [E01](differences.md#输出和标准环境) 的无穷拼写。后来加入的 [`assoc` 和 `lookup`](../../language/associations.md#关联列表)也不计入原来的 81 个名字。
+对照时的 10 个新增名字见 [M23](differences.md#原书与现版手册)。所有调用都受 [S02](differences.md#调用管道和匿名函数) 的静态检查和 [I08](differences.md#嵌入接口和错误) 的资源限制，转文本时还要留意 [E01](differences.md#输出和标准环境) 的无穷拼写。后来加入的 [`assoc` 和 `lookup`](../../spec/values.md#关联列表)也不计入原来的 81 个名字。
 
 注册表中有五个名字的实参数量范围变化。`substr` 由恰好 3 个改为 2 至 3 个。`truncate`、`slice`、`regex_extract` 由至少 2 个改为 2 至 3 个。`range` 由至少 1 个改为 1 至 3 个。旧注册表允许传入的参数也可能在函数体内被拒绝，见 [A15](differences.md#数组和序列)。
 
@@ -98,17 +98,17 @@ Lambda 参数引用去掉 `@`，比较数组时按元素核对，忽略 CLI 的�
 
 ## 文档来源与章节对照
 
-[语言手册](../../language/README.md)从 TVA 提交 `5cd509f09c506d164b26a2bf8a111ca4e32d8641` 的手册改编。下表按原书 `docs/SUMMARY.md` 的主题排列。表中 `expr/` 和 `help/` 均相对于 TVA 的 `docs/`。示例使用 hxe 或网页运行。原文及本仓库的改编均为 Copyright (c) 2026 Qiang Wang，适用[仓库的 MIT 许可](../../../LICENSE)。构建手册不读取 TVA 源码或历史快照。
+[入门教程](../../TUTORIAL.md)、[语言规范](../../spec/README.md)和[函数库](../../functions/README.md)中的部分内容从 TVA 提交 `5cd509f09c506d164b26a2bf8a111ca4e32d8641` 的手册改编。下表按原书 `docs/SUMMARY.md` 的主题排列。表中 `expr/` 和 `help/` 均相对于 TVA 的 `docs/`。示例使用 hxe 或网页运行。原文及本仓库的改编均为 Copyright (c) 2026 Qiang Wang，适用[仓库的 MIT 许可](../../../LICENSE)。构建手册不读取 TVA 源码或历史快照。
 
 | TVA 的来源 | 现在查阅 | 核对或修订内容 |
 | --- | --- | --- |
-| `docs/expr.md` | [语言入门](../../language/README.md)、[求值过程](../../language/evaluation.md)、[快速示例](../../examples/playground.md#快速示例)、[五种输出模式](../../cli/README.md#用同一张表比较五种模式)、[多文件表头](../../cli/input.md#列顺序和行宽变化) | 快速示例、主题索引、输入和输出列对照、多文件表头。使用本仓库的三行样例 |
-| `expr/literals.md` | [类型表](../../spec/values.md#值的集合)、[字段和类型转换](../../language/values.md)、[关联列表](../../language/associations.md) | 类型表、转换、空字段、引号、q 字符串、数组、整数、浮点、布尔和 Lambda。新增关联列表用法并区分空值与 NaN |
-| `expr/variables.md` | [列引用和变量](../../language/variables.md) | 列名与列号、类型推断、绑定和遮蔽、参数作用域、分号、累计。换文件延续会话，内置只读名字为 `@__index`、`@__file` |
-| `expr/operators.md` | [优先级表](../../spec/syntax.md#分组规则)、[运算符和条件](../../language/operators.md)、[管道和分组](../../language/calls.md#管道和分组) | 优先级、算术、文本、比较、短路、管道及分组。拼接用 `concat`，连续加号仍是算术 |
+| `docs/expr.md` | [语言入门](../../TUTORIAL.md)、[求值过程](../../cli/recipes.md#一次处理一个数组)、[快速示例](../../examples/playground.md#快速示例)、[五种输出模式](../../cli/README.md#用同一张表比较五种模式)、[多文件表头](../../cli/input.md#列顺序和行宽变化) | 快速示例、主题索引、输入和输出列对照、多文件表头。使用本仓库的三行样例 |
+| `expr/literals.md` | [类型表](../../spec/values.md#值的集合)、[字段和类型转换](../../spec/values.md#输入和数值转换)、[引号](../../spec/syntax.md#文本)、[关联列表](../../spec/values.md#关联列表) | 类型表、转换、空字段、引号、q 字符串、数组、整数、浮点、布尔和 Lambda。新增关联列表用法并区分空值与 NaN |
+| `expr/variables.md` | [列引用和变量](../../spec/evaluation.md) | 列名与列号、类型推断、绑定和遮蔽、参数作用域、分号、累计。换文件延续会话，内置只读名字为 `@__index`、`@__file` |
+| `expr/operators.md` | [优先级表](../../spec/syntax.md#分组规则)、[算术](../../spec/values.md#算术)、[条件](../../spec/evaluation.md#条件选择与短路)、[管道和分组](../../spec/syntax.md#管道和绑定) | 优先级、算术、文本、比较、短路、管道及分组。拼接用 `concat`，连续加号仍是算术 |
 | `expr/functions.md` | [函数索引](../../functions/README.md)、[数值](../../functions/numbers.md)、[文本](../../functions/text.md)、[正则](../../functions/regex.md)、[日期时间](../../functions/datetime.md)、[集合](../../functions/collections.md)、[高阶函数](../../functions/higher-order.md)、[标准环境](../../functions/environment.md) | 按用途查看签名和用例。订正 `int` 转换失败、`len` 字符计数、负下标、`if` 参数数量、日期和标准环境 |
 | `expr/fmt.md` | [字符串格式化](../../functions/fmt.md)、[GNU Parallel](../../cli/recipes.md#与-gnu-parallel-一起使用) | 占位符、格式说明、列与变量、转义、GNU Parallel 和 Rust 对照。Lambda 参数也通过 `@` 引用 |
-| `expr/syntax.md` | [函数调用](../../language/calls.md)、[闭包](../../language/lambda.md)、[排错](../../TROUBLESHOOTING.md#输出与错误) | 三种调用、组合、Lambda、复杂管道、多步计算、注释、输出和错误。加入闭包与预绑定 |
+| `expr/syntax.md` | [函数调用](../../spec/functions.md)、[闭包](../../spec/functions.md#闭包)、[排错](../../TROUBLESHOOTING.md#输出与错误) | 三种调用、组合、Lambda、复杂管道、多步计算、注释、输出和错误。加入闭包与预绑定 |
 | `expr/rosetta.md` | [Rosetta Code](../../examples/rosetta.md) | 九道题保留输入、程序和结果说明，网页直接提取这里的程序 |
 | `help/expr.md` 和 `--help-expr` | [命令行](../../cli/README.md)、[参数和模式](../../cli/options.md)、[输入](../../cli/input.md)、[输出](../../cli/output.md)、[速查](../../examples/quick.md) | 输入选项、结果列名、表头、条件、选列和更新。以 hxe 帮助及实跑结果为准 |
 | `docs/benchmarks.md` 第 7 节 | [历史实验](tests.md#历史实验) | 保留两个工作负载和原数据的测量范围，不推断当前版本的速度 |

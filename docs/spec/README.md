@@ -1,6 +1,6 @@
 # HelixExpr 语言规范
 
-[文档目录](../README.md) · [语言手册](../language/README.md) · [规范目录](#规范目录) · [适用范围](#适用范围) · [如何判定一致](#如何判定一致)
+[文档目录](../README.md) · [六步入门](../TUTORIAL.md) · [规范目录](#规范目录) · [函数索引](../functions/README.md) · [如何判定一致](#如何判定一致)
 
 一段 HelixExpr 程序由一条或多条表达式组成。成功求值时，最后一条表达式给出一个有类型的值。
 失败时，求值器报告错误类别和原始源码范围。启用宿主函数或会话后，还需观察调用顺序和跨次求值保留的状态。
@@ -11,19 +11,23 @@
 
 ## 规范目录
 
-| 章节 | 要判定的行为 |
+要了解一种写法，按下表查规则和例子。已知函数名时，从[签名表](../functions/README.md#内置函数)直接进入对应小节。
+点“试算”可以改动输入。命令示例使用 [hxe](../cli/README.md#运行第一条命令)，输出可能[省去引号或把数组分列](../cli/output.md#输出文本和各模式)。
+
+| 章节 | 常用写法与规则 |
 | --- | --- |
-| [词法与文法](syntax.md) | [名字、引用](syntax.md#名字和引用)和[文本](syntax.md#文本)怎样分词，完整[程序](syntax.md#程序)如何按[优先级](syntax.md#分组规则)分组 |
-| [值、类型与运算符](values.md) | 如何判断[真假](values.md#真假)、[转换](values.md#输入和数值转换)、[计算](values.md#算术)、[比较](values.md#比较)和[按键取值](values.md#关联列表) |
-| [绑定与求值](evaluation.md) | [名字](evaluation.md#名字空间)读到哪个值，[闭包](evaluation.md#闭包)捕获什么，[分支](evaluation.md#条件选择与短路)与[管道](evaluation.md#管道)怎样执行，[会话](evaluation.md#会话)何时提交 |
-| [函数与标准环境](functions.md) | 如何检查实参、处理[空值](functions.md#文本与序列)、[下标](functions.md#位置与数量)、[回调](functions.md#高阶函数)和[模板](functions.md#格式模板)，宿主可开放哪些[环境函数](functions.md#标准环境) |
-| [错误与资源限制](diagnostics.md) | 在哪个[阶段](diagnostics.md#失败阶段)停止，报告哪段[源码](diagnostics.md#位置)，怎样计算[深度](diagnostics.md#深度)和[工作量](diagnostics.md#工作量和容量) |
-| [核验用例](cases.md) | 每段源码应当得到什么类型和值，或者在何处报什么错误 |
+| [词法与文法](syntax.md) | [引号与转义](syntax.md#文本)、[分号和注释](syntax.md#多步计算和注释)、[优先级表](syntax.md#分组规则)、[管道分组](syntax.md#管道和绑定) |
+| [值、类型与运算符](values.md) | [判断类型](values.md#类型判断)、[真假](values.md#真假)、[转换数字](values.md#输入和数值转换)、[算术](values.md#算术)、[比较](values.md#比较)、[按键取值](values.md#关联列表) |
+| [绑定与求值](evaluation.md) | [变量和作用域](evaluation.md#引入绑定)、[列名和列号](evaluation.md#表格输入)、[字段转换](evaluation.md#字段什么时候变成值)、[条件与短路](evaluation.md#条件选择与短路)、[跨行状态](evaluation.md#会话) |
+| [函数调用、管道与闭包](functions.md) | [三种调用写法](functions.md#调用约定)、[管道占位符](functions.md#管道)、[匿名函数](functions.md#lambda-参数)、[捕获](functions.md#闭包)、[递归](functions.md#用匿名函数递归) |
+| [错误与资源限制](diagnostics.md) | [失败阶段](diagnostics.md#失败阶段)、[错误位置](diagnostics.md#位置)、[递归深度](diagnostics.md#深度)、[工作量与容量](diagnostics.md#工作量和容量) |
+| [函数库](../functions/README.md) | [数值与统计](../functions/numbers.md)、[文本与编码](../functions/text.md)、[正则](../functions/regex.md)、[日期](../functions/datetime.md)、[下标与数量](../functions/collections.md#位置与数量)、[回调](../functions/higher-order.md#实参和回调何时执行)、[模板](../functions/fmt.md#格式模板)、[环境与输出](../functions/environment.md) |
+| [核验用例附录](cases.md) | 按组查源码、预期类型和值，或失败的阶段、类别和字节范围 |
 
 ## 适用范围
 
-这五篇正文与[内置函数签名](../functions/README.md#内置函数)、[标准环境签名](../functions/README.md#标准环境)及 [`fmt` 格式说明符](../functions/fmt.md#格式说明符)共同定义语言。
-手册示例、设计理由和历史输出用于说明规则。发现冲突时按[复核步骤](../maintenance/README.md#复核命令)复现，尚未决定的问题记入[待审清单](../maintenance/README.md#待审清单)。
+语言由前五章的规则和[函数库](../functions/README.md)的签名与行为共同定义。示例用来说明规则，设计理由和历史输出可供核对。
+发现冲突时按[复核步骤](../maintenance/README.md#复核命令)复现，尚未决定的问题记入[待审清单](../maintenance/README.md#待审清单)。
 
 - **公共核心**包括完整语法、值、内置函数和显式命名输入。检查语法不需要输入数据。
 - **可选能力**包括表格输入、会话、标准环境和宿主专用函数。使用某项能力时遵循相应规则。
@@ -38,13 +42,13 @@
 | 核对项 | 判据 |
 | --- | --- |
 | 程序结构 | 相同的分组、名字来源、实参位置和静态调用检查结果。未选分支中的未知函数仍会导致检查失败 |
-| 成功结果 | 类型和值都相同，区分 `1`、`1.0` 和 `"1"`。数组递归核对，函数按调用行为核对。数值的特殊情况见[优化约束](evaluation.md#优化约束)和[数值函数](functions.md#数值函数) |
+| 成功结果 | 类型和值都相同，区分 `1`、`1.0` 和 `"1"`。数组递归核对，函数按调用行为核对。数值的特殊情况见[优化约束](evaluation.md#优化约束)和[数值函数](../functions/numbers.md) |
 | 失败结果 | 首次失败的阶段、错误类别和原始字节范围相同。未执行的分支不能提前引发求值错误 |
 | 宿主与会话 | 函数调用的次数、次序、参数和输出相同。每次成功提交或失败后，下一次求值可见的状态相同 |
 
-以[求值用例](cases.md#05-求值)中的 `2 | pow(3,_)` 为例。[管道](evaluation.md#管道)把 2 放在占位符处，实际调用 `pow(3,2)`。
-[函数 `pow`](functions.md#数值函数) 返回浮点数 9.0，[运算符 `**`](values.md#算术) 在 `3**2` 中返回整数 9。只比对终端上显示的 `9` 会漏掉类型差异。
-把占位符换成数字，写成 `2 | pow(3,2)`，管道就会再传入一个首参。这时应在[调用检查](diagnostics.md#失败阶段)时报 `Arity`，范围是 `pow` 所在的 `4..7`。
+以[管道传参](functions.md#管道)为例，`2 | pow(3,_)` 和 `3**2` 在终端里都显示为 `9`。
+核对[求值用例](cases.md#05-求值)时，前者必须是浮点数 `9.0`，后者按[算术规则](values.md#算术)得到整数 `9`。
+换成 `2 | pow(3,2)` 时，除了核对错误类别 `Arity`，还要确认它发生在[调用检查](diagnostics.md#失败阶段)阶段，范围是 `pow` 所在的 `4..7`。
 
 [核验用例附录](cases.md)把每段源码与独立预期写在一起，[一致性测试](../../tests/conformance.rs)直接读取。
 [语法测试](../../tests/syntax.rs)另查语法树和诊断，[手册测试](../../cli/tests/handbook.rs)核对签名和命令输出。

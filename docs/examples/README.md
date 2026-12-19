@@ -1,6 +1,6 @@
 # HelixExpr 在线示例
 
-[文档目录](../README.md) · [语言入门](../language/README.md) · [单行速查](quick.md) · [快速示例](playground.md#快速示例) · [模拟逐行输入](playground.md#模拟逐行输入)
+[文档目录](../README.md) · [语言入门](../TUTORIAL.md) · [单行速查](quick.md) · [快速示例](playground.md#快速示例) · [模拟逐行输入](playground.md#模拟逐行输入)
 
 左栏打开讲解和完整源码，右栏在浏览器里运行同一段程序。第一次使用可以从[六个入门练习](#入门练习)开始。想看几个函数怎样配合，试试[按切工汇总价格](grouping.md)或[九道编程题](rosetta.md)。
 
@@ -16,51 +16,51 @@
 
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
-| [用一个位置减去起点](../language/README.md#第一条表达式) | [Single offset](https://wang-q.github.io/helixexpr/#offset) |
-| [给起点取名，计算两个距离](../language/README.md#给起点取名) | [Name the start](https://wang-q.github.io/helixexpr/#named-start) |
-| [对每个位置做同一件事](../language/README.md#对每个位置做同一件事) | [Map positions](https://wang-q.github.io/helixexpr/#map-positions) |
-| [筛出距离至少为 3 的项](../language/README.md#只留下达标的距离) | [Keep distances](https://wang-q.github.io/helixexpr/#keep-distances) |
-| [把结果拼成标签](../language/README.md#组合成一段文本) | [Label distances](https://wang-q.github.io/helixexpr/#label-distances) |
-| [换成每次读一个位置](../language/README.md#每次只读一个位置) | [One position per row](https://wang-q.github.io/helixexpr/#distance-rows) |
+| [用一个位置减去起点](../TUTORIAL.md#第一条表达式) | [Single offset](https://wang-q.github.io/helixexpr/#offset) |
+| [给起点取名，计算两个距离](../TUTORIAL.md#给起点取名) | [Name the start](https://wang-q.github.io/helixexpr/#named-start) |
+| [对每个位置做同一件事](../TUTORIAL.md#对每个位置做同一件事) | [Map positions](https://wang-q.github.io/helixexpr/#map-positions) |
+| [筛出距离至少为 3 的项](../TUTORIAL.md#只留下达标的距离) | [Keep distances](https://wang-q.github.io/helixexpr/#keep-distances) |
+| [把结果拼成标签](../TUTORIAL.md#组合成一段文本) | [Label distances](https://wang-q.github.io/helixexpr/#label-distances) |
+| [换成每次读一个位置](../TUTORIAL.md#每次只读一个位置) | [One position per row](https://wang-q.github.io/helixexpr/#distance-rows) |
 
 ### 值和类型
 
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
-| [把不同类型的值放在一起](../language/values.md#字面量写法) | [Mixed values](https://wang-q.github.io/helixexpr/#types) |
-| [保留原文里的双引号](../language/values.md#文本和转义) | [Raw strings](https://wang-q.github.io/helixexpr/#quotes) |
-| [区分空文本、空数组和空值](../language/values.md#空值和空字段) | [Empty fields](https://wang-q.github.io/helixexpr/#empty) |
-| [按键读取单价和数量](../language/associations.md#按固定键读取字段) | [Order total](https://wang-q.github.io/helixexpr/#order) |
-| [区分没有这个键和键的值为空](../language/associations.md#关联列表) | [Find a key](https://wang-q.github.io/helixexpr/#association-list) |
+| [把不同类型的值放在一起](../spec/values.md#类型判断) | [Mixed values](https://wang-q.github.io/helixexpr/#types) |
+| [保留原文里的双引号](../spec/syntax.md#文本) | [Raw strings](https://wang-q.github.io/helixexpr/#quotes) |
+| [区分空文本、空数组和空值](../spec/values.md#空值空文本和空数组) | [Empty fields](https://wang-q.github.io/helixexpr/#empty) |
+| [按键读取单价和数量](../spec/values.md#固定键和动态键) | [Order total](https://wang-q.github.io/helixexpr/#order) |
+| [区分没有这个键和键的值为空](../spec/values.md#重名键和缺键) | [Find a key](https://wang-q.github.io/helixexpr/#association-list) |
 
 ### 名字和函数
 
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
-| [再次绑定同一个名字](../language/variables.md#名字和作用域) | [Shadow a name](https://wang-q.github.io/helixexpr/#shadow) |
-| [在函数内外使用同名变量](../language/variables.md#名字查找与函数参数) | [Parameter scope](https://wang-q.github.io/helixexpr/#scope) |
-| [从函数体读取外面的偏移量](../language/lambda.md#闭包捕获) | [Capture a variable](https://wang-q.github.io/helixexpr/#capture) |
-| [先定义函数，再改变同名绑定](../language/variables.md#名字和作用域) | [Capture before shadowing](https://wang-q.github.io/helixexpr/#closure) |
-| [给匿名函数取名并调用两次](../language/lambda.md#lambda-参数) | [Call a bound lambda](https://wang-q.github.io/helixexpr/#lambda) |
-| [从一个函数返回不同的闭包](../language/lambda.md#闭包捕获) | [Return a closure](https://wang-q.github.io/helixexpr/#return-closure) |
-| [用递归倒数到零，观察深度上限](../language/lambda.md#用匿名函数递归) | [Recursive countdown](https://wang-q.github.io/helixexpr/#countdown) |
+| [再次绑定同一个名字](../spec/evaluation.md#引入绑定) | [Shadow a name](https://wang-q.github.io/helixexpr/#shadow) |
+| [在函数内外使用同名变量](../spec/evaluation.md#名字查找与函数参数) | [Parameter scope](https://wang-q.github.io/helixexpr/#scope) |
+| [从函数体读取外面的偏移量](../spec/functions.md#闭包) | [Capture a variable](https://wang-q.github.io/helixexpr/#capture) |
+| [先定义函数，再改变同名绑定](../spec/functions.md#闭包) | [Capture before shadowing](https://wang-q.github.io/helixexpr/#closure) |
+| [给匿名函数取名并调用两次](../spec/functions.md#lambda-参数) | [Call a bound lambda](https://wang-q.github.io/helixexpr/#lambda) |
+| [从一个函数返回不同的闭包](../spec/functions.md#从函数返回闭包) | [Return a closure](https://wang-q.github.io/helixexpr/#return-closure) |
+| [用递归倒数到零，观察深度上限](../spec/diagnostics.md#深度) | [Recursive countdown](https://wang-q.github.io/helixexpr/#countdown) |
 
 ### 运算符和条件
 
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
-| [检查负号和乘方怎样分组](../language/operators.md#算术运算) | [Power and signs](https://wang-q.github.io/helixexpr/#power) |
-| [按文本和按数值比较 10 和 2](../language/operators.md#比较运算) | [Text and numbers](https://wang-q.github.io/helixexpr/#compare) |
-| [用短路跳过除法](../language/operators.md#逻辑运算) | [Short circuit](https://wang-q.github.io/helixexpr/#short) |
-| [根据分数标注是否及格](../language/operators.md#逻辑和控制) | [Pass or fail](https://wang-q.github.io/helixexpr/#grades) |
+| [检查负号和乘方怎样分组](../spec/syntax.md#乘方和前缀) | [Power and signs](https://wang-q.github.io/helixexpr/#power) |
+| [按文本和按数值比较 10 和 2](../spec/values.md#比较) | [Text and numbers](https://wang-q.github.io/helixexpr/#compare) |
+| [用短路跳过除法](../spec/evaluation.md#条件选择与短路) | [Short circuit](https://wang-q.github.io/helixexpr/#short) |
+| [根据分数标注是否及格](../spec/evaluation.md#选择备用值) | [Pass or fail](https://wang-q.github.io/helixexpr/#grades) |
 
 ### 调用和管道
 
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
-| [用三种方式调用同一个函数](../language/calls.md#函数调用) | [Three call styles](https://wang-q.github.io/helixexpr/#calls) |
-| [保留管道的中间结果](../language/variables.md#绑定与分号) | [Bind in a pipeline](https://wang-q.github.io/helixexpr/#bind) |
-| [筛选、翻倍，再用逗号拼接](../language/calls.md#表达式组合) | [Filter and map](https://wang-q.github.io/helixexpr/#pipeline) |
+| [用三种方式调用同一个函数](../spec/functions.md#调用约定) | [Three call styles](https://wang-q.github.io/helixexpr/#calls) |
+| [保留管道的中间结果](../spec/evaluation.md#绑定与分号) | [Bind in a pipeline](https://wang-q.github.io/helixexpr/#bind) |
+| [筛选、翻倍，再用逗号拼接](../spec/functions.md#表达式组合) | [Filter and map](https://wang-q.github.io/helixexpr/#pipeline) |
 
 ### 数值与统计
 
@@ -106,9 +106,9 @@
 | --- | --- |
 | [查看原行、字段值和行号](playground.md#模拟逐行输入) | [Inspect demo rows](https://wang-q.github.io/helixexpr/#demo-rows) |
 | [在浏览器里试算 hxe 的筛选条件](../cli/README.md#filter-保留原行) | [Filter diamonds](https://wang-q.github.io/helixexpr/#diamonds) |
-| [比较保留空位、筛掉元素和求和](../language/evaluation.md#一次处理一个数组) | [Mark, filter and sum](https://wang-q.github.io/helixexpr/#price-stages) |
-| [观察未显示的记录怎样参与累计](../cli/recipes.md#只累计达标行) | [Running prices](https://wang-q.github.io/helixexpr/#running-prices) |
-| [用第一行保存的闭包计算后续偏移量](../language/lambda.md#跨行保存闭包) | [Row baseline](https://wang-q.github.io/helixexpr/#row-baseline) |
+| [比较保留空位、筛掉元素和求和](../cli/recipes.md#一次处理一个数组) | [Mark, filter and sum](https://wang-q.github.io/helixexpr/#price-stages) |
+| [观察未显示的记录怎样参与累计](../cli/recipes.md#返回值和下一行的初值) | [Running prices](https://wang-q.github.io/helixexpr/#running-prices) |
+| [用第一行保存的闭包计算后续偏移量](../spec/evaluation.md#跨行保存闭包) | [Row baseline](https://wang-q.github.io/helixexpr/#row-baseline) |
 | [确认浏览器中可以读到哪些信息](../functions/environment.md#时钟版本和进程信息) | [Environment](https://wang-q.github.io/helixexpr/#environment) |
 | [区分标准输出、标准错误和表达式结果](../functions/environment.md#输出和返回值) | [Output channels](https://wang-q.github.io/helixexpr/#output-channels) |
 

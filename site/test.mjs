@@ -93,6 +93,7 @@ const destinations = new Set();
 for (const {sections} of chapters.values()) {
   for (const {id} of sections) {
     assert.ok(!destinations.has(id), "Duplicate section: " + id);
+    assert.equal(resolveChapter(chapters, id), id, "Redirect shadows a current section: " + id);
     destinations.add(id);
   }
 }
@@ -113,17 +114,21 @@ for (const [source, section] of [
   ['concat(1,2,3)', "functions/collections.md#concat"],
   ['split("1,2,3", ",")', "functions/text.md#split"],
   ['sin(0)', "functions/numbers.md#三角函数"],
-  ['3 as @x; @x * 2', "language/variables.md#名字和作用域"],
-  ['(x => @x * 2) as @f; 3 | @f()', "language/lambda.md#lambda-参数"],
-  ['(a => (b => @a + @b)) as @add; @add(2)(3)', "language/lambda.md#闭包捕获"],
-  ['2 | pow(3,_)', "language/calls.md#管道调用"],
+  ['3 as @x; @x * 2', "spec/evaluation.md#引入绑定"],
+  ['(x => @x * 2) as @f; 3 | @f()', "spec/functions.md#lambda-参数"],
+  ['(a => (b => @a + @b)) as @add; @add(2)(3)', "spec/functions.md#闭包"],
+  ['2 | pow(3,_)', "spec/functions.md#管道"],
   ['fmt("%(:.2)",3.14159)', "functions/fmt.md#格式说明符"],
 ]) {
   assert.equal(catalog.find(e => e.source === source).section, section, source);
 }
-assert.equal(catalog.find(e => e.id === "order").section, "language/associations.md#按固定键读取字段");
+assert.equal(catalog.find(e => e.id === "order").section, "spec/values.md#固定键和动态键");
 assert.equal(catalog.find(e => e.id === "demo-rows").section, "examples/playground.md#模拟逐行输入");
-assert.equal(catalog.find(e => e.id === "price-stages").section, "language/evaluation.md#一次处理一个数组");
+assert.equal(catalog.find(e => e.id === "price-stages").section, "cli/recipes.md#一次处理一个数组");
+assert.equal(catalog.find(e => e.id === "countdown").section, "spec/diagnostics.md#深度");
+assert.equal(chapters.get("TUTORIAL.md").topic, "Start here");
+assert.deepEqual([...chapters.keys()].slice(0, 2), ["README.md", "TUTORIAL.md"]);
+assert.equal(chapters.get("spec/README.md").topic, "Language");
 assert.ok(topicsFor(catalog).includes("Tutorial"));
 assert.ok(!topicsFor(catalog).includes("Rust"));
 assert.ok(topicsFor(chapters.values()).includes("Rust"));
@@ -131,44 +136,59 @@ for (const name of topicsFor(chapters.values())) {
   const files = [...chapters].filter(([, chapter]) => chapter.topic === name).map(([file]) => file);
   const home = files[0];
   assert.ok(home === "README.md" || home.endsWith("/README.md"), home);
-  assert.ok(files.every(file => resolveChapter(chapters, file) === file));
 }
 assert.equal(manualLink(chapters, "functions/README.md", "higher-order.md#map"), "#manual/functions/higher-order.md#map");
-assert.equal(manualLink(chapters, "language/README.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
+assert.equal(manualLink(chapters, "TUTORIAL.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
 assert.equal(manualLink(chapters, "examples/README.md", "https://wang-q.github.io/helixexpr/library.html"), "./library.html");
-assert.equal(manualLink(chapters, "examples/README.md", "../language/README.md#第一条表达式"),
-  "#manual/language/README.md#第一条表达式");
+assert.equal(manualLink(chapters, "examples/README.md", "../TUTORIAL.md#第一条表达式"),
+  "#manual/TUTORIAL.md#第一条表达式");
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
-  ["LANGUAGE.md", "language/README.md"],
+  ["README.md#查写法", "README.md#查写法和规则"],
+  ["LANGUAGE.md", "TUTORIAL.md"],
+  ["language/README.md#第一条表达式", "TUTORIAL.md#第一条表达式"],
+  ["language/evaluation.md", "cli/recipes.md#一次处理一个数组"],
+  ["language/evaluation.md#字段什么时候变成值", "spec/evaluation.md#字段什么时候变成值"],
+  ["language/values.md#文本和转义", "spec/syntax.md#文本"],
+  ["language/values.md#值和字段", "cli/output.md#数组和输出字段"],
+  ["functions/text.md#把值转成文本", "spec/values.md#文本表示"],
+  ["expr/text.md#把值转成文本", "spec/values.md#文本表示"],
+  ["language/variables.md#两个分支共用一个结果", "spec/evaluation.md#两个分支共用一个结果"],
+  ["language/operators.md#比较运算", "spec/values.md#比较"],
+  ["language/calls.md#管道调用", "spec/functions.md#管道"],
+  ["language/lambda.md#跨行保存闭包", "spec/evaluation.md#跨行保存闭包"],
+  ["language/associations.md#按固定键读取字段", "spec/values.md#固定键和动态键"],
+  ["spec/evaluation.md#闭包", "spec/functions.md#闭包"],
+  ["spec/functions.md#格式模板", "functions/fmt.md#格式模板"],
+  ["spec/10-extensions.md", "spec/functions.md#核心和注册表"],
   ["CLI.md#输出模式", "cli/options.md#输出模式"],
   ["CLI.md#从-perl-单行命令出发", "design/cli.md#从-perl-单行命令出发"],
   ["DESIGN.md#项目分工", "design/hosts.md#项目分工"],
   ["DESIGN.md#为什么显式指定-stdin", "design/cli.md#为什么显式指定-stdin"],
   ["EXAMPLES.md#模拟逐行输入", "examples/playground.md#模拟逐行输入"],
   ["HOST.md#语法树和解析缓存", "host/programs.md#语法树和解析缓存"],
-  ["expr/collections.md#关联列表", "language/associations.md#关联列表"],
-  ["expr/higher-order.md#关联列表的映射与归约", "language/associations.md#关联列表的映射与归约"],
+  ["expr/collections.md#关联列表", "spec/values.md#关联列表"],
+  ["expr/higher-order.md#关联列表的映射与归约", "functions/higher-order.md#关联列表的映射与归约"],
   ["expr/functions.md#时钟版本和进程信息", "functions/environment.md#时钟版本和进程信息"],
   ["expr/text.md#替换模板", "functions/regex.md#替换模板"],
   ["expr/functions.md#正则表达式", "functions/regex.md#正则表达式"],
-  ["expr/functions.md#关联列表", "language/associations.md#关联列表"],
+  ["expr/functions.md#关联列表", "spec/values.md#关联列表"],
   ["language/values.md#布尔值与匿名函数", "spec/values.md#真假"],
   ["expr/literals.md#布尔值与匿名函数", "spec/values.md#真假"],
   ["language/operators.md#乘方与负号", "spec/syntax.md#乘方和前缀"],
   ["expr/operators.md#乘方与负号", "spec/syntax.md#乘方和前缀"],
   ["language/operators.md#取余", "spec/values.md#算术"],
   ["expr/operators.md#取余", "spec/values.md#算术"],
-  ["language/operators.md#管道和分组", "language/calls.md#管道和分组"],
-  ["expr/operators.md#" + encodeURIComponent("管道和分组"), "language/calls.md#管道和分组"],
-  ["language/calls.md#表达式元素与求值", "language/evaluation.md"],
-  ["expr/syntax.md#表达式元素与求值", "language/evaluation.md"],
+  ["language/operators.md#管道和分组", "spec/syntax.md#管道和绑定"],
+  ["expr/operators.md#" + encodeURIComponent("管道和分组"), "spec/syntax.md#管道和绑定"],
+  ["language/calls.md#表达式元素与求值", "cli/recipes.md#一次处理一个数组"],
+  ["expr/syntax.md#表达式元素与求值", "cli/recipes.md#一次处理一个数组"],
   ["SPEC.md#如何判定一致", "spec/README.md#如何判定一致"],
   ["spec/01-lexical.md#文本", "spec/syntax.md#文本"],
   ["spec/02-grammar.md", "spec/syntax.md#程序"],
   ["spec/03-values.md#真假", "spec/values.md#真假"],
-  ["spec/04-bindings.md#模板与跨次求值", "spec/evaluation.md#模板引用"],
-  ["spec/05-evaluation.md#管道", "spec/evaluation.md#管道"],
+  ["spec/04-bindings.md#模板与跨次求值", "functions/fmt.md#模板引用"],
+  ["spec/05-evaluation.md#管道", "spec/functions.md#管道"],
   ["spec/06-operators.md", "spec/values.md#算术"],
   ["spec/07-functions.md#关联列表", "spec/values.md#关联列表"],
   ["spec/07-functions.md#集合比较", "spec/values.md#集合比较"],
@@ -181,9 +201,9 @@ for (const [bookmark, target] of [
   ["QUICK.md#类型判断", "examples/quick.md#类型判断"],
   ["expr/rosetta.md#fizzbuzz", "examples/rosetta.md#fizzbuzz"],
   ["no-such-file.md#标准环境", "README.md"],
-  ["expr/functions.md#类型判断", "language/values.md#类型判断"],
+  ["expr/functions.md#类型判断", "spec/values.md#类型判断"],
   ["expr/functions.md#高阶函数", "functions/higher-order.md#高阶函数"],
-  ["expr/syntax.md#用匿名函数递归", "language/lambda.md#用匿名函数递归"],
+  ["expr/syntax.md#用匿名函数递归", "spec/functions.md#用匿名函数递归"],
   ["expr/fmt.md#与-gnu-parallel-一起使用", "cli/recipes.md#与-gnu-parallel-一起使用"],
   ["expr/text.md#日期时间", "functions/datetime.md#日期时间"],
   ["expr/functions.md#日期时间", "functions/datetime.md#日期时间"],
@@ -193,7 +213,7 @@ for (const [bookmark, target] of [
   ["LANGUAGE.md#快速示例", "examples/playground.md#快速示例"],
   ["HOST.md#连续求值环境", "host/rows.md#连续求值环境"],
   ["HOST.md#调用函数值", "host/functions.md#调用函数值"],
-  ["spec/07-functions.md#高阶函数", "spec/functions.md#高阶函数"],
+  ["spec/07-functions.md#高阶函数", "functions/higher-order.md#实参和回调何时执行"],
   ["expr/functions.md#" + encodeURIComponent("标准环境"), "functions/README.md#标准环境"],
   ["expr/functions.md#%", "functions/README.md"],
   ["expr/functions.md#%E4%B8", "functions/README.md"],
