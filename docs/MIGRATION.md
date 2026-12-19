@@ -76,7 +76,12 @@ helixexpr 继承 tva expr 的语言设计和函数体系，用 Chumsky 替换原
 时会跳过动态回调实参，直接写出的 Lambda 却能留下绑定。现在 `map(null,print(8) as @x); @x` 会打印并返回 8，
 `map(null,int("bad"))` 会在 `int` 报 `Type`。这也修复了嵌套遍历读到上一次迭代闭包的问题。
 
-依赖跳过计算的脚本应显式写 `if(is_null(@xs),null,map(@xs,first(@fs)))`。
+[差异 S16](DIFFERENCES.md#调用管道和匿名函数) 同样恢复 TVA 的顺序。HelixExpr `fd12bdc` 遇到非数组且非 `null` 的首参时立即报错。
+现在 `reduce(1,print(2),print(3))` 依次打印 2、3，随后 `reduce` 报 `Type`。
+`map(1,int("bad"))` 的错误位置从 `map` 移到 `int`。已经产生的输出不会撤回，失败行仍不提交会话状态。
+若业务上只处理数组，其他输入一律返回空值，可写 `if(is_list(@xs),map(@xs,first(@fs)),null)`。
+
+只想跳过 `null` 输入时写 `if(is_null(@xs),null,map(@xs,first(@fs)))`。
 归约时可先把初值绑定为 `@init`，再写 `if(is_null(@xs),@init,reduce(@xs,@init,first(@fs)))`。
 要在条件外继续引用回调，应在条件之前绑定它。只想延后逐项转换时，把转换写进 Lambda 体即可。
 保留第 25 项的参数数量检查。静态已知的回调和空数组的动态检查分别见 S14、S26，

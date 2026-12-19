@@ -39,6 +39,12 @@ assert.deepEqual(evaluate(wasm, "map(null,print(8) as @x); @x"), {
 assert.deepEqual(evaluate(wasm, 'reduce(null,print("中😀"),int("bad"))'), {
   error:"Type", start:25, end:28, events:[["stdout","中😀\n"]]
 });
+assert.deepEqual(evaluate(wasm, 'reduce(1,print("中😀"),int("bad"))'), {
+  error:"Type", start:22, end:25, events:[["stdout","中😀\n"]]
+});
+assert.deepEqual(evaluate(wasm, "reduce(1,print(2),eprint(3))"), {
+  error:"Type", start:0, end:6, events:[["stdout","2\n"],["stderr","3\n"]]
+});
 assert.deepEqual(evaluate(wasm, 'print("😀\\nError 0"); int(NaN)').events, [["stdout","😀\nError 0\n"]]);
 assert.equal(evaluate(wasm, "print()").error, "Arity");
 assert.deepEqual(evaluate(wasm, 'print(eprint(x=>int("bad")))'), {

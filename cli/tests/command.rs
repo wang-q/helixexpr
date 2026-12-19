@@ -108,12 +108,29 @@ fn output_modes() {
     assert_eq!(out.stderr, b"2\n");
 }
 
-#[test]
-fn failed_callback_argument_preserves_the_initial_value_output() {
-    let out = run(&["-E", r#"reduce(null,print("中😀"),int("bad"))"#]);
+#[test_case::test_case("null", "29..32"; "null input")]
+#[test_case::test_case("1", "26..29"; "invalid input")]
+fn failed_callback_argument_preserves_the_initial_value_output(input: &str, span: &str) {
+    let source = format!(r#"reduce({input},print("中😀"),int("bad"))"#);
+    let out = run(&["-E", &source]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(out.stdout, "中😀\n".as_bytes());
-    assert_eq!(out.stderr, b"hxe: Type at bytes 29..32\n");
+    assert_eq!(
+        out.stderr,
+        format!("hxe: Type at bytes {span}\n").as_bytes()
+    );
+}
+
+#[test_case::test_case("print(3)", b"2\n3\n", "Type"; "input checked after arguments")]
+#[test_case::test_case("x=>@x", b"", "Arity"; "static arity checked before arguments")]
+fn reducer_checks_around_argument_output(callback: &str, stdout: &[u8], kind: &str) {
+    let out = run(&["-E", &format!("reduce(1,print(2),{callback})")]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, stdout);
+    assert_eq!(
+        out.stderr,
+        format!("hxe: {kind} at bytes 0..6\n").as_bytes()
+    );
 }
 
 #[test]

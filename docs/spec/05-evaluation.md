@@ -22,8 +22,9 @@
 | Lambda | 形成闭包，函数体在调用时才执行 |
 
 例如 `[1 as @a,@a+1]` 的第二项读到 1。`default(1,int("bad"))` 报 `Type`，
-因为 `default` 接收两个已经算出的值。[高阶函数](07-functions.md#高阶函数)先求出回调实参，遍历时才执行回调函数体。
-即使没有元素可遍历，实参中的绑定、宿主调用和求值错误仍会发生。
+因为 `default` 接收两个已经算出的值。[高阶函数](07-functions.md#高阶函数)同样先求各实参，遍历时才执行回调函数体。
+首参求值失败时立即停止。首参已求出值时，即使类型不适用，也要继续计算后续实参。
+实参中的绑定、宿主调用和求值错误都发生在函数检查输入类型之前。
 
 ## 条件选择与短路
 
@@ -76,6 +77,10 @@
 | `default(1,int("bad"))` | 求值 | Type | `10..13` |
 | `map(null,int("bad"))` | 求值 | Type | `9..12` |
 | `map(null,x=>int("bad"))` | 结果 | null | `null` |
+| `map(1,int("bad"))` | 求值 | Type | `6..9` |
+| `map(1,x=>int("bad"))` | 求值 | Type | `0..3` |
+| `reduce(1,int("bad"),range(0,1,0))` | 求值 | Type | `9..12` |
+| `reduce(1,0,range(0,1,0))` | 求值 | Domain | `11..16` |
 | `if(true,null,map(null,int("bad")))` | 结果 | null | `null` |
 | `reduce(null,4 as @n,@n+1 as @m); @m` | 结果 | int | `5` |
 | `int("bad") \| if(true,1,_)` | 求值 | Type | `0..3` |

@@ -322,7 +322,11 @@ $ hxe -E '[if(true,1,int("bad")),default(0,9),default("0",9)]'
 | `partition(xs, predicate)` | 数组 | 按谓词结果分到两个数组 |
 | `flat_map(xs, f)` | 数组 | 映射后展开一层 |
 
-这八个函数都先求出实参，再遍历数组。输入为 `null` 或 `[]` 时，回调函数体一次也不执行。
+这八个函数从左到右各求一次实参，全部成功后才检查输入类型。
+`map(1,print(2))` 先打印 2，随后 `map` 报 `Type`。`map(1,int("bad"))` 在 `int` 报错。
+若首参本身求值失败，如 `map(int("bad"),print(2))`，后面的 `print` 不执行。
+
+输入为 `null` 或 `[]` 时，回调函数体一次也不执行。
 `reduce` 在这两种情况下都返回初值。其余七个函数遇到 `null` 返回 `null`。
 输入为 `[]` 时，`partition` 返回 `[[],[]]`，其他六个函数返回 `[]`。
 
@@ -345,6 +349,13 @@ $ hxe -E 'reduce(null,print(2),print(3))'
 只有输入为数组时才检查动态取得的值能否作回调，因此 `map(null,1)` 得 `null`，`map([],1)` 报 `Type`。
 直接写出的 `map(null,(x,y)=>@x)` 在执行前就因形参数量不合报 `Arity`。
 要让输入为 `null` 时连回调实参也不计算，可写 `if(is_null(@xs),null,map(@xs,first(@fs)))`。
+
+如果只在输入为数组时才需要计算初值，可以用 `if` 包住整个调用。下例只输出结果 `null`。
+
+```console
+$ hxe -E '1 as @xs; if(is_list(@xs),reduce(@xs,print(0),(s,x)=>@s+@x),null)'
+null
+```
 
 `map([1,null],x=>[@x])` 得 `[[1],[null]]`。每次调用产生一个元素，返回数组时保留该层。
 `flat_map` 展开一层，返回空数组时不添加元素。例如 `flat_map([1,2,3],x=>if(@x==2,[],@x))` 得 `[1,3]`。

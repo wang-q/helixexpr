@@ -148,6 +148,40 @@ fn a_failed_callback_argument_discards_pending_state(optimized: bool) {
 
 #[test_case(false; "ordinary")]
 #[test_case(true; "optimized")]
+fn invalid_input_keeps_argument_events_but_discards_pending_state(optimized: bool) {
+    let source = "default(@__n,0)+1 as @__n; reduce(@xs,emit(@__n),(s,x)=>@s+@x)";
+    let expr = parse_with_functions(source, &[("emit", 1)]).unwrap();
+    let mut session = Session::new(&expr, &["xs"], &[]).unwrap();
+    if optimized {
+        session = session.optimized();
+    }
+    let mut events = vec![];
+    let mut emit = |_: &str, args: &[helix_expr::Value]| {
+        events.push(args[0].clone());
+        Ok(args[0].clone())
+    };
+    assert_eq!(
+        session.eval_fields_with(&[b""], 1, "a", &mut emit),
+        Ok(Int(1))
+    );
+    let at = source.find("reduce").unwrap();
+    assert_eq!(
+        session.eval_fields_with(&[b"bad"], 2, "a", &mut emit),
+        Err(Error {
+            kind: Kind::Type,
+            span: at..at + 6
+        })
+    );
+    assert_eq!(session.get("__n"), Some(&Int(1)));
+    assert_eq!(
+        session.eval_fields_with(&[b""], 3, "a", &mut emit),
+        Ok(Int(2))
+    );
+    assert_eq!(events, [Int(1), Int(2), Int(2)]);
+}
+
+#[test_case(false; "ordinary")]
+#[test_case(true; "optimized")]
 fn rebind_and_commit_are_independent(optimized: bool) {
     let expr = parse("default(@__n,0)+@v as @__n").unwrap();
     let session = Session::new(&expr, &["v"], &[]).unwrap();

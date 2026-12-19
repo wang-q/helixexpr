@@ -23,6 +23,9 @@ use test_case::test_case;
 #[test_case("map([emit(1),emit(2)],last([emit(3),x=>emit(@x+3)]))", List(vec![Int(4),Int(5)]), vec![1,2,3,4,5]; "callback once before elements")]
 #[test_case("reduce([1,2],emit(3),last([emit(8),(a,x)=>emit(@a+@x)]))", Int(6), vec![3,8,4,6]; "reducer once before elements")]
 #[test_case("if(true,null,map(null,emit(1)))", Null, vec![]; "if skips the whole call")]
+#[test_case("if(is_list(1),map(1,emit(2)),null)", Null, vec![]; "guard skips invalid input")]
+#[test_case("false and map(1,emit(2))", Bool(false), vec![]; "and skips invalid input")]
+#[test_case("true or map(1,emit(2))", Bool(true), vec![]; "or skips invalid input")]
 fn events(source: &str, expected: Value, order: Vec<i64>) {
     let p = parse_with_functions(source, &[("emit", 1)])
         .unwrap()
@@ -78,6 +81,20 @@ fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
 #[test_case("null.map(emit(1)+int('坏')); emit(2)", Kind::Type, "int", vec![1]; "method reports failure inside callback argument")]
 #[test_case("map([],emit(1))", Kind::Type, "map", vec![1]; "empty array validates callback after evaluating it")]
 #[test_case("reduce([],emit(1),last([emit(2),x=>@x]))", Kind::Arity, "reduce", vec![1,2]; "empty array validates reducer arity")]
+#[test_case("map(emit(1),emit(2))", Kind::Type, "map", vec![1,2]; "evaluate callback before input type check")]
+#[test_case("emit(1).filter(last([emit(2),x=>emit(3)]))", Kind::Type, "filter", vec![1,2]; "method constructs but never invokes callback")]
+#[test_case("emit(1) | filter_index(emit(2))", Kind::Type, "filter_index", vec![1,2]; "invalid input from implicit pipe")]
+#[test_case("emit(1) | flat_map(_,emit(2))", Kind::Type, "flat_map", vec![1,2]; "invalid input from explicit pipe")]
+#[test_case("partition(emit(1) as @n,emit(@n+1))", Kind::Type, "partition", vec![1,2]; "callback reads input binding")]
+#[test_case("take_while(emit(1),emit(2)+int('bad'))", Kind::Type, "int", vec![1,2]; "callback failure precedes input type check")]
+#[test_case("sort_by(emit(1),last([emit(2),(x,y)=>emit(3)]))", Kind::Type, "sort_by", vec![1,2]; "input type precedes dynamic arity check")]
+#[test_case("reduce(emit(1),emit(2) as @a,emit(@a+1)); emit(4)", Kind::Type, "reduce", vec![1,2,3]; "initial binding visible before input rejection")]
+#[test_case("reduce(emit(1),int('bad'),emit(3))", Kind::Type, "int", vec![1]; "initial failure stops before callback on invalid input")]
+#[test_case("'中😀'; emit(1).reduce(emit(2),int('bad'))", Kind::Type, "int", vec![1,2]; "reducer error after multibyte prefix")]
+#[test_case("reduce(emit(1),emit(2),(a,x)=>emit(3))", Kind::Type, "reduce", vec![1,2]; "invalid input skips reducer body")]
+#[test_case("emit(1) | reduce(emit(2),emit(3),emit(_+3))", Kind::Type, "reduce", vec![1,2,3,4]; "pipe left precedes invalid input and both later arguments")]
+#[test_case("map(emit(1),filter(emit(2),emit(3))); emit(4)", Kind::Type, "filter", vec![1,2,3]; "inner call rejects input first")]
+#[test_case("map(1,range(1000001))", Kind::Limit, "range", vec![]; "callback budget precedes input type check")]
 fn higher_order_call_stops_at_first_error(
     source: &str,
     kind: Kind,

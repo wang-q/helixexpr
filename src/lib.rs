@@ -570,19 +570,18 @@ fn run(
         "map" | "filter" | "sort_by" | "partition" | "take_while" | "filter_index"
         | "flat_map" | "reduce" => {
             let input = arg(0)?;
-            if !matches!(input, List(_) | Null) {
-                return Err(t.error(Kind::Type));
-            }
             let mut acc = if name == "reduce" { arg(1)? } else { Null };
             let List(items) = input else {
-                // Null skips callback validation and invocation, but the
-                // argument still produces bindings, host calls and errors.
-                // A direct lambda has no work until its body is invoked.
+                // Only arrays need a callable value. A direct lambda has
+                // no work here, but other arguments can bind, print or fail.
                 let last = args.len() - 1;
                 if !matches!(terms[args[last]].node, Node::Lambda(..)) {
                     arg(last)?;
                 }
-                return Ok(acc);
+                return match input {
+                    Null => Ok(acc),
+                    _ => Err(t.error(Kind::Type)),
+                };
             };
             if name == "reduce" {
                 let Node::Lambda(slot, _, body) = terms[args[2]].node else {
