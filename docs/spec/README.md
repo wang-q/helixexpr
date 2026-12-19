@@ -18,15 +18,16 @@
 | --- | --- |
 | [词法与文法](syntax.md) | [引号与转义](syntax.md#文本)、[分号和注释](syntax.md#多步计算和注释)、[优先级表](syntax.md#分组规则)、[管道分组](syntax.md#管道和绑定) |
 | [值、类型与运算符](values.md) | [判断类型](values.md#类型判断)、[真假](values.md#真假)、[转换数字](values.md#输入和数值转换)、[算术](values.md#算术)、[比较](values.md#比较)、[按键取值](values.md#关联列表) |
-| [绑定与求值](evaluation.md) | [变量和作用域](evaluation.md#引入绑定)、[列名和列号](evaluation.md#表格输入)、[字段转换](evaluation.md#字段什么时候变成值)、[条件与短路](evaluation.md#条件选择与短路)、[跨行状态](evaluation.md#会话) |
+| [绑定与求值](evaluation.md) | [名字的来源](evaluation.md#名字空间)、[变量和作用域](evaluation.md#引入绑定)、[执行顺序](evaluation.md#一次求值)、[条件与短路](evaluation.md#条件选择与短路) |
 | [函数调用、管道与闭包](functions.md) | [三种调用写法](functions.md#调用约定)、[管道占位符](functions.md#管道)、[匿名函数](functions.md#lambda-参数)、[捕获](functions.md#闭包)、[递归](functions.md#用匿名函数递归) |
+| [表格输入与会话](rows.md) | [列名和列号](rows.md#表格输入)、[字段转换](rows.md#字段什么时候变成值)、[同名列与变量](rows.md#列名和会话变量重名时)、[跨行状态](rows.md#会话)、[保存闭包](rows.md#跨行保存闭包) |
 | [错误与资源限制](diagnostics.md) | [失败阶段](diagnostics.md#失败阶段)、[错误位置](diagnostics.md#位置)、[递归深度](diagnostics.md#深度)、[工作量与容量](diagnostics.md#工作量和容量) |
-| [函数库](../functions/README.md) | [数值与统计](../functions/numbers.md)、[文本与编码](../functions/text.md)、[正则](../functions/regex.md)、[日期](../functions/datetime.md)、[下标与数量](../functions/collections.md#位置与数量)、[回调](../functions/higher-order.md#实参和回调何时执行)、[模板](../functions/fmt.md#格式模板)、[环境与输出](../functions/environment.md) |
+| [函数库](../functions/README.md) | [数值与统计](../functions/numbers.md)、[文本与编码](../functions/text.md)、[正则](../functions/regex.md)、[日期](../functions/datetime.md)、[截取和拼接](../functions/sequences.md)、[数组操作](../functions/collections.md)、[回调](../functions/higher-order.md#实参和回调何时执行)、[模板](../functions/fmt.md#格式模板)、[环境与输出](../functions/environment.md) |
 | [核验用例附录](cases.md) | 按组查源码、预期类型和值，或失败的阶段、类别和字节范围 |
 
 ## 适用范围
 
-语言由前五章的规则和[函数库](../functions/README.md)的签名与行为共同定义。示例用来说明规则，设计理由和历史输出可供核对。
+语言由本目录的规则和[函数库](../functions/README.md)的签名与行为共同定义。示例用来说明规则，设计理由和历史输出可供核对。
 发现冲突时按[复核步骤](../maintenance/README.md#复核命令)复现，尚未决定的问题记入[待审清单](../maintenance/README.md#待审清单)。
 
 - **公共核心**包括完整语法、值、内置函数和显式命名输入。检查语法不需要输入数据。

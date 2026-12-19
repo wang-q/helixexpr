@@ -1,4 +1,4 @@
-import {docs, indexManual, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
+import {docs, indexFunctions, indexManual, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
 
 const get = id => document.getElementById(id);
 const query = get("query"), topic = get("topic"), entries = get("entries");
@@ -19,6 +19,7 @@ async function load() {
   const [catalog, reference] = await Promise.all(["catalog", "reference"].map(async name =>
     (await fetch("./" + name + ".json")).json()));
   const chapters = indexManual(reference);
+  const functions = indexFunctions(chapters);
   const quick = new Map(catalog.filter(x => x.expected !== undefined).map(x => [x.source, x.id]));
   let manual;
 
@@ -109,6 +110,17 @@ async function load() {
       }
       page.append(heading);
       if (section.level === 1) page.append(bar);
+      const calls = functions.filter(f => f.section === section.id);
+      if (calls.length) {
+        const list = element("div");
+        list.className = "calls";
+        for (const {signature, result} of calls) {
+          const item = element("span");
+          item.append(element("code", signature), " → " + result);
+          list.append(item);
+        }
+        page.append(list);
+      }
       appendBody(page, section.body, file);
     }
     page.append(link("↑ " + title, "#manual/" + file));
@@ -144,12 +156,9 @@ async function load() {
       }
       if (group.childElementCount > 1) entries.append(group);
     }
-    // Point a function-name lookup directly at the explanation, using the
-    // signature table itself so the search index cannot drift from the guide.
     if (term && (!topic.value || topic.value === "Functions")) {
       const file = "functions/README.md";
-      const signatures = reference[file].text.split("\n").filter(line =>
-        line.startsWith("| [`") && line.slice(4).startsWith(term));
+      const signatures = functions.filter(f => f.signature.startsWith(term)).map(f => f.row);
       if (signatures.length) {
         const result = element("article");
         result.className = "signatures";

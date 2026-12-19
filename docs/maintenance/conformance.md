@@ -49,7 +49,7 @@
 | [07 函数](../spec/functions.md#调用约定)、[函数库](../functions/README.md)、[集合比较](../spec/values.md#集合比较) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../cli/tests/handbook.rs)、[数组](../../tests/arrays.rs)、[函数](../../tests/functions.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
 | [08 错误](../spec/diagnostics.md#失败阶段) | 32 | [调用与诊断](../../tests/syntax/diagnostics.rs) | 分开检查语法树、静态调用、输入绑定和求值，保留字节范围 |
 | [09 限制](../spec/diagnostics.md#资源限制) | 9.4、19 | [边界](../../tests/quality.rs)、[状态与捕获](../../tests/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
-| [10 宿主](../spec/functions.md#核心和注册表)、[标准环境](../functions/environment.md) | 10、14、30 | [标准环境](../../tests/standard.rs)、[会话](../../tests/session.rs)、[字节输入](../../tests/session_fields.rs) | 注册与覆盖、重绑与回滚、空列名、只读输入 |
+| [10 宿主](../spec/functions.md#核心和注册表)、[表格与会话](../spec/rows.md)、[标准环境](../functions/environment.md) | 10、14、30 | [标准环境](../../tests/standard.rs)、[会话](../../tests/session.rs)、[字节输入](../../tests/session_fields.rs) | 注册与覆盖、重绑与回滚、空列名、只读输入 |
 
 ## 已确认的语法边界
 

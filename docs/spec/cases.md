@@ -163,7 +163,7 @@
 
 ## 07 函数
 
-[数值](../functions/numbers.md) · [文本](../functions/text.md#文本参数的类型) · [数组与序列](../functions/collections.md) · [关联列表](values.md#关联列表) · [集合比较](values.md#集合比较) · [高阶函数](../functions/higher-order.md#实参和回调何时执行) · [格式模板](../functions/fmt.md#格式模板) · [正则](../functions/regex.md) · [编码](../functions/text.md#编码和摘要) · [日期](../functions/datetime.md)
+[数值](../functions/numbers.md) · [文本](../functions/text.md#文本参数的类型) · [截取与拼接](../functions/sequences.md) · [数组操作](../functions/collections.md) · [关联列表](values.md#关联列表) · [集合比较](values.md#集合比较) · [高阶函数](../functions/higher-order.md#实参和回调何时执行) · [格式模板](../functions/fmt.md#格式模板) · [正则](../functions/regex.md) · [编码](../functions/text.md#编码和摘要) · [日期](../functions/datetime.md)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -252,7 +252,7 @@
 
 ## 10 宿主与扩展
 
-[注册表](functions.md#核心和注册表) · [标准环境](../functions/environment.md) · [会话](evaluation.md#会话) · [有宿主输入和回调的专项测试](../../tests/conformance/hosts.rs)
+[注册表](functions.md#核心和注册表) · [标准环境](../functions/environment.md) · [表格输入](rows.md#表格输入) · [会话](rows.md#会话) · [有宿主输入和回调的专项测试](../../tests/conformance/hosts.rs)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |

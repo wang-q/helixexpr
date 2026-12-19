@@ -65,7 +65,7 @@ $ hxe -E '[pow(2,10),exp(0),ln(1),log10(100),sin_deg(90),cos(0),tan(0)]'
 | `[NaN,2]` | 2 | `NaN` | `NaN` | `NaN` |
 | `[x=>1,2]` | 2 | `Type` | `Type` | 均为 2 |
 
-`count` 统计[所有元素](collections.md#取值和组合)。`sum`、`mean`、`min` 和 `max` 都跳过空值，遇到 NaN 会得到 NaN，仍须检查其余元素的类型。
+`count` 统计[所有元素](sequences.md#lencount-和-char_len)。`sum`、`mean`、`min` 和 `max` 都跳过空值，遇到 NaN 会得到 NaN，仍须检查其余元素的类型。
 只统计有限值可写 `@values | filter(x=>is_finite(@x)) | mean()`。
 
 对一组数字同时计算个数、总和、均值、最小值和最大值，得到 `[5, 20, 4.0, 1, 9]`。把 5 换成 `null`，看看哪一项还会把它计入个数。[试算](https://wang-q.github.io/helixexpr/#stats)

@@ -31,12 +31,12 @@ $ hxe -E 'len("中文") + 1'
 | --- | --- | --- |
 | `Syntax` | `@01`、`1 +` 或末尾多了分号 | 列号写 `@1`，列名为 01 时写 `@"01"`。补齐[表达式](spec/syntax.md#多步计算和注释) |
 | `UnknownName` | `unknown()`、缺少列名或读不到变量 | 查[函数名](functions/README.md)和[作用域](spec/evaluation.md#引入绑定)。Rust 默认没有[标准环境](host/functions.md#注册标准环境) |
-| `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](spec/evaluation.md#跨行变量)保存计数 |
+| `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](spec/rows.md#跨行变量)保存计数 |
 | `Arity` | `substr("a")` 少了起点，或管道已传入一个参数 | 按[签名](functions/README.md#内置函数)核对个数，计入[管道传值](spec/functions.md#管道) |
-| `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](functions/collections.md#取值和组合) |
-| `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](spec/values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](functions/collections.md#concat) |
+| `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](functions/collections.md#itemnth-和-replace_nth) |
+| `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](spec/values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](functions/sequences.md#concat) |
 | `Domain` | `range(0,3,0)` 的步长为零，或日期与格式不符 | 改用[非零步长](functions/collections.md#范围生成)，核对[时间格式](functions/datetime.md#从文本读出时刻) |
-| `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](functions/numbers.md#int-和-float)，编号可从[原行](cli/recipes.md#保留编号开头的零)取回 |
+| `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](functions/numbers.md#int-和-float)，编号可从[原行](examples/fields.md#保留编号开头的零)取回 |
 | `Limit` | 表达式嵌套过深、生成的数组过长或保留了太多状态 | 缩小输入，再查[深度和容量](spec/diagnostics.md#资源限制)。检查能否[把连续加法改成求和](#把连续加法改成求和) |
 | `Io` | `print` 或 `eprint` 的输出通道写入失败 | 检查接收端，再确认[结果文件和退出码](cli/output.md#结果文件和退出码) |
 
@@ -107,11 +107,11 @@ $ hxe -E 'sum(range(1,101))'
 
 ## 能运行但结果不对
 
-- `001` 变成了 `1`。按列读取会推断类型，用[原始字段](cli/recipes.md#保留编号开头的零)保留前导零。
-- 用 `default` 补缺失值时，零也被替换了。改用 [is_null 和 if](cli/recipes.md#只填空字段保留零)。
+- `001` 变成了 `1`。按列读取会推断类型，用[原始字段](examples/fields.md#保留编号开头的零)保留前导零。
+- 用 `default` 补缺失值时，零也被替换了。改用 [is_null 和 if](examples/fields.md#只填空字段保留零)。
 - 除以零没有报错。`10 / 0` 得到 `Inf`，`0 / 0` 得到 `NaN`。只接受有限数时用 [is_finite](spec/values.md#非有限浮点数)。
 - 多了一层数组。要把每次映射得到的数组合成一层，用 [flat_map](functions/higher-order.md#flat_map)。要把数组写入 TSV 的一列，先[转成文本](cli/output.md#输出文本和各模式)。
 - 把网页示例粘到 hxe 以后读不到 `@value`。用 [`-r` 提供记录](TUTORIAL.md#每次只读一个位置)，[`// rows:`](examples/playground.md#模拟逐行输入) 在 hxe 中只起注释作用。
 - 管道传了两行却只执行一次。在命令末尾[显式指定 stdin](cli/input.md#命令参数与输入)。
-- 输出里看不到第二行，累计却包含了它。对照[两种累计写法](cli/recipes.md#只累计达标行)，检查条件放在什么位置。
+- 输出里看不到第二行，累计却包含了它。对照[两种累计写法](examples/totals.md#只累计达标行)，检查条件放在什么位置。
 - 之前能用的脚本算出了不同的结果。先对照[迁移指南](MIGRATION.md#改写表达式)检查连续加号、管道和参数引用。

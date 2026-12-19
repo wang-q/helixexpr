@@ -33,7 +33,7 @@
 
 | 语言 | 输入中的记录 | 筛选并取出价格 |
 | --- | --- | --- |
-| [HelixExpr](../functions/higher-order.md#关联列表的映射与归约) | `@rows` 中每行是关联列表 | `@rows \| filter(r => @r:price >= 2500) \| map(r => @r:price)` |
+| [HelixExpr](../examples/totals.md#按记录的字段筛选) | `@rows` 中每行是关联列表 | `@rows \| filter(r => @r:price >= 2500) \| map(r => @r:price)` |
 | [CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#macros) | `rows` 中每行是映射 | `rows.filter(r, r.price >= 2500).map(r, r.price)` |
 | [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#comprehensions) | `rows` 中每行是字典 | `[r["price"] for r in rows if r["price"] >= 2500]` |
 | [Luau](https://luau.org/syntax/#generalized-iteration) | `rows` 中每行是表 | `local out = {}; for _, r in rows do if r.price >= 2500 then table.insert(out, r.price) end end; return out` |
@@ -211,7 +211,7 @@ total
 8480
 ```
 
-[在浏览器逐行运行](https://wang-q.github.io/helixexpr/#running-prices)能看到三个返回值 `[2880,null,8480]`。第二行已经把累计值更新到 4880。hxe 在[会话提交](../spec/evaluation.md#会话)后才跳过空结果。
+[在浏览器逐行运行](https://wang-q.github.io/helixexpr/#running-prices)能看到三个返回值 `[2880,null,8480]`。第二行已经把累计值更新到 4880。hxe 在[会话提交](../spec/rows.md#会话)后才跳过空结果。
 如果需求改为只累计达标价格，就把累加式里的 `@price` 换成 `if(@price >= 2500, @price, 0)`，最后一次得到 6480。
 
 Perl 的 `-n` 提供行循环。下面跳过表头，先更新变量，再决定是否打印。第三列在 `@F` 中的下标是 2。两行输出为 2880 和 8480。

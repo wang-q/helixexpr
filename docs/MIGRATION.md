@@ -90,18 +90,18 @@ HelixLang 路径中的相对坐标、引号内的字面文本和原版 tva 中�
 旧脚本若要把负数当零，可写 `max(0,round(@n))`。分组大小至少为 1。
 `range` 保留浮点参数，步长须有限且非零。旧脚本需要整数序列时先对各参数调用 `round`。
 
-对文本使用 [take 和 drop](functions/collections.md#take-和-drop) 时，计数单位从字节改成了 Unicode 标量。
+对文本使用 [take 和 drop](functions/sequences.md#take-和-drop) 时，计数单位从字节改成了 Unicode 标量。
 `take(null,2)` 在两个命令行入口都得到 `"nu"`。TVA 内部的数组版对空值返回空值，公开入口却把 `null` 交给了文本版。
-[`replace_nth`](functions/collections.md#修改和组合数组) 越界报 `Bounds`，TVA 旧实现报类型错误。
+[`replace_nth`](functions/collections.md#itemnth-和-replace_nth) 越界报 `Bounds`，TVA 旧实现报类型错误。
 
 ### 数组与文本
 
 | 要检查的操作 | 影响和改写方法 |
 | --- | --- |
-| 计数和截取 | `len("中文")` 从 6 变为 2。[`substr`](functions/text.md#substr) 的负起点从末尾倒数，负长度从末尾排除相应数量的字符。[`truncate`](functions/text.md#truncate) 的后缀长于上限时仍完整保留。三者都按 Unicode 标量计数 |
+| 计数和截取 | `len("中文")` 从 6 变为 2。[`substr`](functions/sequences.md#substr) 的负起点从末尾倒数，负长度从末尾排除相应数量的字符。[`truncate`](functions/sequences.md#truncate) 的后缀长于上限时仍完整保留。三者都按 Unicode 标量计数 |
 | 拆分和拼接 | `split("中文","")` 得 `["中","文"]`，TVA 在首尾各多一个空字符串。文本拼接 `concat(123,[])` 报 `Type`，可写 `concat(123,str([]))` |
 | 查找和去重 | TVA 的 `unique` 和数组版 `contains` 按显示文本比较。现在区分数字与文本，整数和浮点数按数值比较，数组逐层比较。例如 `unique([1,"1",1.0])` 从 `[1]` 变成 `[1,"1"]` |
-| 取首尾 | 空数组取首尾得到 `null`，见[数组操作](functions/collections.md#数组操作) |
+| 取首尾 | 空数组取首尾得到 `null`，见[首尾元素](functions/collections.md#first-和-last) |
 | 比较和排序 | 文本比较沿用 `lt`、`le`、`gt`、`ge`，`"apple" < "banana"` 在两边都报错。混合类型[排序](functions/higher-order.md#稳定排序)统一按 TVA 的 `sort_by` 规则，`sort(["10",2,"1"])` 得 `[2,"1","10"]`。排序键必须可比较，同键保留原顺序 |
 
 ### 类型判断
@@ -122,7 +122,7 @@ HelixLang 路径中的相对坐标、引号内的字面文本和原版 tva 中�
 | 解析时间时忽略数字偏移量 | 换算到 UTC，同一时刻可能跨日 | 按原始日期分组时先保留日期字段，见[日期时间](functions/datetime.md#日期时间) |
 
 例如第一列编号为 `007` 时，旧版的 `fmt("%(@1)")` 和 `fmt("%(@0)")` 都取到原文 `007`。
-现在 `@1` 读到整数 7，`@0` 读到整行。下例分别演示直接取值、补足三位和[保留原始位数](cli/recipes.md#保留编号开头的零)。
+现在 `@1` 读到整数 7，`@0` 读到整行。下例分别演示直接取值、补足三位和[保留原始位数](examples/fields.md#保留编号开头的零)。
 
 ```console
 $ hxe -r 007,3 -r 0007,4 -E '[fmt("%(@1)"),fmt("%(@1:03)"),first(split(@0,"\t"))]'
@@ -240,7 +240,7 @@ HelixExpr `f7c7ea4` 及此前的记录写法按下表迁移。设计理由见[�
 
 1. 运行 `hxe -c 脚本文件` 检查[语法和参数个数](cli/input.md#位置脚本与静态检查)。再用一条记录验证列名，补一条含空字段的记录检查备用值。
 2. 核对表达式的值和类型。整数和浮点数写到终端时可能相同，用 `type` 区分。嵌套数组和文本编号用 `str` 查看。
-3. 核对实际写出的列名、顺序、前导零和行数。脚本有累计值时，加入一行不输出的数据，再检查[下一行的结果](cli/recipes.md#只累计达标行)。
+3. 核对实际写出的列名、顺序、前导零和行数。脚本有累计值时，加入一行不输出的数据，再检查[下一行的结果](examples/totals.md#只累计达标行)。
 4. 用一条错误记录检查脚本在哪一行停止，并核对[退出码、标准错误和已写出的结果](cli/output.md#结果文件和退出码)。
 
 ### 第 32 项的诊断对照

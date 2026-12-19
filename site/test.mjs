@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import {evaluate} from "./engine.mjs";
 import {examples} from "./examples.mjs";
 import {highlights} from "./highlight.mjs";
-import {indexManual, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
+import {indexFunctions, indexManual, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
 
 const wasm = await WebAssembly.compile(await readFile(process.argv[2]));
 const colors = source => Array.from(highlights(source), token => [token.kind, token.text]);
@@ -111,8 +111,13 @@ for (const {name, section} of [...catalog, ...examples]) {
   assert.ok(destinations.has(section), name + " links to " + section);
 }
 for (const [source, section] of [
-  ['concat(1,2,3)', "functions/collections.md#concat"],
-  ['split("1,2,3", ",")', "functions/text.md#split"],
+  ['concat(1,2,3)', "functions/sequences.md#concat"],
+  ['split("1,2,3", ",")', "functions/sequences.md#split"],
+  ['item([1, 2, 3], 1)', "functions/collections.md#itemnth-和-replace_nth"],
+  ['slice([10,20,30],-3,-1)', "functions/sequences.md#slice"],
+  ['substr("abcdef",-3)', "functions/sequences.md#substr"],
+  ['len("中文")', "functions/sequences.md#lencount-和-char_len"],
+  ['zip([1,2],[3])', "functions/collections.md#zip"],
   ['sin(0)', "functions/numbers.md#三角函数"],
   ['3 as @x; @x * 2', "spec/evaluation.md#引入绑定"],
   ['(x => @x * 2) as @f; 3 | @f()', "spec/functions.md#lambda-参数"],
@@ -124,7 +129,12 @@ for (const [source, section] of [
 }
 assert.equal(catalog.find(e => e.id === "order").section, "spec/values.md#固定键和动态键");
 assert.equal(catalog.find(e => e.id === "demo-rows").section, "examples/playground.md#模拟逐行输入");
-assert.equal(catalog.find(e => e.id === "price-stages").section, "cli/recipes.md#一次处理一个数组");
+assert.equal(catalog.find(e => e.id === "clean-fields").section, "examples/fields.md#区分缺列空字段和缺失标记");
+assert.equal(catalog.find(e => e.id === "slice-or-length").section, "functions/sequences.md#位置与数量");
+assert.equal(catalog.find(e => e.id === "total").section, "examples/totals.md#查看每一步的结果");
+assert.equal(catalog.find(e => e.id === "price-filter").section, "examples/totals.md#按记录的字段筛选");
+assert.equal(catalog.find(e => e.id === "order-summary").section, "examples/grouping.md#一次汇总数量和金额");
+assert.equal(catalog.find(e => e.id === "price-stages").section, "examples/totals.md#一次处理一个数组");
 assert.equal(catalog.find(e => e.id === "countdown").section, "spec/diagnostics.md#深度");
 assert.equal(chapters.get("TUTORIAL.md").topic, "Start here");
 assert.deepEqual([...chapters.keys()].slice(0, 2), ["README.md", "TUTORIAL.md"]);
@@ -145,10 +155,25 @@ assert.equal(manualLink(chapters, "examples/README.md", "../TUTORIAL.md#第一�
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
   ["README.md#查写法", "README.md#查写法和规则"],
+  ["cli/recipes.md", "examples/README.md#表格处理实例"],
+  ["cli/recipes.md#保留编号开头的零", "examples/fields.md#保留编号开头的零"],
+  ["cli/recipes.md#返回值和下一行的初值", "examples/totals.md#返回值和下一行的初值"],
+  ["cli/recipes.md#与-gnu-parallel-一起使用", "cli/input.md#与-gnu-parallel-一起使用"],
+  ["spec/evaluation.md#表格输入", "spec/rows.md#表格输入"],
+  ["spec/evaluation.md#会话", "spec/rows.md#会话"],
+  ["spec/04-bindings.md#表格输入", "spec/rows.md#表格输入"],
+  ["expr/variables.md#表格输入", "spec/rows.md#表格输入"],
+  ["language/variables.md#跨行变量", "spec/rows.md#跨行变量"],
+  ["functions/collections.md#取值和组合", "functions/collections.md#数组操作"],
+  ["functions/collections.md#用分隔符拼接", "functions/sequences.md#join"],
+  ["functions/text.md#substr", "functions/sequences.md#substr"],
+  ["expr/text.md#split", "functions/sequences.md#split"],
+  ["expr/collections.md#位置与数量", "functions/sequences.md#位置与数量"],
+  ["spec/functions.md#位置与数量", "functions/sequences.md#位置与数量"],
   ["LANGUAGE.md", "TUTORIAL.md"],
   ["language/README.md#第一条表达式", "TUTORIAL.md#第一条表达式"],
-  ["language/evaluation.md", "cli/recipes.md#一次处理一个数组"],
-  ["language/evaluation.md#字段什么时候变成值", "spec/evaluation.md#字段什么时候变成值"],
+  ["language/evaluation.md", "examples/totals.md#一次处理一个数组"],
+  ["language/evaluation.md#字段什么时候变成值", "spec/rows.md#字段什么时候变成值"],
   ["language/values.md#文本和转义", "spec/syntax.md#文本"],
   ["language/values.md#值和字段", "cli/output.md#数组和输出字段"],
   ["functions/text.md#把值转成文本", "spec/values.md#文本表示"],
@@ -156,7 +181,7 @@ for (const [bookmark, target] of [
   ["language/variables.md#两个分支共用一个结果", "spec/evaluation.md#两个分支共用一个结果"],
   ["language/operators.md#比较运算", "spec/values.md#比较"],
   ["language/calls.md#管道调用", "spec/functions.md#管道"],
-  ["language/lambda.md#跨行保存闭包", "spec/evaluation.md#跨行保存闭包"],
+  ["language/lambda.md#跨行保存闭包", "spec/rows.md#跨行保存闭包"],
   ["language/associations.md#按固定键读取字段", "spec/values.md#固定键和动态键"],
   ["spec/evaluation.md#闭包", "spec/functions.md#闭包"],
   ["spec/functions.md#格式模板", "functions/fmt.md#格式模板"],
@@ -168,7 +193,7 @@ for (const [bookmark, target] of [
   ["EXAMPLES.md#模拟逐行输入", "examples/playground.md#模拟逐行输入"],
   ["HOST.md#语法树和解析缓存", "host/programs.md#语法树和解析缓存"],
   ["expr/collections.md#关联列表", "spec/values.md#关联列表"],
-  ["expr/higher-order.md#关联列表的映射与归约", "functions/higher-order.md#关联列表的映射与归约"],
+  ["expr/higher-order.md#关联列表的映射与归约", "examples/grouping.md#关联列表的映射与归约"],
   ["expr/functions.md#时钟版本和进程信息", "functions/environment.md#时钟版本和进程信息"],
   ["expr/text.md#替换模板", "functions/regex.md#替换模板"],
   ["expr/functions.md#正则表达式", "functions/regex.md#正则表达式"],
@@ -181,8 +206,8 @@ for (const [bookmark, target] of [
   ["expr/operators.md#取余", "spec/values.md#算术"],
   ["language/operators.md#管道和分组", "spec/syntax.md#管道和绑定"],
   ["expr/operators.md#" + encodeURIComponent("管道和分组"), "spec/syntax.md#管道和绑定"],
-  ["language/calls.md#表达式元素与求值", "cli/recipes.md#一次处理一个数组"],
-  ["expr/syntax.md#表达式元素与求值", "cli/recipes.md#一次处理一个数组"],
+  ["language/calls.md#表达式元素与求值", "examples/totals.md#一次处理一个数组"],
+  ["expr/syntax.md#表达式元素与求值", "examples/totals.md#一次处理一个数组"],
   ["SPEC.md#如何判定一致", "spec/README.md#如何判定一致"],
   ["spec/01-lexical.md#文本", "spec/syntax.md#文本"],
   ["spec/02-grammar.md", "spec/syntax.md#程序"],
@@ -194,7 +219,7 @@ for (const [bookmark, target] of [
   ["spec/07-functions.md#集合比较", "spec/values.md#集合比较"],
   ["spec/08-errors.md#位置", "spec/diagnostics.md#位置"],
   ["spec/09-limits.md#可观察行为", "spec/diagnostics.md#资源限制"],
-  ["spec/10-extensions.md#会话", "spec/evaluation.md#会话"],
+  ["spec/10-extensions.md#会话", "spec/rows.md#会话"],
   ["spec/10-extensions.md#嵌入-hxs", "design/hosts.md#嵌入-hxs"],
   ["spec/02-grammar.md#核验用例", "spec/cases.md#02-文法"],
   ["spec/10-extensions.md#" + encodeURIComponent("核验用例"), "spec/cases.md#10-宿主与扩展"],
@@ -204,7 +229,7 @@ for (const [bookmark, target] of [
   ["expr/functions.md#类型判断", "spec/values.md#类型判断"],
   ["expr/functions.md#高阶函数", "functions/higher-order.md#高阶函数"],
   ["expr/syntax.md#用匿名函数递归", "spec/functions.md#用匿名函数递归"],
-  ["expr/fmt.md#与-gnu-parallel-一起使用", "cli/recipes.md#与-gnu-parallel-一起使用"],
+  ["expr/fmt.md#与-gnu-parallel-一起使用", "cli/input.md#与-gnu-parallel-一起使用"],
   ["expr/text.md#日期时间", "functions/datetime.md#日期时间"],
   ["expr/functions.md#日期时间", "functions/datetime.md#日期时间"],
   ["expr/syntax.md#输出与错误", "TROUBLESHOOTING.md#输出与错误"],
@@ -223,6 +248,18 @@ for (const [bookmark, target] of [
   assert.ok(destinations.has(target));
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
+const functions = indexFunctions(chapters);
+assert.equal(functions.length, 93);
+assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
+assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
+  .map(f => [f.signature, f.result]), [["substr(s, start, length?)", "文本"]]);
+for (const {signature, section} of functions) {
+  assert.ok(destinations.has(section), signature + " → " + section);
+  const {sections} = chapters.get(section.split("#")[0]);
+  const rule = sections.find(s => s.id === section);
+  const name = signature.split("(")[0];
+  assert.match(rule.title + "\n" + rule.body, new RegExp("\\b" + name + "\\b"), signature + " → " + section);
+}
 const expected = JSON.parse(await readFile(new URL("./expected.json", import.meta.url), "utf8"));
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");

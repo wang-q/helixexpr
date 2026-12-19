@@ -14,7 +14,7 @@
 map(path => regex_extract(@path, "^sample-([0-9]+)[.]tsv$", 1))
 ```
 
-三个正则函数都使用 Rust `regex` 的 Unicode 文本模式。只查找或替换固定文本时，也可以直接用 [contains 和 replace](text.md#starts_withends_with-和-replace)。
+三个正则函数都使用 Rust `regex` 的 Unicode 文本模式。只查找或替换固定文本时，也可以直接用 [contains](sequences.md#contains) 和 [replace](text.md#starts_withends_with-和-replace)。
 
 | 目的 | 表达式 | 结果 |
 | --- | --- | --- |

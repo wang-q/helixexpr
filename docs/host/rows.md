@@ -7,7 +7,7 @@
 
 ## 表格输入
 
-单行求值时，可以按[列号或列名](../spec/evaluation.md#表格输入)读取字段。
+单行求值时，可以按[列号或列名](../spec/rows.md#表格输入)读取字段。
 没有表头时，`eval_row("@1", &["010"], None)` 得到整数 10。
 提供表头后，`eval_row("@price*2", &["010"], Some(&["price"]))` 得到整数 20。
 
@@ -28,7 +28,7 @@ fn main() {
 ```
 
 两次调用分别返回 `["010",20]` 和 `["15",30]`。`@0` 保留原字段的拼写，`@price` 读到的是整数。
-`eval_row` 只转换用到的列，规则与 `Value::parse_field` 相同。参见[字段转换的时机和顺序](../spec/evaluation.md#字段什么时候变成值)。
+`eval_row` 只转换用到的列，规则与 `Value::parse_field` 相同。参见[字段转换的时机和顺序](../spec/rows.md#字段什么时候变成值)。
 要保留前导零，也可以把编号作为 `Value::Text` 传给 `eval`。
 
 已有类型明确的值时，用 `bind_row(headers, extra)` 绑定表格，调用 `eval` 时先传入第 0 项原始行文本，
@@ -68,11 +68,11 @@ fn main() {
 在浏览器中运行[首行基准示例](https://wang-q.github.io/helixexpr/#row-baseline)，可以看到后续记录怎样使用第一行保存的值。
 
 上面的 `Session::new` 用空切片表示不提供初值。如果初值参数是 `&[("__sum", Int(100))]`，第一行累计到 110，判断结果变为真，`reset` 也会恢复到 100。
-传给 `new` 和 `get` 的名字都省略 `@`。[会话的提交规则](../spec/evaluation.md#会话)规定哪些名字可以保存、何时补初值和更新状态。
+传给 `new` 和 `get` 的名字都省略 `@`。[会话的提交规则](../spec/rows.md#会话)规定哪些名字可以保存、何时补初值和更新状态。
 普通 `bind` 和 `bind_row` 不启用会话，也不会为 `default(@__sum,0)` 自动提供 `__sum`。
 
 字段已定型时，用 `Session::eval` 依次传入整行原文、按表头排列的值、行号和文件名。`eval_with` 还可接收宿主回调。
-行号和文件名分别传给 `@__index` 和 `@__file`。表头里有同名列时，以 `@"__index"` 读取原始列，详见[查找顺序](../spec/evaluation.md#名字空间)。
+行号和文件名分别传给 `@__index` 和 `@__file`。表头里有同名列时，以 `@"__index"` 读取原始列，详见[查找顺序](../spec/rows.md#列名和会话变量重名时)。
 
 无数据行时，宿主可用 `Session::eval_once_with` 将 `@0` 置为空文本、`@__index` 和 `@__file` 置为 `null`，并按顶层绑定目标补初值。
 
@@ -86,6 +86,6 @@ fn main() {
 
 `Session::eval_fields` 接受按列分开的字节切片、全局行号和文件名。`eval_fields_with` 另外接受宿主回调。
 字段数必须等于绑定宽度。想避免解码整行时，按列取值并省去 `@0`。转换失败时仍可用 `get` 读取上次提交的值。
-哪些字段需要解码、何时报 `Type` 或 `Overflow`，见[字段转换](../spec/evaluation.md#字段什么时候变成值)。
+哪些字段需要解码、何时报 `Type` 或 `Overflow`，见[字段转换](../spec/rows.md#字段什么时候变成值)。
 
 输入含非法 UTF-8 时，hxe 先按[字段转换规则](../cli/input.md#字段转换)替换，再交给上述严格接口。

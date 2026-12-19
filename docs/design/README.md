@@ -95,7 +95,7 @@ Rust 求值器在超过[运行时深度限制](../spec/diagnostics.md#深度)时
 TVA 在 2026 年 3 月 2 日的 `9800e65` 中把与 GNU Parallel 共用命令行写进了 `docs/syntax-design.md`。
 Parallel 在运行命令前替换 `{}`。例如 `parallel -q hxe -E 'type({})' -r {} ::: 7`
 把表达式改成了 `type(7)`，单引号不能阻止这一步。语言本身的常用写法应当避开这些替换串。
-[与 GNU Parallel 一起使用](../cli/recipes.md#与-gnu-parallel-一起使用)另说明文本和模板的处理。
+[与 GNU Parallel 一起使用](../cli/input.md#与-gnu-parallel-一起使用)另说明文本和模板的处理。
 
 HelixLang 的 `11db9c7` 用一行数据保存同一图元的名称、数值和颜色，按字段读取，避免排序后各列错位。
 后来 `0d40b2e` 在共享表达式原型里加入记录字面量，独立仓库的首个提交 `7a57f68` 沿用此实现。

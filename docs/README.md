@@ -7,7 +7,7 @@ HelixExpr 用一段表达式把输入数据转换成一个值。可以在浏览�
 ## 开始使用
 
 - 写第一段表达式，从[计算一段距离](TUTORIAL.md#第一条表达式)开始，逐步学会[筛选](TUTORIAL.md#只留下达标的距离)和[生成标签](TUTORIAL.md#组合成一段文本)。
-- 处理 TSV 文件，先[构建 hxe，试用五种输出模式](cli/README.md)，再练习[保留编号、填补空字段、按条件累计](cli/recipes.md)。
+- 处理 TSV 文件，先[构建 hxe，试用五种输出模式](cli/README.md)，再练习[清理字段](examples/fields.md)、[按条件累计](examples/totals.md#只累计达标行)或[分组汇总](examples/grouping.md)。
 - 在 Rust 中从[一次绑定，多次求值](host/README.md)开始，按需学习[复用程序](host/programs.md)、[逐行求值](host/rows.md)或[注册函数](host/functions.md)。
 - 更新已有脚本时，按来源查[迁移 TVA 命令和表达式](MIGRATION.md)或[早期 HelixExpr 的语法和求值变化](MIGRATION.md#早期版本的语法和求值变化)。
 
@@ -15,9 +15,9 @@ HelixExpr 用一段表达式把输入数据转换成一个值。可以在浏览�
 
 | 要查什么 | 从哪里开始 |
 | --- | --- |
-| [语言规范与示例](spec/README.md) | [运算符优先级](spec/syntax.md#分组规则)、[类型与转换](spec/values.md)、[变量和跨行状态](spec/evaluation.md)、[管道与闭包](spec/functions.md)、[错误与限制](spec/diagnostics.md) |
+| [语言规范与示例](spec/README.md) | [运算符优先级](spec/syntax.md#分组规则)、[类型与转换](spec/values.md)、[变量与短路](spec/evaluation.md)、[列与跨行状态](spec/rows.md)、[管道与闭包](spec/functions.md)、[错误与限制](spec/diagnostics.md) |
 | [函数库](functions/README.md) | [按用途选函数](functions/README.md#按用途查函数)，按名字查[内置函数](functions/README.md#内置函数)和[标准环境](functions/README.md#标准环境)的签名、行为和例子 |
-| [示例库](examples/README.md) | [在网页里模拟逐行输入](examples/playground.md#模拟逐行输入)、[按切工分组求和](examples/grouping.md)或改一道 [Rosetta Code 编程题](examples/rosetta.md) |
+| [示例库](examples/README.md) | [表格处理实例](examples/README.md#表格处理实例)、[用浏览器模拟逐行输入](examples/playground.md#模拟逐行输入)、[Rosetta Code 编程题](examples/rosetta.md) |
 | [hxe 参数](cli/options.md) | [输入](cli/input.md)讲表头和多文件处理，[输出](cli/output.md)讲结果列、写文件和退出码 |
 
 ## 结果不符合预期时

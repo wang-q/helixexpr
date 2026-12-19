@@ -1,0 +1,162 @@
+# 文本与数组的长度、截取和拼接
+
+[函数索引](README.md) · [取长度](#长度和空值) · [查找](#contains) · [截取](#位置与数量) · [拆分和拼接](#拆分和拼接) · [数组操作](collections.md) · [文本处理](text.md)
+
+从第二项取到第四项，数组写 `slice(@xs,1,4)`，文本写 `substr(@s,1,3)`。数组用结束位置，文本用长度。
+只需要开头或末尾的一段时，两种输入都可以用 [`take` 和 `drop`](#take-和-drop)。
+本章的标量指文本、整数、浮点数、布尔值和日期时间。标量按[文本表示](../spec/values.md#文本表示)转换，函数不能隐式转成文本。
+
+## 长度和空值
+
+### len、count 和 char_len
+
+`len` 既能数数组元素，也能数文本字符。只接受数组时用 `count`，只接受文本时用 `char_len`。
+数组只数最外层的元素，`null` 也占一项。文本按 Unicode 标量计数，组合字符和表情可能占多项。
+
+| 输入 | `len` | `count` | `char_len` |
+| --- | --- | --- | --- |
+| `[1,null]` | 2 | 2 | `Type` |
+| `"中文"` | 2 | `Type` | 2 |
+| `123` | 3 | `Type` | `Type` |
+| `null` | 0 | `Type` | `Type` |
+
+对其他标量，`len` 计算转换后文本的长度。函数值报 `Type`。
+`char_len("👩‍💻")` 得 3，两个图形字符之间的零宽连接符也占一个位置。按空白分词计数见 [`wordcount`](text.md#wordcount)。
+
+### is_empty
+
+只对 `null`、`""` 和 `[]` 返回真。`0`、`false` 和 `[null]` 都返回假，函数值报 `Type`。
+只想知道某个值是否为 `null` 时，用 [`is_null`](../spec/values.md#类型判断)。
+
+```console
+$ hxe -E '[len(null),len("中😀"),count([null,2]),char_len("中😀"),len(123),is_empty(0)]'
+0	2	2	2	3	false
+```
+
+## contains
+
+首参为数组时，按[集合比较](../spec/values.md#集合比较)找元素。数值 `1` 和 `1.0` 视为同一个值，文本 `"1"` 不匹配它们。
+首参为标量或 `null` 时，按字面查找子串。原文和子串都允许标量或 `null`，其中 `null` 写成四个字符 `null`。
+空子串总能匹配，所以 `contains("","")` 为真。任一实参为函数或内含函数时报 `Type`。
+
+```console
+$ hxe -E '[contains("abc", "b"),contains([1],1.0),contains([1],"1"),contains("null",null)]'
+true	true	false	true
+```
+
+`contains([null],"null")` 得 `false`。检测前缀或后缀见 [`starts_with` 和 `ends_with`](text.md#starts_withends_with-和-replace)。
+
+## 位置与数量
+
+位置从 0 开始。设 `n` 为数组元素数或文本的 Unicode 标量数，负位置 `i` 先换成 `n+i`。
+起点、终点、长度、[数组下标](collections.md#itemnth-和-replace_nth)和[组长](collections.md#grouped)只接受数值。
+小数向零截断，非有限数报 `Domain`，超出有符号 64 位整数范围报 `Overflow`，数字文本报 `Type`。
+
+把下面前两项的第三个参数从 3 改成 2，观察各自还剩几项。后两项从同一个位置切开文本。[试算](https://wang-q.github.io/helixexpr/#slice-or-length)
+
+```helixexpr
+[slice([1,2,3,4,5],1,3), substr("abcde",1,3),
+ take("abcde",-2), drop("abcde",-2)]
+```
+
+| 函数 | 怎样确定区间 | 上例结果 |
+| --- | --- | --- |
+| [`slice`](#slice) | 从位置 1 到位置 3 之前 | `[2,3]` |
+| [`substr`](#substr) | 从位置 1 起取 3 个字符 | `"bcd"` |
+| [`take`](#take-和-drop) | 取倒数第二个字符之前的部分 | `"abc"` |
+| [`drop`](#take-和-drop) | 从倒数第二个字符取到末尾 | `"de"` |
+
+### slice
+
+`slice` 的第三个参数是**不包含在结果里的终点**。例如 `slice([1,2,3,4,5],1,3)` 只取下标 1 和 2。省略终点就取到末尾。
+两个位置都按[位置规则](#位置与数量)换算，再分别限制到 `[0,n]`。终点不大于起点时得到空数组。首参是 `null` 时返回 `null`。
+
+`slice([10,20,30],-8,2)` 得 `[10,20]`，`slice([10,20,30],1)` 得 `[20,30]`。
+只取一项时，[`item` 或 `nth`](collections.md#itemnth-和-replace_nth) 直接返回元素。截取文本时用 [`substr`](#substr)。
+
+### substr
+
+`substr` 的首参须为文本，第三个参数表示**长度**。`substr("a中😀b",1,2)` 从下标 1 起取两个字符，得 `"中😀"`。
+要在[数组](#slice)中取同样的两个位置，终点应写成 3。
+起点和长度按[位置规则](#位置与数量)向零截断。例如 `substr("abc",1.9,1.9)` 得 `"b"`。
+
+- 省略长度时取到末尾。`substr("abcdef",-3)` 得 `"def"`。
+- 非负长度从换算后的起点开始算，最后才取与原文重合的区间。`substr("abc",-4,2)` 的起点为 −1，终点为 1，得到 `"a"`。
+- 负长度指定终点 `n+长度`。`substr("abcdef",1,-2)` 得 `"bcd"`。长度为零、区间反向或没有重合部分时返回空文本。
+
+### take 和 drop
+
+`take` 取切分点之前的部分，`drop` 取从切分点开始的部分。第二个参数给出切分点，[负位置](#位置与数量)从末尾倒数。
+切分点超出范围时移到最近的一端。首参为数组时返回数组，标量按文本截取，空值当成文本 `"null"`。
+
+```console
+$ hxe -E '[take("abcdef",-2),drop("abcdef",-2),take([1,2],8),drop([1,2],8)]'
+abcd	ef	[1,2]	[]
+$ hxe -E '[len("中文"),is_empty([]),contains([1],1.0),take("abcdef",-2),drop("abcdef",-2)]'
+2	true	true	abcd	ef
+```
+
+### truncate
+
+`truncate("hello world",5)` 得 `"he..."`。原文必须为文本，长度按[位置规则](#位置与数量)向零截断后为负时报 `Bounds`。
+只有原文超长时才添加后缀，默认用 `...`，第三个参数可以指定其他文本。长度包含后缀，后缀放不下时只返回完整后缀，所以 `truncate("abc",2)` 仍得到三个点。
+
+```console
+$ hxe -E '[char_len("👩‍💻"),substr("a中😀b",1,2),truncate("hello world",5)]'
+3	中😀	he...
+$ hxe -E '[take(null,2),drop(null,2),truncate("中文示例",3,"…"),truncate("abc",2)]'
+nu	ll	中文…	...
+```
+
+## 拆分和拼接
+
+把文本变成数组用 `split`。把数组变成文本用 `join`。直接拼接多个数组或标量用 `concat`。
+
+### split
+
+把逗号分隔的三项拆开，翻转顺序，再用连字符拼回文本，得到 `"3-2-1"`。[试算](https://wang-q.github.io/helixexpr/#parts)
+
+```helixexpr
+split("1,2,3", ",") | reverse() | join("-")
+```
+
+| 写法 | 结果 |
+| --- | --- |
+| `split("a,,b,", ",")` | `["a","","b",""]`，相邻分隔符和末尾的空项都保留 |
+| `split("中😀", "")` | `["中","😀"]`，按 Unicode 标量拆开，两端不补空项，`split("","")` 得 `[]` |
+
+`split` 要求原文和分隔符都是文本，从左向右按字面匹配，匹配区间不重叠。`split("aaa","aa")` 得 `["","a"]`，
+`split("a.b.",".")` 得 `["a","b",""]`。空文本用非空分隔符拆分得到 `[""]`。
+
+文本中的 NUL（U+0000）参与匹配和计数。匹配时不做 Unicode 规范化。
+例如预组字符 é 与字母 e 后接组合重音符 U+0301 无法互相匹配。后者用空分隔符拆分得到两个元素。
+
+```console
+$ hxe -E 'split("a,,b,",",") | join("/")'
+a//b/
+```
+
+### join
+
+`join` 把数组中的标量转成文本，用文本分隔符连接。`join([1,true,"x"],"-")` 得 `"1-true-x"`。空数组没有元素，`join([],",")` 得空文本。
+`null` 元素写成空文本，分隔符保留空字段的位置。`join([1,null,3],",")` 得 `"1,,3"`，
+`join([null,null],"-")` 得 `"-"`。整个数组为 `null` 时返回 `null`。
+
+拼接嵌套数组时，先把每项[转成文本](../spec/values.md#文本表示)。
+`[[1,2],[3]] | map(x=>str(@x)) | join(";")` 得 `"[1,2];[3]"`。
+
+### concat
+
+`concat` 的首参为数组时连接各数组，跳过 `null`。首参为标量或 `null` 时按文本拼接，
+例如 `concat("count: ",42)` 得 `"count: 42"`。混用数组和非空标量报 `Type`。
+`concat([1],null)` 得 `[1]`。`concat(null,[2])` 选定文本拼接后，数组不能隐式转成文本，报 `Type`。
+
+`concat([1],[2])` 得数组 `[1,2]`。要在文本中拼入数组，先[转成文本](../spec/values.md#文本表示)。
+文本版 `concat` 遇到 `null` 时写入空文本，`concat("a",null)` 得 `"a"`，`concat("a","null")` 得 `"anull"`。
+
+```console
+$ hxe -E 'concat([1,2],null,[3])'
+1	2	3
+$ hxe -E '[join([1,null,3],","),concat("a",null),concat([1],null),concat("x=",str([1,2]))]'
+1,,3	a	[1]	x=[1,2]
+```

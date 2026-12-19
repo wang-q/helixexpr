@@ -1,16 +1,29 @@
-# HelixExpr 在线示例
+# HelixExpr 示例库
 
-[文档目录](../README.md) · [语言入门](../TUTORIAL.md) · [单行速查](quick.md) · [快速示例](playground.md#快速示例) · [模拟逐行输入](playground.md#模拟逐行输入)
+[文档目录](../README.md) · [表格处理实例](#表格处理实例) · [按任务选示例](#按任务选示例) · [单行速查](quick.md) · [浏览器用法](playground.md)
 
-左栏打开讲解和完整源码，右栏在浏览器里运行同一段程序。第一次使用可以从[六个入门练习](#入门练习)开始。想看几个函数怎样配合，试试[按切工汇总价格](grouping.md)或[九道编程题](rosetta.md)。
+第一次写表达式，可以跟着[六步入门](../TUTORIAL.md)练习。手头已有数据时，从下面的例子里选一个改成自己的输入。
+想练习递归、筛法或词频统计，见[九道编程题](rosetta.md)。
+
+## 表格处理实例
+
+每篇都给出样例数据和结果。带 `$ hxe` 的命令可以在[终端](../cli/README.md#运行第一条命令)执行，点“试算”可以在浏览器里改动数组或[模拟逐行输入](playground.md#模拟逐行输入)。
+
+| 要做什么 | 直接看例子 |
+| --- | --- |
+| [清理字段并计算比例](fields.md) | [保留前导零](fields.md#保留编号开头的零)、[填空时保留零](fields.md#只填空字段保留零)、[处理缺列和 NA](fields.md#区分缺列空字段和缺失标记)、[算得分率](fields.md#计算比例和筛选原行) |
+| [筛选、累计和相邻行差值](totals.md) | [数组和逐行输入](totals.md#一次处理一个数组)、[只累计达标行](totals.md#只累计达标行)、[看每一步的累计值](totals.md#查看每一步的结果)、[求相邻行的差](totals.md#计算相邻两行的差) |
+| [按键分组、排序和汇总](grouping.md) | [收集同名项](grouping.md#取出所有同名项)、[分组求和](grouping.md#按键分组求和)、[累计某一组](grouping.md#在文件中逐行累计)、[按订单金额排序](grouping.md#关联列表的映射与归约)、[同时合计数量和金额](grouping.md#一次汇总数量和金额) |
+
+用多个文件做输入时，另见[换文件时的列顺序和累计值](../cli/input.md#顺序执行与多文件)和 [GNU Parallel](../cli/input.md#与-gnu-parallel-一起使用)。
+
+## 按任务选示例
+
+左栏打开讲解和完整源码，右栏在浏览器里运行同一段程序。可以从[快速示例](playground.md#快速示例)开始，也可以在[在线示例库](https://wang-q.github.io/helixexpr/library.html)搜索函数名或表达式。
 
 [入门练习](#入门练习) · [值和类型](#值和类型) · [名字和函数](#名字和函数) · [运算符和条件](#运算符和条件) · [调用和管道](#调用和管道)
 
 [数值与统计](#数值与统计) · [文本与时间](#文本与时间) · [格式化](#格式化) · [数组和排序](#数组和排序) · [表格与环境](#表格与环境) · [Rosetta Code](#rosetta-code)
-
-## 按任务选示例
-
-要核对一条表达式的类型和结果，查[单行速查](quick.md)。也可以打开[在线示例库](https://wang-q.github.io/helixexpr/library.html)搜索函数名或表达式。
 
 ### 入门练习
 
@@ -74,7 +87,8 @@
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
 | [清理首尾空白并统一大小写](../functions/text.md#trimupper-和-lower) | [Clean a name](https://wang-q.github.io/helixexpr/#tidy) |
-| [拆开文本、倒序、重新拼接](../functions/text.md#split) | [Split and join](https://wang-q.github.io/helixexpr/#parts) |
+| [对照数组的终点和文本的长度](../functions/sequences.md#位置与数量) | [Slice or length](https://wang-q.github.io/helixexpr/#slice-or-length) |
+| [拆开文本、倒序、重新拼接](../functions/sequences.md#split) | [Split and join](https://wang-q.github.io/helixexpr/#parts) |
 | [从文件名提取带前导零的编号](../functions/regex.md#正则表达式) | [Extract sample identifiers](https://wang-q.github.io/helixexpr/#sample-ids) |
 | [解码、核对编码并计算摘要](../functions/text.md#编码和摘要) | [Decode and check text](https://wang-q.github.io/helixexpr/#decode) |
 | [把带不同偏移量的时间换算到 UTC](../functions/datetime.md#日期时间) | [Normalize timestamps](https://wang-q.github.io/helixexpr/#utc) |
@@ -93,22 +107,24 @@
 | --- | --- |
 | [生成升序和降序数组](../functions/collections.md#范围生成) | [Range steps](https://wang-q.github.io/helixexpr/#step) |
 | [逐项平方](../functions/higher-order.md#map) | [Squares](https://wang-q.github.io/helixexpr/#squares) |
-| [按价格筛选一组记录](../functions/higher-order.md#filter-和-filter_index) | [Filter prices](https://wang-q.github.io/helixexpr/#price-filter) |
+| [按价格筛选一组记录](totals.md#按记录的字段筛选) | [Filter prices](https://wang-q.github.io/helixexpr/#price-filter) |
 | [按绝对值排序，保留正负号](../functions/higher-order.md#稳定排序) | [Sort by magnitude](https://wang-q.github.io/helixexpr/#abs) |
 | [按文本长度排序](../functions/higher-order.md#稳定排序) | [Sort by length](https://wang-q.github.io/helixexpr/#length) |
-| [用数组的前缀计算每一步累计值](../functions/higher-order.md#reduce) | [Running total](https://wang-q.github.io/helixexpr/#total) |
+| [用数组的前缀计算每一步累计值](totals.md#查看每一步的结果) | [Running total](https://wang-q.github.io/helixexpr/#total) |
 | [取出同一切工的所有价格](grouping.md#取出所有同名项) | [Collect matching prices](https://wang-q.github.io/helixexpr/#matching-prices) |
 | [按切工分组求和](grouping.md#按键分组求和) | [Totals by cut](https://wang-q.github.io/helixexpr/#totals-by-cut) |
+| [一次汇总订单数量和金额](grouping.md#一次汇总数量和金额) | [Summarize orders](https://wang-q.github.io/helixexpr/#order-summary) |
 
 ### 表格与环境
 
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
 | [查看原行、字段值和行号](playground.md#模拟逐行输入) | [Inspect demo rows](https://wang-q.github.io/helixexpr/#demo-rows) |
+| [清理缺列、空字段和 NA，保留编号](fields.md#区分缺列空字段和缺失标记) | [Clean fields](https://wang-q.github.io/helixexpr/#clean-fields) |
 | [在浏览器里试算 hxe 的筛选条件](../cli/README.md#filter-保留原行) | [Filter diamonds](https://wang-q.github.io/helixexpr/#diamonds) |
-| [比较保留空位、筛掉元素和求和](../cli/recipes.md#一次处理一个数组) | [Mark, filter and sum](https://wang-q.github.io/helixexpr/#price-stages) |
-| [观察未显示的记录怎样参与累计](../cli/recipes.md#返回值和下一行的初值) | [Running prices](https://wang-q.github.io/helixexpr/#running-prices) |
-| [用第一行保存的闭包计算后续偏移量](../spec/evaluation.md#跨行保存闭包) | [Row baseline](https://wang-q.github.io/helixexpr/#row-baseline) |
+| [比较保留空位、筛掉元素和求和](totals.md#一次处理一个数组) | [Mark, filter and sum](https://wang-q.github.io/helixexpr/#price-stages) |
+| [观察未显示的记录怎样参与累计](totals.md#返回值和下一行的初值) | [Running prices](https://wang-q.github.io/helixexpr/#running-prices) |
+| [用第一行保存的闭包计算后续偏移量](../spec/rows.md#跨行保存闭包) | [Row baseline](https://wang-q.github.io/helixexpr/#row-baseline) |
 | [确认浏览器中可以读到哪些信息](../functions/environment.md#时钟版本和进程信息) | [Environment](https://wang-q.github.io/helixexpr/#environment) |
 | [区分标准输出、标准错误和表达式结果](../functions/environment.md#输出和返回值) | [Output channels](https://wang-q.github.io/helixexpr/#output-channels) |
 

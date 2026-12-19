@@ -177,7 +177,7 @@ $ hxe -E 'fmt("(%[1]) [%{2:+}]", "score",42)'
 (score) [+42]
 ```
 
-在 Shell 中组合多个程序时，另见[与 GNU Parallel 一起使用](../cli/recipes.md#与-gnu-parallel-一起使用)。
+在 Shell 中组合多个程序时，另见[与 GNU Parallel 一起使用](../cli/input.md#与-gnu-parallel-一起使用)。
 
 ## 与 Rust 格式化对照
 

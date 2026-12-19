@@ -30,9 +30,9 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 
 Use the [documentation index](docs/README.md) or read the [online manual](https://wang-q.github.io/helixexpr/library.html#manual).
 
-- [Work through six examples](docs/TUTORIAL.md) and [see how arrays and rows are evaluated](docs/cli/recipes.md#一次处理一个数组).
+- [Work through six examples](docs/TUTORIAL.md) and [see how arrays and rows are evaluated](docs/examples/totals.md#一次处理一个数组).
 - [Look up a function](docs/functions/README.md), [find a CLI option](docs/cli/options.md) or [troubleshoot a script](docs/TROUBLESHOOTING.md).
-- [Process a TSV file with hxe](docs/cli/README.md) or try [common table tasks](docs/cli/recipes.md).
+- [Process a TSV file with hxe](docs/cli/README.md) or try [common table tasks](docs/examples/README.md#表格处理实例).
 - [Embed the engine in Rust](docs/host/README.md), [evaluate rows](docs/host/rows.md) or [register a function](docs/host/functions.md).
 - [Look up language rules and worked examples](docs/spec/README.md) or [migrate a tva script](docs/MIGRATION.md).
 

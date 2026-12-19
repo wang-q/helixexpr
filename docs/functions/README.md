@@ -6,15 +6,16 @@
 
 ## 按用途查函数
 
-- 先[判断类型](../spec/values.md#类型判断)，再决定怎样[处理空字段](../spec/evaluation.md#字段什么时候变成值)或[选择备用值](../spec/evaluation.md#选择备用值)。
-- [转换数字、取整和统计](numbers.md)，检查[无穷和 NaN](../spec/values.md#非有限浮点数)。
-- 对文本或数组[计算长度、查找、切分](collections.md#通用函数)，或[用分隔符拼接](collections.md#用分隔符拼接)。
-- [清理文本](text.md#文本处理)，用[正则表达式](regex.md#正则表达式)提取内容，再[格式化成标签](fmt.md)。
-- [编解码或计算摘要](text.md#编码和摘要)。
-- [解析、比较和显示日期时间](datetime.md)，或[读取当前时间](datetime.md#读取当前时间)。
-- [生成序列](collections.md#范围生成)，从数组中[按位置取值](collections.md#数组操作)，从关联列表中[按键取值](../spec/values.md#关联列表)。
-- 对数组[映射、筛选、排序和归约](higher-order.md#高阶函数)，为每项[编写回调](../spec/functions.md#lambda-参数)。
-- [读取进程信息](environment.md#时钟版本和进程信息)，或[输出中间值](environment.md#输出和返回值)。
+| 我想做什么 | 查阅位置 |
+| --- | --- |
+| 认出空值，决定要不要填补 | [类型判断](../spec/values.md#类型判断)、[空字段](../spec/rows.md#字段什么时候变成值)、[选择备用值](../spec/evaluation.md#选择备用值) |
+| 转换数字、取整或汇总 | [数值函数](numbers.md)、[统计时怎样处理空值](numbers.md#数值与缺省值)、[无穷和 NaN](../spec/values.md#非有限浮点数) |
+| 测量、查找或截取文本和数组 | [长度和空值](sequences.md#长度和空值)、[查子串或数组成员](sequences.md#contains)、[按终点或长度截取](sequences.md#位置与数量) |
+| 清理文本、提取内容或生成标签 | [大小写与替换](text.md#文本处理)、[正则表达式](regex.md#正则表达式)、[拆分和拼接](sequences.md#拆分和拼接)、[格式化](fmt.md)、[编码和摘要](text.md#编码和摘要) |
+| 计算日期和时间 | [解析、比较与显示](datetime.md)、[读取当前时间](datetime.md#读取当前时间) |
+| 生成数组，取一项或合并多组数据 | [生成序列](collections.md#范围生成)、[按下标取值](collections.md#数组操作)、[按键取值](../spec/values.md#关联列表)、[组合和分组](collections.md#修改和组合数组) |
+| 对每一项使用同一个函数 | [映射、筛选和归约](higher-order.md#高阶函数)、[稳定排序](higher-order.md#稳定排序)、[编写回调](../spec/functions.md#lambda-参数) |
+| 查看运行环境或中间结果 | [读取进程信息](environment.md#时钟版本和进程信息)、[打印并返回一个值](environment.md#输出和返回值) |
 
 ## 内置函数
 
@@ -28,28 +29,28 @@
 | [`assoc(xs, key)`](../spec/values.md#关联列表) | 数组或空值 | 第一对匹配的 `[键,值]`，缺键返回 `null` |
 | [`base64(s)`](text.md#编码和摘要) | 文本 | 将 UTF-8 编码成 Base64 |
 | [`ceil(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向上取整 |
-| [`char_len(s)`](text.md#char_len-和-wordcount) | 整数 | 文本的 Unicode 标量数 |
-| [`concat(x, ...)`](collections.md#concat) | 文本或数组 | 按首参选择文本拼接或数组连接 |
-| [`contains(x, part)`](collections.md#lenis_empty-和-contains) | 布尔 | 检查子串或数组成员 |
+| [`char_len(s)`](sequences.md#lencount-和-char_len) | 整数 | 文本的 Unicode 标量数 |
+| [`concat(x, ...)`](sequences.md#concat) | 文本或数组 | 按首参拼接文本或连接数组 |
+| [`contains(x, part)`](sequences.md#contains) | 布尔 | 检查子串或数组成员 |
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
-| [`count(xs)`](collections.md#取值和组合) | 整数 | 元素总数，`null` 元素也计入 |
+| [`count(xs)`](sequences.md#lencount-和-char_len) | 整数 | 元素总数，`null` 元素也计入 |
 | [`default(value, fallback)`](../spec/evaluation.md#条件选择与短路) | 值 | 按真假选择原值或备用值，两个实参都求值 |
-| [`drop(x, n)`](collections.md#take-和-drop) | 文本或数组 | 取切分点及其后的部分 |
+| [`drop(x, n)`](sequences.md#take-和-drop) | 文本或数组 | 从切分点取到末尾，负数从末尾倒数 |
 | [`ends_with(s, suffix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查后缀 |
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |
 | [`filter(xs, predicate)`](higher-order.md#filter-和-filter_index) | 数组 | 保留满足条件的原元素 |
 | [`filter_index(xs, predicate)`](higher-order.md#filter-和-filter_index) | 数组 | 返回这些元素从 0 开始的下标 |
-| [`first(xs)`](collections.md#取值和组合) | 值 | 第一项，空数组返回 `null` |
+| [`first(xs)`](collections.md#first-和-last) | 值 | 第一项，空数组返回 `null` |
 | [`flat_map(xs, f)`](higher-order.md#flat_map) | 数组 | 映射后展开一层 |
-| [`flatten(xs)`](collections.md#修改和组合数组) | 数组 | 展开一层嵌套数组 |
+| [`flatten(xs)`](collections.md#flatten-和-reverse) | 数组 | 展开一层嵌套数组 |
 | [`float(x)`](numbers.md#int-和-float) | 浮点 | 转为双精度数 |
 | [`floor(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向下取整 |
 | [`fmt(template, ...)`](fmt.md#格式化) | 文本 | 把参数或绑定值填入模板 |
-| [`grouped(xs, size)`](collections.md#修改和组合数组) | 数组 | 按组长切分，保留最后不足一组的部分 |
+| [`grouped(xs, size)`](collections.md#grouped) | 数组 | 按组长切分，保留最后不足一组的部分 |
 | [`if(condition, yes, no)`](../spec/evaluation.md#条件选择与短路) | 值 | 只求选中一支，三个实参都要写 |
 | [`int(x)`](numbers.md#int-和-float) | 整数 | 向零截断，整数文本保留全部有效位 |
 | [`is_bool(x)`](../spec/values.md#类型判断) | 布尔 | 是否为布尔值 |
-| [`is_empty(x)`](collections.md#lenis_empty-和-contains) | 布尔 | 检查空值、空文本或空数组 |
+| [`is_empty(x)`](sequences.md#is_empty) | 布尔 | 检查空值、空文本或空数组 |
 | [`is_finite(x)`](../spec/values.md#非有限浮点数) | 布尔 | 是否为有限数值 |
 | [`is_float(x)`](../spec/values.md#类型判断) | 布尔 | 是否为浮点数 |
 | [`is_inf(x)`](../spec/values.md#非有限浮点数) | 布尔 | 是否为正无穷或负无穷 |
@@ -59,10 +60,10 @@
 | [`is_null(x)`](../spec/values.md#类型判断) | 布尔 | 是否为空值 |
 | [`is_numeric(x)`](../spec/values.md#类型判断) | 布尔 | 是否为整数或浮点数 |
 | [`is_string(x)`](../spec/values.md#类型判断) | 布尔 | 是否为文本 |
-| [`item(xs, index)`](collections.md#取值和组合) | 值 | 取一项，越界报 `Bounds` |
-| [`join(xs, separator)`](collections.md#用分隔符拼接) | 文本 | 在相邻项之间插入分隔符 |
-| [`last(xs)`](collections.md#取值和组合) | 值 | 最后一项，空数组返回 `null` |
-| [`len(x)`](collections.md#lenis_empty-和-contains) | 整数 | 文本的 Unicode 标量数或数组的元素数 |
+| [`item(xs, index)`](collections.md#itemnth-和-replace_nth) | 值 | 取一项，越界报 `Bounds` |
+| [`join(xs, separator)`](sequences.md#join) | 文本 | 在相邻项之间插入分隔符 |
+| [`last(xs)`](collections.md#first-和-last) | 值 | 最后一项，空数组返回 `null` |
+| [`len(x)`](sequences.md#lencount-和-char_len) | 整数 | 数组计元素，标量按文本计字符，空值为 0 |
 | [`ln(x)`](numbers.md#幂和对数) | 浮点 | 自然对数 |
 | [`log10(x)`](numbers.md#幂和对数) | 浮点 | 以 10 为底的对数 |
 | [`lookup(xs, key)`](../spec/values.md#关联列表) | 值 | 第一对匹配的值，缺键返回 `null` |
@@ -72,44 +73,44 @@
 | [`md5(s)`](text.md#编码和摘要) | 文本 | MD5 摘要 |
 | [`mean(xs)`](numbers.md#sum-和-mean) | 浮点或空值 | 算术平均数，空数组得 `null` |
 | [`min(x, ...)`](numbers.md#min-和-max) | 数值或空值 | 选择最小值，允许一维数组 |
-| [`nth(xs, index)`](collections.md#取值和组合) | 值 | 取一项，越界返回 `null` |
+| [`nth(xs, index)`](collections.md#itemnth-和-replace_nth) | 值 | 取一项，越界返回 `null` |
 | [`partition(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 按是否返回布尔值 `true` 分为两组 |
 | [`pow(x, y)`](numbers.md#幂和对数) | 浮点 | 计算 `x` 的 `y` 次方 |
 | [`range(start_or_end, end?, step?)`](collections.md#范围生成) | 数组 | 单参为终点，双参为起点和终点，第三参为步长 |
 | [`reduce(xs, initial, f)`](higher-order.md#reduce) | 值 | 从左向右归约，每次传入累计值和当前项 |
-| [`regex_extract(s, pattern, group?)`](regex.md#正则表达式) | 文本或空值 | 首次匹配的全文或指定捕获组 |
+| [`regex_extract(s, pattern, group?)`](regex.md#捕获组和空结果) | 文本或空值 | 首次匹配的全文或指定捕获组 |
 | [`regex_match(s, pattern)`](regex.md#正则表达式) | 布尔 | 字符串中是否有匹配 |
 | [`regex_replace(s, pattern, replacement)`](regex.md#替换模板) | 文本 | 替换全部匹配，替换文本可引用捕获组 |
 | [`replace(s, from, to)`](text.md#starts_withends_with-和-replace) | 文本 | 替换全部不重叠的匹配 |
-| [`replace_nth(xs, index, value)`](collections.md#修改和组合数组) | 数组 | 生成替换一项后的新数组 |
-| [`reverse(xs)`](collections.md#修改和组合数组) | 数组 | 翻转最外层顺序 |
+| [`replace_nth(xs, index, value)`](collections.md#itemnth-和-replace_nth) | 数组 | 生成替换一项后的新数组 |
+| [`reverse(xs)`](collections.md#flatten-和-reverse) | 数组 | 翻转最外层顺序 |
 | [`round(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 舍入到最近整数，正好居中时远离零 |
 | [`sha256(s)`](text.md#编码和摘要) | 文本 | SHA-256 摘要 |
 | [`sin(x)`](numbers.md#三角函数) | 浮点 | 正弦，输入弧度 |
 | [`sin_deg(x)`](numbers.md#三角函数) | 浮点 | 正弦，输入度数 |
 | [`sin_rad(x)`](numbers.md#三角函数) | 浮点 | 与 `sin` 相同 |
-| [`slice(xs, start, end?)`](collections.md#取值和组合) | 数组 | 从起点取到终点之前 |
+| [`slice(xs, start, end?)`](sequences.md#slice) | 数组 | 从起点取到终点之前 |
 | [`sort(xs)`](higher-order.md#稳定排序) | 数组 | 按元素值稳定排序 |
 | [`sort_by(xs, key)`](higher-order.md#稳定排序) | 数组 | 按计算出的键稳定排序 |
-| [`split(s, separator)`](text.md#split) | 数组 | 按字面分隔符拆分 |
+| [`split(s, separator)`](sequences.md#split) | 数组 | 按字面分隔符拆分 |
 | [`sqrt(x)`](numbers.md#absceilfloorround-和-sqrt) | 浮点 | 平方根，负数得 `NaN` |
 | [`starts_with(s, prefix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查前缀 |
 | [`str(x)`](../spec/values.md#文本表示) | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
 | [`strftime(time, format)`](datetime.md#按指定格式输出) | 文本 | 将时间或 RFC 3339 文本格式化为 UTC 文本 |
 | [`strptime(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按格式解析时间，换算到 UTC |
-| [`substr(s, start, length?)`](text.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
+| [`substr(s, start, length?)`](sequences.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
 | [`sum(xs)`](numbers.md#sum-和-mean) | 数值 | 数组求和，空数组得整数 0 |
-| [`take(x, n)`](collections.md#take-和-drop) | 文本或数组 | 取切分点以前的部分 |
+| [`take(x, n)`](sequences.md#take-和-drop) | 文本或数组 | 取切分点以前的部分，负数从末尾倒数 |
 | [`take_while(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 取满足条件的最长前缀 |
 | [`tan(x)`](numbers.md#三角函数) | 浮点 | 正切，输入弧度 |
 | [`trim(s)`](text.md#trimupper-和-lower) | 文本 | 去掉两端空白 |
-| [`truncate(s, length, suffix?)`](text.md#truncate) | 文本 | 超长时截短，默认后缀 `...` |
+| [`truncate(s, length, suffix?)`](sequences.md#truncate) | 文本 | 超长时截短，默认后缀 `...` |
 | [`type(x)`](../spec/values.md#类型判断) | 文本 | 返回类型名 |
 | [`unbase64(s)`](text.md#编码和摘要) | 文本 | 将 Base64 还原为 UTF-8 文本 |
 | [`unique(xs)`](collections.md#去重和查找) | 数组 | 去重，保留最先出现的一项 |
 | [`upper(s)`](text.md#trimupper-和-lower) | 文本 | 转大写 |
-| [`wordcount(s)`](text.md#char_len-和-wordcount) | 整数 | 按空白分词并计数 |
-| [`zip(xs, ys, ...)`](collections.md#修改和组合数组) | 数组 | 按位置组成多个数组，长度取最短 |
+| [`wordcount(s)`](text.md#wordcount) | 整数 | 按空白分词并计数 |
+| [`zip(xs, ys, ...)`](collections.md#zip) | 数组 | 按位置组成多个数组，长度取最短 |
 
 ## 标准环境
 

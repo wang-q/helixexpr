@@ -35,7 +35,7 @@ hxe -n price,qty -r 12,3 -E 'print("price",@price); @price * @qty' -o total.tsv
 
 ### 数组和输出字段
 
-hxe 把下面第一条命令的四项写成四列。第二条先把 `[4,6]` 用 [join](../functions/collections.md#用分隔符拼接) 拼成一个文本，因此只写一列。
+hxe 把下面第一条命令的四项写成四列。第二条先把 `[4,6]` 用 [join](../functions/sequences.md#join) 拼成一个文本，因此只写一列。
 
 ```console
 $ hxe -E '[1,2,3] as @xs; [first(@xs),last(@xs),item(@xs,1),count(@xs)]'

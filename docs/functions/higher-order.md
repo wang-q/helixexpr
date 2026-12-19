@@ -48,16 +48,7 @@ $ hxe -E '[1,2,3,2] as @xs; [filter(@xs,x=>@x>1),filter_index(@xs,x=>@x>1)]'
 [2,3,2]	[1,2,3]
 ```
 
-把一组价格放在关联列表里，先筛行，再提取每行的价格。门槛设为 2500 时得到 `[2880, 3600]`，改为 4000 会得到空数组。[试算](https://wang-q.github.io/helixexpr/#price-filter)
-
-```helixexpr
-[
-  [["price",2880]],
-  [["price",2000]],
-  [["price",3600]]
-] as @rows;
-@rows | filter(r => @r:price >= 2500) | map(r => @r:price)
-```
+筛选带列名的记录时，可先保留整条记录再取列，见[按价格筛选](../examples/totals.md#按记录的字段筛选)。
 
 ### take_while 和 partition
 
@@ -74,19 +65,15 @@ $ hxe -E '[filter([true,1,false],x=>@x),partition([true,1,false],x=>@x)]'
 ### reduce
 
 `reduce` 从初值开始，从左到右依次把累计值和当前项传给二元函数。下例先算 `18 / 3`，再算 `6 / 2`。
-需要连续处理多行输入时可改用[跨行变量](../spec/evaluation.md#跨行变量)。
+需要连续处理多行输入时可改用[跨行变量](../spec/rows.md#跨行变量)。
 
 ```console
 $ hxe -E 'reduce([3,2],18,(a,b) => @a / @b)'
 3
 ```
 
-手里已经有整个数组，想一次看到所有中间结果时，可以分别对长度为 1、2、3 的前缀求和，得到 `[10,30,60]`。这种写法会重复计算较短的前缀。[试算](https://wang-q.github.io/helixexpr/#total)
-
-```helixexpr
-[10,20,30] as @xs;
-map(range(1,len(@xs)+1), n => sum(slice(@xs,0,@n)))
-```
+`reduce` 只返回最后的累计值。累计值可以包含多个字段，例如[订单的数量和金额](../examples/grouping.md#一次汇总数量和金额)。
+要保留每一个中间结果，见[计算各段的前缀和](../examples/totals.md#查看每一步的结果)。
 
 ## 稳定排序
 
@@ -121,32 +108,7 @@ fig	pear	apple
 要按多列排序，可用数组作键，如 `sort_by(@rows,r=>[@r:chr,@r:start,@r:end])`。
 数组逐项比较，`sort([[1,10],[],[1,2],[1]])` 得 `[[],[1],[1,2],[1,10]]`。
 
-## 关联列表的映射与归约
-
-把每笔订单写成一个[关联列表](../spec/values.md#关联列表)，再把多笔订单放在数组里，每次传给 `map` 的就是一整笔订单。下例先算两笔订单各自的金额，再把金额相加。
-
-```console
-$ hxe -E '[[["price",100],["qty",2]],[["price",50],["qty",3]]] as @orders; map(@orders,r=>@r:price * @r:qty) as @amounts; [@amounts,sum(@amounts)]'
-[200,150]	350
-```
-
-要按金额从小到大列出订单，把同一个乘法交给 [sort_by](#稳定排序)。这里用 `zip` 给每行配上相同的列名。
-金额 150 的订单排在金额 200 的前面，单价和数量仍然配在一起。
-
-```console
-$ hxe -E 'map([[100,2],[50,3]],v=>zip(["price","qty"],@v)) as @orders; sort_by(@orders,r=>@r:price*@r:qty)'
-[["price",50],["qty",3]]	[["price",100],["qty",2]]
-```
-
-如果汇总结果本身也要带键，可以用 [reduce](#reduce)。以下从 `[["n",0]]` 开始，先加 2，再加 3。输入为空数组时，直接得到初值。
-
-```console
-$ hxe -E 'reduce([[["x",2]],[["x",3]]],[["n",0]],(a,r)=>[["n",@a:n+@r:x]]) | str()'
-[["n",5]]
-```
-
-写到 TSV 时，hxe 默认[把最外层的每一项写成一列](../cli/output.md#输出文本和各模式)。要写入一列，可以像最后一条命令那样用 `str`。
-在 Rust 侧按同样的顺序[构造嵌套数组](../host/README.md#传入关联列表)就能保留重名键。
+要保留每项的多个字段并按计算结果排序，见[按订单金额排序和汇总](../examples/grouping.md#关联列表的映射与归约)。
 
 ## 实参和回调何时执行
 

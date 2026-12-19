@@ -31,6 +31,20 @@ export function manualLink(chapters, file, href) {
   return dest.protocol === "https:" ? dest.href : "";
 }
 
+// Use the checked tables for both search results and signatures next to the rules.
+export function indexFunctions(chapters) {
+  const file = "functions/README.md";
+  const entries = [];
+  for (const {body} of chapters.get(file).sections) {
+    const rows = body.matchAll(/^\| \[`(\w+\([^`]*\))`\]\(([^)]+)\) \| ([^|]+) \| .*$/gm);
+    for (const [row, signature, href, result] of rows) {
+      const section = manualLink(chapters, file, href).slice("#manual/".length);
+      entries.push({row, signature, result, section});
+    }
+  }
+  return entries;
+}
+
 // Only look in the successors of the requested chapter. A heading such
 // as 关联列表 also occurs in the quick reference.
 const previous = new Map([
@@ -56,7 +70,8 @@ const previous = new Map([
   ["expr/datetime.md", ["functions/datetime.md"]],
   ["expr/collections.md", ["functions/collections.md", "functions/higher-order.md", "language/associations.md"]],
   ["expr/higher-order.md", ["functions/higher-order.md", "language/associations.md"]],
-  ["expr/fmt.md", ["functions/fmt.md", "cli/recipes.md"]],
+  ["expr/fmt.md", ["functions/fmt.md", "cli/input.md"]],
+  ["cli/recipes.md", ["examples/fields.md", "examples/totals.md", "cli/input.md"]],
 ]);
 
 // Former specification chapters now start at a section. Their identically
@@ -77,6 +92,24 @@ const oldSpec = new Map([
 // Renamed sections take priority over a whole-page move. Entries in
 // previous and oldSpec can still refer to the former handbook paths.
 const moved = new Map([
+  ["spec/evaluation.md#表格输入", "spec/rows.md#表格输入"],
+  ["spec/evaluation.md#字段什么时候变成值", "spec/rows.md#字段什么时候变成值"],
+  ["spec/evaluation.md#会话", "spec/rows.md#会话"],
+  ["spec/evaluation.md#跨行变量", "spec/rows.md#跨行变量"],
+  ["spec/evaluation.md#跨行保存闭包", "spec/rows.md#跨行保存闭包"],
+  ["functions/higher-order.md#关联列表的映射与归约", "examples/grouping.md#关联列表的映射与归约"],
+  ["functions/text.md#split", "functions/sequences.md#split"],
+  ["functions/text.md#substr", "functions/sequences.md#substr"],
+  ["functions/text.md#truncate", "functions/sequences.md#truncate"],
+  ["functions/collections.md#take-和-drop", "functions/sequences.md#take-和-drop"],
+  ["functions/collections.md#concat", "functions/sequences.md#concat"],
+  ["functions/collections.md#位置与数量", "functions/sequences.md#位置与数量"],
+  ["cli/recipes.md", "examples/README.md#表格处理实例"],
+  ["functions/collections.md#用分隔符拼接", "functions/sequences.md#join"],
+  ["functions/collections.md#通用函数", "functions/sequences.md"],
+  ["functions/collections.md#lenis_empty-和-contains", "functions/sequences.md#长度和空值"],
+  ["functions/collections.md#取值和组合", "functions/collections.md#数组操作"],
+  ["functions/text.md#char_len-和-wordcount", "functions/text.md#wordcount"],
   ["README.md#查写法", "README.md#查写法和规则"],
   ["README.md#查规则和设计理由", "README.md#设计与验证"],
   ["README.md#复核实现和历史记录", "README.md#设计与验证"],
@@ -96,10 +129,10 @@ const moved = new Map([
   ["language/values.md#值和字段", "cli/output.md#数组和输出字段"],
   ["language/values.md#文本和转义", "spec/syntax.md#文本"],
   ["language/variables.md", "spec/evaluation.md"],
-  ["language/variables.md#列引用", "spec/evaluation.md#表格输入"],
+  ["language/variables.md#列引用", "spec/rows.md#表格输入"],
   ["language/variables.md#名字和作用域", "spec/evaluation.md#引入绑定"],
-  ["language/evaluation.md", "cli/recipes.md#一次处理一个数组"],
-  ["language/evaluation.md#字段什么时候变成值", "spec/evaluation.md#字段什么时候变成值"],
+  ["language/evaluation.md", "examples/totals.md#一次处理一个数组"],
+  ["language/evaluation.md#字段什么时候变成值", "spec/rows.md#字段什么时候变成值"],
   ["language/evaluation.md#为什么没选中的分支也会报错", "spec/evaluation.md#为什么没选中的分支也会报错"],
   ["language/operators.md", "spec/values.md#算术"],
   ["language/operators.md#运算符优先级", "spec/syntax.md#分组规则"],
@@ -115,13 +148,13 @@ const moved = new Map([
   ["language/calls.md#管道调用", "spec/functions.md#管道"],
   ["language/calls.md#管道和分组", "spec/syntax.md#管道和绑定"],
   ["language/calls.md#多步计算和注释", "spec/syntax.md#多步计算和注释"],
-  ["language/calls.md#表达式元素与求值", "cli/recipes.md#一次处理一个数组"],
+  ["language/calls.md#表达式元素与求值", "examples/totals.md#一次处理一个数组"],
   ["language/lambda.md", "spec/functions.md#lambda-参数"],
   ["language/lambda.md#闭包捕获", "spec/functions.md#闭包"],
-  ["language/lambda.md#跨行保存闭包", "spec/evaluation.md#跨行保存闭包"],
+  ["language/lambda.md#跨行保存闭包", "spec/rows.md#跨行保存闭包"],
   ["language/associations.md", "spec/values.md#关联列表"],
   ["language/associations.md#按固定键读取字段", "spec/values.md#固定键和动态键"],
-  ["language/associations.md#关联列表的映射与归约", "functions/higher-order.md#关联列表的映射与归约"],
+  ["language/associations.md#关联列表的映射与归约", "examples/grouping.md#关联列表的映射与归约"],
   ["spec/evaluation.md#核心和注册表", "spec/functions.md#核心和注册表"],
   ["spec/evaluation.md#管道", "spec/functions.md#管道"],
   ["spec/evaluation.md#闭包", "spec/functions.md#闭包"],
@@ -130,7 +163,7 @@ const moved = new Map([
   ["spec/functions.md#数值函数", "functions/numbers.md"],
   ["spec/functions.md#文本与序列", "functions/text.md#文本参数的类型"],
   ["spec/functions.md#数组与空值", "functions/collections.md#数组与空值"],
-  ["spec/functions.md#位置与数量", "functions/collections.md#位置与数量"],
+  ["spec/functions.md#位置与数量", "functions/sequences.md#位置与数量"],
   ["spec/functions.md#范围", "functions/collections.md#范围生成"],
   ["spec/functions.md#高阶函数", "functions/higher-order.md#实参和回调何时执行"],
   ["spec/functions.md#格式模板", "functions/fmt.md#格式模板"],
@@ -157,6 +190,8 @@ export function resolveChapter(chapters, bookmark) {
       if (redirect) return redirect;
       const current = (moved.get(path) ?? path).split("#")[0];
       const dest = current + "#" + anchor;
+      // The old page may have moved before this section was split off.
+      if (moved.has(dest)) return moved.get(dest);
       if (chapters.get(current)?.sections.some(section => section.id === dest)) return dest;
     }
   }

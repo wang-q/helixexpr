@@ -39,7 +39,7 @@ list	string	float	bool	null	int
 ```
 
 `is_null`、`is_bool`、`is_int`、`is_float`、`is_string` 和 `is_list` 各自只对同名类型返回真。
-`is_numeric` 只对 `int` 和 `float` 返回真，包括无穷和 NaN。`is_finite`、`is_inf`、`is_nan` 分别判断有限数、正负无穷和 NaN。
+`is_numeric` 只对 `int` 和 `float` 返回真，包括[无穷和 NaN](#非有限浮点数)。
 这些判断都不转换输入，对非数值执行数值判断得到假。检查函数值时不执行函数体。
 
 下例先筛掉文本编号，再检查不同的数值。`is_numeric` 会保留非有限数。`now()` 来自 hxe 注册的[标准环境](../functions/environment.md)。
@@ -66,7 +66,7 @@ $ hxe -E '[type(null),type("null"),type("")]'
 null	string	string
 ```
 
-想让空值、空文本和空数组都通过检查，使用 [is_empty](../functions/collections.md#lenis_empty-和-contains)。从表格取值时，参见[空字段和文本 null](evaluation.md#字段什么时候变成值)。
+想让空值、空文本和空数组都通过检查，使用 [is_empty](../functions/sequences.md#is_empty)。从表格取值时，参见[空字段和文本 null](rows.md#字段什么时候变成值)。
 
 ## 真假
 
@@ -85,7 +85,7 @@ null	string	string
 
 ## 输入和数值转换
 
-数值可以来自[源码字面量](syntax.md#数字与正负号)、带类型的输入、[表格字段](evaluation.md#字段什么时候变成值)或[显式转换](../functions/numbers.md#int-和-float)。
+数值可以来自[源码字面量](syntax.md#数字与正负号)、带类型的输入、[表格字段](rows.md#字段什么时候变成值)或[显式转换](../functions/numbers.md#int-和-float)。
 宿主直接提供的值保留类型。以下各行给出同一串字符在不同入口得到的值。
 
 | 字符序列 | 直接写入源码，不加引号 | 作为文本值传入 | 作为表格字段读入 | 对文本调用 `int` |
@@ -103,7 +103,7 @@ $ hxe -E 'split("001,5,12.50",",") as @fields; [first(@fields),int(item(@fields,
 001	62.5
 ```
 
-`item(@fields,1)` 取第二项。若编号先被读成整数，`str(1)` 只能得到 `"1"`。文件输入可[从原行取回编号](../cli/recipes.md#保留编号开头的零)。
+`item(@fields,1)` 取第二项。若编号先被读成整数，`str(1)` 只能得到 `"1"`。文件输入可[从原行取回编号](../examples/fields.md#保留编号开头的零)。
 
 表格字段和接受数字文本的函数使用同一套格式。整段文本须符合格式，不忽略首尾空白。
 
@@ -114,7 +114,7 @@ $ hxe -E 'split("001,5,12.50",",") as @fields; [first(@fields),int(item(@fields,
   `float(".5")` 产生 0.5，单独把 `.5` 写在源码中则不符合数字词法。
 
 要让数字文本参与[算术](#算术)，先做转换。`"2"+1` 报 `Type`，`int("2")+1` 得到整数 3。
-[取整函数](../functions/numbers.md#absceilfloorround-和-sqrt)和[下标与数量](../functions/collections.md#位置与数量)对小数和非有限数有各自的规则。
+[取整函数](../functions/numbers.md#absceilfloorround-和-sqrt)和[下标与数量](../functions/sequences.md#位置与数量)对小数和非有限数有各自的规则。
 
 ```console
 $ hxe -E '[int("-3.8"),float("1.25"),type(1+2.5)]'
@@ -145,7 +145,7 @@ true	16677181699666569	float
   嵌套函数仍写 `<lambda>`。这种显示允许非有限数和函数，不能假定它是 JSON 或可重新解析的源码。
 
 函数和运算符规则中的“标量文本”指文本、整数、浮点数、布尔值和日期时间按上述规则得到的文本。
-空值在[文字比较](#比较)、[序列处理和拼接](../functions/collections.md#通用函数)中各有规定。
+空值在[文字比较](#比较)、[序列处理和拼接](../functions/sequences.md)中各有规定。
 
 例如 `str([["z",null],["a",[1,1.0,"1"]]])` 返回的文本内容为 `[["z",null],["a",[1,1.0,"1"]]]`。
 数字 `1`、浮点数 `1.0` 和文本 `"1"` 在数组中仍能分辨。下面用 `str` 区分函数和内容恰为 `"<lambda>"` 的文本。
@@ -157,7 +157,7 @@ $ hxe -E 'str([["f",x=>1]])'
 [["f",<lambda>]]
 ```
 
-[拼接](../functions/collections.md#concat)或[格式化](../functions/fmt.md#格式说明符)时，要把数组或函数放进文本，先用 `str` 转换。
+[拼接](../functions/sequences.md#concat)或[格式化](../functions/fmt.md#格式说明符)时，要把数组或函数放进文本，先用 `str` 转换。
 例如 `concat("x=",str([1,2]))` 得 `"x=[1,2]"`。直接把数组交给 hxe 时，命令还会[把结果分列](../cli/output.md#数组和输出字段)。
 
 ## 算术
@@ -171,7 +171,7 @@ $ hxe -E '[10+5,10-5,10*5,10/4,10%3]'
 
 分组与结合方向由[文法](syntax.md#分组规则)决定。以下规则应用于已求出的值。
 数值只包括 `int` 和 `float`。表中没有规定的操作数组合报 `Type`，不把布尔、空值或数字文本自动转为数。
-连接文本用 [`concat`](../functions/collections.md#concat) 或 [`fmt`](../functions/fmt.md#格式模板)。
+连接文本用 [`concat`](../functions/sequences.md#concat) 或 [`fmt`](../functions/fmt.md#格式模板)。
 
 | 运算 | 两个整数或一元整数 | 有浮点操作数 |
 | --- | --- | --- |
@@ -195,6 +195,7 @@ $ hxe -E '[10+5,10-5,10*5,10/4,10%3]'
 
 ### 非有限浮点数
 
+`is_finite` 只对整数和有限浮点数返回真，`is_inf` 判断正负无穷，`is_nan` 判断 NaN。三者对非数值都返回假。
 `8/0` 得到无穷 `Inf`，`0/0` 得到 `NaN`。要让结果和原记录一一对应，用 `map` 把非有限值换成 `null`。只关心可用于统计的数值时，用 `filter` 去掉这些项。
 
 ```console
@@ -202,7 +203,7 @@ $ hxe -E '[8/2,8/0,0/0] as @xs; [@xs,map(@xs,x=>if(is_finite(@x),@x,null)),filte
 [4.0,Inf,NaN]	[4.0,null,null]	[4.0]
 ```
 
-要分别标出无穷和 NaN，用 `is_inf` 和 `is_nan`。用 `==` 检查会漏掉 NaN。另见[集合比较](#集合比较)和[统计中的缺省值](../functions/numbers.md#数值与缺省值)。
+检查 NaN 要用 `is_nan`，因为 `NaN == NaN` 为假。另见[集合比较](#集合比较)和[统计中的缺省值](../functions/numbers.md#数值与缺省值)。
 
 ## 比较
 
@@ -333,4 +334,4 @@ Paris	null
 ```
 
 这里的 `@addr` 在两个分支中都可见。要区分缺键与空地址，沿用上面的 `assoc` 写法。
-命中、缺键与格式错误见[函数用例](cases.md#07-函数)。处理多笔订单，见[按金额排序和汇总](../functions/higher-order.md#关联列表的映射与归约)。
+命中、缺键与格式错误见[函数用例](cases.md#07-函数)。处理多笔订单，见[按金额排序和汇总](../examples/grouping.md#关联列表的映射与归约)。
