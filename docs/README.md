@@ -13,7 +13,7 @@ HelixExpr 用一段表达式把输入数据转换成一个值。可以在浏览�
 
 ## 查写法
 
-- [语言手册](language/README.md#按任务查阅)解释[名字与列号](language/variables.md)、[运算符优先级](language/operators.md#运算符优先级)、[管道传参](language/calls.md#管道调用)、[闭包](language/lambda.md)和[按键取值](language/associations.md)。
+- 在[语言手册](language/README.md#按任务查阅)里练习[保留编号和转换数字](language/values.md#类型转换)、[计算相邻两行的差](language/variables.md#跨行变量)、[检查分母](language/operators.md#逻辑运算)、[管道传参](language/calls.md#管道调用)、[用闭包保存首行基准](language/lambda.md#跨行保存闭包)和[按键取值](language/associations.md)。
 - [函数库](functions/README.md#按用途查函数)可以按用途选函数，也可以直接查[内置函数签名](functions/README.md#内置函数)和[标准环境](functions/README.md#标准环境)。
 - [示例库](examples/README.md)把每段程序的讲解和试算链接放在一起。可在网页里[模拟逐行输入](examples/playground.md#模拟逐行输入)、[按切工分组求和](examples/grouping.md)或改一道 [Rosetta Code 编程题](examples/rosetta.md)。
 - [hxe 参数](cli/options.md)列出开关和缩写。[输入](cli/input.md)讲表头和多文件处理，[输出](cli/output.md)讲结果列、写文件和退出码。
@@ -25,7 +25,7 @@ HelixExpr 用一段表达式把输入数据转换成一个值。可以在浏览�
 
 ## 查规则和设计理由
 
-[语言规范](spec/README.md)定义[语法](spec/syntax.md)、[值与运算](spec/values.md)、[绑定与求值](spec/evaluation.md)、[函数](spec/functions.md)和[错误与限制](spec/diagnostics.md)。可用[核验用例](spec/cases.md)逐条检查行为。
+[语言规范](spec/README.md)定义[语法和优先级](spec/syntax.md#分组规则)、[值与运算](spec/values.md)、[名字查找与求值顺序](spec/evaluation.md)、[函数](spec/functions.md)和[错误与限制](spec/diagnostics.md)。可用[核验用例](spec/cases.md)逐条检查行为。
 [设计原则](design/README.md)解释[终止性](design/README.md#计算能力与终止性)、[数值精度](design/README.md#共享语义按数据精度设计)、[宿主分工](design/hosts.md)和[命令行约定](design/cli.md)。[语言对照](design/comparison.md)按任务组织。
 
 ## 复核实现和历史记录

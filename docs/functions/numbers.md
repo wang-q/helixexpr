@@ -2,7 +2,7 @@
 
 [函数索引](README.md) · [取整](#absceilfloorround-和-sqrt) · [统计](#数值与缺省值) · [非有限数](../language/operators.md#非有限浮点数)
 
-加、减、乘、除和[取余](../language/operators.md#取余)要求数值。要计算 `"3.25" * 2`，先把文本转为浮点数，写 `float("3.25") * 2`。
+[加、减、乘、除和取余](../spec/values.md#算术)要求数值。要计算 `"3.25" * 2`，先把文本转为浮点数，写 `float("3.25") * 2`。
 本页的转换、取整和数学函数都传递 `null`。对数组求和或求均值时，`null` 元素会被跳过。
 
 ## int 和 float

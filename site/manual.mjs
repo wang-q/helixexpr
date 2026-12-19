@@ -77,6 +77,11 @@ const oldSpec = new Map([
 
 const movedSections = new Map([
   ["LANGUAGE.md#从-tva-迁移", "MIGRATION.md#改写表达式"],
+  ["language/values.md#布尔值与匿名函数", "spec/values.md#真假"],
+  ["language/operators.md#乘方与负号", "spec/syntax.md#乘方和前缀"],
+  ["language/operators.md#取余", "spec/values.md#算术"],
+  ["language/operators.md#管道和分组", "language/calls.md#管道和分组"],
+  ["language/calls.md#表达式元素与求值", "language/evaluation.md"],
   ["spec/04-bindings.md#模板与跨次求值", "spec/evaluation.md#模板引用"],
   ["spec/07-functions.md#关联列表", "spec/values.md#关联列表"],
   ["spec/07-functions.md#集合比较", "spec/values.md#集合比较"],
@@ -100,6 +105,8 @@ export function resolveChapter(chapters, bookmark) {
   if (anchor) {
     for (const path of paths) {
       const dest = path + "#" + anchor;
+      // Some sections moved again after expr/ was split into handbooks.
+      if (movedSections.has(dest)) return movedSections.get(dest);
       if (chapters.get(path).sections.some(section => section.id === dest)) return dest;
     }
   }

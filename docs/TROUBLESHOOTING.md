@@ -37,7 +37,7 @@ $ hxe -E 'len("中文") + 1'
 | `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](language/values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](functions/collections.md#concat) |
 | `Domain` | `range(0,3,0)` 的步长为零，或日期与格式不符 | 改用[非零步长](functions/collections.md#范围生成)，核对[时间格式](functions/datetime.md#从文本读出时刻) |
 | `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](functions/numbers.md#int-和-float)，编号可从[原行](cli/recipes.md#保留编号开头的零)取回 |
-| `Limit` | 表达式嵌套过深、生成的数组过长或保留了太多状态 | 缩小输入，再查[深度和容量](spec/diagnostics.md#资源限制)。连续加法可以改用 [sum](language/calls.md#表达式元素与求值) |
+| `Limit` | 表达式嵌套过深、生成的数组过长或保留了太多状态 | 缩小输入，再查[深度和容量](spec/diagnostics.md#资源限制)。检查能否[把连续加法改成求和](#把连续加法改成求和) |
 | `Io` | `print` 或 `eprint` 的输出通道写入失败 | 检查接收端，再确认[结果文件和退出码](cli/output.md#结果文件和退出码) |
 
 ## 找到管道中出错的一步
@@ -91,6 +91,19 @@ string	null
 
 `is_numeric` 也接受 `NaN` 和无穷。只允许有限数时改用 [`is_finite`](language/operators.md#非有限浮点数)。
 命令提前停止后，检查[退出码和已写出的内容](cli/output.md#结果文件和退出码)。
+
+## 把连续加法改成求和
+
+如果把从 1 到 100 的整数依次用 `+` 连成一条表达式，解析时会报 `Limit`。每多写一个加号，前面的结果就多嵌套一层，详见[深度计量](spec/diagnostics.md#深度)。
+要算 1 到 100 的和，可以用 `range` 生成一组数，把它们一次交给 `sum`。右端点 101 不在结果里。
+
+```console
+$ hxe -E 'sum(range(1,101))'
+5050
+```
+
+已经有数组时直接用 `sum(@xs)`。若包含空值、浮点数，或中间结果可能越界，先核对[求和规则](functions/numbers.md#sum-和-mean)。
+例如 `sum` 跳过空值，普通加法遇到 `null` 会报 `Type`。
 
 ## 能运行但结果不对
 

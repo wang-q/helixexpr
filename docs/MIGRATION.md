@@ -106,7 +106,7 @@ HelixLang 路径中的相对坐标、引号内的字面文本和原版 tva 中�
 
 ### 类型判断
 
-`type` 和七个类型判断函数沿用 tva 对共同值类型的命名和判据。另有 `is_finite`、`is_inf`、`is_nan` 检查数值的有限性，见[类型判断](language/values.md#类型判断)。
+`type` 和七个类型判断函数沿用 tva 对共同值类型的命名和判据。另有 `is_finite`、`is_inf`、`is_nan` 检查数值的有限性，见[类型判断](spec/values.md#值的集合)。
 关联列表的类型名为 `"list"`。日期时间的类型名为 `"datetime"`。Lambda 可绑定、调用、捕获和返回，也可存入数组。
 
 ### 数值、模板和文本处理
@@ -114,7 +114,7 @@ HelixLang 路径中的相对坐标、引号内的字面文本和原版 tva 中�
 | 旧脚本用法 | 现在的结果 | 需要核对什么 |
 | --- | --- | --- |
 | `2**3` 输出 8，类型为浮点 | 仍输出 8，类型为整数 | 需要浮点结果时用 [pow](functions/numbers.md#幂和对数)。除乘方外，整数结果越界报 `Overflow` |
-| `9007199254740993 > 9007199254740992.0` 为假 | 为真 | [大整数比较](language/operators.md#比较运算)保留低位，复查筛选边界 |
+| `9007199254740993 > 9007199254740992.0` 为假 | 为真 | [大整数比较](spec/values.md#比较)保留低位，复查筛选边界 |
 | `1/0` 和 `1%0` 使计算停止 | 分别得到 `Inf` 和 `NaN` | 先检查除数，或用 [is_finite](language/operators.md#非有限浮点数) 检查结果 |
 | `min([1,2],5)` 得 5 | 展开一层数组后得到 1 | [四个聚合函数](functions/numbers.md#数值与缺省值)都跳过空值，只有 `min`、`max` 还跳过函数 |
 | 模板里的 `%(0)` 取第一个参数 | 报 `Bounds` | 改成 `%(1)`。整数补零写 `%(:05)`，浮点左对齐写 `%(:<5.2)`，见[格式说明符](functions/fmt.md#格式说明符) |
@@ -137,7 +137,7 @@ $ hxe -r 007,3 -r 0007,4 -E '[fmt("%(@1)"),fmt("%(@1:03)"),first(split(@0,"\t"))
 
 ### 条件分支中的绑定和输出
 
-`if`、`and`、`or` 和 `default` 沿用 TVA 的[真假判据](language/operators.md#逻辑运算)。
+`if`、`and`、`or` 和 `default` 沿用 TVA 的[真假判据](spec/values.md#真假)。
 旧版 `if` 会计算三个实参，hxe 只计算条件和选中的分支。因此 `if(true,1,int("bad"))` 从报错变为返回 1，
 `if(true,1,print("bad"))` 也不再打印 `bad`。[`default`](language/operators.md#逻辑和控制) 仍然计算两个实参。
 

@@ -55,7 +55,7 @@ $ hxe -E 'print([x=>1,2])'
 
 ### 空结果和替换目标
 
-`eval` 输出所有结果。`skip-null` 只跳过顶层 `null`。`filter` 按[真假规则](../language/operators.md#逻辑运算)选择原行，不增加结果列。没有数据源时，`filter` 为真写一个空行，为假不写。此时 `extend` 和末项带绑定的 `mutate` 直接输出结果。
+`eval` 输出所有结果。`skip-null` 只跳过顶层 `null`。`filter` 按[真假规则](../spec/values.md#真假)选择原行，不增加结果列。没有数据源时，`filter` 为真写一个空行，为假不写。此时 `extend` 和末项带绑定的 `mutate` 直接输出结果。
 
 `extend` 在原字段后追加计算结果。结果展开后只有一个空文本字段时不追加。`null` 和空数组各追加一列。比较两段输出中 B 行的列数。
 

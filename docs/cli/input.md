@@ -79,7 +79,7 @@ printf '# source\nname,age\nAda,30\n' | hxe --header-hash1 -d , -uE '@age + 1 as
 
 ## 字段转换
 
-输入的列名和字段按 UTF-8 解码，非法字节序列用 U+FFFD 替换。`@0` 用制表符连接解码后的所有字段，保留前导零和空字段。单独取列时按[字段转换规则](../language/evaluation.md#字段什么时候变成值)读取值。
+输入的列名和字段按 UTF-8 解码，非法字节序列用 U+FFFD 替换。`@0` 用制表符连接解码后的所有字段，保留前导零和空字段。单独取列时按[字段转换规则](../spec/evaluation.md#表格输入)读取值。
 
 ```console
 $ hxe -r 001,x -E '[@1,type(@1),@0]'

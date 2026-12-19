@@ -168,7 +168,7 @@ HelixExpr 沿用 TVA 对缺失输入的处理。`null` 没有要遍历的数组�
   字素簇和屏幕宽度另有含义，排版尺寸由绘图宿主测量。
 
 非有限数可以是合法的计算结果。用它生成坐标或长度之前，HelixLang 需要检查该位置是否允许非有限值。
-详细规则见[非有限浮点数](../language/operators.md#非有限浮点数)和[数值与缺省值](../functions/numbers.md#数值与缺省值)。
+[算术规则](../spec/values.md#算术)和[数值函数](../spec/functions.md#数值函数)定义非有限值怎样参与运算。处理数据时可[先过滤再统计](../language/operators.md#非有限浮点数)。
 
 ## 时间值表示一个确定的时刻
 

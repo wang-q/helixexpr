@@ -40,7 +40,7 @@ $ hxe -E 'flat_map([1,2],x=>[@x,@x]) | str()'
 ### filter 和 filter_index
 
 `filter` 保留满足条件的原元素，包括重复项。`filter_index` 返回相应的原下标，从 0 开始计。
-两者按[真假规则](../language/operators.md#逻辑运算)判断条件。例如 `filter([0,1,null,2],x=>@x)` 得 `[1,2]`。`filter([0,"0","",null],x=>@x)` 得 `["0"]`，因为文本 `"0"` 非空。
+两者按[真假规则](../spec/values.md#真假)判断条件。例如 `filter([0,1,null,2],x=>@x)` 得 `[1,2]`。`filter([0,"0","",null],x=>@x)` 得 `["0"]`，因为文本 `"0"` 非空。
 
 ```console
 $ hxe -E '[1,2,3,2] as @xs; [filter(@xs,x=>@x>1),filter_index(@xs,x=>@x>1)]'
