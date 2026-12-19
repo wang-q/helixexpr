@@ -25,7 +25,7 @@ HelixExpr 用一段表达式把输入数据转换成一个值。可以在浏览�
 
 ## 查规则和设计理由
 
-[语言规范](spec/README.md)定义语法、类型、求值顺序和错误。每一章都附有可执行的核验用例。
+[语言规范](spec/README.md)定义[语法](spec/syntax.md)、[值与运算](spec/values.md)、[绑定与求值](spec/evaluation.md)、[函数](spec/functions.md)和[错误与限制](spec/diagnostics.md)。可用[核验用例](spec/cases.md)逐条检查行为。
 [设计原则](design/README.md)解释[终止性](design/README.md#计算能力与终止性)、[数值精度](design/README.md#共享语义按数据精度设计)、[宿主分工](design/hosts.md)和[命令行约定](design/cli.md)。[语言对照](design/comparison.md)按任务组织。
 
 ## 复核实现和历史记录

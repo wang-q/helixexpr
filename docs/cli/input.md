@@ -94,7 +94,7 @@ hxe 在[执行表达式前](../language/evaluation.md#为什么没选中的分�
 
 ## 顺序执行与多文件
 
-一次命令按参数顺序处理所有记录。命令中的所有文件共用一份[跨行状态](../language/evaluation.md#返回值和下一行的初值)。`@__file` 和 `@__index` 由命令提供，其他跨行名字见[列引用和变量](../language/variables.md#跨行变量)。初值和提交规则见[会话规范](../spec/10-extensions.md#会话)。
+一次命令按参数顺序处理所有记录。命令中的所有文件共用一份[跨行状态](../language/evaluation.md#返回值和下一行的初值)。`@__file` 和 `@__index` 由命令提供，其他跨行名字见[列引用和变量](../language/variables.md#跨行变量)。初值和提交规则见[会话规范](../spec/evaluation.md#会话)。
 
 下面把同一份样例传两次。第二个文件的第一条记录编号为 4，累计从上一文件末尾的 8480 继续。
 

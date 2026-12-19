@@ -74,7 +74,7 @@ fn main() {
 `range(0,3,0)` 的步长为零，`Domain` 指向函数名 `range`。
 使用 `optimized()` 后，求值结果和错误位置应与原程序相同。
 
-[失败阶段](../spec/08-errors.md#失败阶段)列出各入口检查的内容，[错误位置](../spec/08-errors.md#位置)说明出错时应标出哪段源码。
+[失败阶段](../spec/diagnostics.md#失败阶段)列出各入口检查的内容，[错误位置](../spec/diagnostics.md#位置)说明出错时应标出哪段源码。
 
 ## 显示求值结果
 

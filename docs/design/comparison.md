@@ -106,7 +106,7 @@ HelixExpr 的 [map](../functions/higher-order.md#高阶函数) 为每一项保�
 | [CEL](https://cel.dev/overview/cel-overview) | `price >= minimum` | 可以预先声明两个输入都是 `int`，在保存规则时检查表达式和结果类型，使用时按名字传值 |
 | [Luau](https://luau.org/api/) | `return function(price, minimum) return price >= minimum end` | 在虚拟机中加载并运行这段脚本，保留返回的函数，收到价格或门槛变化的事件时调用 |
 
-如果应用只接受布尔结果，HelixExpr 调用方可以检查返回值是否为 `Value::Bool`。例如，用户把规则写成常量 `1`，这样的应用会拒绝它。hxe 的 `-f` 按[真假规则](../spec/03-values.md#真假)判断，结果为 `1` 时会保留每一行。
+如果应用只接受布尔结果，HelixExpr 调用方可以检查返回值是否为 `Value::Bool`。例如，用户把规则写成常量 `1`，这样的应用会拒绝它。hxe 的 `-f` 按[真假规则](../spec/values.md#真假)判断，结果为 `1` 时会保留每一行。
 
 如果只让用户配置判断条件，应用可以保留更新界面的代码，只向表达式传入两个数。如果希望脚本决定接下来更新哪个控件，可以让 Luau 脚本调用应用提供的界面函数。
 
@@ -147,7 +147,7 @@ null	null	["note",null]	null
 
 | 语言 | `"2" + 1` | 条件 `0` | 条件 `"0"` | `9007199254740992 + 1` |
 | --- | --- | --- | --- | --- |
-| [HelixExpr](../spec/03-values.md#真假) | `Type` | 假 | 真 | `9007199254740993` |
+| [HelixExpr](../spec/values.md#真假) | `Type` | 假 | 真 | `9007199254740993` |
 | [CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#gradual-type-checking) | 类型检查失败 | 要求布尔值 | 要求布尔值 | `9007199254740993` |
 | [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#booleans) | 求值报错 | 假 | 真 | `9007199254740993` |
 | [Luau](https://luau.org/types/#type-inference-modes) | 运行得 `3`，严格检查报错 | 真 | 真 | `9007199254740992` |
@@ -164,7 +164,7 @@ $ hxe -r 001,0 -E '[@1,type(@1),@0]'
 1	int	001	0
 ```
 
-HelixExpr 的[整数加法](../spec/06-operators.md#算术)保留有符号 64 位精度，越界报 `Overflow`。若上游已把两个不同编号舍入为同一个浮点数，之后再转整数也无法恢复编号。跨系统传递编号时可保留原始文本。
+HelixExpr 的[整数加法](../spec/values.md#算术)保留有符号 64 位精度，越界报 `Overflow`。若上游已把两个不同编号舍入为同一个浮点数，之后再转整数也无法恢复编号。跨系统传递编号时可保留原始文本。
 
 ## 商品名有多长
 
@@ -187,7 +187,7 @@ HelixExpr 用 [substr](../functions/text.md#文本处理) 截取文本。起点�
 CEL 的可选类型检查能在声明输入类型后拒绝不匹配的运算。对 `print("2" + 1)`，Luau 的 `luau-analyze` 在 `--!strict` 下报告类型错误，解释器直接执行仍会打印 3。
 hxe 的 `-c` 检查语法、静态函数名和参数数量。用它检查 `"2" + 1` 会通过，实际求值才在 `+` 处报 `Type`。
 
-假设表头只有 `price`。把三个不同的错误都放在未选分支，能看出 HelixExpr 的[检查、绑定和求值](../spec/08-errors.md#失败阶段)各负责什么。
+假设表头只有 `price`。把三个不同的错误都放在未选分支，能看出 HelixExpr 的[检查、绑定和求值](../spec/diagnostics.md#失败阶段)各负责什么。
 
 | 表达式 | `hxe -c` | 带输入执行 |
 | --- | --- | --- |
@@ -198,7 +198,7 @@ hxe 的 `-c` 检查语法、静态函数名和参数数量。用它检查 `"2" +
 因此，检查表格脚本时还要用实际表头和代表性的行试算。即使从未执行到 `@prcie` 所在的分支，绑定仍然需要这个名字。
 
 迁移规则时，还要检查左右两个条件中有一个报错的情况。[CEL 的逻辑与](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#logical-operators)只要有一边为假，就能确定结果。`int("bad") > 0 && false` 和 `false && int("bad") > 0` 都得到 `false`。
-HelixExpr 的[逻辑与](../spec/05-evaluation.md#条件选择与短路)从左向右求值。`int("bad") > 0 and false` 在 `int` 处报 `Type`，`false and int("bad") > 0` 则跳过转换。要用一个条件保护后面的转换，就把它写在左边。
+HelixExpr 的[逻辑与](../spec/evaluation.md#条件选择与短路)从左向右求值。`int("bad") > 0 and false` 在 `int` 处报 `Type`，`false and int("bad") > 0` 则跳过转换。要用一个条件保护后面的转换，就把它写在左边。
 
 ## 跳过输出会改变累计值吗
 
@@ -211,7 +211,7 @@ total
 8480
 ```
 
-[在浏览器逐行运行](https://wang-q.github.io/helixexpr/#running-prices)能看到三个返回值 `[2880,null,8480]`。第二行已经把累计值更新到 4880。hxe 在[会话提交](../spec/10-extensions.md#会话)后才跳过空结果。
+[在浏览器逐行运行](https://wang-q.github.io/helixexpr/#running-prices)能看到三个返回值 `[2880,null,8480]`。第二行已经把累计值更新到 4880。hxe 在[会话提交](../spec/evaluation.md#会话)后才跳过空结果。
 如果需求改为只累计达标价格，就把累加式里的 `@price` 换成 `if(@price >= 2500, @price, 0)`，最后一次得到 6480。
 
 Perl 的 `-n` 提供行循环。下面跳过表头，先更新变量，再决定是否打印。第三列在 `@F` 中的下标是 2。两行输出为 2880 和 8480。
@@ -255,13 +255,13 @@ Luau 中，`local minimum = 2500; local function ok(p) return p >= minimum end; 
 
 ## 嵌入脚本时谁负责中止计算
 
-脚本能访问什么，取决于宿主开放的接口。HelixExpr 的普通 `parse` 只启用核心函数，时钟、环境变量和输出要由宿主[显式注册](../spec/10-extensions.md#核心和注册表)。原生 hxe 开启了标准环境，能读取进程环境变量，只应运行可信脚本。浏览器中 `env` 和 `cwd` 返回 `null`。
+脚本能访问什么，取决于宿主开放的接口。HelixExpr 的普通 `parse` 只启用核心函数，时钟、环境变量和输出要由宿主[显式注册](../spec/evaluation.md#核心和注册表)。原生 hxe 开启了标准环境，能读取进程环境变量，只应运行可信脚本。浏览器中 `env` 和 `cwd` 返回 `null`。
 
 限制脚本权限后，仍要考虑它能运行多久。Luau 的 `while true do end` 不访问文件，也不增加调用深度，却能一直执行。宿主可以用[沙箱](https://luau.org/sandbox/#environment)限制脚本能访问的对象，另用[中断回调](https://luau.org/sandbox/#interrupts)在循环和函数调用等位置检查是否超时。
 
 即便用保证终止的 CEL，给每条记录遍历一遍全部记录也会做大量工作。`rows.map(r, rows.map(s, r.price - s.price))` 比较每对价格，3 条记录产生 9 个差值，1000 条就有 100 万个。CEL 规范专门说明了[嵌套宏的代价](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#macro-performance)。[cel-go](https://github.com/cel-expr/cel-go/blob/114eca5ad73444ab645be93792b3f25a56dd857b/cel/options.go#L1011-L1019) 可以限制求值成本，[cel-rust](https://github.com/cel-rust/cel-rust/blob/bf9d201c4d80292872830b5e57a5c0544d9850d9/example/src/budget.rs) 可以限制集合迭代次数。
 
-HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](../spec/09-limits.md)。用 hxe 逐行计算时，每行重新获得预算，整份文件的耗时还取决于行数。预算单位不能换算成毫秒，也无法中断正在执行的 [Rust 回调](../host/functions.md#宿主调用)。回调要访问外部服务时，宿主需要单独处理超时。
+HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](../spec/diagnostics.md#资源限制)。用 hxe 逐行计算时，每行重新获得预算，整份文件的耗时还取决于行数。预算单位不能换算成毫秒，也无法中断正在执行的 [Rust 回调](../host/functions.md#宿主调用)。回调要访问外部服务时，宿主需要单独处理超时。
 
 ## 函数能否调用自己
 
@@ -288,7 +288,7 @@ HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](../spec
 ```
 
 [在浏览器中从 5 开始倒数](https://wang-q.github.io/helixexpr/#countdown)，结果是 0。把 5 改成 100，Rust 求值器在到达 0 之前报 `Limit`。
-每次进入函数体都会增加[运行时深度](../spec/09-limits.md#深度)，条件和实参也占深度。
+每次进入函数体都会增加[运行时深度](../spec/diagnostics.md#深度)，条件和实参也占深度。
 按 Starlark 的递归检查规则，即使从 5 开始，第一次递归调用也会报错。
 
 Luau 用 `local function down(n) if n == 0 then return 0 end return down(n - 1) end` 定义同样的函数，`down(100)` 得 0。由于 Luau [不做尾调用优化](https://luau.org/compatibility/)，本文使用的解释器执行 `down(100000)` 会报 `stack overflow`。JSONata 的 JavaScript 实现可以把这种[尾递归](https://docs.jsonata.org/programming#tail-call-optimization-tail-recursion)改写成循环。

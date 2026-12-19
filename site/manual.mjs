@@ -60,6 +60,30 @@ const previous = new Map([
   ["expr/fmt.md", ["functions/fmt.md", "cli/recipes.md"]],
 ]);
 
+// Former specification chapters now start at a section. Their identically
+// named case tables have separate destinations in the conformance appendix.
+const oldSpec = new Map([
+  ["spec/01-lexical.md", ["spec/syntax.md#源码与分词", "01-词法"]],
+  ["spec/02-grammar.md", ["spec/syntax.md#程序", "02-文法"]],
+  ["spec/03-values.md", ["spec/values.md#值的集合", "03-值与类型"]],
+  ["spec/04-bindings.md", ["spec/evaluation.md#名字空间", "04-名称与绑定"]],
+  ["spec/05-evaluation.md", ["spec/evaluation.md#一次求值", "05-求值"]],
+  ["spec/06-operators.md", ["spec/values.md#算术", "06-运算符"]],
+  ["spec/07-functions.md", ["spec/functions.md#调用约定", "07-函数"]],
+  ["spec/08-errors.md", ["spec/diagnostics.md#失败阶段", "08-错误"]],
+  ["spec/09-limits.md", ["spec/diagnostics.md#资源限制", "09-资源限制"]],
+  ["spec/10-extensions.md", ["spec/evaluation.md#核心和注册表", "10-宿主与扩展"]],
+]);
+
+const movedSections = new Map([
+  ["LANGUAGE.md#从-tva-迁移", "MIGRATION.md#改写表达式"],
+  ["spec/04-bindings.md#模板与跨次求值", "spec/evaluation.md#模板引用"],
+  ["spec/07-functions.md#关联列表", "spec/values.md#关联列表"],
+  ["spec/07-functions.md#集合比较", "spec/values.md#集合比较"],
+  ["spec/09-limits.md#可观察行为", "spec/diagnostics.md#资源限制"],
+  ["spec/10-extensions.md#嵌入-hxs", "design/hosts.md#嵌入-hxs"],
+]);
+
 export function resolveChapter(chapters, bookmark) {
   try {
     bookmark = decodeURIComponent(bookmark);
@@ -67,9 +91,11 @@ export function resolveChapter(chapters, bookmark) {
     // Keep the chapter readable even if a copied fragment ends mid-character.
     bookmark = bookmark.split("#")[0];
   }
+  if (movedSections.has(bookmark)) return movedSections.get(bookmark);
   const [file, anchor] = bookmark.split("#");
-  if (bookmark === "LANGUAGE.md#从-tva-迁移") return "MIGRATION.md#改写表达式";
-  const paths = previous.get(file) ?? [file];
+  const [entry, group] = oldSpec.get(file) ?? [];
+  if (group && anchor === "核验用例") return "spec/cases.md#" + group;
+  const paths = previous.get(file) ?? [entry?.split("#")[0] ?? file];
   if (!chapters.has(paths[0])) return "README.md";
   if (anchor) {
     for (const path of paths) {
@@ -77,5 +103,5 @@ export function resolveChapter(chapters, bookmark) {
       if (chapters.get(path).sections.some(section => section.id === dest)) return dest;
     }
   }
-  return paths[0];
+  return entry ?? paths[0];
 }

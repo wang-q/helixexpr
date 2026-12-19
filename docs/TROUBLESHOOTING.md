@@ -25,7 +25,7 @@ $ hxe -E 'len("中文") + 1'
 
 ## 按错误名查找
 
-先看报错标出的是名字、运算符还是函数。下表给出常见情况和改法。[错误规范](spec/08-errors.md)列出各阶段的完整判据。
+先看报错标出的是名字、运算符还是函数。下表给出常见情况和改法。[错误规范](spec/diagnostics.md#失败阶段)列出各阶段的完整判据。
 
 | 报错 | 先检查什么 | 可以怎样改 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ $ hxe -E 'len("中文") + 1'
 | `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](language/values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](functions/collections.md#concat) |
 | `Domain` | `range(0,3,0)` 的步长为零，或日期与格式不符 | 改用[非零步长](functions/collections.md#范围生成)，核对[时间格式](functions/datetime.md#从文本读出时刻) |
 | `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](functions/numbers.md#int-和-float)，编号可从[原行](cli/recipes.md#保留编号开头的零)取回 |
-| `Limit` | 表达式嵌套过深、生成的数组过长或保留了太多状态 | 缩小输入，再查[深度和容量](spec/09-limits.md)。连续加法可以改用 [sum](language/calls.md#表达式元素与求值) |
+| `Limit` | 表达式嵌套过深、生成的数组过长或保留了太多状态 | 缩小输入，再查[深度和容量](spec/diagnostics.md#资源限制)。连续加法可以改用 [sum](language/calls.md#表达式元素与求值) |
 | `Io` | `print` 或 `eprint` 的输出通道写入失败 | 检查接收端，再确认[结果文件和退出码](cli/output.md#结果文件和退出码) |
 
 ## 找到管道中出错的一步
@@ -68,7 +68,7 @@ $ hxe -E 'print(3)'
 3
 ```
 
-表格求值前绑定整段源码。只有一列时 `print(1); @2` 在绑定阶段失败，不会打印 1。[诊断位置](spec/08-errors.md#位置)是源码的 UTF-8 字节范围。脚本调试可先用 [hxe -c](cli/input.md#位置脚本与静态检查) 检查函数名与参数数量，再用 `-r` 试算一条记录。
+表格求值前绑定整段源码。只有一列时 `print(1); @2` 在绑定阶段失败，不会打印 1。[诊断位置](spec/diagnostics.md#位置)是源码的 UTF-8 字节范围。脚本调试可先用 [hxe -c](cli/input.md#位置脚本与静态检查) 检查函数名与参数数量，再用 `-r` 试算一条记录。
 
 ## 检查通过后仍然报错
 

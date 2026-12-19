@@ -39,7 +39,7 @@ datetime	lambda	false	true	false	true	true
 
 ## 类型转换
 
-`int` 将数值向零截断，`float` 转成双精度浮点数，`str` 将值写成文本。算术中的整数和浮点数可混算，数字文本先显式转换。`int("bad")` 报 `Type`，`int(null)` 仍得 `null`。取整和精度见[数值转换](../functions/numbers.md#int-和-float)，可接受的数字文本见[输入和数值转换](../spec/03-values.md#输入和数值转换)。
+`int` 将数值向零截断，`float` 转成双精度浮点数，`str` 将值写成文本。算术中的整数和浮点数可混算，数字文本先显式转换。`int("bad")` 报 `Type`，`int(null)` 仍得 `null`。取整和精度见[数值转换](../functions/numbers.md#int-和-float)，可接受的数字文本见[输入和数值转换](../spec/values.md#输入和数值转换)。
 
 ```console
 $ hxe -E '[int("-3.8"),float("1.25"),type(1+2.5)]'
@@ -86,7 +86,7 @@ q(He said "hello")
 ```
 
 紧邻的 `q(` 固定引出文本，`q(1+(2))` 在内层左括号处报 `Syntax`。要写出这段文本用 `q(1+\(2\))`。
-若宿主注册了函数 `q`，在名字与左括号之间留空白，写 `q (1+(2))`。详见[文本分词](../spec/01-lexical.md#文本)。
+若宿主注册了函数 `q`，在名字与左括号之间留空白，写 `q (1+(2))`。详见[文本分词](../spec/syntax.md#文本)。
 
 ```console
 $ hxe -E '[len("\n"),len(q(\n)),q(He said "hello"),q(a\(b\))]'

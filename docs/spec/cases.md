@@ -1,0 +1,265 @@
+# 语言规范核验用例
+
+[规范目录](README.md) · [如何判定一致](README.md#如何判定一致) · [运行一致性测试](../maintenance/README.md#复核命令)
+
+每一行都是独立的程序。运行时只提供内置函数，不给命名输入、表格、会话或标准环境。
+例如在这里检查 `version()` 会报 `UnknownName`，[hxe](../functions/environment.md) 已经注册了它，运行同一条表达式会得到版本号。
+
+- **结果**行列出 `type` 返回的类型名和预期值。文本用双引号标明内容，浮点数区分正负零。
+- **错误**行列出首次失败的阶段、错误类别和原始源码的 UTF-8 字节范围。从 0 开始，右端不计入。
+  例如 `'中' + 1` 中的 `+` 占 `6..7`，汉字占三个字节。
+- 读取 Markdown 源文件时，把表格内的 `\|` 还原为 `|`。这条规则同时适用于源码和预期文本。
+
+[一致性测试](../../tests/conformance.rs)直接读取各组的表格。组号对应测试名中的 `ch01` 至 `ch10`。
+需要观察语法树、调用次序或多次输入时，另见[语法](../../tests/conformance/syntax.rs)、[求值](../../tests/conformance/evaluation.rs)和[宿主](../../tests/conformance/hosts.rs)测试。
+
+[01 词法](#01-词法) · [02 文法](#02-文法) · [03 值与类型](#03-值与类型) · [04 名称与绑定](#04-名称与绑定) · [05 求值](#05-求值) · [06 运算符](#06-运算符) · [07 函数](#07-函数) · [08 错误](#08-错误) · [09 资源限制](#09-资源限制) · [10 宿主与扩展](#10-宿主与扩展)
+
+## 01 词法
+
+[源码与分词](syntax.md#源码与分词) · [名字和引用](syntax.md#名字和引用) · [数字](syntax.md#数字与正负号) · [文本](syntax.md#文本)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `q({})` | 结果 | string | `"{}"` |
+| `0012` | 结果 | int | `12` |
+| `1.25E+02` | 结果 | float | `125.0` |
+| `1.abs()` | 结果 | int | `1` |
+| `len(q(\n))` | 结果 | int | `2` |
+| `q(1+\(2\))` | 结果 | string | `"1+(2)"` |
+| `q(左\|右)` | 结果 | string | `"左\|右"` |
+| `(q=>@q(3))(x=>@x+1)` | 结果 | int | `4` |
+| `seq(3)` | 检查 | UnknownName | `0..3` |
+| `q(1+(2))` | 语法 | Syntax | `4..5` |
+| `@01` | 语法 | Syntax | `0..3` |
+| `@1and true` | 语法 | Syntax | `2..5` |
+| `(价格2=>@价格2)(7)` | 结果 | int | `7` |
+
+## 02 文法
+
+[程序文法](syntax.md#程序) · [分组](syntax.md#分组规则) · [乘方和前缀](syntax.md#乘方和前缀) · [管道和绑定](syntax.md#管道和绑定)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `-2**2` | 结果 | int | `-4` |
+| `2**-2` | 结果 | float | `0.25` |
+| `2**3**2` | 结果 | int | `512` |
+| `-9223372036854775808**0` | 语法 | Overflow | `1..20` |
+| `(-9223372036854775808)**0` | 结果 | int | `1` |
+| `1==2==3` | 语法 | Syntax | `4..6` |
+| `not 1 == 1 == true` | 语法 | Syntax | `11..13` |
+| `1 == not 0 == 0` | 结果 | bool | `false` |
+| `x=>@x as @a as @b` | 语法 | Syntax | `12..14` |
+| `[1,]` | 语法 | Syntax | `3..4` |
+| `(a,a)=>1` | 语法 | Duplicate | `3..4` |
+| `{}` | 语法 | Syntax | `0..1` |
+| `{中:1,中:2}` | 语法 | Syntax | `0..1` |
+| `@r:@key` | 语法 | Syntax | `3..7` |
+| `[["null",1]]:"null"` | 结果 | int | `1` |
+| `[1,2] \| sum() as @n; @n` | 结果 | int | `3` |
+| `1 as @z \| abs() as @a` | 语法 | Syntax | `16..18` |
+| `1 \| abs() + 1` | 语法 | Syntax | `10..11` |
+
+## 03 值与类型
+
+[类型](values.md#值的集合) · [真假](values.md#真假) · [数值转换](values.md#输入和数值转换) · [文本表示](values.md#文本表示)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `type(null)` | 结果 | string | `"null"` |
+| `type([["id","001"]])` | 结果 | string | `"list"` |
+| `[["x",null]]:x` | 结果 | null | `null` |
+| `not []` | 结果 | bool | `true` |
+| `not [["x",null]]` | 结果 | bool | `false` |
+| `not NaN` | 结果 | bool | `false` |
+| `not -0.0` | 结果 | bool | `true` |
+| `type(1e0)` | 结果 | string | `"float"` |
+| `str([true,null,-0.0,"中"])` | 结果 | string | `"[true,null,-0.0,\"中\"]"` |
+| `type(strptime("2000-01-01 00:00:00","%F %T"))` | 结果 | string | `"datetime"` |
+| `type(x=>@x)` | 结果 | string | `"lambda"` |
+| `round("9007199254740993")` | 结果 | int | `9007199254740993` |
+| `round(-1.5)` | 结果 | int | `-2` |
+| `int("9223372036854775808")` | 求值 | Overflow | `0..3` |
+| `int("9223372036854775808x")` | 求值 | Type | `0..3` |
+| `sqrt("-9223372036854775809元")` | 求值 | Type | `0..4` |
+| `round("+9223372036854775808 ")` | 求值 | Type | `0..5` |
+| `int("9223372036854775808e-1")` | 结果 | int | `922337203685477632` |
+| `int(NaN)` | 求值 | Domain | `0..3` |
+| `int(Inf)` | 求值 | Overflow | `0..3` |
+| `"2"+1` | 求值 | Type | `3..4` |
+
+## 04 名称与绑定
+
+[名字空间](evaluation.md#名字空间) · [引入绑定](evaluation.md#引入绑定) · [闭包](evaluation.md#闭包) · [模板引用](evaluation.md#模板引用)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `"y" as @x; [["x",1],[@x,2]] as @r; @r:x + lookup(@r,@x)` | 结果 | int | `3` |
+| `10 as @x; (n=>@n+@x) as @f; 20 as @x; @f(1)` | 结果 | int | `11` |
+| `3 as @x; @"x"` | 结果 | int | `3` |
+| `1 as @true; @true` | 结果 | int | `1` |
+| `(x=>@x) as @f; @f(2 as @x); @x` | 结果 | int | `2` |
+| `map(null,(x=>@x) as @f); @f(3)` | 结果 | int | `3` |
+| `map(null,first([x=>@x]) as @f); @f(3)` | 结果 | int | `3` |
+| `1 as @x; map(null,@x+1 as @x); @x` | 结果 | int | `2` |
+| `map(null,x=>(@x as @y)); @y` | 绑定 | UnknownName | `25..27` |
+| `(x=>@x) as @f; @f(2,3)` | 检查 | Arity | `15..17` |
+| `1 as @x; fmt("%(@x)",2 as @x)` | 结果 | string | `"1"` |
+| `fmt("%(@x)",1 as @x)` | 绑定 | UnknownName | `7..9` |
+| `map([1],x=>@x); @x` | 绑定 | UnknownName | `16..18` |
+| `true and (1 as @x); @x` | 绑定 | UnknownName | `20..22` |
+| `if(true,1 as @x,0); @x` | 绑定 | UnknownName | `20..22` |
+| `@1` | 绑定 | Bounds | `0..2` |
+| `1 as @f; @f(1)` | 求值 | Type | `9..11` |
+
+## 05 求值
+
+[求值顺序](evaluation.md#一次求值) · [条件选择与短路](evaluation.md#条件选择与短路) · [管道](evaluation.md#管道) · [高阶函数](functions.md#高阶函数)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `if(true,1,missing())` | 检查 | UnknownName | `10..17` |
+| `if(true,1,@missing)` | 绑定 | UnknownName | `10..18` |
+| `if(true,1,int("bad"))` | 结果 | int | `1` |
+| `false and int("bad")` | 结果 | bool | `false` |
+| `int("bad") and false` | 求值 | Type | `0..3` |
+| `[["x",1],["x",int("bad")]]:x` | 求值 | Type | `14..17` |
+| `lookup(1,int("bad"))` | 求值 | Type | `9..12` |
+| `default(1,int("bad"))` | 求值 | Type | `10..13` |
+| `map(null,int("bad"))` | 求值 | Type | `9..12` |
+| `map(null,x=>int("bad"))` | 结果 | null | `null` |
+| `map(1,int("bad"))` | 求值 | Type | `6..9` |
+| `map(1,x=>int("bad"))` | 求值 | Type | `0..3` |
+| `reduce(1,int("bad"),range(0,1,0))` | 求值 | Type | `9..12` |
+| `reduce(1,0,range(0,1,0))` | 求值 | Domain | `11..16` |
+| `if(true,null,map(null,int("bad")))` | 结果 | null | `null` |
+| `reduce(null,4 as @n,@n+1 as @m); @m` | 结果 | int | `5` |
+| `int("bad") \| if(true,1,_)` | 求值 | Type | `0..3` |
+| `2 \| pow(3,_)` | 结果 | float | `9.0` |
+| `10 \| max(2 \| pow(_,_))` | 结果 | int | `10` |
+| `[1,2] \| map(_,x=>@x+count(_)) == [3,4]` | 语法 | Syntax | `30..32` |
+| `([1,2] \| map(_,x=>@x+count(_))) == [3,4]` | 结果 | bool | `true` |
+| `[1,2] \| map(x=>@x+count(_))` | 检查 | Arity | `8..11` |
+
+## 06 运算符
+
+[算术](values.md#算术) · [比较](values.md#比较) · [逻辑和组合](values.md#逻辑和组合)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `1++2` | 结果 | int | `3` |
+| `1--2` | 结果 | int | `3` |
+| `(-9223372036854775808)%(-1)` | 结果 | int | `0` |
+| `1%0` | 结果 | float | `NaN` |
+| `1/(-0.0)` | 结果 | float | `-Inf` |
+| `(-0.0)**3` | 结果 | float | `-0.0` |
+| `(-2)**63` | 结果 | int | `-9223372036854775808` |
+| `9223372036854775807+1` | 求值 | Overflow | `19..20` |
+| `9007199254740993 > 9007199254740992.0` | 结果 | bool | `true` |
+| `[["x",NaN]]==[["x",NaN]]` | 结果 | bool | `false` |
+| `[["x",1],["y",2]]==[["y",2],["x",1]]` | 结果 | bool | `false` |
+| `"10" lt "2"` | 结果 | bool | `true` |
+| `"10" < "2"` | 求值 | Type | `5..6` |
+
+## 07 函数
+
+[数值](functions.md#数值函数) · [文本与序列](functions.md#文本与序列) · [关联列表](values.md#关联列表) · [集合比较](values.md#集合比较) · [高阶函数](functions.md#高阶函数) · [格式模板](functions.md#格式模板) · [正则、编码和日期](functions.md#正则编码和日期)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `sum([1e16,1,-1e16])` | 结果 | float | `1.0` |
+| `mean([1e308,1e308])` | 结果 | float | `1e308` |
+| `substr("甲乙丙",-2.9,1)` | 结果 | string | `"乙"` |
+| `nth([1],3)` | 结果 | null | `null` |
+| `count(split("中😀",""))` | 结果 | int | `2` |
+| `len(range(0,0.3,0.1))` | 结果 | int | `3` |
+| `contains([NaN],NaN)` | 结果 | bool | `true` |
+| `assoc([["x",null],["x",1]],"x")==["x",null]` | 结果 | bool | `true` |
+| `[["x",1],["x",2]]:x` | 结果 | int | `1` |
+| `lookup([["x",1]],lower("X"))` | 结果 | int | `1` |
+| `[["x",1]]:X` | 结果 | null | `null` |
+| `assoc([],"x")` | 结果 | null | `null` |
+| `lookup([["x",null]],"x")` | 结果 | null | `null` |
+| `lookup([["x",1],[]],"x")` | 求值 | Type | `0..6` |
+| `assoc([[1,2]],"1")` | 求值 | Type | `0..5` |
+| `lookup([],1)` | 求值 | Type | `0..6` |
+| `lookup(null,"x")` | 求值 | Type | `0..6` |
+| `[["a",[["b",3]]]]:a:b` | 结果 | int | `3` |
+| `sort([[["x",2]],[["x",1]]])==[[["x",1]],[["x",2]]]` | 结果 | bool | `true` |
+| `sort([[["x",v=>@v]]])` | 求值 | Type | `0..4` |
+| `map([],()=>1)` | 检查 | Arity | `0..3` |
+| `map(null,(x,y)=>@x)` | 检查 | Arity | `0..3` |
+| `map(null,first([(x,y)=>@x]))` | 结果 | null | `null` |
+| `map([],first([(x,y)=>@x]))` | 求值 | Arity | `0..3` |
+| `map(1,(x,y)=>@x)` | 检查 | Arity | `0..3` |
+| `map(1,first([(x,y)=>@x]))` | 求值 | Type | `0..3` |
+| `map(null,1)` | 结果 | null | `null` |
+| `map([],1)` | 求值 | Type | `0..3` |
+| `partition([],x=>int("bad"))==[[],[]]` | 结果 | bool | `true` |
+| `partition([0,1,true],x=>@x)==[[true],[0,1]]` | 结果 | bool | `true` |
+| `reduce(null,4,(x,y)=>@x+@y)` | 结果 | int | `4` |
+| `reduce(null,42,1)` | 结果 | int | `42` |
+| `reduce([],42,1)` | 求值 | Type | `0..6` |
+| `reduce(null,42,int("bad"))` | 求值 | Type | `15..18` |
+| `fmt("%(2)-%()",2,3)` | 结果 | string | `"3-2"` |
+| `fmt("%(01)",1.5)` | 结果 | string | `"1.5"` |
+| `fmt("%(:)",1.5)` | 结果 | string | `"1.500000"` |
+| `fmt("%(:x)",-1)` | 结果 | string | `"ffffffffffffffff"` |
+| `fmt("%(:.4x)",42)` | 结果 | string | `"002a"` |
+| `fmt("%(:x)",1.5)` | 求值 | Syntax | `0..3` |
+| `fmt("%(:x)","42")` | 求值 | Type | `0..3` |
+| `fmt("%(:)",strptime("2024-01-01 00:00:00","%F %T"))` | 求值 | Type | `0..3` |
+| `"%(@x)" as @s; fmt(@s,1)` | 求值 | Syntax | `15..18` |
+| `unbase64(base64("甲😀"))` | 结果 | string | `"甲😀"` |
+| `regex_extract("b","(a)?b",1)` | 结果 | null | `null` |
+| `strptime("2000-01-01","%F")` | 求值 | Domain | `0..8` |
+| `strftime("2024-01-01T00:00:00+08:00","%F")` | 结果 | string | `"2023-12-31"` |
+
+## 08 错误
+
+[失败阶段](diagnostics.md#失败阶段) · [错误类别](diagnostics.md#错误类别) · [源码位置](diagnostics.md#位置)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `@订单:` | 语法 | Syntax | `8..8` |
+| `@订单:价格` | 绑定 | UnknownName | `0..7` |
+| `'中' + 1` | 求值 | Type | `6..7` |
+| `[["x",1]]:a` | 结果 | null | `null` |
+| `[1]:价格` | 求值 | Type | `4..10` |
+| `[]:a:b` | 求值 | Type | `5..6` |
+| `1.abs(3)` | 检查 | Arity | `2..5` |
+| `(x=>@x)()` | 检查 | Arity | `7..8` |
+| `(1)(3)` | 求值 | Type | `3..4` |
+| `fmt("%(@01)")` | 检查 | Syntax | `7..10` |
+| `fmt("%(0)",1)` | 求值 | Bounds | `0..3` |
+| `map([1],x=>int("bad"))` | 求值 | Type | `11..14` |
+| `1 / 0` | 结果 | float | `Inf` |
+
+## 09 资源限制
+
+[深度](diagnostics.md#深度) · [工作量和容量](diagnostics.md#工作量和容量) · [范围生成](functions.md#范围)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `range(1000001)` | 求值 | Limit | `0..5` |
+| `len(range(1000000))` | 求值 | Limit | `4..9` |
+| `if(true,1,range(1000001))` | 结果 | int | `1` |
+| `fmt("%(:.65536)",1.0)` | 求值 | Limit | `0..3` |
+| `range(2,2,0)` | 求值 | Domain | `0..5` |
+| `(f=>@f(@f)) as @loop; @loop(@loop)` | 求值 | Limit | `4..6` |
+| `((self,n)=>if(@n==0,0,@self(@self,@n-1))) as @down; @down(@down,5)` | 结果 | int | `0` |
+| `((self,n)=>if(@n==0,0,@self(@self,@n-1))) as @down; @down(@down,100)` | 求值 | Limit | `14..16` |
+
+## 10 宿主与扩展
+
+[注册表](evaluation.md#核心和注册表) · [标准环境](functions.md#标准环境) · [会话](evaluation.md#会话) · [有宿主输入和回调的专项测试](../../tests/conformance/hosts.rs)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `version()` | 检查 | UnknownName | `0..7` |
+| `if(true,1,print(2))` | 检查 | UnknownName | `10..15` |
+| `q(1+2)` | 结果 | string | `"1+2"` |
+| `q (1+2)` | 检查 | UnknownName | `0..1` |
+| `@__index` | 绑定 | UnknownName | `0..8` |
+| `default(@__x,0) as @__x` | 绑定 | UnknownName | `8..12` |
+| `1 as @__x; @__x` | 结果 | int | `1` |

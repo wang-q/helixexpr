@@ -89,5 +89,5 @@ fn main() {
 }
 ```
 
-[优化约束](../spec/05-evaluation.md#优化约束)还要求保持宿主调用次数和顺序。需要读取哪些列可以查 [input_indices](rows.md#表格输入)。
+[优化约束](../spec/evaluation.md#优化约束)还要求保持宿主调用次数和顺序。需要读取哪些列可以查 [input_indices](rows.md#表格输入)。
 完整类型和方法签名可以在仓库根目录用 `cargo doc --locked -p helix-expr --no-deps --open` 查阅。

@@ -28,7 +28,7 @@ fn main() {
 ```
 
 两次调用分别返回 `["010",20]` 和 `["15",30]`。`@0` 保留原字段的拼写，`@price` 读到的是整数。
-`eval_row` 只转换用到的列，规则与 `Value::parse_field` 相同。见[字段转换时机](../language/evaluation.md#字段什么时候变成值)和[输入类型](../spec/10-extensions.md#表格输入)。
+`eval_row` 只转换用到的列，规则与 `Value::parse_field` 相同。见[字段转换时机](../language/evaluation.md#字段什么时候变成值)和[输入类型](../spec/evaluation.md#表格输入)。
 要保留前导零，也可以把编号作为 `Value::Text` 传给 `eval`。
 
 已有类型明确的值时，用 `bind_row(headers, extra)` 绑定表格，调用 `eval` 时先传入第 0 项原始行文本，
@@ -71,9 +71,9 @@ fn main() {
 会话识别每个分号分隔的顶层表达式末尾的 `as @__名字`，缺少初值时用 `null`。
 `eval` 接收整行原文、按表头排列的已定型字段、行号和文件名。`eval_with` 还可接收宿主函数。
 
-`@__index` 和 `@__file` 由宿主传入，绑定这两个名字报 `Duplicate`。表头和会话可以同名。`@__index` 读取行号，`@"__index"` 只读取同名列。带引号的双下划线名字不回退到会话或局部绑定，缺列报 `UnknownName`。
+`@__index` 和 `@__file` 由宿主传入，绑定这两个名字报 `Duplicate`。表头和会话可以同名。`@__index` 读取行号，`@"__index"` 只读取同名列。带引号的双下划线名字不回退到会话或局部绑定，缺列报 `UnknownName`。三种输入方式下的[查找顺序](../spec/evaluation.md#名字空间)可以对照查看。
 `rebind` 更换表头并保留累计值，失败时原表头仍有效。
-只有整行求值成功才更新状态，详见[会话的提交规则](../spec/10-extensions.md#会话)。普通 `bind` 和 `bind_row` 不启用会话。
+只有整行求值成功才更新状态，详见[会话的提交规则](../spec/evaluation.md#会话)。普通 `bind` 和 `bind_row` 不启用会话。
 
 普通绑定中未提供的名字报 `UnknownName`，包括带 `__` 前缀的名字。`default(@__sum,0)` 在宿主传入 `null` 时返回 0，
 缺少 `__sum` 输入时在绑定阶段报错。hxe 通过 `Session` 为[跨行目标](../language/variables.md#跨行变量)补初值。

@@ -1,4 +1,4 @@
-//! The four columns in each chapter give independent expectations for the
+//! The four columns in each example give independent expectations for the
 //! public APIs. Never derive a result from hxe output or an optimized program.
 use helix_expr::{Error, Value, ast, parse};
 use std::sync::LazyLock;
@@ -15,7 +15,7 @@ mod hosts;
 mod syntax;
 
 struct Case {
-    chapter: usize,
+    group: usize,
     source: String,
     stage: &'static str,
     kind: &'static str,
@@ -23,26 +23,19 @@ struct Case {
 }
 
 static CASES: LazyLock<Vec<Case>> = LazyLock::new(|| {
-    let chapters = [
-        include_str!("../docs/spec/01-lexical.md"),
-        include_str!("../docs/spec/02-grammar.md"),
-        include_str!("../docs/spec/03-values.md"),
-        include_str!("../docs/spec/04-bindings.md"),
-        include_str!("../docs/spec/05-evaluation.md"),
-        include_str!("../docs/spec/06-operators.md"),
-        include_str!("../docs/spec/07-functions.md"),
-        include_str!("../docs/spec/08-errors.md"),
-        include_str!("../docs/spec/09-limits.md"),
-        include_str!("../docs/spec/10-extensions.md"),
-    ];
     let mut cases = Vec::new();
-    for (i, markdown) in chapters.iter().enumerate() {
+    // The numbered groups keep test names stable as the reference is reorganized.
+    let groups = include_str!("../docs/spec/cases.md").split("\n## ").skip(1);
+    for (i, section) in groups.enumerate() {
+        let (heading, markdown) = section.split_once('\n').expect("missing group body");
+        let group = i + 1;
+        assert!(heading.starts_with(&format!("{group:02} ")), "{heading}");
         let (_, table) = markdown
             .split_once(
                 "| 源码 | 阶段 | 类型或错误 | 值或范围 |\n| --- | --- | --- | --- |",
             )
-            .unwrap_or_else(|| panic!("missing conformance table in chapter {}", i + 1));
-        assert!(!table.trim().is_empty(), "empty chapter {}", i + 1);
+            .unwrap_or_else(|| panic!("missing conformance table in {heading}"));
+        assert!(!table.trim().is_empty(), "empty table in {heading}");
         for row in table.trim().lines() {
             let columns = row
                 .strip_prefix("| ")
@@ -54,7 +47,7 @@ static CASES: LazyLock<Vec<Case>> = LazyLock::new(|| {
                 panic!("expected four columns: {row}");
             };
             cases.push(Case {
-                chapter: i + 1,
+                group,
                 source: code(source),
                 stage,
                 kind,
@@ -71,7 +64,7 @@ fn entry_list_matches_fixtures() {
         "conformance",
         CASES
             .iter()
-            .map(|c| format!("ch{:02} {} {}", c.chapter, c.kind, c.source)),
+            .map(|c| format!("ch{:02} {} {}", c.group, c.kind, c.source)),
         include_str!("fixtures/conformance_entries.rs"),
     );
 }

@@ -55,7 +55,7 @@ assert_eq!(program.eval(&[positions, Int(180000000)]),
 With unbounded resources, the core language is
 [Turing-complete](docs/design/README.md#计算能力与终止性). Functions can
 [recurse](docs/language/lambda.md#用匿名函数递归) indefinitely. The Rust evaluator
-reports `Limit` when evaluation exceeds its [depth or work budget](docs/spec/09-limits.md).
+reports `Limit` when evaluation exceeds its [depth or work budget](docs/spec/diagnostics.md#资源限制).
 Time limits for native callbacks are up to the host.
 
 The playground shows `print` and `eprint` in call order, separately from the result.

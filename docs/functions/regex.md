@@ -56,7 +56,7 @@ $ hxe -E '[regex_extract("b","(a*)b",1),regex_extract("b","(a)?b",1)] | str()'
 ## 替换模板
 
 `regex_replace` 替换全部匹配。模板中的 `$1` 和 `$name` 指捕获组，`$$` 输出一个美元符号。
-未加花括号时，组名会连续读取字母、数字和下划线。不存在或未参与匹配的组替换为空文本。
+要在组号后紧跟字母，可用花括号标明[引用的范围](../spec/functions.md#正则编码和日期)。
 
 ```console
 $ hxe -E '[regex_replace("ab","(a)","${1}x"),regex_replace("ab","(a)","$1x")]'
