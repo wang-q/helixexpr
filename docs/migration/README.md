@@ -63,7 +63,7 @@ $ hxe -r 2,3 -r 4,5 -E 'map([@1,@2], x => @x * @x)'
 ## 核对错误类别和位置
 
 如果旧脚本按英文错误消息决定是否重试，先改为检查[退出码](../cli/output.md#退出码)，把诊断和结果分开保存。
-逐行处理时，hxe 会在错误前附上[文件名和物理行号](../guide/troubleshooting.md#从报错找到输入记录)。
+逐行处理时，hxe 会在错误前附上[文件名和物理行号](../examples/troubleshooting.md#从报错找到输入记录)。
 Rust 应用可直接检查 [`Error.kind` 和 `Error.span`](../host/README.md#定位输入错误)。
 
 旧版 tva 将 `"abc" / 2` 报为除零，将零步长和替换下标越界都报为类型错误。

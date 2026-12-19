@@ -140,7 +140,7 @@ $ hxe -n price -r 100 -E '@price * 2 as @price; [@price,@1]'
 | `if(true,1,int("bad"))` | 整数 1 | 求值时跳过转换 |
 | `if(true,1,print(2))` | 注册了 `print` 时得到 1 且没有输出，未注册时报 `UnknownName` | 调用必须通过检查，输出只在执行时发生 |
 
-处理 `NA` 时，[管道输入和条件分支的先后](../examples/fields.md#把缺失标记换成空值)决定是否会执行转换。另见[求值用例](cases.md#05-求值)和[脚本排错](../guide/troubleshooting.md#检查通过后仍然报错)。
+处理 `NA` 时，[管道输入和条件分支的先后](../examples/fields.md#把缺失标记换成空值)决定是否会执行转换。另见[求值用例](cases.md#05-求值)和[脚本排错](../examples/troubleshooting.md#检查通过后仍然报错)。
 
 ## 优化约束
 

@@ -19,8 +19,8 @@ docs = root / "docs"
 # Each handbook starts at its README. Read siblings in the order they
 # first appear there, independently of the runnable example catalog.
 topics = {
-    ".": "Start here", "guide": "Start here", "spec": "Language",
-    "functions": "Functions", "examples": "Examples", "cli": "CLI",
+    ".": "Tutorial and examples", "examples": "Tutorial and examples",
+    "spec": "Language", "functions": "Functions", "cli": "CLI",
     "host": "Rust", "migration": "Migration", "design": "Background",
 }
 example_index = "examples/README.md"

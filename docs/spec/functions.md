@@ -124,7 +124,7 @@ $ hxe -E '"  hello world  " | trim() as @clean; [@clean,substr(@clean,0,5)]'
 hello world	hello
 ```
 
-怎样把管道结果用于算术或再次绑定，见[管道和绑定](syntax.md#管道和绑定)。遇到类型错误时可以[逐段检查](../guide/troubleshooting.md#找到管道中出错的一步)。
+怎样把管道结果用于算术或再次绑定，见[管道和绑定](syntax.md#管道和绑定)。遇到类型错误时可以[逐段检查](../examples/troubleshooting.md#找到管道中出错的一步)。
 
 ## Lambda 参数
 

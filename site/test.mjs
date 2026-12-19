@@ -154,8 +154,8 @@ for (const [source, section] of [
 assert.equal(catalog.find(e => e.id === "power").section, "spec/operators.md#乘方和前缀");
 assert.equal(catalog.find(e => e.id === "short").section, "spec/operators.md#条件选择与短路");
 assert.equal(catalog.find(e => e.id === "order").section, "spec/values.md#固定键和动态键");
-assert.equal(catalog.find(e => e.id === "distance-script").section, "guide/scripts.md#给缺失的位置留空");
-assert.equal(catalog.find(e => e.id === "demo-rows").section, "guide/scripts.md#模拟逐行输入");
+assert.equal(catalog.find(e => e.id === "distance-script").section, "examples/tutorial.md#给缺失的位置留空");
+assert.equal(catalog.find(e => e.id === "demo-rows").section, "examples/troubleshooting.md#模拟逐行输入");
 assert.equal(catalog.find(e => e.id === "clean-fields").section, "examples/fields.md#区分缺列空字段和缺失标记");
 assert.equal(catalog.find(e => e.id === "slice-or-length").section, "functions/sequences.md#位置与数量");
 assert.equal(catalog.find(e => e.id === "total").section, "examples/totals.md#查看每一步的结果");
@@ -163,14 +163,22 @@ assert.equal(catalog.find(e => e.id === "price-filter").section, "examples/total
 assert.equal(catalog.find(e => e.id === "order-summary").section, "examples/grouping.md#一次汇总数量和金额");
 assert.equal(catalog.find(e => e.id === "price-stages").section, "examples/totals.md#一次处理一个数组");
 assert.equal(catalog.find(e => e.id === "countdown").section, "spec/diagnostics.md#深度");
-assert.equal(chapters.get("guide/README.md").topic, "Start here");
+// Readers should see the same exercises in order, through the final TSV script.
+const tutorial = chapters.get("examples/tutorial.md");
+const lessons = catalog.filter(e => e.topic === "Tutorial");
+assert.equal(lessons.at(-1).id, "distance-script");
+assert.deepEqual(tutorial.sections.filter(s => s.body.includes("```helixexpr")).map(s => s.id),
+  lessons.map(e => e.section));
 assert.deepEqual([...chapters.keys()].slice(0, 4), [
-  "README.md", "guide/README.md", "guide/scripts.md", "guide/troubleshooting.md",
+  "README.md", "examples/README.md", "examples/tutorial.md", "examples/troubleshooting.md",
 ]);
+assert.equal(tutorial.topic, "Tutorial and examples");
+for (const [file, chapter] of chapters) {
+  if (file.startsWith("examples/")) assert.equal(chapter.topic, tutorial.topic, file);
+}
 assert.deepEqual([...chapters].filter(([, ch]) => ch.topic === "Migration").map(([file]) => file),
   ["migration/README.md", "migration/expressions.md", "migration/helixexpr.md"]);
 assert.equal(chapters.get("spec/README.md").topic, "Language");
-assert.ok(topicsFor(catalog).includes("Tutorial"));
 assert.ok(!topicsFor(catalog).includes("Rust"));
 assert.ok(topicsFor(chapters.values()).includes("Rust"));
 for (const name of topicsFor(chapters.values())) {
@@ -179,10 +187,10 @@ for (const name of topicsFor(chapters.values())) {
   assert.ok(home === "README.md" || home.endsWith("/README.md"), home);
 }
 assert.equal(manualLink(chapters, "functions/README.md", "higher-order.md#map"), "#manual/functions/higher-order.md#map");
-assert.equal(manualLink(chapters, "guide/README.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
+assert.equal(manualLink(chapters, "examples/tutorial.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
 assert.equal(manualLink(chapters, "examples/README.md", "https://wang-q.github.io/helixexpr/library.html"), "./library.html");
-assert.equal(manualLink(chapters, "examples/README.md", "../guide/README.md#第一条表达式"),
-  "#manual/guide/README.md#第一条表达式");
+assert.equal(manualLink(chapters, "examples/README.md", "tutorial.md#第一条表达式"),
+  "#manual/examples/tutorial.md#第一条表达式");
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
   ["spec/syntax.md#分组规则", "spec/operators.md#分组规则"],
@@ -196,10 +204,21 @@ for (const [bookmark, target] of [
   ["spec/values.md#真假", "spec/operators.md#真假"],
   ["spec/evaluation.md#条件选择与短路", "spec/operators.md#条件选择与短路"],
   ["spec/evaluation.md#选择备用值", "spec/operators.md#选择备用值"],
-  ["TUTORIAL.md#每次只读一个位置", "guide/README.md#每次只读一个位置"],
-  ["examples/playground.md#快速示例", "guide/scripts.md#在网页上重现终端命令"],
-  ["examples/playground.md#模拟逐行输入", "guide/scripts.md#模拟逐行输入"],
-  ["TROUBLESHOOTING.md#检查通过后仍然报错", "guide/troubleshooting.md#检查通过后仍然报错"],
+  ["guide/README.md", "examples/tutorial.md"],
+  ["guide/README.md#每次只读一个位置", "examples/tutorial.md#每次只读一个位置"],
+  ["guide/scripts.md", "examples/tutorial.md#从网页试算到处理文件"],
+  ["guide/scripts.md#给缺失的位置留空", "examples/tutorial.md#给缺失的位置留空"],
+  ["guide/scripts.md#保存脚本并处理-tsv", "examples/tutorial.md#保存脚本并处理-tsv"],
+  ["guide/scripts.md#在网页上重现终端命令", "examples/troubleshooting.md#在网页上重现终端命令"],
+  ["guide/scripts.md#" + encodeURIComponent("模拟逐行输入"), "examples/troubleshooting.md#模拟逐行输入"],
+  ["guide/scripts.md#网页的运行限制", "examples/troubleshooting.md#网页的运行限制"],
+  ["guide/troubleshooting.md", "examples/troubleshooting.md"],
+  ["guide/troubleshooting.md#按错误名查找", "examples/troubleshooting.md#按错误名查找"],
+  ["TUTORIAL.md#每次只读一个位置", "examples/tutorial.md#每次只读一个位置"],
+  ["examples/playground.md", "examples/troubleshooting.md#在网页上重现终端命令"],
+  ["examples/playground.md#快速示例", "examples/troubleshooting.md#在网页上重现终端命令"],
+  ["examples/playground.md#模拟逐行输入", "examples/troubleshooting.md#模拟逐行输入"],
+  ["TROUBLESHOOTING.md#检查通过后仍然报错", "examples/troubleshooting.md#检查通过后仍然报错"],
   ["MIGRATION.md", "migration/README.md"],
   ["MIGRATION.md#兼容性审核清单", "migration/README.md#兼容性审核清单"],
   ["MIGRATION.md#第-32-项的诊断对照", "migration/README.md#核对错误类别和位置"],
@@ -224,8 +243,8 @@ for (const [bookmark, target] of [
   ["expr/text.md#split", "functions/sequences.md#split"],
   ["expr/collections.md#位置与数量", "functions/sequences.md#位置与数量"],
   ["spec/functions.md#位置与数量", "functions/sequences.md#位置与数量"],
-  ["LANGUAGE.md", "guide/README.md"],
-  ["language/README.md#第一条表达式", "guide/README.md#第一条表达式"],
+  ["LANGUAGE.md", "examples/tutorial.md"],
+  ["language/README.md#第一条表达式", "examples/tutorial.md#第一条表达式"],
   ["language/evaluation.md", "examples/totals.md#一次处理一个数组"],
   ["language/evaluation.md#字段什么时候变成值", "spec/rows.md#字段什么时候变成值"],
   ["language/values.md#文本和转义", "spec/syntax.md#文本"],
@@ -246,7 +265,7 @@ for (const [bookmark, target] of [
   ["CLI.md#从-perl-单行命令出发", "design/cli.md#从-perl-单行命令出发"],
   ["DESIGN.md#项目分工", "design/hosts.md#项目分工"],
   ["DESIGN.md#为什么显式指定-stdin", "design/cli.md#为什么显式指定-stdin"],
-  ["EXAMPLES.md#模拟逐行输入", "guide/scripts.md#模拟逐行输入"],
+  ["EXAMPLES.md#模拟逐行输入", "examples/troubleshooting.md#模拟逐行输入"],
   ["HOST.md#语法树和解析缓存", "host/README.md#语法树和解析缓存"],
   ["host/programs.md", "host/README.md#语法树和解析缓存"],
   ["host/programs.md#预先计算常量", "host/README.md#预先计算常量"],
@@ -292,10 +311,10 @@ for (const [bookmark, target] of [
   ["expr/fmt.md#与-gnu-parallel-一起使用", "examples/files.md#与-gnu-parallel-一起使用"],
   ["expr/text.md#日期时间", "functions/datetime.md#日期时间"],
   ["expr/functions.md#日期时间", "functions/datetime.md#日期时间"],
-  ["expr/syntax.md#输出与错误", "guide/troubleshooting.md#输出与错误"],
+  ["expr/syntax.md#输出与错误", "examples/troubleshooting.md#输出与错误"],
   ["CLI.md#表头和分隔符", "cli/input.md#表头和分隔符"],
   ["LANGUAGE.md#从-tva-迁移", "migration/expressions.md#改写表达式"],
-  ["LANGUAGE.md#快速示例", "guide/scripts.md#在网页上重现终端命令"],
+  ["LANGUAGE.md#快速示例", "examples/troubleshooting.md#在网页上重现终端命令"],
   ["HOST.md#连续求值环境", "host/rows.md#连续求值环境"],
   ["HOST.md#调用函数值", "host/functions.md#调用函数值"],
   ["spec/07-functions.md#高阶函数", "functions/higher-order.md#实参和回调何时执行"],

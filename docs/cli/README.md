@@ -1,8 +1,8 @@
 # 用 hxe 处理第一张表
 
-[文档目录](../README.md) · [五种模式](#用同一张表比较五种模式) · [参数和脚本](options.md#按参数查用法) · [输入与表头](input.md#命令参数与输入) · [输出与退出码](output.md) · [表格处理实例](../examples/README.md#表格处理实例) · [脚本排错](../guide/troubleshooting.md#检查通过后仍然报错)
+[文档目录](../README.md) · [五种模式](#用同一张表比较五种模式) · [参数和脚本](options.md#按参数查用法) · [输入与表头](input.md#命令参数与输入) · [输出与退出码](output.md) · [表格处理实例](../examples/README.md#表格处理实例) · [脚本排错](../examples/troubleshooting.md#检查通过后仍然报错)
 
-hxe 可以计算一条[表达式](../guide/README.md)，也能把同一段脚本应用到表格的每一行。只运行可信脚本，本机标准环境允许读取工作目录和环境变量。
+hxe 可以计算一条[表达式](../examples/tutorial.md)，也能把同一段脚本应用到表格的每一行。只运行可信脚本，本机标准环境允许读取工作目录和环境变量。
 
 ## 运行第一条命令
 
@@ -125,5 +125,5 @@ filter(@rows,r => @r:carat > 1 and
 要对留下的两笔价格求和，见[先筛选再求和](../examples/totals.md#一次处理一个数组)。
 
 不同模式怎样处理空数组、空文本和空值，见[输出规则](output.md#空结果和替换目标)。要把脚本保存为文件，
-可以跟着[从网页到文件](../guide/scripts.md#保存脚本并处理-tsv)做一遍，或直接查[脚本参数](options.md#位置脚本与静态检查)和[表头选项](input.md#表头和分隔符)。
+可以跟着[从网页到文件](../examples/tutorial.md#保存脚本并处理-tsv)做一遍，或直接查[脚本参数](options.md#位置脚本与静态检查)和[表头选项](input.md#表头和分隔符)。
 想把条件和计算结合起来，可以试试[只累计达标行](../examples/totals.md#只累计达标行)，或[决定换文件后是否继续累计](../examples/files.md)。

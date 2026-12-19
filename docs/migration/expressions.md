@@ -16,7 +16,7 @@
 | `range(4) \| join(_, ", ")` | 原写法仍可用。也可以写 `range(4) \| join(", ")`，管道把左值放在首位 |
 | `1 \| pow(2,3)` | 旧版忽略了左值，取 2 的三次方可直接写 `pow(2,3)`。原写法现在传入三个参数，报 `Arity` |
 | `fmt("%(@name)")` | 原先只查变量，现可直接读同名输入列。动态模板改用显式传参，如 `fmt(@template,@name)` 配合模板 `"%()"` |
-| `@1`、`@0`、`@__file` | hxe 提供列、整行和文件名。Rust 用 [bind_row](../host/rows.md#表格输入) 绑定列和整行，用 [Session](../host/rows.md#连续求值环境) 传入文件名。网页里可[模拟逐行输入](../guide/scripts.md#模拟逐行输入) |
+| `@1`、`@0`、`@__file` | hxe 提供列、整行和文件名。Rust 用 [bind_row](../host/rows.md#表格输入) 绑定列和整行，用 [Session](../host/rows.md#连续求值环境) 传入文件名。网页里可[模拟逐行输入](../examples/troubleshooting.md#模拟逐行输入) |
 
 检查[管道调用](../spec/functions.md#管道)时，要把自动传入的首参也算进去。原来传入多余参数的
 `truncate`、`slice` 和 `regex_extract` 也可能报 `Arity`，按[签名](../functions/README.md#内置函数)删去多余实参。

@@ -98,17 +98,17 @@ Lambda 参数引用去掉 `@`，比较数组时按元素核对，忽略 CLI 的�
 
 ## 文档来源与章节对照
 
-[入门教程](../../guide/README.md)、[语言规范](../../spec/README.md)和[函数库](../../functions/README.md)中的部分内容从 TVA 提交 `5cd509f09c506d164b26a2bf8a111ca4e32d8641` 的手册改编。下表按原书 `docs/SUMMARY.md` 的主题排列。表中 `expr/` 和 `help/` 均相对于 TVA 的 `docs/`。示例使用 hxe 或网页运行。原文及本仓库的改编均为 Copyright (c) 2026 Qiang Wang，适用[仓库的 MIT 许可](../../../LICENSE)。构建手册不读取 TVA 源码或历史快照。
+[入门教程](../../examples/tutorial.md)、[语言规范](../../spec/README.md)和[函数库](../../functions/README.md)中的部分内容从 TVA 提交 `5cd509f09c506d164b26a2bf8a111ca4e32d8641` 的手册改编。下表按原书 `docs/SUMMARY.md` 的主题排列。表中 `expr/` 和 `help/` 均相对于 TVA 的 `docs/`。示例使用 hxe 或网页运行。原文及本仓库的改编均为 Copyright (c) 2026 Qiang Wang，适用[仓库的 MIT 许可](../../../LICENSE)。构建手册不读取 TVA 源码或历史快照。
 
 | TVA 的来源 | 现在查阅 | 核对或修订内容 |
 | --- | --- | --- |
-| `docs/expr.md` | [语言入门](../../guide/README.md)、[求值过程](../../examples/totals.md#一次处理一个数组)、[在网页上重现终端命令](../../guide/scripts.md#在网页上重现终端命令)、[五种输出模式](../../cli/README.md#用同一张表比较五种模式)、[多文件表头](../../cli/input.md#列顺序和行宽变化) | 快速示例、主题索引、输入和输出列对照、多文件表头。使用本仓库的三行样例 |
+| `docs/expr.md` | [语言入门](../../examples/tutorial.md)、[求值过程](../../examples/totals.md#一次处理一个数组)、[在网页上重现终端命令](../../examples/troubleshooting.md#在网页上重现终端命令)、[五种输出模式](../../cli/README.md#用同一张表比较五种模式)、[多文件表头](../../cli/input.md#列顺序和行宽变化) | 快速示例、主题索引、输入和输出列对照、多文件表头。使用本仓库的三行样例 |
 | `expr/literals.md` | [类型表](../../spec/values.md#值的集合)、[字段和类型转换](../../spec/values.md#输入和数值转换)、[引号](../../spec/syntax.md#文本)、[关联列表](../../spec/values.md#关联列表) | 类型表、转换、空字段、引号、q 字符串、数组、整数、浮点、布尔和 Lambda。新增关联列表用法并区分空值与 NaN |
 | `expr/variables.md` | [列引用和变量](../../spec/evaluation.md) | 列名与列号、类型推断、绑定和遮蔽、参数作用域、分号、累计。换文件延续会话，内置只读名字为 `@__index`、`@__file` |
 | `expr/operators.md` | [优先级表](../../spec/operators.md#分组规则)、[算术](../../spec/operators.md#算术)、[条件](../../spec/operators.md#条件选择与短路)、[管道和分组](../../spec/syntax.md#管道和绑定) | 优先级、算术、文本、比较、短路、管道及分组。拼接用 `concat`，连续加号仍是算术 |
 | `expr/functions.md` | [函数索引](../../functions/README.md)、[数值](../../functions/numbers.md)、[文本](../../functions/text.md)、[正则](../../functions/regex.md)、[日期时间](../../functions/datetime.md)、[集合](../../functions/collections.md)、[高阶函数](../../functions/higher-order.md)、[标准环境](../../functions/environment.md) | 按用途查看签名和用例。订正 `int` 转换失败、`len` 字符计数、负下标、`if` 参数数量、日期和标准环境 |
 | `expr/fmt.md` | [字符串格式化](../../functions/fmt.md)、[GNU Parallel](../../examples/files.md#与-gnu-parallel-一起使用) | 占位符、格式说明、列与变量、转义、GNU Parallel 和 Rust 对照。Lambda 参数也通过 `@` 引用 |
-| `expr/syntax.md` | [函数调用](../../spec/functions.md)、[闭包](../../spec/functions.md#闭包)、[排错](../../guide/troubleshooting.md#输出与错误) | 三种调用、组合、Lambda、复杂管道、多步计算、注释、输出和错误。加入闭包与预绑定 |
+| `expr/syntax.md` | [函数调用](../../spec/functions.md)、[闭包](../../spec/functions.md#闭包)、[排错](../../examples/troubleshooting.md#输出与错误) | 三种调用、组合、Lambda、复杂管道、多步计算、注释、输出和错误。加入闭包与预绑定 |
 | `expr/rosetta.md` | [Rosetta Code](../../examples/rosetta.md) | 九道题保留输入、程序和结果说明，网页直接提取这里的程序 |
 | `help/expr.md` 和 `--help-expr` | [命令行](../../cli/README.md)、[参数和模式](../../cli/options.md)、[输入](../../cli/input.md)、[输出](../../cli/output.md)、[速查](../../examples/quick.md) | 输入选项、结果列名、表头、条件、选列和更新。以 hxe 帮助及实跑结果为准 |
 | `docs/benchmarks.md` 第 7 节 | [历史实验](tests.md#历史实验) | 保留两个工作负载和原数据的测量范围，不推断当前版本的速度 |

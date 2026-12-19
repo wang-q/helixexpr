@@ -1,6 +1,6 @@
 # HelixExpr 的设计原则
 
-[文档目录](../README.md) · [六步入门](../guide/README.md) · [语言规范](../spec/README.md) · [项目分工](hosts.md#项目分工)
+[文档目录](../README.md) · [入门教程](../examples/tutorial.md) · [语言规范](../spec/README.md) · [项目分工](hosts.md#项目分工)
 
 HelixExpr 是一门面向数据变换与计算的纯表达式语言。一次成功的求值给出一个值。
 只使用公共核心时，给定相同的表达式和输入，求值不依赖时钟、当前目录或上一行的执行历史。

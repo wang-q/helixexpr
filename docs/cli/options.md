@@ -18,7 +18,7 @@ hxe [选项] 脚本文件 [数据源…]
 | 任务 | 参数 | 取值和限制 |
 | --- | --- | --- |
 | 选择脚本 | `-E`、`--expr`，`-F`、`--expr-file` | 前者接表达式，后者接 UTF-8 文件的路径。见[脚本路径](#源码和路径) |
-| 检查源码 | `-c`、`--check` | [只检查脚本](#位置脚本与静态检查)。要检查列名还需[带一行数据试算](../guide/troubleshooting.md#检查通过后仍然报错) |
+| 检查源码 | `-c`、`--check` | [只检查脚本](#位置脚本与静态检查)。要检查列名还需[带一行数据试算](../examples/troubleshooting.md#检查通过后仍然报错) |
 | 内联输入 | `-r`、`--row`，`-n`、`--colnames` | 每个 `-r` 给一行，`-n` 给列名，两者都用逗号分隔。内联行[优先于文件](input.md#选择数据源) |
 | 读取列名 | `-H`、`--header`，`--header-hash1` | [按第一行或首个非注释行取列名](input.md#表头和分隔符) |
 | 保留元数据 | `--header-hash`、`--header-lines` | 前者保留开头的注释，后者接正整数，保留指定行数。[四种表头选项](input.md#表头和分隔符)互斥 |
@@ -43,7 +43,7 @@ hxe -H unit.hxe docs/data/diamonds.tsv
 hxe -H -F unit.hxe docs/data/diamonds.tsv
 ```
 
-`-c/--check` 检查语法、函数名和参数数量，包括标准环境函数。成功时静默退出。检查期间不执行函数，不读数据，也不绑定列名。要[检查列名和值](../guide/troubleshooting.md#检查通过后仍然报错)，可以另外提供一行数据试算。
+`-c/--check` 检查语法、函数名和参数数量，包括标准环境函数。成功时静默退出。检查期间不执行函数，不读数据，也不绑定列名。要[检查列名和值](../examples/troubleshooting.md#检查通过后仍然报错)，可以另外提供一行数据试算。
 
 ```console
 $ hxe -n price,carat -r 2880,1.2 -E '@price / @carat as @unit'

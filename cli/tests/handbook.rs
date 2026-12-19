@@ -7,8 +7,6 @@ use test_case::test_case;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 
-#[test_case("guide/scripts")]
-#[test_case("guide/troubleshooting")]
 #[test_case("migration/README")]
 #[test_case("migration/expressions")]
 #[test_case("migration/helixexpr")]
@@ -27,6 +25,8 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 #[test_case("functions/higher-order")]
 #[test_case("functions/fmt")]
 #[test_case("functions/environment")]
+#[test_case("examples/tutorial")]
+#[test_case("examples/troubleshooting")]
 #[test_case("examples/fields")]
 #[test_case("examples/totals")]
 #[test_case("examples/grouping")]
@@ -91,11 +91,11 @@ fn transcripts(page: &str) {
 
 #[test]
 fn tutorial_script_uses_the_same_source_for_demo_rows_and_tsv() {
-    let chapter = include_str!("../../docs/guide/scripts.md");
+    let chapter = include_str!("../../docs/examples/tutorial.md");
     let (_, task) = chapter.split_once("/#distance-script)").unwrap();
     let (_, code) = task.split_once("```helixexpr\n").unwrap();
     let (source, _) = code.split_once("\n```").unwrap();
-    let temp = std::env::temp_dir().join(format!("hxe-guide-{}", std::process::id()));
+    let temp = std::env::temp_dir().join(format!("hxe-tutorial-{}", std::process::id()));
     std::fs::create_dir(&temp).unwrap();
     let script = temp.join("distance.hxe");
     std::fs::write(&script, source).unwrap();

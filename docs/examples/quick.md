@@ -1,6 +1,6 @@
 # HelixExpr 表达式速查
 
-[文档目录](../README.md) · [语言入门](../guide/README.md) · [函数索引](../functions/README.md) · [完整程序](README.md)
+[入门与实例](README.md) · [入门教程](tutorial.md) · [函数索引](../functions/README.md) · [完整程序](README.md#按任务选示例)
 
 小节标题链接到相应的手册。每行表达式都能单独运行，阅读在线手册时，点击表达式即可试算。
 类型列沿用浏览器显示的名称。例如 `type(null)` 的结果是文本 `"null"`，所以类型写 `Text`。
@@ -67,7 +67,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 
 ## 名字和函数
 
-`as @x` 给值取名，`@x` 读取这个值。要试用 [`@1`、`@0`](../spec/rows.md#表格输入) 读取表格，或观察[跨行变量](../spec/rows.md#跨行变量)怎样更新，可以[在网页里模拟几行输入](../guide/scripts.md#模拟逐行输入)。
+`as @x` 给值取名，`@x` 读取这个值。要试用 [`@1`、`@0`](../spec/rows.md#表格输入) 读取表格，或观察[跨行变量](../spec/rows.md#跨行变量)怎样更新，可以[在网页里模拟几行输入](troubleshooting.md#模拟逐行输入)。
 
 ### [取名与遮蔽](../spec/evaluation.md#引入绑定)
 

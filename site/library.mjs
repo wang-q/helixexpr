@@ -2,6 +2,11 @@ import {docs, indexFunctions, indexManual, manualLink, resolveChapter, topicsFor
 
 const get = id => document.getElementById(id);
 const query = get("query"), topic = get("topic"), entries = get("entries");
+const previousTopics = new Map([
+  ["Specification", "Language"],
+  ["Start here", "Tutorial and examples"],
+  ["Examples", "Tutorial and examples"],
+]);
 
 function element(tag, text = "") {
   const node = document.createElement(tag);
@@ -207,7 +212,7 @@ async function load() {
     topic.replaceChildren(new Option("All topics", ""));
     for (const name of topicsFor(manual ? chapters.values() : catalog)) topic.add(new Option(name, name));
     const selected = filters.get("topic") || "";
-    topic.value = manual && selected === "Specification" ? "Language" : selected;
+    topic.value = manual ? previousTopics.get(selected) ?? selected : selected;
     if (topic.selectedIndex < 0) topic.value = "";
     query.value = filters.get("q") || "";
     if (path.startsWith("#manual/")) {

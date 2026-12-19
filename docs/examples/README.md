@@ -1,12 +1,13 @@
-# HelixExpr 示例库
+# HelixExpr 入门与实例
 
-[文档目录](../README.md) · [表格处理实例](#表格处理实例) · [按任务选示例](#按任务选示例) · [从网页到文件](../guide/scripts.md)
+[文档目录](../README.md) · [入门教程](tutorial.md) · [排查错误](troubleshooting.md) · [表格处理实例](#表格处理实例) · [按任务选示例](#按任务选示例)
 
-第一次写表达式，可以跟着[六步入门](../guide/README.md)练习。手头已有数据时，从下面的例子里选一个改成自己的输入。
+跟着教程[在浏览器里算距离](tutorial.md#在浏览器里算距离)，再[处理缺失值](tutorial.md#给缺失的位置留空)，把同一段程序[用于 TSV 文件](tutorial.md#保存脚本并处理-tsv)。
+遇到问题时，可以[按错误名查找](troubleshooting.md#按错误名查找)或[对照结果排查](troubleshooting.md#能运行但结果不对)。
 
 ## 表格处理实例
 
-每篇都有样例数据和结果。以 `$ hxe` 开头的命令可以在[终端](../cli/README.md#运行第一条命令)执行。点“试算”可在浏览器里修改数组或[模拟逐行输入](../guide/scripts.md#模拟逐行输入)。
+每篇都有样例数据和结果。以 `$ hxe` 开头的命令可以在[终端](../cli/README.md#运行第一条命令)执行。只想试算其中的表达式，可以[复制到网页](troubleshooting.md#在网页上重现终端命令)。单列数据还可以[模拟逐行输入](troubleshooting.md#模拟逐行输入)。
 
 | 要做什么 | 直接看例子 |
 | --- | --- |
@@ -29,12 +30,13 @@
 
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
-| [用一个位置减去起点](../guide/README.md#第一条表达式) | [Single offset](https://wang-q.github.io/helixexpr/#offset) |
-| [给起点取名，计算两个距离](../guide/README.md#给起点取名) | [Name the start](https://wang-q.github.io/helixexpr/#named-start) |
-| [对每个位置做同一件事](../guide/README.md#对每个位置做同一件事) | [Map positions](https://wang-q.github.io/helixexpr/#map-positions) |
-| [筛出距离至少为 3 的项](../guide/README.md#只留下达标的距离) | [Keep distances](https://wang-q.github.io/helixexpr/#keep-distances) |
-| [把结果拼成标签](../guide/README.md#组合成一段文本) | [Label distances](https://wang-q.github.io/helixexpr/#label-distances) |
-| [换成每次读一个位置](../guide/README.md#每次只读一个位置) | [One position per row](https://wang-q.github.io/helixexpr/#distance-rows) |
+| [用一个位置减去起点](tutorial.md#第一条表达式) | [Single offset](https://wang-q.github.io/helixexpr/#offset) |
+| [给起点取名，计算两个距离](tutorial.md#给起点取名) | [Name the start](https://wang-q.github.io/helixexpr/#named-start) |
+| [对每个位置做同一件事](tutorial.md#对每个位置做同一件事) | [Map positions](https://wang-q.github.io/helixexpr/#map-positions) |
+| [筛出距离至少为 3 的项](tutorial.md#只留下达标的距离) | [Keep distances](https://wang-q.github.io/helixexpr/#keep-distances) |
+| [把结果拼成标签](tutorial.md#组合成一段文本) | [Label distances](https://wang-q.github.io/helixexpr/#label-distances) |
+| [换成每次读一个位置](tutorial.md#每次只读一个位置) | [One position per row](https://wang-q.github.io/helixexpr/#distance-rows) |
+| [遇到 NA 就给距离留空](tutorial.md#给缺失的位置留空) | [Skip missing positions](https://wang-q.github.io/helixexpr/#distance-script) |
 
 ### 值和类型
 
@@ -124,8 +126,7 @@
 
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
-| [查看原行、字段值和行号](../guide/scripts.md#模拟逐行输入) | [Inspect demo rows](https://wang-q.github.io/helixexpr/#demo-rows) |
-| [处理缺失的位置，把程序保存为脚本](../guide/scripts.md#给缺失的位置留空) | [Skip missing positions](https://wang-q.github.io/helixexpr/#distance-script) |
+| [查看原行、字段值和行号](troubleshooting.md#模拟逐行输入) | [Inspect demo rows](https://wang-q.github.io/helixexpr/#demo-rows) |
 | [清理缺列、空字段和 NA，保留编号](fields.md#区分缺列空字段和缺失标记) | [Clean fields](https://wang-q.github.io/helixexpr/#clean-fields) |
 | [在浏览器里试算 hxe 的筛选条件](../cli/README.md#filter-保留原行) | [Filter diamonds](https://wang-q.github.io/helixexpr/#diamonds) |
 | [比较保留空位、筛掉元素和求和](totals.md#一次处理一个数组) | [Mark, filter and sum](https://wang-q.github.io/helixexpr/#price-stages) |
