@@ -6,6 +6,7 @@ const previousTopics = new Map([
   ["Specification", "Language"],
   ["Start here", "Tutorial and examples"],
   ["Examples", "Tutorial and examples"],
+  ["Migration", "Background"],
 ]);
 
 function element(tag, text = "") {

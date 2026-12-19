@@ -1,0 +1,149 @@
+# 改写旧脚本
+
+[文档目录](../README.md) · [从 TVA 换到 hxe](#从-tva-换到-hxe) · [升级早期 HelixExpr](#升级早期-helixexpr-脚本) · [维护与验证](README.md)
+
+先留一份原始输入和输出。改写后用同一批数据试算，特别留意编号里的前导零、空字段和不输出的行。
+
+## 从 TVA 换到 hxe
+
+把 `tva expr` 换成 `hxe`，原有的 `--mode` 可以保留。`tva extend` 换成 `hxe -a`，`tva mutate` 换成 `hxe -u`。见[五种模式的输出对照](../cli/README.md#用同一张表比较五种模式)。
+
+从管道读数据时把 `-` 换成 `stdin`，省略数据源只计算一次。旧版的 `-o -` 会写入名为 `-` 的文件，保留这个文件名用 `-o ./-`，写到标准输出则省略 `-o`。
+省略 `-E` 和 `-F` 时，[第一个位置参数是脚本文件](../cli/options.md#源码和路径)。
+
+### 改写表达式
+
+先查 `=>`。声明参数仍写 `x`，读取参数改用 `@x`。下面把两列分别平方，第一条命令沿用旧写法，第二条已改好。
+
+```console
+$ hxe -r 2,3 -r 4,5 -E 'map([@1,@2], x => x * x)'
+hxe: Syntax at bytes 18..19
+$ hxe -r 2,3 -r 4,5 -E 'map([@1,@2], x => @x * @x)'
+4	9
+16	25
+```
+
+再查[管道](../spec/functions.md#管道)。省略 `_` 会把左值放在首位，旧版忽略左值的 `1 | pow(2,3)` 现在会多传一个参数。要算 2 的三次方，写 `pow(2,3)` 或 `2 | pow(3)`。
+右侧实参中的普通绑定也能在后文读到。下例在旧版打印 8 后报缺列，现在第二个 8 是 `@x` 的值。
+
+```console
+$ hxe -E 'null | map(_,print(8) as @x); @x'
+8
+8
+```
+
+### 核对计算结果
+
+先搜 `++`。旧版的 `1++2` 得到文本 `"12"`，现在按 `1 + (+2)` 算出整数 3。按原来的分组用 `concat` 拼接，例如 `1 ++ 2 + 3` 改成 `concat(1,2 + 3)`。
+
+```console
+$ hxe -E '[1++2,type(1++2),concat(1,2),type(concat(1,2))]'
+3	int	12	string
+```
+
+| 旧写法 | 结果和改法 |
+| --- | --- |
+| `1/0`、`1%0` | 现在分别得到 `Inf`、`NaN`。需要拦截时检查除数，或用 [is_finite](../spec/values.md#非有限浮点数) 检查结果 |
+| `5 == 5.0` | 从假变为真。[数值比较](../spec/operators.md#比较)保留大整数的低位，复查筛选条件 |
+| `len("中文")` | 从 6 变为 2。[文本长度](../functions/sequences.md#lencount-和-char_len)按 Unicode 标量计数 |
+| `nth([10,20,30],1.7)` | 从 30 变为 20。[下标](../functions/sequences.md#位置与数量)向零截断，要四舍五入先调用 `round` |
+| `unique([1,"1",1.0])` | 从 `[1]` 变为 `[1,"1"]`。[去重和查找](../functions/collections.md#去重和查找)区分文本与数值 |
+| `fmt` | [首个参数](../functions/fmt.md#占位符)从 `%(0)` 改为 `%(1)`。要在文本中嵌入数组，先用 `str` 转成文本 |
+| `concat`、`join` | [拼接文本](../functions/sequences.md#拆分和拼接)时 `null` 写成空串，要保留标记可写 `if(is_null(@x),"null",@x)` |
+| 带时区的日期 | 数字偏移量参与 [UTC 换算](../functions/datetime.md#从文本读出时刻)，按当地日期分组时先保留原日期 |
+
+`fmt("%(@1)")` 现在读转换后的第一列。下例依次输出转换值、补足三位的编号和[保留原始位数的编号](../examples/fields.md#保留编号开头的零)。`@0` 取整行。
+
+```console
+$ hxe -r 007,3 -r 0007,4 -E '[fmt("%(@1)"),fmt("%(@1:03)"),first(split(@0,"\t"))]'
+7	007	007
+7	007	0007
+```
+
+### 条件和跨行累计
+
+`if` 只执行选中的分支，分支内的绑定只在该分支有效。第一条命令在旧版得到 3，现得到 1。要留下选中的值，把 `as` 移到条件外。
+
+```console
+$ hxe -E '1 as @x; if(true,2 as @x,3 as @x); @x'
+1
+$ hxe -E 'if(true,2,3) as @x; @x'
+2
+```
+
+旧版把未定义的 `@__` 名字当作 `null`。现在只有[顶层跨行绑定](../spec/rows.md#跨行变量)自动补初值。遇到 `UnknownName`，先核对读写两处的拼写。
+
+```console
+$ hxe -r 10 -r 20 -r 30 -E 'default(@__smu,0)+@1 as @__sum'
+hxe: <inline>:1: UnknownName at bytes 8..14
+$ hxe -r 10 -r 20 -r 30 -E 'default(@__sum,0)+@1 as @__sum'
+10
+30
+60
+```
+
+[会话](../spec/rows.md#会话)在整行成功后提交，筛掉的行也计入累计值。下例第一行的 10 使第二行达到 30。只累计达标行时，[先判断再相加](../examples/totals.md#只累计达标行)。
+
+```console
+$ hxe -r 10 -r 20 -r 30 -fE 'default(@__sum,0)+@1 as @__sum; @__sum >= 30'
+20
+30
+```
+
+## 升级早期 HelixExpr 脚本
+
+把 `3 as @a as @b` 拆成两次绑定。调用保存在变量里的函数写 `@f(3)`，裸写 `f(3)` 可能调用同名的内置或宿主函数。
+
+```console
+$ hxe -E '3 as @a; @a as @b; [@a,@b]'
+3	3
+$ hxe -E '(x=>@x*2) as @f; @f(3)'
+6
+```
+
+### 从早期记录改用关联列表
+
+把 `{x:1}` 改成 `[["x",1]]`，保留 `@r:x`。现在[重名键取第一项，缺键返回空值](../spec/values.md#重名键和缺键)。用 `assoc` 区分缺键与值为 `null` 的键。
+空记录原来为真，空数组为假。键值对的顺序会影响比较。hxe 展开最外层数组，整行要写进一列时用 `str`。
+
+```console
+$ hxe -E '[["x",1],["x",2]] as @r; [@r:x,assoc(@r,"missing"),str(@r)]'
+1	null	[["x",1],["x",2]]
+```
+
+### 高阶函数的回调实参
+
+`map(null,int("bad"))` 以前返回 `null`，`map(1,int("bad"))` 以前在 `map` 报错。现在两者都先计算[回调实参](../functions/higher-order.md#实参和回调何时执行)，在 `int` 报错。
+要跳过空值，写 `if(is_null(@xs),null,map(@xs,first(@fs)))`。
+
+```console
+$ hxe -E 'map(null,int("bad"))'
+hxe: Type at bytes 9..12
+$ hxe -E 'map(1,int("bad"))'
+hxe: Type at bytes 6..9
+```
+
+### 负号和 q 文本
+
+[乘方先于负号](../spec/operators.md#乘方和前缀)。要对最小整数本身乘方，给负数加括号。
+
+```console
+$ hxe -E '-9223372036854775808**0'
+hxe: Overflow at bytes 1..20
+$ hxe -E '(-9223372036854775808)**0'
+1
+```
+
+紧邻的 `q(` 引出[文本](../spec/syntax.md#文本)，内部括号需要转义。调用宿主函数 `q` 时留空格，写 `q (1+(2))`。
+
+```console
+$ hxe -E 'q(1+(2))'
+hxe: Syntax at bytes 4..5
+$ hxe -E 'q(1+\(2\))'
+1+(2)
+```
+
+## 核对输出和错误
+
+用 `hxe -c script.hxe` [检查脚本](../cli/options.md#位置脚本与静态检查)，再带数据核对列名、行数和累计值。用 `type` 区分显示结果相同的整数和浮点数。
+最后加一条错误记录，核对[退出码和已写出的内容](../cli/output.md#结果文件和退出码)。诊断文案可能变化，Rust 程序可检查[错误类别与字节范围](../host/README.md#定位输入错误)。

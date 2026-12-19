@@ -176,8 +176,9 @@ assert.equal(tutorial.topic, "Tutorial and examples");
 for (const [file, chapter] of chapters) {
   if (file.startsWith("examples/")) assert.equal(chapter.topic, tutorial.topic, file);
 }
-assert.deepEqual([...chapters].filter(([, ch]) => ch.topic === "Migration").map(([file]) => file),
-  ["migration/README.md", "migration/expressions.md", "migration/helixexpr.md"]);
+assert.ok(!topicsFor(chapters.values()).includes("Migration"));
+assert.deepEqual([...chapters.keys()].filter(file => file.startsWith("maintenance/")), ["maintenance/migration.md"]);
+assert.equal(chapters.get("maintenance/migration.md").topic, "Background");
 assert.equal(chapters.get("spec/README.md").topic, "Language");
 assert.ok(!topicsFor(catalog).includes("Rust"));
 assert.ok(topicsFor(chapters.values()).includes("Rust"));
@@ -191,6 +192,7 @@ assert.equal(manualLink(chapters, "examples/tutorial.md", "https://wang-q.github
 assert.equal(manualLink(chapters, "examples/README.md", "https://wang-q.github.io/helixexpr/library.html"), "./library.html");
 assert.equal(manualLink(chapters, "examples/README.md", "tutorial.md#第一条表达式"),
   "#manual/examples/tutorial.md#第一条表达式");
+assert.equal(manualLink(chapters, "README.md", "maintenance/migration.md"), "#manual/maintenance/migration.md");
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
   ["spec/syntax.md#分组规则", "spec/operators.md#分组规则"],
@@ -219,12 +221,23 @@ for (const [bookmark, target] of [
   ["examples/playground.md#快速示例", "examples/troubleshooting.md#在网页上重现终端命令"],
   ["examples/playground.md#模拟逐行输入", "examples/troubleshooting.md#模拟逐行输入"],
   ["TROUBLESHOOTING.md#检查通过后仍然报错", "examples/troubleshooting.md#检查通过后仍然报错"],
-  ["MIGRATION.md", "migration/README.md"],
-  ["MIGRATION.md#兼容性审核清单", "migration/README.md#兼容性审核清单"],
-  ["MIGRATION.md#第-32-项的诊断对照", "migration/README.md#核对错误类别和位置"],
-  ["MIGRATION.md#跨行变量的初值", "migration/expressions.md#跨行变量的初值"],
-  ["MIGRATION.md#早期版本的语法和求值变化", "migration/helixexpr.md"],
-  ["MIGRATION.md#高阶函数的回调实参", "migration/helixexpr.md#高阶函数的回调实参"],
+  ["migration/README.md", "maintenance/migration.md"],
+  ["migration/README.md#tva-的迁移范围", "maintenance/migration.md#从-tva-换到-hxe"],
+  ["migration/README.md#先迁移一条命令", "maintenance/migration.md#改写表达式"],
+  ["migration/README.md#核对错误类别和位置", "maintenance/migration.md#核对输出和错误"],
+  ["migration/expressions.md", "maintenance/migration.md#改写表达式"],
+  ["migration/expressions.md#文本连接与连续加号", "maintenance/migration.md#核对计算结果"],
+  ["migration/expressions.md#类型判断", "spec/values.md#类型判断"],
+  ["migration/expressions.md#连续求值", "maintenance/migration.md#条件和跨行累计"],
+  ["migration/helixexpr.md", "maintenance/migration.md#升级早期-helixexpr-脚本"],
+  ["migration/helixexpr.md#从早期记录改用关联列表", "maintenance/migration.md#从早期记录改用关联列表"],
+  ["migration/helixexpr.md#" + encodeURIComponent("q-文本和同名函数"), "maintenance/migration.md#负号和-q-文本"],
+  ["MIGRATION.md", "maintenance/migration.md"],
+  ["MIGRATION.md#兼容性审核清单", "maintenance/migration.md#核对输出和错误"],
+  ["MIGRATION.md#第-32-项的诊断对照", "maintenance/migration.md#核对输出和错误"],
+  ["MIGRATION.md#跨行变量的初值", "maintenance/migration.md#条件和跨行累计"],
+  ["MIGRATION.md#早期版本的语法和求值变化", "maintenance/migration.md#升级早期-helixexpr-脚本"],
+  ["MIGRATION.md#高阶函数的回调实参", "maintenance/migration.md#高阶函数的回调实参"],
   ["README.md#查写法", "README.md#查写法和规则"],
   ["cli/recipes.md", "examples/README.md#表格处理实例"],
   ["cli/recipes.md#保留编号开头的零", "examples/fields.md#保留编号开头的零"],
@@ -313,7 +326,7 @@ for (const [bookmark, target] of [
   ["expr/functions.md#日期时间", "functions/datetime.md#日期时间"],
   ["expr/syntax.md#输出与错误", "examples/troubleshooting.md#输出与错误"],
   ["CLI.md#表头和分隔符", "cli/input.md#表头和分隔符"],
-  ["LANGUAGE.md#从-tva-迁移", "migration/expressions.md#改写表达式"],
+  ["LANGUAGE.md#从-tva-迁移", "maintenance/migration.md#改写表达式"],
   ["LANGUAGE.md#快速示例", "examples/troubleshooting.md#在网页上重现终端命令"],
   ["HOST.md#连续求值环境", "host/rows.md#连续求值环境"],
   ["HOST.md#调用函数值", "host/functions.md#调用函数值"],

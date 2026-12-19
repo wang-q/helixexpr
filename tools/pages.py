@@ -21,7 +21,7 @@ docs = root / "docs"
 topics = {
     ".": "Tutorial and examples", "examples": "Tutorial and examples",
     "spec": "Language", "functions": "Functions", "cli": "CLI",
-    "host": "Rust", "migration": "Migration", "design": "Background",
+    "host": "Rust", "design": "Background",
 }
 example_index = "examples/README.md"
 quick_index = "examples/quick.md"
@@ -80,6 +80,10 @@ for directory, topic in topics.items():
         if path in reference:
             raise ValueError(f"Duplicate manual chapter: {path}")
         reference[path] = dict(topic=topic, text=sources[file])
+
+# The script upgrade guide is the only maintenance note for manual readers.
+upgrade = "maintenance/migration.md"
+reference[upgrade] = dict(topic=topics["design"], text=sources[docs / upgrade])
 for file in documents:
     path = file.relative_to(docs).as_posix()
     if not path.startswith("maintenance/") and path not in reference:

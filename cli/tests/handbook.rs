@@ -7,9 +7,7 @@ use test_case::test_case;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 
-#[test_case("migration/README")]
-#[test_case("migration/expressions")]
-#[test_case("migration/helixexpr")]
+#[test_case("maintenance/migration")]
 #[test_case("spec/syntax")]
 #[test_case("spec/values")]
 #[test_case("spec/operators")]

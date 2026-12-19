@@ -8,7 +8,7 @@
 ## 项目分工
 
 HelixExpr 源自 TVA 的 `expr`。HelixLang 也需要计算表达式，因而把语言和求值器独立成库。
-hxe 与这个库同仓库，分别构建。TVA 仍提供 `expr`、`extend` 和 `mutate`，TVA 与 HelixLang 的生产入口目前仍使用各自的求值器。
+hxe 与库在同一仓库分别构建。脚本迁移完成后，TVA 计划移除 `expr` 入口，表达式脚本由 hxe 执行。
 
 下表列出目标架构及各项目对姊妹库的直接依赖。
 
@@ -61,7 +61,7 @@ HelixLang 路径中的 `++(60,0)` 表示相对位移并更新参考点，由绘�
 
 拼接标量用 `concat`，生成标签用 `fmt`。HelixLang 已用 `..` 表示渐变的两个端点，
 例如 `fill=red..blue`。已有函数能表达连接，公共语法不再为它分配另一个符号。
-迁移时要特别检查两边都是数字的旧表达式，见[迁移清单](../migration/expressions.md#文本连接与连续加号)。
+旧脚本中两个数值之间的连续加号尤其容易漏改，见[核对计算结果](../maintenance/migration.md#核对计算结果)。
 
 ### 嵌入 HXS
 

@@ -1,13 +1,30 @@
-# Perl 和 JSONata 测试的来源
+# 测试来源与复测
 
-[维护与验证](README.md) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试)
+[维护与验证](README.md) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试)
 
-这里记录从两个项目选取的输入、舍弃的场景和覆盖范围。所有预期按 [HelixExpr 规范](../spec/README.md)独立判断。
-[迁自 TVA 的测试](tva/tests.md)另行统计。常规构建和测试都不需要上游源码或解释器。
+日常构建和测试只使用仓库中的数据。TVA 的测试随原有功能迁入，Perl 和 JSONata 提供边界输入，预期按 [HelixExpr 规范](../spec/README.md)判断。
+规范用例的组织参考了 CEL 的 `cel-spec`（`18643d3`）和 `cel-conformance`（`0f664b3`），见[规范核验](conformance.md)。
+
+## 从 TVA 迁入的测试
+
+基线为 TVA `5cd509f`。按旧测试名查[语法](../../tests/syntax.rs)和[运行时与函数](../../tests/ported.rs)，改名和归并的测试查[对应表](../../tests/fixtures/tva_test_map.tsv)。命令行用例保留在 [cli/tests](../../cli/tests) 的七份 `cli_expr*.rs` 中。
+
+[通用表](../../tests/fixtures/tva_cases.rs)有 896 条，[按行表](../../tests/fixtures/tva_rows.rs)有 487 条。编号从零开始，重复表达式按来源保留。用 `cargo test --locked --test tva_cases case_0000_` 单独运行第一条。改动用例后[刷新测试入口](../../AGENTS.md#测试与迁移)。
+
+### 重跑命令行对照
+
+只在复查旧行为时使用上述提交构建的 TVA。原版的 `src/cmd_tva/expr.rs` 统一处理三种命令。hxe 用 [HelixTSV 读取记录和表头](../../cli/src/table.rs)，换文件或行宽变化后重新绑定，[结果文件](../../cli/src/output.rs)在首次写出或成功结束时才打开。
+
+```sh
+cargo build --locked -p hxe
+python3 tools/compare_tva.py --tva ../tva/target/debug/tva
+```
+
+[对照脚本](../../tools/compare_tva.py)检查退出码、标准输出、结果文件和诊断。已知差异是嵌套数组的显示方式和缺列时 `print` 是否执行。新差异按[兼容性决定](tva.md)和[进程测试](../../cli/tests/command.rs)复核。
 
 ## Perl 边界用例
 
-[独立测试](../../tests/perl.rs)借鉴 Perl 5.42.0 的 `t/op/` 和 `t/re/`，按本语言规范编写预期。运行 `cargo test --test perl` 可检查优化前后的结果，无须安装 Perl。这组用例单独统计，不计入 tva 迁移数。
+[独立测试](../../tests/perl.rs)借鉴 Perl 5.42.0 的 `t/op/` 和 `t/re/`，按本语言规范编写预期。运行 `cargo test --test perl` 可检查优化前后的结果，无须安装 Perl。
 
 Perl 和 JSONata 的本地参考源码放在 HelixExpr 根目录的 `ref/` 下，Git 忽略此目录。两组测试都可以脱离参考源码运行。
 Perl 源码来自 CPAN 的 `https://www.cpan.org/src/5.0/perl-5.42.0.tar.xz`。按同目录下的 `perl-5.42.0.tar.xz.sha256.txt` 核对压缩包后解压到 `ref/`。此次压缩包的 SHA-256 为 `73cf6cc1ea2b2b1c110a18c14bbbc73a362073003893ffcedc26d22ebdbdd0c3`。
@@ -78,7 +95,7 @@ JSONata 的相应用例没有结果，HelixExpr 报 `Type`。
 测试直接比较 `ast::parse` 返回的语法树。用于显示表头的 `Expr::format()` 会省略分组括号。
 
 借鉴两套语法测试时，`tests/syntax.rs` 保留原来 234 项的全部测试名，新增 528 项，当时合计 762 项。
-关联列表改动后的数量见[规范验收](conformance.md#验收结果)。下表按可独立运行的 HelixExpr 测试计数。
+下表只统计当时新增的语法测试。
 原有用例中有一条对 `"hello\nworld"` 同时接受换行和字面上的 `\n`。现按[文本规则](../spec/syntax.md#文本)只接受换行，
 另查 `q(\n)` 保留反斜杠和字母 n。`&&` 和 `||` 也补查了报错的具体位置。
 

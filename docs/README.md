@@ -9,7 +9,6 @@ HelixExpr 用一段表达式把输入数据转换成一个值。可以在浏览�
 - **第一次写表达式**。从[一次减法](examples/tutorial.md#第一条表达式)开始，学会给值取名、遍历数组和筛选结果。浏览器中就能完成这些练习。
 - **已经有一张表**。用 [hxe 处理第一张表](cli/README.md)，试着[清理字段](examples/fields.md)、[按条件累计](examples/totals.md#只累计达标行)、[分组汇总](examples/grouping.md)或[连续处理多个文件](examples/files.md)。
 - **在 Rust 中接入**。从[一次绑定，多次求值](host/README.md)开始，按需学习[复用程序](host/README.md#语法树和解析缓存)、[逐行求值](host/rows.md)或[注册函数](host/functions.md)。
-- **更新已有脚本**。按来源选择[迁移 TVA 命令和表达式](migration/README.md)或[升级早期 HelixExpr 脚本](migration/helixexpr.md)。
 
 ## 查写法和规则
 
@@ -25,8 +24,10 @@ HelixExpr 用一段表达式把输入数据转换成一个值。可以在浏览�
 [排错指南](examples/troubleshooting.md)从一条报错开始，演示怎样[逐段检查管道](examples/troubleshooting.md#找到管道中出错的一步)和[只用一行数据复现](examples/troubleshooting.md#检查通过后仍然报错)。
 网页和终端的结果看起来不同，先[用同一组输入重现命令](examples/troubleshooting.md#在网页上重现终端命令)。遇到列数不对、编号丢零或累计偏大的情况，查[能运行但结果不对](examples/troubleshooting.md#能运行但结果不对)。
 
+旧脚本来自 TVA 或早期 HelixExpr 时，参照[改写旧脚本](maintenance/migration.md)核对结果。
+
 ## 设计与验证
 
 - [设计原则](design/README.md)解释[终止性](design/README.md#计算能力与终止性)、[数值精度](design/README.md#共享语义按数据精度设计)、[宿主分工](design/hosts.md)和[命令行约定](design/cli.md)。[语言对照](design/comparison.md)按任务组织。
 - 核对一个实现时，先看[一致性判据](spec/README.md#如何判定一致)，再用[核验用例](spec/cases.md)逐条检查行为。
-- 参与开发时，见[本地构建](../README.md#local-development)、[编写手册](maintenance/handbook.md)和[维护与验证](maintenance/README.md)。要追溯已有结论，查[核验记录](maintenance/conformance.md)、[待审清单](maintenance/README.md#待审清单)或 [TVA 迁移记录](maintenance/tva/README.md)。
+- 参与开发时，见[本地构建](../README.md#local-development)、[编写手册](maintenance/handbook.md)和[维护与验证](maintenance/README.md)。

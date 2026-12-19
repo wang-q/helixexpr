@@ -34,7 +34,7 @@ Use the [documentation index](docs/README.md) or read the [online manual](https:
 - [Look up a function](docs/functions/README.md), [find a CLI option](docs/cli/options.md) or [troubleshoot a script](docs/examples/troubleshooting.md).
 - [Process a TSV file with hxe](docs/cli/README.md) or try [common table tasks](docs/examples/README.md#表格处理实例).
 - [Embed the engine in Rust](docs/host/README.md), [evaluate rows](docs/host/rows.md) or [register a function](docs/host/functions.md).
-- [Look up language rules and worked examples](docs/spec/README.md), [migrate a tva script](docs/migration/README.md) or [upgrade an earlier HelixExpr script](docs/migration/helixexpr.md).
+- [Look up language rules and worked examples](docs/spec/README.md).
 
 ## Embed in Rust
 
@@ -128,3 +128,4 @@ the Pest parser with Chumsky, and reworks evaluation to preserve numeric
 precision and fix inconsistencies in the original implementation.
 See the [design principles](docs/design/README.md) for the pure expression core,
 evaluation order, and [how hxe and tva divide the work](docs/design/hosts.md#项目分工).
+See how to [update scripts written for tva or earlier HelixExpr versions](docs/maintenance/migration.md).

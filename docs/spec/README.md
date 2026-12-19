@@ -54,4 +54,4 @@
 
 [核验用例附录](cases.md)把每段源码与独立预期写在一起，[一致性测试](../../tests/conformance.rs)直接读取。
 [语法测试](../../tests/syntax.rs)另查语法树和诊断，[手册测试](../../cli/tests/handbook.rs)核对签名和命令输出。
-[复核记录](../maintenance/conformance.md#逐章审核)按用例组列出相关迁移决定和测试文件。运行和更新方法见[维护与验证](../maintenance/README.md#修改后怎样验证)。
+按用例组查[专项测试](../maintenance/conformance.md#逐章审核)。更新核验表时，按[维护步骤](../maintenance/conformance.md#维护核验用例)刷新测试入口。

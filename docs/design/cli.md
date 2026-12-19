@@ -56,4 +56,4 @@ hxe 和 tva 是两个平级的命令行工具。tva 让用户从已有算法中�
 
 功能可以重叠。比如 tva 的原生 filter 适合已有参数能描述的筛选条件，hxe 的 filter 模式可以用多列计算的结果决定是否保留原行。两者共享表格读取能力，各自定义条件语义。迁移脚本时还需核对空值、数值转换和真假规则。
 
-迁移 `tva expr`、`extend` 或 `mutate` 时，按[命令迁移表](../migration/README.md#tva-的迁移范围)选择模式。各工具的职责见[项目分工](hosts.md#项目分工)。
+旧脚本见[从 TVA 换到 hxe](../maintenance/migration.md#从-tva-换到-hxe)。各工具的职责见[项目分工](hosts.md#项目分工)。
