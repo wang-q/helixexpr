@@ -302,7 +302,8 @@ tva 的 `unique` 和数组版 `contains` 按显示文本比较。公共库区分
 ## 原测试与公共接口的对应关系
 
 在独立检出中运行 `cargo test --locked --test syntax --test ported`。
-[语法测试](../tests/syntax.rs)共 234 个，其中 232 个沿用原解析器和 AST 的测试名。
+[语法测试](../tests/syntax.rs)在迁移时有 234 个，其中 232 个沿用原解析器和 AST 的测试名。
+后来从 [Perl 和 JSONata 借鉴的语法测试](#从-perl-和-jsonata-借鉴的语法测试)单独计数。
 [运行时与函数测试](../tests/ported.rs)共 556 个，覆盖类型化输入、按行求值、函数注册和缓存。
 这两组都不需要 tva 源码。原先直接调用内部函数的测试经公共入口运行，
 例如 `take(123,2)` 会分派给文本函数，零参数 `print()` 在进入宿主前报 `Arity`。
@@ -420,8 +421,9 @@ Perl 的符号表、上下文、引用别名、原地修改、模块加载、编
 ## JSONata 测试分组复核
 
 本地 `ref/jsonata/` 对应 jsonata-js/jsonata 提交 `8be5a9b5156c7daeb6f57da299a92ec3b067d565`，测试分组在该仓库的 `test/test-suite/groups/` 下。
-按分组审核 103 组，1416 个 JSON 文件中共有 2030 条顶层用例。下表计数来自上游，前四组主题选取场景改写，
-其余说明复用或排除理由。各组只计一次。运行 `cargo test --locked --test jsonata` 检查[独立用例](../tests/jsonata.rs)，无需 Node 或上游源码。
+按分组审核 103 组，1416 个 JSON 文件中共有 2030 条顶层用例。下表计数来自上游，各组只计一次。
+前四个主题选取场景改写为[独立用例](../tests/jsonata.rs)，运行 `cargo test --locked --test jsonata` 即可检查，无需 Node 或上游源码。
+同一分组也可用于检查语法，下面单独列出这些场景。
 
 | 主题 | 上游分组 | 组数 | 用例数 | 处理 |
 | --- | --- | ---: | ---: | --- |
@@ -429,12 +431,68 @@ Perl 的符号表、上下文、引用别名、原地修改、模块加载、编
 | 映射与归约 | `array-constructor`、`flattening`、`hof-filter`、`hof-map`、`hof-reduce`、`hof-zip-map`、`function-zip`、`predicates` | 8 | 131 | 显式映射、筛选、配对、归约与嵌套层数 |
 | 组合与作用域 | `closures`、`higher-order-functions`、`lambdas`、`function-applications`、`blocks`、`variables` | 6 | 63 | 外层记录捕获、返回函数与变量遮蔽 |
 | 排序 | `sorting`、`function-sort` | 2 | 37 | 复合键、相同键和排序后筛选 |
-| 沿用语法测试 | `boolean-expresssions`、`comments`、`conditionals`、`default-operator`、`encoding`、`errors`、`literals`、`numeric-operators`、`parentheses`、`range-operator`、`string-concat` | 11 | 204 | 沿用公共语法、错误和 Perl 边界测试 |
+| 语法与运算 | `boolean-expresssions`、`comments`、`conditionals`、`default-operator`、`encoding`、`errors`、`literals`、`numeric-operators`、`parentheses`、`range-operator`、`string-concat` | 11 | 204 | 沿用公共语法、错误和 Perl 边界测试，补充[解析器用例](#从-perl-和-jsonata-借鉴的语法测试) |
 | 沿用函数测试 | `function-abs`、`function-average`、`function-boolean`、`function-ceil`、`function-contains`、`function-count`、`function-floor`、`function-join`、`function-length`、`function-lowercase`、`function-max`、`function-number`、`function-power`、`function-replace`、`function-reverse`、`function-round`、`function-split`、`function-sqrt`、`function-string`、`function-substring`、`function-sum`、`function-trim`、`function-typeOf`、`function-uppercase`、`regex` | 25 | 363 | 现有测试覆盖对应操作，保留本语言的参数、数值和正则规则 |
 | 路径和变换 | `context`、`descendent-operator`、`joins`、`multiple-array-selectors`、`parent-operator`、`quoted-selectors`、`simple-array-selectors`、`token-conversion`、`transform`、`transforms`、`wildcards` | 11 | 299 | 不引入隐式上下文、路径选择器或对象更新 |
 | 格式方言 | `function-formatBase`、`function-formatInteger`、`function-formatNumber`、`function-fromMillis`、`function-parseInteger`、`function-tomillis`、`template-strings` | 7 | 565 | 保留 fmt 和日期格式规则，不移植专属模板 |
 | 执行模型 | `function-eval`、`function-signatures`、`partial-application`、`tail-recursion`、`performance`、`matchers` | 6 | 86 | 动态执行、类型签名、部分应用和引擎性能假设不适用 |
 | 其他专用接口 | `coalescing-operator`、`function-append`、`function-assert`、`function-decodeUrl`、`function-decodeUrlComponent`、`function-each`、`function-encodeUrl`、`function-encodeUrlComponent`、`function-error`、`function-exists`、`function-keys`、`function-lookup`、`function-merge`、`function-pad`、`function-shuffle`、`function-sift`、`function-spread`、`function-substringAfter`、`function-substringBefore`、`hof-single` | 20 | 160 | 没有直接对应的接口或调用约定，不添加别名 |
+
+## 从 Perl 和 JSONata 借鉴的语法测试
+
+此前的 `tests/perl.rs` 有 295 项，`tests/jsonata.rs` 有 34 项，多从求值结果检查行为。
+有些分组错误不改变结果，例如 `-3**3` 和 `(-3)**3` 都得到 −27。前者的语法树根节点是一元负号，后者是乘方。
+测试直接比较 `ast::parse` 返回的语法树。用于显示表头的 `Expr::format()` 会省略分组括号。
+
+`tests/syntax.rs` 保留原来 234 项的全部测试名，新增 528 项，合计 762 项。下表按可独立运行的 HelixExpr 测试计数。
+原有用例中有一条对 `"hello\nworld"` 同时接受换行和字面上的 `\n`。现按[文本规则](expr/literals.md)只接受换行，
+另查 `q(\n)` 保留反斜杠和字母 n。`&&` 和 `||` 也补查了报错的具体位置。
+
+| 测试 | 新增 | 参考用例 | 在 HelixExpr 中检查什么 |
+| --- | ---: | --- | --- |
+| [优先级与结合方向](../tests/syntax/precedence.rs) | 417 | Perl `t/op/cmpchain.t`、`t/op/pow.t`，JSONata `numeric-operators`、`parentheses` | 20 种二元运算符两两组合，另查一元运算、乘方与后缀调用 |
+| [分词](../tests/syntax/tokens.rs) | 38 | Perl `t/base/lex.t`、`t/base/num.t`、`t/comp/multiline.t`，JSONata `literals`、`comments`、`boolean-expresssions`、`token-conversion` | 区分小数点与方法调用、引号内外的注释、转义与原文、保留字与带引号的名字 |
+| [分组与作用域](../tests/syntax/grouping.rs) | 15 | Perl `t/op/closure.t`，JSONata `blocks`、`variables`、`function-applications`、`lambdas` | 核对括号改变的绑定范围、返回函数的调用顺序、字段与方法的结合，以及管道占位符的归属 |
+| [错误定位](../tests/syntax/diagnostics.rs) | 58 | Perl `t/comp/parser.t`，JSONata `errors`、`test/parser-recovery.js`、`test/implementation-tests.js` | 截断后再补全、错用定界符、重复声明、检查调用，以及模板中第二次插值的 UTF-8 字节范围 |
+
+400 组二元运算符都检查显式左、右分组。去掉括号后，12 个比较符之间的 144 组组合须在第二个比较符处报 `Syntax`，
+包括数值和文本比较混用的情形。其余 256 组按[优先级表](expr/operators.md#运算符优先级)构造预期语法树，还比较优化前后的类型和值。
+
+JSONata 的两个 JavaScript 文件在前述 2030 条 JSON 用例之外。HelixExpr 遇错即停止，借鉴其中的输入和定位方法，不生成带错误节点的语法树。
+例如 `@订单:` 报 `Syntax`，范围为 `8..8`，补成 `@订单:价格` 后两个入口都能解析。
+`ast::parse` 允许尚未注册的函数，`helix_expr::parse` 还检查函数名和参数数量。模板中的名字到绑定时才检查是否有对应输入。
+运行 `cargo test --locked -p helix-expr --test syntax` 即可复核，无需两个上游的源码或运行时。
+
+### 用临时改动检验测试
+
+从 `76be236` 导出临时副本，将原语法测试改名为 `original`，并列放入本轮的 `syntax`。
+每次只改 `src/parser.rs` 的一条规则，运行 `cargo test --workspace --locked --offline --no-fail-fast`，再恢复原实现。
+下表是失败项数。两组都包含原有的 234 项语法测试，不能把两列相加。改动前及全部恢复后，两列均为零。
+
+| 临时改动 | 原工作区 3071 项 | 新版语法测试 762 项 |
+| --- | ---: | ---: |
+| 将取余降到加减的优先级 | 0 | 4 |
+| 报输入结束位置前先去掉末尾空白 | 0 | 2 |
+| 构造语法树时退出嵌套管道后清空外层占位符状态 | 0 | 2 |
+| 乘方改为左结合 | 6 | 3 |
+| 将文本比较移到更高一级，连续比较检查仍只覆盖原来那一级 | 1 | 109 |
+| 把 `q(\n)` 中的 `\n` 解释为换行 | 2 | 2 |
+| 名字首字符后的字母和数字限于 ASCII | 8 | 15 |
+| 重复形参和记录字段改报 `Syntax` | 4 | 3 |
+
+### 两处待审的语法边界
+
+以下现象在 TVA `5cd509f` 和 HelixExpr `76be236` 上对照。测试覆盖已经明确的写法，暂不锁定有歧义的结果。
+
+1. **最小整数与负号的优先级**。`-9223372036854775807**0` 在两边都得 −1。
+   TVA 无法直接写出最小整数。HelixExpr 为了表示 `i64::MIN`，提前把负号和数字合并，
+   使 `-9223372036854775808**0` 和 `(-9223372036854775808)**0` 都得 1。
+   显式写成 `-(9223372036854775808**0)` 则在正整数处报 `Overflow`。方法调用也有同样的分组差别。
+   建议遵守现有优先级，遇到乘方或后缀调用时先检查正整数的范围。要把最小整数整体用作底数或接收者，就给它加括号。
+2. **`q(` 与同名宿主函数**。`q(1+2)` 和 `q(1+\(2\))` 在两边都得到文本。
+   `q(1+(2))` 中的内层括号未转义，TVA 报解析错误，HelixExpr 会回退到普通调用，默认报 `UnknownName`。
+   用 `parse_with_functions` 注册一元函数 `q` 后，优化前后宿主都收到整数 3。
+   建议将紧邻的 `q(` 固定为文本开头，未转义的内层左括号报 `Syntax`。调用同名宿主函数可写 `q (1+2)`。
 
 ## P4.5 测试质量验收
 

@@ -356,9 +356,9 @@ fn test_parse_all_operators() {
         }
     ));
 
-    // Symbol operators && and || may not be supported
-    assert!(parse("@1 && @2").is_err());
-    assert!(parse("@1 || @2").is_err());
+    // Only the words "and" and "or" are logical connectives.
+    reject("@1 && @2", Kind::Syntax, 3..4);
+    reject("@1 || @2", Kind::Syntax, 4..5);
 }
 
 #[test]

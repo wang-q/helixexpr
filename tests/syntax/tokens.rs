@@ -1,0 +1,101 @@
+use super::*;
+use test_case::{test_case, test_matrix};
+
+// Perl t/base/num.t and JSONata literals. A leading zero stays decimal.
+#[test_case("0100", Expr::Int(100), Value::Int(100); "leading zero")]
+#[test_case("01.50", Expr::Float(1.5), Value::Float(1.5); "decimal")]
+#[test_case("1e003", Expr::Float(1000.0), Value::Float(1000.0); "padded exponent")]
+#[test_case("1.25E+02", Expr::Float(125.0), Value::Float(125.0); "plus inside exponent")]
+#[test_case("25e-02", Expr::Float(0.25), Value::Float(0.25); "minus inside exponent")]
+fn decimal(source: &str, tree: Expr, expected: Value) {
+    assert_eq!(parse(source).unwrap(), tree);
+    value(source, expected);
+}
+
+#[test_case("1.abs()", Expr::Int(1), Value::Int(1); "integer")]
+#[test_case("1.5.abs()", Expr::Float(1.5), Value::Float(1.5); "fraction")]
+#[test_case("1e-2.abs()", Expr::Float(0.01), Value::Float(0.01); "exponent")]
+fn dot_starts_a_method(source: &str, receiver: Expr, expected: Value) {
+    assert_eq!(
+        parse(source).unwrap(),
+        Expr::MethodCall {
+            object: Box::new(receiver),
+            name: "abs".into(),
+            args: vec![],
+        }
+    );
+    value(source, expected);
+}
+
+// Perl t/base/lex.t, t/comp/multiline.t and JSONata literals 009-015.
+#[test_case(r#""C:\\Test\\test.txt""#, r"C:\Test\test.txt"; "path")]
+#[test_case(r"'\t\r\n\\'", "\t\r\n\\"; "single quoted controls")]
+#[test_case(r#""\t\r\n\\""#, "\t\r\n\\"; "double quoted controls")]
+#[test_case(r"q(\t\r\n\\)", r"\t\r\n\"; "q retains controls")]
+#[test_case(r"q(\\\))", r"\)"; "backslash followed by escaped closer")]
+#[test_case("q(中\n\n𝄞)", "中\n\n𝄞"; "multiline q")]
+#[test_case("'中\n\n𝄞'", "中\n\n𝄞"; "multiline string")]
+#[test_case(r#""// @x; [1] => {2}""#, "// @x; [1] => {2}"; "quoted syntax")]
+#[test_case("q(s3://bucket/文件)", "s3://bucket/文件"; "slash in q")]
+fn quoted_text(source: &str, text: &str) {
+    assert_eq!(parse(source).unwrap(), Expr::string(text));
+    value(source, Value::Text(text.into()));
+}
+
+#[test_case("q(1+2)", "1+2"; "operator")]
+#[test_case(r"q(1+\(2\))", "1+(2)"; "escaped group")]
+fn quoted_expression_does_not_call_a_host_function(source: &str, text: &str) {
+    assert_eq!(parse(source).unwrap(), Expr::string(text));
+    let p = helix_expr::parse_with_functions(source, &[("q", 1)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let result = program.eval_with(&[], &mut |_, _| panic!("called q for {source}"));
+        assert_eq!(result, Ok(Value::Text(text.into())));
+    }
+}
+
+// JSONata comments 000-004 use block comments. Use our line comments in
+// the same positions, including between arguments and beside delimiters.
+#[test_case("// @ ) => ' \n1　+　1", "1+1", Value::Int(2); "leading comment and wide blanks")]
+#[test_case("substr('Hello',0// start\n,2// length\n)", "substr('Hello',0,2)", Value::Text("He".into()); "between arguments")]
+#[test_case("8 / // ignored /\r\n2", "8/2", Value::Float(4.0); "division before comment")]
+#[test_case("1// no closing quote '", "1", Value::Int(1); "comment through eof")]
+#[test_case("((x // ) => ;\n) => @x)(4)", "(x=>@x)(4)", Value::Int(4); "parentheses in comment")]
+fn comments(source: &str, clean: &str, expected: Value) {
+    assert_eq!(parse(source).unwrap(), parse(clean).unwrap());
+    value(source, expected);
+}
+
+// JSONata boolean-expresssions 012-015 and token-conversion 000-003.
+#[test_matrix(["true", "false", "null", "Inf", "NaN", "not", "and", "or", "as"])]
+fn reserved_word_by_context(word: &str) {
+    reject(&format!("({word})=>1"), Kind::Syntax, 1..1 + word.len());
+    let prefix = format!("{word}列2");
+    let lambda = format!("{prefix}=>@{prefix}");
+    assert_eq!(
+        parse(&lambda).unwrap(),
+        Expr::Lambda {
+            params: vec![prefix.clone()],
+            body: Box::new(Expr::LambdaParam(prefix)),
+        }
+    );
+    value(&format!("({lambda})(7)"), Value::Int(7));
+    value(&format!("7 as @{word}; @{word}"), Value::Int(7));
+}
+
+#[test_case("7a"; "digit prefix")]
+#[test_case("7"; "digit only")]
+#[test_case("007"; "padded digits")]
+#[test_case("and"; "logical operator")]
+#[test_case("中//文"; "comment marker")]
+fn quoted_names(name: &str) {
+    let source = format!("@'{name}'");
+    assert_eq!(parse(&source).unwrap(), Expr::col_name(name));
+    let program = helix_expr::parse(&source).unwrap().bind(&[name]).unwrap();
+    for p in [&program, &program.optimized()] {
+        assert_eq!(p.eval(&[Value::Int(33)]), Ok(Value::Int(33)));
+    }
+    value(&format!("{{'{name}':88}}:\"{name}\""), Value::Int(88));
+}

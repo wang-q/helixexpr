@@ -1,6 +1,8 @@
-// Syntax and structure tests ported from tva 5cd509f.
+// Syntax tests from tva 5cd509f, with grammar cases adapted from Perl and JSONata.
 #![allow(clippy::approx_constant)]
 use helix_expr::ast::*;
+use helix_expr::{Error, Kind, Value};
+use std::ops::Range;
 
 #[path = "syntax/ast.rs"]
 mod ast;
@@ -8,8 +10,12 @@ mod ast;
 mod binary;
 #[path = "syntax/builder.rs"]
 mod builder;
+#[path = "syntax/diagnostics.rs"]
+mod diagnostics;
 #[path = "syntax/expr.rs"]
 mod expr;
+#[path = "syntax/grouping.rs"]
+mod grouping;
 #[path = "syntax/lambda.rs"]
 mod lambda;
 #[path = "syntax/literal.rs"]
@@ -18,12 +24,33 @@ mod literal;
 mod parser;
 #[path = "syntax/postfix.rs"]
 mod postfix;
+#[path = "syntax/precedence.rs"]
+mod precedence;
 #[path = "syntax/primary.rs"]
 mod primary;
+#[path = "syntax/tokens.rs"]
+mod tokens;
 #[path = "syntax/unary.rs"]
 mod unary;
 #[path = "syntax/util.rs"]
 mod util;
+
+fn reject(source: &str, kind: Kind, span: Range<usize>) {
+    let expected = Error { kind, span };
+    assert_eq!(parse(source).unwrap_err(), expected, "AST: {source:?}");
+    assert_eq!(
+        helix_expr::parse(source).unwrap_err(),
+        expected,
+        "program: {source:?}"
+    );
+}
+
+fn value(source: &str, expected: Value) {
+    let program = helix_expr::parse(source).unwrap().bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        assert_eq!(p.eval(&[]).unwrap(), expected, "{source:?}");
+    }
+}
 
 #[test]
 fn syntax_precedes_function_lookup_and_preserves_named_bindings() {

@@ -1,0 +1,109 @@
+use super::*;
+use test_case::test_case;
+
+// JSONata test/parser-recovery.js and Perl t/comp/parser.t. Check the
+// unfinished source and a valid completion, without error recovery.
+#[test_case("@订单:", "价格"; "field")]
+#[test_case("@订单.", "len()"; "method")]
+#[test_case("@订单.len", "()"; "method arguments")]
+#[test_case("first([@订单", "])"; "nested list")]
+#[test_case("[1,", "2]"; "list element")]
+#[test_case("{列:", "1}"; "field value")]
+#[test_case("{列:1", "}"; "record closer")]
+#[test_case("(1 + 2", ")"; "group closer")]
+#[test_case("abs(", "1)"; "ordinary call")]
+#[test_case("@倍(", "2)"; "variable call")]
+#[test_case("@倍(2)(3", ")"; "returned function")]
+#[test_case("(x,y)=>", "@x"; "lambda body")]
+#[test_case("1 ==", " 2"; "comparison")]
+#[test_case("1++", "2"; "unary plus")]
+#[test_case("1 |", " abs()"; "pipe target")]
+#[test_case("1 | abs(", ")"; "pipe arguments")]
+#[test_case("2 as ", "@值"; "binding name")]
+#[test_case("1;", "2"; "next expression")]
+#[test_case("1; // 🧭\r\n  ", "2"; "after comment and blanks")]
+#[test_case("@1 and // 说明", "\ntrue"; "comment without newline")]
+#[test_case("'未闭合", "'"; "single quote")]
+#[test_case("\"𝄞", "\""; "double quote")]
+#[test_case("@\"名", "\""; "quoted column")]
+#[test_case("q(", ")"; "q text")]
+fn incomplete(prefix: &str, suffix: &str) {
+    reject(prefix, Kind::Syntax, prefix.len()..prefix.len());
+    let complete = format!("{prefix}{suffix}");
+    parse(&complete).unwrap();
+    helix_expr::parse(&complete).unwrap();
+}
+
+// JSONata errors 007-024, blocks, token-conversion and Perl t/base/num.t.
+// Ranges refer to the original bytes, including skipped comments.
+#[test_case("[@甲,2)", 7..8; "wrong list closer")]
+#[test_case("[1:2]", 3..4; "numeric field")]
+#[test_case("[1!2]", 2..3; "unexpected bang")]
+#[test_case("1 + 👾", 4..8; "whole invalid character")]
+#[test_case("55=>5", 2..4; "number before arrow")]
+#[test_case("(@a,b)=>2", 1..3; "reference in parameter list")]
+#[test_case("map([1],(x,)=>@x)", 11..12; "trailing parameter comma")]
+#[test_case("map([2], x=>@x; 3)", 14..15; "semicolon in function body")]
+#[test_case("1 | max(1,)", 10..11; "trailing argument comma")]
+#[test_case("1|abs():x", 7..8; "ungrouped pipeline field")]
+#[test_case("1 as @1", 5..7; "numeric binding")]
+#[test_case("1 as @'a'", 5..9; "quoted binding")]
+#[test_case("()", 1..2; "empty group")]
+#[test_case("(1,2)", 2..3; "comma outside argument list")]
+#[test_case("(1;2)", 2..3; "semicolon in group")]
+#[test_case("1;;2", 2..3; "empty statement")]
+#[test_case("1 // +\n2", 7..8; "newline is not a separator")]
+#[test_case("1; // 中\n @甲 + ** 2", 18..20; "operator after comment")]
+#[test_case("@甲 eq '中' <= '文'", 14..16; "mixed comparison")]
+#[test_case("@编号:7a", 8..9; "unquoted numeric field prefix")]
+#[test_case("1e-", 1..2; "incomplete exponent")]
+#[test_case("1e+2e3", 4..6; "repeated exponent")]
+#[test_case("-.1", 1..2; "fraction without whole part")]
+#[test_case("0b10", 1..4; "binary prefix")]
+#[test_case("0x10", 1..4; "hex prefix")]
+fn unexpected_token(source: &str, span: Range<usize>) {
+    reject(source, Kind::Syntax, span);
+}
+
+#[test_case("(x,甲,甲)=>@x", 7..10; "repeated parameter")]
+#[test_case("{值:1,\"值\":2}", 7..12; "quoted duplicate of bare field")]
+fn duplicate_points_to_the_second_declaration(source: &str, span: Range<usize>) {
+    reject(source, Kind::Duplicate, span);
+}
+
+// A complete call can be inspected before the host registers its functions.
+#[test_case("未注册(1)", Kind::UnknownName, 0..9; "host function")]
+#[test_case("@甲.abs(2)", Kind::Arity, 5..8; "method receiver")]
+#[test_case("1 | pow(2,3)", Kind::Arity, 4..7; "implicit pipe argument")]
+#[test_case("map([], (x,y)=>@x)", Kind::Arity, 0..3; "callback on empty list")]
+fn well_formed_call(source: &str, kind: Kind, span: Range<usize>) {
+    parse(source).unwrap();
+    assert_eq!(helix_expr::parse(source).unwrap_err(), Error { kind, span });
+}
+
+// JSONata test/implementation-tests.js checks an error in the second
+// interpolation. An earlier literal @ must not move the diagnostic.
+#[test_case(r#"fmt("%%(@缺)\n%(@有) %(@缺)")"#, "%(@缺)\n7 9"; "escaped percent and newline")]
+#[test_case(r#"fmt("𝄞%[@有:03]\t%%[@缺]%[@缺]")"#, "𝄞007\t%[@缺]9"; "brackets after a format specifier")]
+#[test_case(r"fmt(q(%{@有}中\(@缺\)%{@缺}))", "7中(@缺)9"; "braces after escaped parentheses")]
+fn second_template_reference(source: &str, text: &str) {
+    let tree = parse(source).unwrap();
+    assert!(matches!(tree, Expr::Call { name, args }
+        if name == "fmt" && matches!(args.as_slice(), [Expr::String(_)])));
+    let expression = helix_expr::parse(source).unwrap();
+    let start = source.rfind("@缺").unwrap();
+    assert_eq!(
+        expression.bind(&["有"]).unwrap_err(),
+        Error {
+            kind: Kind::UnknownName,
+            span: start..start + "@缺".len(),
+        }
+    );
+    let p = expression.bind(&["有", "缺"]).unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(
+            program.eval(&[Value::Int(7), Value::Int(9)]),
+            Ok(Value::Text(text.into()))
+        );
+    }
+}
