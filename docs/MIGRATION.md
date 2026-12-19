@@ -40,9 +40,9 @@ helixexpr 继承 tva expr 的语言设计和函数体系，用 Chumsky 替换原
 | 4 | 数组和文本下标向零截断，负下标从末尾倒数。`substr` 按 Unicode 标量计数，长度也向零截断，负长度排除末尾字符 | `substr("abc",1.5,2)` 沿用 tva 的 `"bc"`。`substr("abc",-1,1)` 从空串改为 `"c"`。可省略长度，`substr("abc",0,-1)` 得 `"ab"` |
 | 5 | 文本版 `concat`、`join` 的元素和普通 `fmt` 占位符把空值写成空文本 | `concat("a",null)` 从 tva 的 `"anull"` 改为 `"a"`，`join([1,null],",")` 从 `"1,null"` 改为 `"1,"`。输出中空值和空串相同。需要区分时用 `if(is_null(@x),"null",@x)` 显式标记。类型名仍是 `"null"` |
 | 6 | `unique` 和数组版 `contains` 按值比较，查找和去重时所有 NaN 视作同一值 | `unique([1,"1",1.0])` 从 tva 的 `[1]` 改为 `[1,"1"]`，`contains([1],"1")` 从真改为假。保留首次出现的值和类型 |
-| 7 | `sort` 与 `sort_by` 统一采用稳定排序，混合键按类型排列，数组逐项比较。记录需显式选取字段 | `sort([null,1])` 从 tva 的 `[1,null]` 改为 `[null,1]`，`sort([[],[1]])` 从 `[[1],[]]` 改为 `[[],[1]]`。取首尾项时需留意顺序 |
-| 8 | 数组和记录用 `str` 显式转为紧凑文本，普通拼接和格式化不自动转换集合 | tva 的 `fmt("%()",[1,2,3])` 输出 `[list]`。改用 `fmt("%()",str([1,2,3]))` 得 `[1,2,3]`。原来的 `concat(123,[])` 写成 `concat(123,str([]))` |
-| 9.1 | 匿名函数是一等值，可传参、返回、存入数组和记录 | `map([1,2],first([x=>@x*2]))` 恢复旧 tva 的结果 `[2,4]`。从集合取出后可先绑定到变量再调用 |
+| 7 | `sort` 与 `sort_by` 统一采用稳定排序，混合键按类型排列，数组逐项比较。按字段排序可用冒号取键 | `sort([null,1])` 从 tva 的 `[1,null]` 改为 `[null,1]`，`sort([[],[1]])` 从 `[[1],[]]` 改为 `[[],[1]]`。取首尾项时需留意顺序 |
+| 8 | 数组用 `str` 显式转为紧凑文本，普通拼接和格式化不自动转换集合 | tva 的 `fmt("%()",[1,2,3])` 输出 `[list]`。改用 `fmt("%()",str([1,2,3]))` 得 `[1,2,3]`。原来的 `concat(123,[])` 写成 `concat(123,str([]))` |
+| 9.1 | 匿名函数是一等值，可传参、返回、存入数组 | `map([1,2],first([x=>@x*2]))` 恢复旧 tva 的结果 `[2,4]`。从集合取出后可先绑定到变量再调用 |
 | 9.2 | 函数值可直接后缀调用 | `first(@fs)(3)` 与先绑定再调用等价，调用目标只求值一次 |
 | 9.3 | [函数值](expr/syntax.md#匿名函数值)在条件中为真，显式显示为 `<lambda>`，集合内部相同 | 旧 tva 比较内部结构，去重会合并不同函数。公共库拒绝比较函数，排序可指定可比较的键 |
 | 9.4 | [会话保存闭包](expr/syntax.md#跨行保存闭包) | 沿用 tva 的跨行调用。捕获定义时的值，超限时整行不提交 |
@@ -52,7 +52,7 @@ helixexpr 继承 tva expr 的语言设计和函数体系，用 Chumsky 替换原
 | 13 | 显式位置从 1 起，不推进顺序计数 | `%(0)` 改成 `%(1)`，整行引用仍为 `%(@0)` |
 | 14 | 公共库实现七个[标准环境函数](expr/functions.md#标准环境)，宿主注册并提供版本和输出目标 | 网页可用全部七个名字，`env` 和 `cwd` 返回空值。输出按 `str` 转换，保留最后一个参数的类型 |
 | 15 | 整数乘方优先保留精度，越界转浮点 | tva 的 `2**3` 为浮点数，公共库返回整数 8。`2**64` 两边均为浮点数。需要浮点数时用 `pow` |
-| 16 | 整数与浮点数按数值相等，数组和记录逐层比较 | `5 == 5.0` 和 `[1] == [1.0]` 从 tva 的假改为真。比较大整数时保留低位。`NaN == NaN` 仍为假 |
+| 16 | 整数与浮点数按数值相等，数组逐层比较 | `5 == 5.0` 和 `[1] == [1.0]` 从 tva 的假改为真。比较大整数时保留低位。`NaN == NaN` 仍为假 |
 | 17 | 大整数比较和整数文本取整保持精度 | `9007199254740993 > 9007199254740992.0` 为真，`round("9007199254740993")` 保留末位，旧筛选条件应复核 |
 | 18 | 支持完整 `i64` 范围，越界转换和普通整数运算报错 | `int(1e20)` 报 `Overflow`。全整数求和只检查最终总和，极值保留选中数值的类型，见[数值规则](expr/functions.md#数值与缺省值) |
 | 19 | 常量折叠与运行时一致 | 旧版带表头入口曾将 `10 / 3 * 3` 算成 9。当前 tva 和公共库均得 10 |
@@ -69,6 +69,22 @@ helixexpr 继承 tva expr 的语言设计和函数体系，用 Chumsky 替换原
 | 30 | 可选的 `Session` 按行提交状态，hxe 管理生命周期 | 同一命令跨文件累计，失败行不更新。见[连续求值](#连续求值) |
 | 31 | 占位符可重复和嵌套，归属最近的管道，左值只计算一次 | `"abc" \| first([_.upper()])` 得 `"ABC"`。内层占位符不改变外层传参 |
 | 32 | 保留细分错误类别和 UTF-8 字节范围，宿主组织诊断文本 | hxe 不保证沿用旧报错原文。按错误文本判断结果的脚本需复核，见[诊断对照](#第-32-项的诊断对照) |
+
+### 从早期记录改用关联列表
+
+本项修订独立仓库早期版本的扩充。TVA `5cd509f` 不接受 `{}` 或 `{x:1}`，也没有 `record` 类型。
+HelixExpr `f7c7ea4` 及此前的记录写法按下表迁移。设计理由见[用数组表示关联列表](DESIGN.md#用数组表示关联列表)。
+
+| 早期 HelixExpr | 现在的写法或结果 |
+| --- | --- |
+| `{id:"001",x:2} as @r` | `[["id","001"],["x",2]] as @r`。旧字面量在左花括号处报 `Syntax`，字符串和格式模板中的花括号不变 |
+| `type({})` 为 `"record"`，空记录为真 | `type([])` 为 `"list"`，空数组为假。检查 `if`、`default` 和筛选条件 |
+| `{x:1,x:2}` 报 `Duplicate` | `[["x",1],["x",2]]` 两项都保留，按键取第一项 |
+| `@r:x`、`@r:"unit price"` | 固定键写法不变。动态键写 `lookup(@r,@key)` |
+| 缺键报 `UnknownName` | 缺键返回 `null`。用 `is_null(assoc(@r,"x"))` 判断键是否缺失。未绑定的 `@r` 仍报 `UnknownName` |
+| 比较和去重忽略字段顺序，记录不能作排序键 | 按数组顺序逐项比较，换序后可以不相等。按指定字段排序仍写 `sort_by(@rows,r=>@r:x)` |
+| `str` 按字段名排序，hxe 把记录写入一列 | 保留键值对的顺序，hxe 会展开最外层数组。要把一行写入一列，用 `str(@r)` |
+| Rust 的 `Value::Record`、`ast::Expr::Record` | 改用嵌套的 `Value::List` 和数组语法树。`Expr::Field` 保留，见[宿主接入](HOST.md#传入关联列表) |
 
 ### 高阶函数的回调实参
 
@@ -135,11 +151,13 @@ hxe 根据这两个字段生成命令行诊断，逐行处理时还会附加文�
 
 ## 函数迁移范围
 
+`assoc` 和 `lookup` 是 HelixExpr 增加的[关联列表函数](expr/functions.md#关联列表)，不计入下表的 TVA 注册函数。
+
 基线为 tva `5cd509f` 的 `src/libs/expr/functions/mod.rs`。P4.5 从 81 个注册名开始核对。
 74 个通用函数均在 HelixLang 的 `tools/check_expr_hosts.py` 中用 tva 和公共库对照。
 每个名字至少覆盖一个共同输入，核对值、类型与优化前后的一致性。不同输入的兼容边界见下文。
 其余 7 个函数由标准环境提供，普通求值入口不读取进程状态。
-以上是迁移基线。当前[函数手册](expr/functions.md)列出 84 个内置函数和 7 个标准环境函数。旧文档的去向见[章节对照](TVA.md#文档来源与章节对照)。
+以上是迁移基线。当前[函数手册](expr/functions.md)列出 86 个内置函数和 7 个标准环境函数。旧文档的去向见[章节对照](TVA.md#文档来源与章节对照)。
 
 | tva 函数 | 归属或对照批次 |
 | --- | --- |
@@ -262,7 +280,7 @@ HelixLang 路径中的相对坐标、引号内的字面文本和原版 tva 中�
 空分隔符沿用 helixexpr 的拆分规则，`split("中文","")` 得 `["中","文"]`，tva 在首尾各多一个空字符串。
 
 tva 的 `unique` 和数组版 `contains` 按显示文本比较。公共库区分数字与文本，
-保留文本编号；整数和浮点数按数值比较。数组与记录逐层比较。
+保留文本编号；整数和浮点数按数值比较。数组逐层比较。
 `substr` 和 `truncate` 与 `take` 一样按 Unicode 标量计数。`substr` 的负起点和负长度见第 4 项。
 `truncate` 接受两个或三个参数，后缀长于上限时仍完整保留。
 `sort(["10",2,"1"])` 在旧版按比较双方的类型切换数字和文本顺序，无法保证比较的传递性。
@@ -272,7 +290,7 @@ tva 的 `unique` 和数组版 `contains` 按显示文本比较。公共库区分
 ## 类型判断
 
 `type` 和七个类型判断函数沿用 tva 对共同值类型的命名和判据。另有 `is_finite`、`is_inf`、`is_nan` 检查数值的有限性，见[类型判断](expr/functions.md#类型判断)。
-公共库另有记录，`type({x:1})` 得 `"record"`。日期时间的类型名为 `"datetime"`。Lambda 可绑定、调用、捕获和返回，也可存入数组和记录。
+关联列表的类型名为 `"list"`。日期时间的类型名为 `"datetime"`。Lambda 可绑定、调用、捕获和返回，也可存入数组。
 
 ## 数值、模板和文本处理
 
@@ -427,7 +445,7 @@ Perl 源码来自 CPAN 的 `https://www.cpan.org/src/5.0/perl-5.42.0.tar.xz`。�
 
 | 来源与取舍 | 新增 | 对应测试 |
 | --- | ---: | --- |
-| t/op/cmpchain.t、dor.t、hash.t、defined.t 的运算优先级、缺失与空值。按公共规则拒绝连续比较 | 22 | [语法与记录](../tests/perl/syntax.rs) |
+| t/op/cmpchain.t、dor.t、hash.t、defined.t 的运算优先级、缺失与空值。按公共规则拒绝连续比较 | 22 | [语法与按键访问](../tests/perl/syntax.rs) |
 | t/op/exp.t、infnan.t 和 Math-Complex 的实数函数边界。复数超出类型范围 | 12 | [数学函数](../tests/perl/math.rs) |
 | Scalar-List-Utils 的 sum、min、max、reduce、zip、uniq、head-tail。采用显式初值和公共配对规则 | 22 | [列表](../tests/perl/lists.rs) |
 | t/op/length.t、t/re/charset.t、pat.t、reg_fold.t 的字符、锚点和匹配顺序。环视按非法模式验证 | 17 | [Unicode 与正则](../tests/perl/unicode.rs) |
@@ -448,16 +466,21 @@ Perl 的符号表、上下文、引用别名、原地修改、模块加载、编
 
 | 主题 | 上游分组 | 组数 | 用例数 | 处理 |
 | --- | --- | ---: | ---: | --- |
-| 记录与集合 | `object-constructor`、`fields`、`missing-paths`、`null`、`function-distinct`、`inclusion-operator`、`comparison-operators` | 7 | 122 | 记录相等、去重、缺失字段和空值 |
+| 记录与集合 | `function-lookup`、`object-constructor`、`fields`、`missing-paths`、`null`、`function-distinct`、`inclusion-operator`、`comparison-operators` | 8 | 126 | 关联列表的顺序、查找、去重、缺键和空值 |
 | 映射与归约 | `array-constructor`、`flattening`、`hof-filter`、`hof-map`、`hof-reduce`、`hof-zip-map`、`function-zip`、`predicates` | 8 | 131 | 显式映射、筛选、配对、归约与嵌套层数 |
-| 组合与作用域 | `closures`、`higher-order-functions`、`lambdas`、`function-applications`、`blocks`、`variables` | 6 | 63 | 外层记录捕获、返回函数与变量遮蔽 |
+| 组合与作用域 | `closures`、`higher-order-functions`、`lambdas`、`function-applications`、`blocks`、`variables` | 6 | 63 | 外层关联列表捕获、返回函数与变量遮蔽 |
 | 排序 | `sorting`、`function-sort` | 2 | 37 | 复合键、相同键和排序后筛选 |
 | 语法与运算 | `boolean-expresssions`、`comments`、`conditionals`、`default-operator`、`encoding`、`errors`、`literals`、`numeric-operators`、`parentheses`、`range-operator`、`string-concat` | 11 | 204 | 沿用公共语法、错误和 Perl 边界测试，补充[解析器用例](#从-perl-和-jsonata-借鉴的语法测试) |
 | 沿用函数测试 | `function-abs`、`function-average`、`function-boolean`、`function-ceil`、`function-contains`、`function-count`、`function-floor`、`function-join`、`function-length`、`function-lowercase`、`function-max`、`function-number`、`function-power`、`function-replace`、`function-reverse`、`function-round`、`function-split`、`function-sqrt`、`function-string`、`function-substring`、`function-sum`、`function-trim`、`function-typeOf`、`function-uppercase`、`regex` | 25 | 363 | 现有测试覆盖对应操作，保留本语言的参数、数值和正则规则 |
 | 路径和变换 | `context`、`descendent-operator`、`joins`、`multiple-array-selectors`、`parent-operator`、`quoted-selectors`、`simple-array-selectors`、`token-conversion`、`transform`、`transforms`、`wildcards` | 11 | 299 | 不引入隐式上下文、路径选择器或对象更新 |
 | 格式方言 | `function-formatBase`、`function-formatInteger`、`function-formatNumber`、`function-fromMillis`、`function-parseInteger`、`function-tomillis`、`template-strings` | 7 | 565 | 保留 fmt 和日期格式规则，不移植专属模板 |
 | 执行模型 | `function-eval`、`function-signatures`、`partial-application`、`tail-recursion`、`performance`、`matchers` | 6 | 86 | 动态执行、类型签名、部分应用和引擎性能假设不适用 |
-| 其他专用接口 | `coalescing-operator`、`function-append`、`function-assert`、`function-decodeUrl`、`function-decodeUrlComponent`、`function-each`、`function-encodeUrl`、`function-encodeUrlComponent`、`function-error`、`function-exists`、`function-keys`、`function-lookup`、`function-merge`、`function-pad`、`function-shuffle`、`function-sift`、`function-spread`、`function-substringAfter`、`function-substringBefore`、`hof-single` | 20 | 160 | 没有直接对应的接口或调用约定，不添加别名 |
+| 其他专用接口 | `coalescing-operator`、`function-append`、`function-assert`、`function-decodeUrl`、`function-decodeUrlComponent`、`function-each`、`function-encodeUrl`、`function-encodeUrlComponent`、`function-error`、`function-exists`、`function-keys`、`function-merge`、`function-pad`、`function-shuffle`、`function-sift`、`function-spread`、`function-substringAfter`、`function-substringBefore`、`hof-single` | 19 | 156 | 没有直接对应的接口或调用约定，不添加别名 |
+
+`function-lookup` 的四例见[按键查找测试](../tests/jsonata/associations.rs)。带空格的键可以按文本查找，
+值为 `null` 时可用 `assoc` 确认该键仍在。JSONata 可以沿对象数组取同名字段，HelixExpr 用
+`map(@rows,r=>lookup(@r,@key))` 逐行查找，保留顺序和重复值。传入编号数组等结构不合的值时，
+JSONata 的相应用例没有结果，HelixExpr 报 `Type`。
 
 ## 从 Perl 和 JSONata 借鉴的语法测试
 
@@ -465,7 +488,8 @@ Perl 的符号表、上下文、引用别名、原地修改、模块加载、编
 有些分组错误不改变结果，例如 `-3**3` 和 `(-3)**3` 都得到 −27。前者的语法树根节点是一元负号，后者是乘方。
 测试直接比较 `ast::parse` 返回的语法树。用于显示表头的 `Expr::format()` 会省略分组括号。
 
-`tests/syntax.rs` 保留原来 234 项的全部测试名，新增 528 项，合计 762 项。下表按可独立运行的 HelixExpr 测试计数。
+借鉴两套语法测试时，`tests/syntax.rs` 保留原来 234 项的全部测试名，新增 528 项，当时合计 762 项。
+关联列表改动后的数量见[规范验收](SPEC_PLAN.md#验收结果)。下表按可独立运行的 HelixExpr 测试计数。
 原有用例中有一条对 `"hello\nworld"` 同时接受换行和字面上的 `\n`。现按[文本规则](expr/literals.md)只接受换行，
 另查 `q(\n)` 保留反斜杠和字母 n。`&&` 和 `||` 也补查了报错的具体位置。
 

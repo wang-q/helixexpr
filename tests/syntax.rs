@@ -54,7 +54,7 @@ fn value(source: &str, expected: Value) {
 
 #[test]
 fn syntax_precedes_function_lookup_and_preserves_named_bindings() {
-    let tree = parse("1 as @n; [@1, @n, @'two words', lookup(@n) as @v]").unwrap();
+    let tree = parse("1 as @n; [@1, @n, @'two words', unregistered(@n) as @v]").unwrap();
     assert_eq!(
         tree.header_names(&["id".into()]),
         ["id", "n", "two words", "v"]
@@ -66,14 +66,17 @@ fn syntax_precedes_function_lookup_and_preserves_named_bindings() {
             .as_deref(),
         Some("x")
     );
-    assert!(helix_expr::parse("lookup(@n)").is_err());
+    assert!(helix_expr::parse("unregistered(@n)").is_err());
     assert!(parse("x => x+1").is_err());
     assert_eq!(parse("2 | pow(3,_)").unwrap().format(), "2 | pow(3, _)");
     assert_eq!(
         parse("2 | max(_+1,_*3)").unwrap().format(),
         "2 | max(_ + 1, _ * 3)"
     );
-    assert_eq!(parse("{x:@a,y:2}:x").unwrap().format(), "{x: @a, y: 2}:x");
+    assert_eq!(
+        parse("[['x',@a],['y',2]]:x").unwrap().format(),
+        r#"[["x", @a], ["y", 2]]:x"#
+    );
 }
 
 #[test]
@@ -93,4 +96,38 @@ fn lambda_arity_is_independent_of_higher_order_calls() {
         helix_expr::Kind::Duplicate
     );
     assert!(helix_expr::parse("(x,)=>@x").is_err());
+}
+
+#[test]
+fn association_lists_are_arrays_in_the_syntax_tree() {
+    let expr = parse("[['x',1],['x',2]]:x").unwrap();
+    let Expr::Field(base, key) = expr else {
+        panic!("expected a fixed key")
+    };
+    assert_eq!(key, "x");
+    assert_eq!(
+        *base,
+        Expr::List(vec![
+            Expr::List(vec![Expr::String("x".into()), Expr::Int(1)]),
+            Expr::List(vec![Expr::String("x".into()), Expr::Int(2)]),
+        ])
+    );
+    assert!(
+        matches!(parse("lookup(@r,@key)").unwrap(), Expr::Call { name, args } if name=="lookup" && args.len()==2)
+    );
+}
+
+#[test]
+fn formatted_field_names_keep_required_quotes() {
+    for source in [
+        r#"@r:"unit price""#,
+        r#"@r:"null""#,
+        r#"@r:"01""#,
+        r#"@r:"""#,
+        r#"@r:'a"b'"#,
+        r#"@r:"q"(1)"#,
+    ] {
+        let tree = parse(source).unwrap();
+        assert_eq!(parse(&tree.format()).unwrap(), tree, "{source}");
+    }
 }

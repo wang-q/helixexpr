@@ -54,7 +54,6 @@ pub(super) fn captures(
             Node::Bind(_, child) | Node::Lambda(_, _, child) | Node::Field(child, _) => {
                 todo.push(*child)
             }
-            Node::Record(fields) => todo.extend(fields.iter().map(|(_, id)| *id)),
             _ => {}
         }
     }
@@ -81,7 +80,6 @@ impl Function {
             match v {
                 Value::Lambda(f) => f.capture_depth(),
                 Value::List(xs) => xs.iter().map(nested).max().unwrap_or(0),
-                Value::Record(xs) => xs.values().map(nested).max().unwrap_or(0),
                 _ => 0,
             }
         }

@@ -3,12 +3,12 @@ use helix_expr::{
     Value::{self, *},
     parse,
 };
+#[path = "jsonata/associations.rs"]
+mod associations;
 #[path = "jsonata/functions.rs"]
 mod functions;
 #[path = "jsonata/pipelines.rs"]
 mod pipelines;
-#[path = "jsonata/records.rs"]
-mod records;
 mod support;
 
 fn check(src: &str, expected: Value) {

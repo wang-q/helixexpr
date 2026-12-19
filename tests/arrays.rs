@@ -37,7 +37,10 @@ fn reductions() {
         ("((a,b)=>@a+@b) as @add; [1,2] | reduce(10,@add)", 13),
         ("((a,b)=>@a-@b) as @sub; @sub(8,3)", 5),
         ("reduce([],7,(a,b)=>1/0)", 7),
-        ("10 as @x; reduce([{v:3},{v:4}],@x,(x,r)=>@x+@r:v)+@x", 27),
+        (
+            "10 as @x; reduce([[['v',3]],[['v',4]]],@x,(x,r)=>@x+@r:v)+@x",
+            27,
+        ),
         ("reduce([[1,2],[3]],0,(a,x)=>reduce(@x,@a,(s,x)=>@s+@x))", 6),
     ] {
         assert_eq!(both(src), Ok(Int(n)), "{src}");
@@ -57,7 +60,7 @@ fn statistics() {
         ("mean([9007199254740993,-9007199254740992])", Float(0.5)),
         ("sum([1,2.5])", Float(3.5)),
         ("mean([1,2.5])", Float(1.75)),
-        ("{xs:[3,2,1]} as @r; min(@r:xs)", Int(1)),
+        ("[['xs',[3,2,1]]] as @r; min(@r:xs)", Int(1)),
         ("max([1,2.5])", Float(2.5)),
         ("min([])", Null),
         (
@@ -98,7 +101,7 @@ fn array_operations_share_input_rules() {
             expr.replace("@xs", "[2,3]"),
         ] {
             let xs = List(vec![Int(2), Int(3)]);
-            let args = [xs.clone(), Record([("xs".into(), xs)].into())];
+            let args = [xs.clone(), List(vec![List(vec![Text("xs".into()), xs])])];
             let p = parse(&src).unwrap().bind(&["xs", "row"]).unwrap();
             for program in [&p, &p.optimized()] {
                 assert_eq!(program.eval(&args), Ok(want.clone()), "{src}");
@@ -147,7 +150,7 @@ fn failures_keep_the_operator_location_across_input_sources() {
         for input in ["@xs", "@row:xs", "[1,'bad']"] {
             let src = expr.replace("@xs", input);
             let xs = List(vec![Int(1), Text("bad".into())]);
-            let args = [xs.clone(), Record([("xs".into(), xs)].into())];
+            let args = [xs.clone(), List(vec![List(vec![Text("xs".into()), xs])])];
             let p = parse(&src).unwrap().bind(&["xs", "row"]).unwrap();
             let at = src.find(token).unwrap();
             let loc = at..at + token.len();
@@ -238,7 +241,13 @@ fn direct_and_identity_sorts_agree() {
             assert_eq!(both(&src), Ok(want.clone()), "{src}");
         }
     }
-    for xs in ["[{x:1}]", "[1,[[{x:2}]]]"] {
+    for xs in ["[[['x',1]]]", "[1,[[[['x',2]]]]]"] {
+        let expected = both(xs).unwrap();
+        for src in [format!("sort({xs})"), format!("sort_by({xs},x=>@x)")] {
+            assert_eq!(both(&src), Ok(expected.clone()), "{src}");
+        }
+    }
+    for xs in ["[[['x',x=>1]]]", "[1,[[[['x',x=>2]]]]]"] {
         for (name, tail) in [("sort", ""), ("sort_by", ",x=>@x")] {
             let src = format!("{name}({xs}{tail})");
             assert_eq!(
@@ -252,8 +261,8 @@ fn direct_and_identity_sorts_agree() {
         }
     }
     assert_eq!(
-        both("sort_by([{x:2},{x:1}],r=>@r:x)"),
-        both("[{x:1},{x:2}]")
+        both("sort_by([[['x',2]],[['x',1]]],r=>@r:x)"),
+        both("[[['x',1]],[['x',2]]]")
     );
     assert_eq!(both("1 < '2'").unwrap_err().kind, Type);
 }

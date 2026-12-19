@@ -23,11 +23,21 @@ map([1,2,3,4,5], x => @x * @x)
 
 ### [Order total](https://wang-q.github.io/helixexpr/#order)
 
-把表头和一行数据写成记录，按字段名访问。
+把一行数据写成关联列表，按键读取单价和数量。
 
 ```helixexpr
-{price: 100, qty: 2} as @row;
+[["price",100], ["qty",2]] as @row;
 @row:price * @row:qty
+```
+
+### [Find a key](https://wang-q.github.io/helixexpr/#association-list)
+
+`lookup` 按变量指定的键读值。`assoc` 返回第一个匹配的键值对，可以区分值为 `null` 和缺键。
+
+```helixexpr
+[["id","001"], ["x",null], ["x",2]] as @r;
+"x" as @key;
+[@r:id, lookup(@r,@key), assoc(@r,@key), assoc(@r,"y")]
 ```
 
 ## Literals
@@ -227,7 +237,7 @@ unbase64(@encoded) as @plain;
 样本编号补足三位，测量值保留两位小数。
 
 ```helixexpr
-[{id:3, value:1.25}, {id:12, value:0.5}] |
+[[["id",3], ["value",1.25]], [["id",12], ["value",0.5]]] |
 map(r => fmt("S%(:03) = %(:.2)", @r:id, @r:value))
 ```
 
@@ -241,10 +251,10 @@ fmt("%[2] %{1} %() %%", "001", "中文")
 
 ### [Format each row](https://wang-q.github.io/helixexpr/#labels)
 
-记录字段作为显式参数传给 fmt。
+按键取出姓名和数量，作为显式参数传给 `fmt`。
 
 ```helixexpr
-[{name:"Ada", n:2}, {name:"Lin", n:3}] as @rows;
+[[["name","Ada"], ["n",2]], [["name","Lin"], ["n",3]]] as @rows;
 map(@rows, r => fmt("%(): %()", @r:name, @r:n))
 ```
 
@@ -300,12 +310,12 @@ map(@fs, f => @f(1))
 
 ### [Filter diamonds](https://wang-q.github.io/helixexpr/#diamonds)
 
-用记录数组模拟 hxe 的 filter 模式。网页保留命中的记录，不读 TSV 文件。
+每行用一个关联列表表示。网页按 hxe 的 filter 条件筛选，保留命中的行，不读 TSV 文件。
 
 ```helixexpr
 [
-  {carat:1.2, cut:"Premium", price:2800},
-  {carat:0.8, cut:"Ideal", price:2000}
+  [["carat",1.2], ["cut","Premium"], ["price",2800]],
+  [["carat",0.8], ["cut","Ideal"], ["price",2000]]
 ] as @rows;
 filter(@rows,r => @r:carat > 1 and
   @r:cut eq q(Premium) and @r:price < 3000)

@@ -130,7 +130,7 @@ if(@carat > 1 and @cut eq "Premium" and @price < 3000, @0, null)
 
 ### filter 保留原行
 
-将同样的筛选条件直接写作表达式，表头和结果都保留输入的三列。[浏览器示例](https://wang-q.github.io/helixexpr/#diamonds)用记录数组演示相同条件。
+将同样的筛选条件直接写作表达式，表头和结果都保留输入的三列。[浏览器示例](https://wang-q.github.io/helixexpr/#diamonds)用关联列表表示每一行，演示相同条件。
 
 ```console
 $ hxe -HfE '@carat > 1 and @cut eq q(Premium) and @price < 3000' docs/data/diamonds.tsv
@@ -247,11 +247,17 @@ hxe -n price,qty -r 12,3 -E 'print("price",@price); @price * @qty' -o total.tsv
 | 整数、浮点数 | 十进制数或 `Inf`、`-Inf`、`NaN` |
 | 日期时间、匿名函数 | UTC 的 RFC 3339 时间或 `<lambda>` |
 | 非空顶层数组 | 每项一列，只展开一层，列数可以随记录变化 |
-| 空数组、嵌套数组、记录 | 单个字段，采用 `str` 的紧凑表示。记录按字段名排序，内部文本转义控制字符 |
+| 空数组、嵌套数组 | 单个字段，采用 `str` 的紧凑表示，内部文本转义控制字符 |
+
+[关联列表](expr/functions.md#关联列表)作为顶层数组时，每一对单独占一列。用 `str` 可将整个数组写入一列。
 
 ```console
-$ hxe -E '[[],[1,2],{b:false,a:null}]'
-[]	[1,2]	{"a":null,"b":false}
+$ hxe -E '[[],[1,2],[["b",false],["a",null]]]'
+[]	[1,2]	[["b",false],["a",null]]
+$ hxe -E '[["b",false],["a",null]]'
+["b",false]	["a",null]
+$ hxe -E 'str([["b",false],["a",null]])'
+[["b",false],["a",null]]
 $ hxe -E '[]'
 []
 $ hxe -E 'x=>1'
@@ -287,6 +293,14 @@ B	0	null
 `as @name` 生成 `name`。直接引用列名或列号时沿用输入列名，其余表达式取末项的显示形式。数组字面量中每项单独命名。空数组字面量不生成列名，`eval` 写出空白表头，结果仍为 `[]`。动态生成的数组按实际长度展开，列数可能与表头不同。
 
 允许输入和输出重名。按名读取和替换都选择第一项。双下划线开头的列名保留在输出表头中。用位置或 `@"__file"` 读取这样的列，不带引号的 `@__file` 读取来源名。
+
+要把重名列一起传给函数，可以按列号取值，用 `zip` 与列名组成[关联列表](expr/functions.md#关联列表)。
+下例的 `@name` 和 `@r:name` 都取第一列。按下标仍能取到第二个名字。末列为空，`email` 键仍在。
+
+```console
+$ hxe -n name,name,email -r A,B, -E 'zip(["name","name","email"],[@1,@2,@3]) as @r; [@name,@r:name,item(@r,1),assoc(@r,"email"),assoc(@r,"missing")]'
+A	A	["name","B"]	["email",null]	null
+```
 
 ## 顺序执行与多文件
 

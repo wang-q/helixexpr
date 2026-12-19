@@ -14,7 +14,8 @@ use std::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SYNTAX: &str = r#"HelixExpr syntax
-Values: null, true, false, 42, 3.14, "text", [1,2], {x:1}
+Values: null, true, false, 42, 3.14, "text", [1,2]
+Association lists: [["x",1]] as @r; [@r:x, lookup(@r,"x"), assoc(@r,"x")]
 Operators: + - * / % **   == != < <= > >=   and or not
 Text comparisons: eq ne lt le gt ge
 Columns: @0 (whole row), @1 (first field), @price (named field)

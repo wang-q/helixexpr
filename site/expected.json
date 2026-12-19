@@ -8,6 +8,7 @@
   "sample-labels": ["S003 = 1.25", "S012 = 0.50"],
   "squares": [1, 4, 9, 16, 25],
   "order": 200,
+  "association-list": ["001", null, ["x", null], null],
   "types": [[1, 2], "001", 3.14, true, null, -5],
   "quotes": "He said \"hello\"",
   "empty": ["", [], null],
@@ -40,7 +41,7 @@
   "words": [["the", 3], ["brown", 2], ["fox", 2], ["quick", 2], ["dog", 1], ["jumps", 1], ["lazy", 1], ["over", 1]],
   "sieve": [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97],
   "gcd": 6,
-  "diamonds": [{"carat": 1.2, "cut": "Premium", "price": 2800}],
+  "diamonds": [[["carat", 1.2], ["cut", "Premium"], ["price", 2800]]],
   "grades": ["fail", "pass", "pass"],
   "total": [10, 30, 60]
 }

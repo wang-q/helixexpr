@@ -8,8 +8,8 @@ use test_case::test_case;
 #[test_case("@订单.len", "()"; "method arguments")]
 #[test_case("first([@订单", "])"; "nested list")]
 #[test_case("[1,", "2]"; "list element")]
-#[test_case("{列:", "1}"; "field value")]
-#[test_case("{列:1", "}"; "record closer")]
+#[test_case("[['列',", "1]]"; "pair value")]
+#[test_case("[['列',1]", "]"; "association list closer")]
 #[test_case("(1 + 2", ")"; "group closer")]
 #[test_case("abs(", "1)"; "ordinary call")]
 #[test_case("@倍(", "2)"; "variable call")]
@@ -36,6 +36,12 @@ fn incomplete(prefix: &str, suffix: &str) {
 
 // JSONata errors 007-024, blocks, token-conversion and Perl t/base/num.t.
 // Ranges refer to the original bytes, including skipped comments.
+#[test_case("{值:1,\"值\":2}", 0..1; "removed duplicate record")]
+#[test_case("{}", 0..1; "removed empty record")]
+#[test_case("if(true,1,{x:2})", 10..11; "removed record in skipped branch")]
+#[test_case("1; // {列:1}\n }", 15..16; "closing brace outside comment")]
+#[test_case("[]:null", 3..7; "reserved key needs quotes")]
+#[test_case("[]:@x", 3..5; "dynamic key needs lookup")]
 #[test_case("[@甲,2)", 7..8; "wrong list closer")]
 #[test_case("[1:2]", 3..4; "numeric field")]
 #[test_case("[1!2]", 2..3; "unexpected bang")]
@@ -66,7 +72,6 @@ fn unexpected_token(source: &str, span: Range<usize>) {
 }
 
 #[test_case("(x,甲,甲)=>@x", 7..10; "repeated parameter")]
-#[test_case("{值:1,\"值\":2}", 7..12; "quoted duplicate of bare field")]
 fn duplicate_points_to_the_second_declaration(source: &str, span: Range<usize>) {
     reject(source, Kind::Duplicate, span);
 }

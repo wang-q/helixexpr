@@ -3,10 +3,10 @@ export const examples = [
 [180000000, 180000003, 180000010] as @positions;
 
 @positions | map(p => @p - @start)`},
-  {name: "Sort records", source: `[
-  {id: "003", x: 2},
-  {id: "002", x: 1},
-  {id: "001", x: 1}
+  {name: "Sort rows", source: `[
+  [["id", "003"], ["x", 2]],
+  [["id", "002"], ["x", 1]],
+  [["id", "001"], ["x", 1]]
 ] as @rows;
 
 @rows | sort_by(r => @r:x) | map(r => @r:id)`},

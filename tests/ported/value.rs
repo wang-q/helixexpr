@@ -655,7 +655,14 @@ fn sort_by_mixed_and_nested_keys() {
         Some(std::cmp::Ordering::Greater)
     );
     assert_eq!(
-        eval_expr("sort_by([[{a:1}]],x=>@x)", &[], None),
+        eval_expr("sort_by([[[['a',1]]]],x=>@x)", &[], None),
+        Ok(List(vec![List(vec![List(vec![List(vec![
+            Text("a".into()),
+            Int(1)
+        ])])])]))
+    );
+    assert_eq!(
+        eval_expr("sort_by([[[['a',v=>@v]]]],x=>@x)", &[], None),
         Err(Kind::Type)
     );
 }
@@ -668,7 +675,7 @@ fn test_type_name_all_types() {
         (Bool(false), "bool"),
         (Text(String::new()), "string"),
         (List(vec![]), "list"),
-        (Record(Default::default()), "record"),
+        (List(vec![List(vec![Text("a".into()), Null])]), "list"),
         (Null, "null"),
         (
             DateTime("2024-01-01T00:00:00Z".parse().unwrap()),

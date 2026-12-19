@@ -126,5 +126,5 @@ fn function_signatures_match_the_registry() {
         }
     }
     assert_eq!(environment, 7);
-    assert_eq!(names.len() - environment, 84);
+    assert_eq!(names.len() - environment, 86);
 }

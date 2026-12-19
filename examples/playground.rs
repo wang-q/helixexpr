@@ -17,13 +17,6 @@ fn display(value: &Value) -> String {
             "[{}]",
             xs.iter().map(display).collect::<Vec<_>>().join(", ")
         ),
-        Value::Record(row) => {
-            let pairs = row
-                .iter()
-                .map(|(key, x)| format!("{key:?}: {}", display(x)))
-                .collect::<Vec<_>>();
-            format!("{{{}}}", pairs.join(", "))
-        }
     }
 }
 
@@ -87,7 +80,6 @@ fn main() -> io::Result<()> {
                 Value::Lambda(_) => "Lambda",
                 Value::Null => "Null",
                 Value::List(_) => "List",
-                Value::Record(_) => "Record",
             };
             println!("{kind}\n{}", display(&v));
         }

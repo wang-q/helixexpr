@@ -12,7 +12,7 @@ fn scope(src: &str, expected: Vec<i64>) {
 
 #[test_case("(a=>(b=>(c=>@a+@c)))(10)(20)(3)",13; "capture through unused parameter")]
 #[test_case("(a=>(a=>(x=>@a+@x)))(10)(20)(3)",23; "nearest parameter")]
-#[test_case("(a=>(x=>@a:v+@x))({v:8})(3)",11; "record snapshot")]
+#[test_case("(a=>(x=>@a:v+@x))([['v',8]])(3)",11; "association list snapshot")]
 #[test_case("(a=>(x=>first(@a)+@x))([8])(3)",11; "array snapshot")]
 fn nested(src: &str, expected: i64) {
     check(src, Int(expected));

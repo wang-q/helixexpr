@@ -70,7 +70,7 @@ hxe --header-hash1 -E '[@x,@y]' data.tsv
 | TVA 的来源 | 现在查阅 | 核对或修订内容 |
 | --- | --- | --- |
 | `docs/expr.md` | [总览](LANGUAGE.md)、[五种输出模式](CLI.md#用同一张表比较五种模式) | 快速示例、主题索引、输入和输出列对照、多文件表头。使用本仓库的三行样例 |
-| `expr/literals.md` | [字面量与类型](expr/literals.md) | 类型表、转换、空字段、引号、q 字符串、数组、整数、浮点、布尔和 Lambda。新增记录并区分空值与 NaN |
+| `expr/literals.md` | [字面量与类型](expr/literals.md) | 类型表、转换、空字段、引号、q 字符串、数组、整数、浮点、布尔和 Lambda。新增关联列表用法并区分空值与 NaN |
 | `expr/variables.md` | [列引用和变量](expr/variables.md) | 列名与列号、类型推断、绑定和遮蔽、参数作用域、分号、累计。换文件延续会话，内置只读名字为 `@__index`、`@__file` |
 | `expr/operators.md` | [运算符](expr/operators.md) | 优先级、算术、文本、比较、短路、管道及分组。拼接用 `concat`，连续加号仍是算术 |
 | `expr/functions.md` | [函数](expr/functions.md) | 保留原分类，在同一页查签名。订正 `int` 转换失败、`len` 字符计数、负下标、`if` 参数数量、日期和标准环境 |

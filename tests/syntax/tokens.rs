@@ -97,5 +97,5 @@ fn quoted_names(name: &str) {
     for p in [&program, &program.optimized()] {
         assert_eq!(p.eval(&[Value::Int(33)]), Ok(Value::Int(33)));
     }
-    value(&format!("{{'{name}':88}}:\"{name}\""), Value::Int(88));
+    value(&format!("[['{name}',88]]:\"{name}\""), Value::Int(88));
 }

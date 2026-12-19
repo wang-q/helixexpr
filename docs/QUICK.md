@@ -38,7 +38,7 @@
 | `fmt("%(:#x)",255)` | Text | `"0xff"` |
 | `str(null)` | Text | `""` |
 | `str([1,1.0,"1",null,NaN])` | Text | `"[1,1.0,\"1\",null,NaN]"` |
-| `str({y:2,x:1})` | Text | `"{\"x\":1,\"y\":2}"` |
+| `str([["y",2],["x",1]])` | Text | `"[[\"y\",2],[\"x\",1]]"` |
 | `[[1,2],[3]] \| map(x=>str(@x)) \| join(";")` | Text | `"[1,2];[3]"` |
 
 ## Functions
@@ -82,7 +82,11 @@
 | `replace_nth([1,2,3],-2,9)` | List | `[1, 9, 3]` |
 | `slice([10,20,30],-3,-1)` | List | `[10, 20]` |
 | `truncate("中文示例",3,"…")` | Text | `"中文…"` |
-| `type({x:1})` | Text | `"record"` |
+| `type([["x",1]])` | Text | `"list"` |
+| `[["x",1],["x",2]]:x` | Int | `1` |
+| `assoc([["x",null]],"x")` | List | `["x", null]` |
+| `assoc([["x",null]],"y")` | Null | `null` |
+| `lookup([["x",2]],lower("X"))` | Int | `2` |
 | `is_null(nth([],0))` | Bool | `true` |
 | `is_int(1.0)` | Bool | `false` |
 | `is_float(1.0)` | Bool | `true` |

@@ -22,7 +22,7 @@ fn reverse(src: &str, want: Value) {
 
 #[test_case("reverse('ab')",7; "text argument")]
 #[test_case("join([[1]],',')",4; "nested array")]
-#[test_case("join([{a:1}],',')",4; "record element")]
+#[test_case("join([[['a',1]]],',')",4; "association list element")]
 fn invalid_sequence(src: &str, end: usize) {
     let p = parse(src).unwrap().bind(&[]).unwrap();
     for q in [&p, &p.optimized()] {

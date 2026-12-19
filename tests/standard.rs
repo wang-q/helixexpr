@@ -63,7 +63,7 @@ fn standard_calls_are_lazy_and_ordered() {
 
 #[test]
 fn printing_returns_the_callable_and_preserves_event_order() {
-    let source = "(x=>@x+1) as @f; print(eprint(@f),[@f],{f:@f},@f)(4)";
+    let source = "(x=>@x+1) as @f; print(eprint(@f),[@f],[['f',@f]],@f)(4)";
     let p = parse_with_registry(source, standard::arity)
         .unwrap()
         .bind(&[])
@@ -82,7 +82,7 @@ fn printing_returns_the_callable_and_preserves_event_order() {
                 (Stderr, "<lambda>\n".into()),
                 (
                     Stdout,
-                    "<lambda> [<lambda>] {\"f\":<lambda>} <lambda>\n".into()
+                    "<lambda> [<lambda>] [[\"f\",<lambda>]] <lambda>\n".into()
                 ),
             ]
         );

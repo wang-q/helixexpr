@@ -448,7 +448,7 @@ fn functions_reject_non_data_arguments() {
         "strftime(x=>@x,'%Y')",
         "pow(x=>@x,2)",
         "(x=>@x)==(x=>@x)",
-        "sort_by([1],x=>{k:@x})",
+        "sort_by([1],x=>[['k',y=>@x]])",
     ] {
         assert_eq!(eval_expr(src, &[], None), Err(Kind::Type), "{src}");
     }

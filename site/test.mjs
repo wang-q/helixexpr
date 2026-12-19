@@ -50,7 +50,7 @@ assert.equal(evaluate(wasm, "print()").error, "Arity");
 assert.deepEqual(evaluate(wasm, 'print(eprint(x=>int("bad")))'), {
   type:"Lambda", value:"<lambda>", events:[["stderr","<lambda>\n"],["stdout","<lambda>\n"]]
 });
-assert.equal(evaluate(wasm, 'str([{f:x=>1}])').value, JSON.stringify('[{"f":<lambda>}]'));
+assert.equal(evaluate(wasm, 'str([[["f",x=>1]]])').value, JSON.stringify('[[["f",<lambda>]]]'));
 assert.equal(evaluate(wasm, 'fmt("%()",x=>1)').error, "Type");
 assert.equal(evaluate(wasm, 'min([x=>1,2])').value, "2");
 assert.equal(evaluate(wasm, "env(1)").error, "Type");
@@ -66,21 +66,30 @@ assert.deepEqual(evaluate(wasm, "😀"), {error:"Syntax", start:0, end:2});
 assert.equal(evaluate(wasm, "@missing").error, "UnknownName");
 assert.equal(evaluate(wasm, "null").type, "Null");
 assert.equal(evaluate(wasm, "1+2").value, "3");
-assert.equal(evaluate(wasm, "{x:2} as @r; @r:x").value, "2");
-assert.equal(evaluate(wasm, "[1, 2, 3] | sum()").value, "6");
-assert.equal(evaluate(wasm, "3 as @x; @x ** 2").value, "9");
-assert.equal(evaluate(wasm, "{x:1.0, y:[null,true]}").value, '{"x": 1.0, "y": [null, true]}');
+assert.deepEqual(evaluate(wasm, "{x:2} as @r; @r:x"), {error:"Syntax", start:0, end:1});
+assert.deepEqual(evaluate(wasm, "q(😀); {}"), {error:"Syntax", start:7, end:8});
+assert.deepEqual(evaluate(wasm, "[['x',2],['x',3]] as @r; @r:x"), {type:"Int", value:"2"});
+assert.deepEqual(evaluate(wasm, "[['x',2],[]]:价格"), {error:"Type", start:13, end:15});
+assert.deepEqual(evaluate(wasm, "lookup([['x',1]],'y')"), {type:"Null", value:"null"});
+assert.deepEqual(evaluate(wasm, "assoc([['x',null]],'x')"), {type:"List", value:'["x", null]'});
+const home = await readFile(new URL("./index.html", import.meta.url), "utf8");
+const cards = Array.from(home.matchAll(/<code>([^<]+)<\/code>/g), match => match[1]);
+assert.equal(cards.length, 3);
+for (const [i, value] of ["9", "6", "2"].entries()) {
+  assert.deepEqual(evaluate(wasm, cards[i]), {type:"Int", value}, cards[i]);
+}
+assert.deepEqual(evaluate(wasm, "[['x',1.0],['y',[null,true]]]"), {type:"List", value:'[["x", 1.0], ["y", [null, true]]]'});
 
 assert.equal(evaluate(wasm, "(f=>@f(@f)) as @loop; @loop(@loop)").error, "Limit");
 assert.equal(evaluate(wasm, "map([1,2], first([x=>@x*2]))").value, "[2, 4]");
 assert.equal(evaluate(wasm, "(a=>(x=>@a+@x)) as @make; @make(10)(5)").value, "15");
-assert.equal(evaluate(wasm, "{f:x=>@x*2} as @r; @r:f(3)").value, "6");
+assert.equal(evaluate(wasm, "[['f',x=>@x*2]] as @r; @r:f(3)").value, "6");
 const catalog = JSON.parse(await readFile(process.argv[3], "utf8"));
 const expected = JSON.parse(await readFile(new URL("./expected.json", import.meta.url), "utf8"));
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 191);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 195);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 for (const example of catalog) {
   const result = evaluate(wasm, example.source);
@@ -98,6 +107,6 @@ const rows = "// rows: 100 120 85\n";
 const delta = "if(@__index==1,x=>@x-@1,@__f) as @__f; @__f(@1)";
 assert.equal(evaluate(wasm, rows + delta).value, "[0, 20, -15]");
 assert.equal(evaluate(wasm, "// rows: 1 4\n" + delta).value, "[0, 3]");
-assert.equal(evaluate(wasm, rows + "if(@__index==1,[{f:x=>@x+@1}],@__fs) as @__fs; first(@__fs):f(@1)").value, "[200, 220, 185]");
+assert.equal(evaluate(wasm, rows + "if(@__index==1,[[['f',x=>@x+@1]]],@__fs) as @__fs; first(@__fs):f(@1)").value, "[200, 220, 185]");
 assert.equal(evaluate(wasm, "// rows: " + "1 ".repeat(97) + "\n(x=>@__f) as @__f; 0").error, "Limit");
 assert.equal(evaluate(wasm, rows + "@missing").start, rows.length);

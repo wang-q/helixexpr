@@ -37,13 +37,13 @@ $ hxe -E 'map([1,2,3,4,5], x => @x * @x)'
 
 最后一条命令产生一个数组。浏览器中可以[逐项平方](https://wang-q.github.io/helixexpr/#squares)，看到完整数组。hxe 把顶层数组的每一项写到单独一列。
 
-要把整个数组写进一列，用 `str([1,2])`。`str`、`print` 和 hxe 都把[匿名函数](expr/syntax.md#匿名函数值)显示为 `<lambda>`，即使函数保存在数组或记录里也不会调用它。要把函数写进一段文本，先用 `str` 显式转换。
+要把整个数组写进一列，用 `str([1,2])`。`str`、`print` 和 hxe 都把[匿名函数](expr/syntax.md#匿名函数值)显示为 `<lambda>`，即使函数保存在数组里也不会调用它。要把函数写进一段文本，先用 `str` 显式转换。
 
 ## 按任务查阅
 
 | 章节 | 从这里开始 |
 | --- | --- |
-| [字面量与类型](expr/literals.md) | 区分 `null`、空文本、空字段和 `NaN`，构造数组和记录 |
+| [字面量与类型](expr/literals.md) | 区分 `null`、空文本、空字段和 `NaN`，构造数组和[关联列表](expr/functions.md#关联列表) |
 | [列引用和变量](expr/variables.md) | 用 `@1`、`@price` 取列，用 `as @total` 绑定中间值，用 `@__sum` 跨行累计 |
 | [运算符](expr/operators.md) | 比较数字和文本，检查乘方、负号和逻辑非的优先级 |
 | [函数](expr/functions.md) | 查参数、返回值、下标、数值精度、正则和时间处理 |
@@ -80,6 +80,6 @@ $ hxe -E 'map([1,2,3,4,5], x => @x * @x)'
 | `nth([10,20],1)` | 写法相同，越界返回 `null` |
 | `range(4) \| join(_, ", ")` | `range(4) \| join(", ")`，管道把左值放在首位 |
 | `fmt("%(@name)")` | 字面量模板写法相同，也可写 `fmt("%()",@name)` |
-| `@1`、`@0`、`@__file` | 宿主用 `bind_row` 提供列、整行和文件名，网页里用 `as` 或记录字段提供样例值 |
+| `@1`、`@0`、`@__file` | 宿主用 `bind_row` 提供列、整行和文件名，网页里用 `as` 或关联列表提供样例值 |
 
 网页默认求值一次。逐行演示可用[首行基准](https://wang-q.github.io/helixexpr/#row-baseline)中的 `// rows:` 指令。文件处理、表头和输出模式由 hxe 提供，命令外侧的 Shell 引号不属于表达式。其余语义变化见[迁移记录](MIGRATION.md)。

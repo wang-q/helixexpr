@@ -323,10 +323,10 @@ fn explicit_text_conversion() {
         ("str(9007199254740993)", "9007199254740993"),
         ("str(-Inf)", "-Inf"),
         ("str([])", "[]"),
-        ("str({})", "{}"),
+        ("str(zip([],[]))", "[]"),
         (
-            "str({z:null,a:[1,1.0,'1',true,-0.0,Inf,-Inf,NaN]})",
-            r#"{"a":[1,1.0,"1",true,-0.0,Inf,-Inf,NaN],"z":null}"#,
+            "str([['z',null],['a',[1,1.0,'1',true,-0.0,Inf,-Inf,NaN]]])",
+            r#"[["z",null],["a",[1,1.0,"1",true,-0.0,Inf,-Inf,NaN]]]"#,
         ),
         ("str([null,'null',''])", r#"[null,"null",""]"#),
         ("concat('x=',str([1,2]))", "x=[1,2]"),
@@ -342,8 +342,8 @@ fn explicit_text_conversion() {
         ("str(1,2)", Arity, "str"),
         ("concat('x=',[1])", Type, "concat"),
         ("join([[1]],',')", Type, "join"),
-        ("concat('x=',{a:1})", Type, "concat"),
-        ("fmt('%()',{x:1})", Type, "fmt"),
+        ("concat('x=',[['a',1]])", Type, "concat"),
+        ("fmt('%()',[['x',1]])", Type, "fmt"),
     ] {
         fails(src, k, token);
     }
@@ -353,20 +353,18 @@ fn explicit_text_conversion() {
 fn structured_text_escapes_and_limits() {
     let p = parse("str(@v)").unwrap().bind(&["v"]).unwrap();
     for q in [&p, &p.optimized()] {
-        let v = Record(
-            [(
-                "a\"".into(),
-                List(vec![
-                    Text("中😀\n\r\t\\\"\0".into()),
-                    DateTime("2024-01-01T00:00:00Z".parse().unwrap()),
-                ]),
-            )]
-            .into(),
-        );
+        let v = List(vec![List(vec![
+            Text("a\"".into()),
+            List(vec![
+                Text("中😀\n\r\t\\\"\0".into()),
+                DateTime("2024-01-01T00:00:00Z".parse().unwrap()),
+            ]),
+        ])]);
         assert_eq!(
             q.eval(&[v]),
             Ok(Text(
-                r#"{"a\"":["中😀\n\r\t\\\"\u0000","2024-01-01T00:00:00+00:00"]}"#.into()
+                r#"[["a\"",["中😀\n\r\t\\\"\u0000","2024-01-01T00:00:00+00:00"]]]"#
+                    .into()
             ))
         );
         let e = q

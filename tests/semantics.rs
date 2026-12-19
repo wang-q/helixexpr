@@ -147,7 +147,7 @@ fn null_is_distinct_from_zero_and_empty_text() {
         both("map([null,1,''],x=>@x==null)"),
         Ok(List(vec![Bool(true), Bool(false), Bool(false)]))
     );
-    assert_eq!(both("[{a:[1.0]}] == [{a:[1]}]"), Ok(Bool(true)));
+    assert_eq!(both("[[['a',[1.0]]]] == [[['a',[1]]]]"), Ok(Bool(true)));
     assert_eq!(
         both("(x=>1%false) as @f; [type(@f),is_list(@f)]"),
         Ok(List(vec![Text("lambda".into()), Bool(false)]))
@@ -162,7 +162,7 @@ fn table_conditions_short_circuit_at_runtime() {
             Float(f64::MIN_POSITIVE),
             Text("0".into()),
             List(vec![Null]),
-            Record(Default::default()),
+            List(vec![List(vec![Text("x".into()), Null])]),
         ] {
             assert_eq!(q.eval(&[x]), Ok(Int(1)));
         }

@@ -609,8 +609,10 @@ fn help_and_inline_delimiter() {
     let result = run(&["--help-expr"]);
     assert!(result.status.success());
     let help = String::from_utf8(result.stdout).unwrap();
+    assert!(!help.contains("{x:1}"));
     for token in [
-        "null", "@1", "@__index", "as @", "|", "map(", "print(", "env(", "not",
+        "assoc(", "lookup(", "@r:x", "null", "@1", "@__index", "as @", "|", "map(",
+        "print(", "env(", "not",
     ] {
         assert!(help.contains(token), "{token}")
     }
@@ -837,7 +839,11 @@ fn header_help() {
 #[test_case::test_case(r#""a\tb\nc""#,"a\tb\nc\n"; "multiline text")]
 #[test_case::test_case("x=>int('坏')","<lambda>\n"; "function")]
 #[test_case::test_case("[x=>1,2]","<lambda>\t2\n"; "one function column")]
-#[test_case::test_case("[[x=>1],{f:x=>1}]","[<lambda>]\t{\"f\":<lambda>}\n"; "nested functions")]
+#[test_case::test_case("[[x=>1],[['f',x=>1]]]","[<lambda>]\t[[\"f\",<lambda>]]\n"; "nested functions")]
+#[test_case::test_case("[['x',@1],['x',@2]]","[\"x\",1]\t[\"x\",2]\n"; "one column per pair")]
+#[test_case::test_case("str([['x',@1],['x',@2]])","[[\"x\",1],[\"x\",2]]\n"; "one column for a formatted row")]
+#[test_case::test_case("[['x',@1],['x',@2]] as @r; [@r:x,lookup(@r,'x'),assoc(@r,'x')]","1\t1\t[\"x\",1]\n"; "first duplicate key")]
+#[test_case::test_case("[['x',null]] as @r; [assoc(@r,'x'),assoc(@r,'y')]","[\"x\",null]\tnull\n"; "absent versus explicit null")]
 #[test_case::test_case("print([x=>1])","[<lambda>]\n<lambda>\n"; "print then expand returned list")]
 fn text_output(expr: &str, want: &str) {
     for out in [

@@ -60,9 +60,29 @@ fn main() {
 更多接口见[宿主调用](#宿主调用)。需要逐行累计时，可先在浏览器运行[首行基准示例](https://wang-q.github.io/helixexpr/#row-baseline)。
 
 宿主可调用 `Value::expression_text()`，按表达式 [`str()` 的规则](expr/functions.md#通用函数)输出集合和标量，超限返回错误。
-函数单独出现或作为集合成员时都写成 `<lambda>`，不执行函数体。Rust 的 `Display` 对数组和记录使用调试格式，要输出表达式里的紧凑文本请用 `expression_text()`。
+函数单独出现或作为集合成员时都写成 `<lambda>`，不执行函数体。Rust 的 `Display` 对数组使用调试格式，要输出表达式里的紧凑文本请用 `expression_text()`。
 
 输入含非法 UTF-8 时，hxe 先按 TVA 规则替换，再交给下述严格接口。
+
+## 传入关联列表
+
+把每项构造成包含两个值的 `Value::List`，首项为 `Value::Text`。按源顺序收集各项，保留重名键。
+例如输入两次位置时，按键取到第一个，按下标仍能取到第二个。
+
+```rust
+use helix_expr::{parse, Value::{Int, List, Text}};
+
+fn main() {
+    let row = List(vec![
+        List(vec![Text("x".into()), Int(2)]),
+        List(vec![Text("x".into()), Int(5)]),
+    ]);
+    let program = parse("[@row:x,last(item(@row,1))]").unwrap().bind(&["row"]).unwrap();
+    assert_eq!(program.eval(&[row]), Ok(List(vec![Int(2), Int(5)])));
+}
+```
+
+`bind_row` 仍直接使用表头和字段。只有需要把整行作为值传递时才组装关联列表。
 
 ## 字节字段求值
 

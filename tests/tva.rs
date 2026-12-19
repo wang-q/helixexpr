@@ -175,7 +175,7 @@ fn membership_and_text() {
             "unique([9007199254740993,9007199254740992.0]) | len()",
             Int(2),
         ),
-        ("unique([{x:[1]},{x:[1.0]}]) | len()", Int(1)),
+        ("unique([[['x',[1]]],[['x',[1.0]]]]) | len()", Int(1)),
         ("contains([1],'1')", Bool(false)),
         ("contains([[1]],[1.0])", Bool(true)),
         ("contains([],null)", Bool(false)),
@@ -218,19 +218,19 @@ fn membership_and_text() {
 fn inspect_types_without_coercion() {
     for (source, expected) in [
         (
-            "map([null,true,1,1.0,'1',[],{x:1}],x=>type(@x))",
+            "map([null,true,1,1.0,'1',[],[['x',1]]],x=>type(@x))",
             List(
-                ["null", "bool", "int", "float", "string", "list", "record"]
+                ["null", "bool", "int", "float", "string", "list", "list"]
                     .map(|s| Text(s.into()))
                     .to_vec(),
             ),
         ),
         (
-            "[is_null(null),is_bool(true),is_int(1),is_float(1.0),is_string('001'),is_list([]),is_numeric(1),is_numeric(1.0)]",
-            List(vec![Bool(true); 8]),
+            "[is_list([['x',1]]),is_null(null),is_bool(true),is_int(1),is_float(1.0),is_string('001'),is_list([]),is_numeric(1),is_numeric(1.0)]",
+            List(vec![Bool(true); 9]),
         ),
         (
-            "[is_null(''),is_bool(1),is_int(1.0),is_float(1),is_string(1),is_list({x:1}),is_numeric('001'),is_numeric(false)]",
+            "[is_null(''),is_bool(1),is_int(1.0),is_float(1),is_string(1),is_list(null),is_numeric('001'),is_numeric(false)]",
             List(vec![Bool(false); 8]),
         ),
     ] {

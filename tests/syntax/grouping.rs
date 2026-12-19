@@ -3,8 +3,8 @@ use test_case::test_case;
 
 // JSONata parentheses, blocks, variables and lambdas. Only the placement of
 // grouping parentheses changes between the two spellings.
-#[test_case("{a:{b:4}}:a:b", "({a:{b:4}}:a):b", 4; "chained fields")]
-#[test_case("{f:x=>{n:@x}}:f(-3):n.abs()", "((({f:x=>{n:@x}}:f)(-3)):n).abs()", 3; "field call field method")]
+#[test_case("[['a',[['b',4]]]]:a:b", "([['a',[['b',4]]]]:a):b", 4; "chained fields")]
+#[test_case("[['f',x=>[['n',@x]]]]:f(-3):n.abs()", "((([['f',x=>[['n',@x]]]]:f)(-3)):n).abs()", 3; "field call field method")]
 #[test_case("(x=>y=>@x+@y)(2)(3)", "((x=>(y=>(@x+@y)))(2))(3)", 5; "returned lambda")]
 #[test_case("((x)=>@x+1)(2)", "(x=>(@x+1))(2)", 3; "parameter list or group")]
 #[test_case("(() => 2)()**3", "((() => 2)())**3", 8; "nullary call before power")]

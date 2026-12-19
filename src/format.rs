@@ -166,18 +166,6 @@ impl Output<'_> {
                 }
                 self.write_char(']')
             }
-            Record(fields) => {
-                self.write_char('{')?;
-                for (i, (key, item)) in fields.iter().enumerate() {
-                    if i > 0 {
-                        self.write_char(',')?;
-                    }
-                    self.quoted(key)?;
-                    self.write_char(':')?;
-                    self.value(item)?;
-                }
-                self.write_char('}')
-            }
             Text(s) => self.quoted(s),
             DateTime(d) => self.quoted(&d.to_rfc3339()),
             Float(n) if n.is_finite() => write!(self, "{n:?}"),

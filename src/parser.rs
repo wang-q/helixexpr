@@ -89,7 +89,7 @@ pub(super) fn read_program<'s>(
             just("=>"),
         ))
         .to_slice(),
-        one_of("!().%+-*/<>=;,[]|{}:").to_slice(),
+        one_of("!().%+-*/<>=;,[]|:").to_slice(),
     ))
     .map_with(
         |s, e: &mut chumsky::input::MapExtra<'_, '_, &str, extra::Err<Simple<char>>>| {
@@ -158,7 +158,7 @@ pub(super) fn read_program<'s>(
     Ok(p.expr)
 }
 
-fn ident(s: &str) -> bool {
+pub(super) fn ident(s: &str) -> bool {
     !s.starts_with("q(")
         && !matches!(
             s,
@@ -235,14 +235,6 @@ impl<'s> Reader<'s, '_> {
             Node::Bind(_, i) | Node::Lambda(_, _, i) | Node::Field(i, _) => {
                 self.expr.terms[*i].depth + 1
             }
-            Node::Record(fields) => {
-                fields
-                    .iter()
-                    .map(|(_, i)| self.expr.terms[*i].depth)
-                    .max()
-                    .unwrap_or(0)
-                    + 1
-            }
             _ => 0,
         };
         if depth > MAX_DEPTH {
@@ -314,8 +306,8 @@ impl<'s> Reader<'s, '_> {
             for &(token, _) in &self.tokens[self.i..] {
                 match token {
                     ")" if nesting == 0 => break,
-                    "(" | "[" | "{" => nesting += 1,
-                    ")" | "]" | "}" => nesting -= 1,
+                    "(" | "[" => nesting += 1,
+                    ")" | "]" => nesting -= 1,
                     "," if nesting == 0 => commas += 1,
                     _ => {}
                 }
@@ -692,27 +684,6 @@ impl<'s> Reader<'s, '_> {
                 };
                 self.push(Node::Literal(v), span)?
             }
-            "{" => {
-                let mut fields = Vec::new();
-                let mut seen = std::collections::BTreeSet::new();
-                if self.word() != "}" {
-                    loop {
-                        let key = self.field_name()?;
-                        if !seen.insert(key) {
-                            return Err(self.err(Kind::Duplicate));
-                        }
-                        self.i += 1;
-                        self.expect(":")?;
-                        fields.push((key.into(), self.read(0, depth + 1)?));
-                        if self.word() != "," {
-                            break;
-                        }
-                        self.i += 1;
-                    }
-                }
-                self.expect("}")?;
-                self.push(Node::Record(fields), span)?
-            }
             _ if word.starts_with('@') && self.word() == "(" => {
                 self.call(word, span, vec![], false, depth)?
             }
@@ -833,6 +804,7 @@ pub fn builtin_arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
         "regex_extract" => 2..=3,
         "regex_replace" => 3..=3,
         "range" => 1..=3,
+        "assoc" | "lookup" => 2..=2,
         "split" | "join" | "contains" | "starts_with" | "ends_with" => 2..=2,
         "truncate" | "substr" => 2..=3,
         "replace" => 3..=3,

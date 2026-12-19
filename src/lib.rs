@@ -5,7 +5,7 @@
 //!
 //! ```
 //! use helix_expr::{parse, Value::Int};
-//! let tree = parse("{x:@start} as @row; reduce([2,3],@row:x,(s,x)=>@s+@x)").unwrap();
+//! let tree = parse("[['x',@start]] as @row; reduce([2,3],@row:x,(s,x)=>@s+@x)").unwrap();
 //! let program = tree.bind(&["start"]).unwrap();
 //! assert_eq!(program.eval(&[Int(10)]), Ok(Int(15)));
 //! ```
@@ -59,7 +59,6 @@ enum Node {
     Column(usize),
     Slot(usize),
     Bind(usize, Id),
-    Record(Vec<(String, Id)>),
     Field(Id, String),
     Call(String, Vec<Id>),
     Host(String, Vec<Id>),
@@ -81,6 +80,17 @@ impl Term {
             kind,
             span: self.span.clone(),
         }
+    }
+
+    // Borrowing a slot skips the value copy, but still evaluates the reference.
+    fn enter(&self, depth: usize, budget: &mut usize) -> Result<(), Error> {
+        if depth > MAX_DEPTH {
+            return Err(self.error(Kind::Limit));
+        }
+        *budget = budget
+            .checked_sub(1)
+            .ok_or_else(|| self.error(Kind::Limit))?;
+        Ok(())
     }
 }
 
@@ -202,13 +212,6 @@ fn charge_value(
         Value::List(items) => {
             for item in items {
                 charge_value(item, depth + 1, budget, retained)?;
-            }
-            1
-        }
-        Value::Record(fields) => {
-            for (key, value) in fields {
-                *budget = budget.checked_sub(key.len()).ok_or(Kind::Limit)?;
-                charge_value(value, depth + 1, budget, retained)?;
             }
             1
         }
@@ -400,9 +403,6 @@ fn run(
 ) -> Result<Value, Error> {
     use Value::*;
     let t = &terms[id];
-    if depth > MAX_DEPTH {
-        return Err(t.error(Kind::Limit));
-    }
     // Replay the subtree when either limit could fail inside a folded call.
     if let Some((v, cost)) = &t.folded
         && *budget >= *cost
@@ -411,7 +411,7 @@ fn run(
         *budget -= *cost;
         return Ok(v.clone());
     }
-    *budget = budget.checked_sub(1).ok_or_else(|| t.error(Kind::Limit))?;
+    t.enter(depth, budget)?;
     let (name, args) = match &t.node {
         Node::Literal(v) => return Ok(v.clone()),
         Node::Bind(slot, child) => {
@@ -425,37 +425,16 @@ fn run(
             charge(v, 0, budget).map_err(|kind| t.error(kind))?;
             return Ok(v.clone());
         }
-        Node::Record(fields) => {
-            let mut row = std::collections::BTreeMap::new();
-            for (key, child) in fields {
-                *budget = budget
-                    .checked_sub(key.len())
-                    .ok_or_else(|| t.error(Kind::Limit))?;
-                row.insert(
-                    key.to_owned(),
-                    run(terms, *child, slots, budget, host, depth + 1)?,
-                );
-            }
-            return Ok(Record(row));
-        }
         Node::Field(base, key) => {
-            // Read bound rows in place, including the parameter of sort_by.
-            if let Node::Slot(slot) = terms[*base].node {
-                *budget = budget
-                    .checked_sub(1)
-                    .ok_or_else(|| terms[*base].error(Kind::Limit))?;
-                let Record(row) = slots[slot].as_ref() else {
-                    return Err(t.error(Kind::Type));
-                };
-                let v = row.get(key).ok_or_else(|| t.error(Kind::UnknownName))?;
-                charge(v, 0, budget).map_err(|k| t.error(k))?;
-                return Ok(v.clone());
-            }
-            let Record(mut row) = run(terms, *base, slots, budget, host, depth + 1)?
-            else {
-                return Err(t.error(Kind::Type));
+            let temporary;
+            let row = if let Node::Slot(slot) = terms[*base].node {
+                terms[*base].enter(depth + 1, budget)?;
+                slots[slot].as_ref()
+            } else {
+                temporary = run(terms, *base, slots, budget, host, depth + 1)?;
+                &temporary
             };
-            return row.remove(key).ok_or_else(|| t.error(Kind::UnknownName));
+            return value::lookup(row, key, false, budget).map_err(|k| t.error(k));
         }
         Node::Lambda(slot, n, body) => {
             return Function::capture(terms, (*slot, *n, *body), slots, budget)
@@ -493,15 +472,21 @@ fn run(
             _ => {}
         }
     }
-    // A row lookup should copy one value, not the entire column per row.
-    if matches!(name, "item" | "nth")
+    // Borrow a bound array and copy just the requested item or pair.
+    if matches!(name, "item" | "nth" | "assoc" | "lookup")
         && let Node::Slot(slot) = terms[args[0]].node
     {
-        *budget = budget
-            .checked_sub(1)
-            .ok_or_else(|| terms[args[0]].error(Kind::Limit))?;
+        terms[args[0]].enter(depth + 1, budget)?;
         let i = run(terms, args[1], slots, budget, host, depth + 1)?;
-        let list = match slots[slot].as_ref() {
+        let row = slots[slot].as_ref();
+        if matches!(name, "assoc" | "lookup") {
+            let Text(key) = i else {
+                return Err(t.error(Kind::Type));
+            };
+            return value::lookup(row, &key, name == "assoc", budget)
+                .map_err(|k| t.error(k));
+        }
+        let list = match row {
             List(xs) => xs,
             Null if name == "nth" => return Ok(Null),
             _ => return Err(t.error(Kind::Type)),

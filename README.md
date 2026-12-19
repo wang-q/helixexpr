@@ -4,7 +4,9 @@
 [![Playground](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml)
 
 HelixExpr is a Rust expression engine for transforming data. Give it values such
-as numbers, text, arrays or records and it returns a value.
+as numbers, text or arrays and it returns a value. A row can travel as an ordered
+array of key-value pairs, such as `[["id","001"],["x",2]]`. Read a value
+with `@row:x` or `lookup(@row,"x")`.
 
 ## Try it in the browser
 

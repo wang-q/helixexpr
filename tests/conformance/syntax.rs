@@ -47,7 +47,7 @@ fn valid_signed_operands(source: &str, expected: Value) {
 #[test_case("q(中 // \n (", 11..12; "comments are text")]
 #[test_case("q(中", 5..5; "unterminated text")]
 #[test_case(r"q(x\)", 5..5; "last parenthesis escaped")]
-#[test_case("{q(key):1}", 1..7; "record key")]
+#[test_case("[]:q(key)", 3..9; "fixed key")]
 #[test_case("(q(a))=>3", 1..5; "formal parameter")]
 #[test_case("1.q(x)(2)", 2..6; "method name")]
 #[test_case("1 | q(x)(2)", 4..8; "pipe name")]

@@ -24,11 +24,9 @@ Power      = Postfix [ "**" Signed ] ;
 Postfix    = Primary { Suffix } ;
 Suffix     = Arguments | "." Identifier Arguments | ":" Field ;
 Primary    = Literal | Reference | Identifier Arguments | Placeholder
-           | "(" Expression ")" | Array | Record | Lambda | "not" Relation ;
+           | "(" Expression ")" | Array | Lambda | "not" Relation ;
 Literal    = Number | Quoted | QText | "true" | "false" | "null" | "Inf" | "NaN" ;
 Array      = "[" [ Elements ] "]" ;
-Record     = "{" [ Entry { "," Entry } ] "}" ;
-Entry      = Field ":" Expression ;
 Field      = Identifier | Quoted ;
 Arguments  = "(" [ Elements ] ")" ;
 Elements   = Expression { "," Expression } ;
@@ -39,8 +37,8 @@ Placeholder = "_" ;
 
 空程序、空分组、空实参位、尾逗号和末尾分号均报 `Syntax`。
 分号只能分隔程序的顶层表达式，`(1;2)` 不能构成一个块。
-数组、记录和实参列表可以为空。记录键和形参在各自列表内不得重名。
-`{a:1,"a":2}` 两个字段同名，报 `Duplicate`。
+数组和实参列表可以为空。同一形参列表内不得重名。
+[关联列表](07-functions.md#关联列表)沿用 `Array`，键和值都是表达式，允许重名。
 
 ## 分组规则
 
@@ -87,7 +85,8 @@ Placeholder = "_" ;
   给函数值命名写 `(x=>@x) as @v`。`x=>y=>@x+@y` 是返回另一函数的函数。
 - 裸名字只能引出调用、单形参函数或处在文法指定的名字位置。`f(3)` 查注册的函数，
   `@f(3)` 调用读出的值。`first(@fs)(3)` 调用第一次求值得到的值。
-  方法必须写实参括号，字段用冒号，数组取元素使用 `item` 或 `nth`。
+  方法必须写实参括号。按下标取元素用 `item` 或 `nth`。按固定键查找用冒号，后接标识符或引号名字，
+  例如 `@r:x`、`@r:"unit price"`、`@r:"null"`。动态键写 `lookup(@r,@key)`，`@r:@key` 报 `Syntax`。
 - `_` 在某一管道的右侧实参表达式中单独作为操作数时指代最近的管道输入，
   优先于同名裸调用或单形参简写。在此位置声明下划线形参可写 `(_)=>@_`。
   其他位置的 `_` 可用作普通标识符，`@_` 始终是引用。
@@ -115,7 +114,10 @@ Placeholder = "_" ;
 | `x=>@x as @a as @b` | 语法 | Syntax | `12..14` |
 | `[1,]` | 语法 | Syntax | `3..4` |
 | `(a,a)=>1` | 语法 | Duplicate | `3..4` |
-| `{中:1,中:2}` | 语法 | Duplicate | `7..10` |
+| `{}` | 语法 | Syntax | `0..1` |
+| `{中:1,中:2}` | 语法 | Syntax | `0..1` |
+| `@r:@key` | 语法 | Syntax | `3..7` |
+| `[["null",1]]:"null"` | 结果 | int | `1` |
 | `[1,2] \| sum() as @n; @n` | 结果 | int | `3` |
 | `1 as @z \| abs() as @a` | 语法 | Syntax | `16..18` |
 | `1 \| abs() + 1` | 语法 | Syntax | `10..11` |

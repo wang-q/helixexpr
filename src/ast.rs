@@ -39,7 +39,7 @@ pub enum Expr {
     Null,
     /// List literal: [1, 2, 3]
     List(Vec<Expr>),
-    Record(Vec<(String, Expr)>),
+    /// Fixed text key in an association list: @row:name
     Field(Box<Expr>, String),
     /// Unary operation: -x, not x
     Unary {
@@ -302,15 +302,18 @@ impl Expr {
                 let items_str: Vec<String> = items.iter().map(|e| e.format()).collect();
                 format!("[{}]", items_str.join(", "))
             }
-            Expr::Record(fields) => format!(
-                "{{{}}}",
-                fields
-                    .iter()
-                    .map(|(k, v)| format!("{k}: {}", v.format()))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-            Expr::Field(obj, key) => format!("{}:{key}", obj.format()),
+            Expr::Field(obj, key) => {
+                let base = obj.format();
+                if crate::parser::ident(key)
+                    && key.chars().all(|c| c.is_alphanumeric() || c == '_')
+                    && key != "q"
+                {
+                    format!("{base}:{key}")
+                } else {
+                    let quote = if key.contains('"') { '\'' } else { '"' };
+                    format!("{base}:{quote}{key}{quote}")
+                }
+            }
             Expr::Unary { op, expr } => {
                 let op_str = match op {
                     UnaryOp::Pos => "+",
@@ -476,12 +479,6 @@ impl Builder {
                 params: std::mem::take(&mut self.params),
                 body: Box::new(self.take(*body)),
             },
-            Node::Record(fields) => Expr::Record(
-                fields
-                    .iter()
-                    .map(|(name, id)| (name.clone(), self.take(*id)))
-                    .collect(),
-            ),
             Node::Field(id, key) => Expr::Field(Box::new(self.take(*id)), key.clone()),
             Node::Call(op, ids) if op == "apply" => Expr::Apply {
                 callee: Box::new(self.take(ids[0])),

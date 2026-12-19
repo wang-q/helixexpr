@@ -18,19 +18,22 @@ fn precedence(src: &str, want: Value) {
 fn fallback(src: &str, want: Value) {
     check(src, want);
 }
-#[test_case("{x:null}:x",Null; "explicit null")]
-#[test_case("{x:{y:7}}:x:y",Int(7); "nested field")]
-#[test_case("{半径:2}:半径",Int(2); "unicode key")]
-#[test_case("{a:1,b:2}=={b:2,a:1}",Bool(true); "order independent")]
-#[test_case("{a:1}=={a:1.0}",Bool(true); "mixed numeric equality")]
-fn records(src: &str, want: Value) {
+#[test_case("[['x',null]]:x",Null; "explicit null")]
+#[test_case("[['x',[['y',7]]]]:x:y",Int(7); "nested field")]
+#[test_case("[['半径',2]]:半径",Int(2); "unicode key")]
+#[test_case("[['a',1],['b',2]]==[['b',2],['a',1]]",Bool(false); "order matters")]
+#[test_case("[['a',1]]==[['a',1.0]]",Bool(true); "mixed numeric equality")]
+#[test_case("[['x',1],['x',2]]:x",Int(1); "first duplicate")]
+#[test_case("[['x',1]]:y",Null; "absent")]
+#[test_case("[['半径',2]]:值",Null; "unicode absent")]
+fn association_lists(src: &str, want: Value) {
     check(src, want);
 }
 use helix_expr::Kind::*;
 #[test_case("1<2<3",Syntax,3,4; "chain")]
-#[test_case("{x:1,x:2}",Duplicate,5,6; "duplicate")]
-#[test_case("{x:1}:y",UnknownName,6,7; "absent")]
-#[test_case("{半径:2}:值",UnknownName,11,14; "unicode absent")]
+#[test_case("{x:1,x:2}",Syntax,0,1; "retired duplicate syntax")]
+#[test_case("[['x']]:y",Type,8,9; "missing value in pair")]
+#[test_case("[['半径']]:值",Type,13,16; "malformed unicode pair")]
 #[test_case("default(1,int(NaN))",Domain,10,13; "eager fallback")]
 fn errors(src: &str, kind: helix_expr::Kind, start: usize, end: usize) {
     check_error(src, kind, start..end);
