@@ -15,20 +15,32 @@ subprocess.run(["cargo", "build", "--locked", "--release", "--target", "wasm32-w
                 "--example", "playground", "--target-dir", target], cwd=root, check=True)
 pages.mkdir(exist_ok=True)
 topics = {
-    "Overview": "expr.md", "Literals": "expr/literals.md", "Variables": "expr/variables.md",
+    "Overview": "LANGUAGE.md", "Literals": "expr/literals.md", "Variables": "expr/variables.md",
     "Operators": "expr/operators.md", "Functions": "expr/functions.md",
     "Formatting": "expr/fmt.md", "Syntax": "expr/syntax.md",
-    "Rosetta Code": "expr/rosetta.md", "CLI": "help/expr.md",
+    "Rosetta Code": "expr/rosetta.md", "CLI": "CLI.md",
 }
+reference = {topic: dict(path=path, text=(root / "docs" / path).read_text(encoding="utf-8"))
+             for topic, path in topics.items()}
 book = (root / "docs/EXAMPLES.md").read_text(encoding="utf-8")
 examples = []
 for section in re.split(r"^## ", book, flags=re.M)[1:]:
     topic, body = section.split("\n", 1)
-    for name, slug, source in re.findall(
-            r"^### \[(.+?)\]\(https://wang-q.github.io/helixexpr/#([a-z-]+)\)\n\n[^\n]+\n\n```helixexpr\n(.*?)\n```",
-            body, re.M | re.S):
+    # The Rosetta programs live alongside their explanations. The examples
+    # page lists the same links in reading order without duplicating code.
+    source_text = reference[topic]["text"] if topic == "Rosetta Code" else body
+    blocks = re.findall(
+        r"^### \[([^\]\n]+)\]\(https://wang-q.github.io/helixexpr/#([a-z-]+)\)\n\n[^\n]+\n\n```helixexpr\n(.*?)\n```",
+        source_text, re.M | re.S)
+    if len(blocks) != source_text.count("```helixexpr"):
+        raise ValueError(f"Missing or invalid examples in {topic}")
+    if topic == "Rosetta Code":
+        links = re.findall(r"\[([^\]\n]+)\]\(https://wang-q.github.io/helixexpr/#([a-z-]+)\)", body)
+        if "```helixexpr" in body or links != [(name, slug) for name, slug, _ in blocks]:
+            raise ValueError("Rosetta Code index differs from the chapter")
+    for name, slug, source in blocks:
         examples.append(dict(topic=topic, name=name, id=slug, source=source))
-if len(examples) != book.count("```helixexpr") or {e["topic"] for e in examples} != topics.keys():
+if {e["topic"] for e in examples} != topics.keys():
     raise ValueError("Missing or invalid handbook examples")
 quick = (root / "docs/QUICK.md").read_text(encoding="utf-8")
 for section in re.split(r"^## ", quick, flags=re.M)[1:]:
@@ -41,16 +53,17 @@ for section in re.split(r"^## ", quick, flags=re.M)[1:]:
         source = source.replace(r"\|", "|")
         examples.append(dict(topic=topic, id="quick-" + hashlib.sha256(source.encode()).hexdigest()[:10],
                              name=kind, source=source, expected=value))
+ids = {example["id"] for example in examples}
+for chapter in reference.values():
+    for slug in re.findall(r"\]\(https://wang-q.github.io/helixexpr/#([^)]+)\)", chapter["text"]):
+        if slug not in ids:
+            raise ValueError(f"Unknown example #{slug} in {chapter['path']}")
 catalog = pages / "catalog.json"
 catalog.write_text(json.dumps(examples, ensure_ascii=False), encoding="utf-8")
 subprocess.run(["cargo", "build", "--locked", "--example", "playground", "--target-dir", target],
                cwd=root, check=True)
 native = target / "debug/examples" / ("playground.exe" if os.name == "nt" else "playground")
 subprocess.run(["node", "site/test.mjs", wasm, catalog, native], cwd=root, check=True)
-reference = {topic: dict(path=path, text=(root / "reference/tva" / path).read_text(encoding="utf-8"))
-             for topic, path in topics.items()}
-for appendix in ("help/quick.md", "benchmarks.md"):
-    reference["CLI"]["text"] += "\n" + (root / "reference/tva" / appendix).read_text(encoding="utf-8")
 (pages / "reference.json").write_text(json.dumps(reference, ensure_ascii=False), encoding="utf-8")
 for name in ("index.html", "mark.svg", "style.css", "app.mjs", "engine.mjs",
              "worker.mjs", "examples.mjs", "library.html", "library.mjs"):

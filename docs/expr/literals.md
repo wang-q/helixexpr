@@ -1,0 +1,98 @@
+# 字面量与类型
+
+[语言手册](../LANGUAGE.md) · [下一章 · 列引用和变量](variables.md)
+
+## 字面量写法
+
+同一个数组可以保存不同类型的值。[在线查看混合数组](https://wang-q.github.io/helixexpr/#types)。
+
+| 类型 | 写法 | `type` 返回的文本 |
+| --- | --- | --- |
+| 整数 | `42`、`-10` | `"int"` |
+| 浮点数 | `3.14`、`-0.5`、`1e10`、`Inf`、`NaN` | `"float"` |
+| 文本 | `"hello"`、`'world'`、`q(a "quote")` | `"string"` |
+| 布尔值 | `true`、`false` | `"bool"` |
+| 空值 | `null` | `"null"` |
+| 数组 | `[1, "a", null]`、`[]` | `"list"` |
+| 记录 | `{name:"Ada",score:90}`、`{}` | `"record"` |
+| 匿名函数 | `x => @x + 1`、`(x,y) => @x + @y` | `"lambda"` |
+
+日期时间通过 `strptime`、`now` 或宿主输入获得。`type(now())` 返回 `"datetime"`。引号内的日期仍是文本。
+
+## 类型转换
+
+`int` 将数值向零截断，`float` 转成双精度浮点数，`str` 将值写成文本。算术中的整数和浮点数可混算，数字文本先显式转换。`int("bad")` 报 `Type`，`int(null)` 仍得 `null`。参见[数值与缺省值](functions.md#数值与缺省值)。
+
+```console
+$ hxe -E '[int("-3.8"),float("1.25"),type(1+2.5)]'
+-3	1.25	float
+$ hxe -E '[type(null),type("null"),type("")]'
+null	string	string
+```
+
+### 空值和空字段
+
+hxe 把空字段读为 `null`。从文件读到四个字母 `null` 时，字段的值是文本 `"null"`。直接在表达式里写 `null` 才表示空值。`type(null)` 返回的也是文本，命令行打印文本时不加引号。
+
+| 写法 | 空字段 | 非空字段 `abc` |
+| --- | --- | --- |
+| `@1 == ""` | `false` | `false` |
+| `is_null(@1)` | `true` | `false` |
+| `not @1` | `true` | `false` |
+| `len(@1)` | 0 | 3 |
+
+```console
+$ hxe -n name,email -r Ada, -r Bob,b@example.org -E 'if(is_null(@email),"no-email",@email)'
+no-email
+b@example.org
+```
+
+`default` 也能给空字段提供备用值，但还会替换零和 `false`。若零表示实测结果，使用上例的 `is_null`。
+
+## 文本和转义
+
+单引号和双引号文本识别 `\n`、`\r`、`\t` 和 `\\`，分别表示换行、回车、制表符和反斜杠。要写同种引号，换另一种定界符或使用 `q(...)`。例如 `'say "hello"'` 与 `q(say "hello")` 的值相同。
+
+`q(...)` 直接保留引号与换行，只对圆括号和反斜杠转义。`q(a\(b\))` 得 `"a(b)"`。`q(\n)` 中是反斜杠和字母 n。命令行最外层单引号由 Shell 处理。[试写带引号的文本](https://wang-q.github.io/helixexpr/#quotes)。
+
+```console
+$ hxe -E '[len("\n"),len(q(\n)),q(He said "hello"),q(a\(b\))]'
+1	2	He said "hello"	a(b)
+```
+
+## 值和字段
+
+数组按写入顺序保存元素。`first`、`last` 取首尾，`item` 从 0 开始取值，`count` 统计元素数。数组可嵌套。`[]` 是空数组，`[null]` 有一个元素。
+
+```console
+$ hxe -E '[1,2,3] as @xs; [first(@xs),last(@xs),item(@xs,1),count(@xs)]'
+1	3	2	3
+$ hxe -E '[1,2,3] | filter(x => @x > 1) | map(x => @x * 2) | join("-")'
+4-6
+```
+
+空字符串、`null` 和记录里缺少的字段各有不同的含义。
+`{id:"001",label:null} as @r; [@r:id,@r:label]` 得 `["001",null]`。
+访问 `@r:missing` 报 `UnknownName`。字段名含空格时写 `@r:"unit price"`。
+宿主在绑定前决定怎样从原始输入读出各类值。
+
+字段名不能重复。`{x:null}:x` 得 `null`，`{x:1}:y` 报 `UnknownName`。访问记录用冒号，调用方法用点。更多例子见[记录数组的映射与归约](functions.md#记录数组的映射与归约)。
+
+## 整数和浮点数
+
+整数范围是 −9223372036854775808 到 9223372036854775807。纯整数相加、相减和相乘保留整数类型，越界报 `Overflow`。`1.0` 和 `1e0` 是浮点数。hxe 可能把这两个值都打印成 `1`，可用 `type` 区分。
+
+```console
+$ hxe -E '[type(42),type(42.0),type(1e6),type(4/2)]'
+int	float	float	float
+$ hxe -E '[9007199254740993 > 9007199254740992.0,3**34,type(2**63)]'
+true	16677181699666569	float
+```
+
+混合数值比较保留整数低位。乘方溢出、余数、带符号的零和非有限数见[算术规则](operators.md#非有限浮点数)。
+
+## 布尔值与匿名函数
+
+布尔字面量只有 `true` 和 `false`。文本 `"false"` 非空，作为条件时为真。完整规则见[逻辑运算](operators.md#逻辑运算)。
+
+匿名函数的参数写在箭头左侧，函数体内用 `@` 引用。`x => @x * @x` 表示一个函数，`(x => @x * @x)(3)` 才调用它。见[匿名函数值](syntax.md#匿名函数值)。

@@ -9,7 +9,7 @@
 | 处理日期和连续输入 | [UTC 时间](https://wang-q.github.io/helixexpr/#utc)、[首行基准](https://wang-q.github.io/helixexpr/#row-baseline) |
 | 组合多个函数 | [词频统计](https://wang-q.github.io/helixexpr/#words)、[素数筛](https://wang-q.github.io/helixexpr/#sieve) |
 
-查单个函数的输入和输出可用[速查表](QUICK.md)。命令行对照见 [tva 参考资料](../reference/tva/README.md)。每次构建都用 WebAssembly 核对示例结果。
+查单个函数的输入和输出可用[速查表](QUICK.md)。按主题查阅[语言手册](LANGUAGE.md)，表格处理见 [hxe 命令示例](CLI.md#用同一张表比较五种模式)。每次构建都用 WebAssembly 核对示例结果。
 
 ## Overview
 
@@ -292,114 +292,15 @@ map(@fs, f => @f(1))
 
 ## Rosetta Code
 
-### [Hello World](https://wang-q.github.io/helixexpr/#hello)
+[完整程序与解题说明](expr/rosetta.md)按任务逐一解释输入、算法和输出。以下链接直接打开对应程序。
 
-最后一个表达式就是返回值。
-
-```helixexpr
-"Hello world!"
-```
-
-### [99 Bottles of Beer](https://wang-q.github.io/helixexpr/#bottles)
-
-从 99 倒数到 1。每节四行，空行分隔各节。
-
-```helixexpr
-range(99, 0, -1) | map(n =>
-  concat(@n, " bottles of beer on the wall,
-", @n, " bottles of beer!
-Take one down, pass it around,
-", @n - 1, " bottles of beer on the wall!")
-) | join("
-
-")
-```
-
-### [FizzBuzz](https://wang-q.github.io/helixexpr/#fizzbuzz)
-
-先检查 15 的倍数，再检查 3 和 5 的倍数。
-
-```helixexpr
-range(1,101) | map(n =>
-  if(@n % 15 == 0, "FizzBuzz",
-    if(@n % 3 == 0, "Fizz",
-      if(@n % 5 == 0, "Buzz", @n))))
-```
-
-### [Factorial](https://wang-q.github.io/helixexpr/#factorial)
-
-从 0! 算到 10!。空数组归约返回初值 1。
-
-```helixexpr
-range(11) | map(n =>
-  reduce(range(1, @n + 1), 1, (p,x) => @p * @x))
-```
-
-### [Fibonacci sequence](https://wang-q.github.io/helixexpr/#fib)
-
-用相邻两项组成状态，每一步向前移动一项。
-
-```helixexpr
-map(range(20), n =>
-  first(reduce(range(@n), [0,1],
-    (a,i) => [last(@a), first(@a) + last(@a)])))
-```
-
-### [Palindrome detection](https://wang-q.github.io/helixexpr/#palindrome)
-
-本例只保留英文小写字母与数字，忽略标点和空格。
-
-```helixexpr
-"A man, a plan, a canal: Panama" as @phrase;
-@phrase | lower() | split("") | filter(c =>
-  (@c ge "a" and @c le "z") or (@c ge "0" and @c le "9")) as @chars;
-join(@chars,"") eq join(reverse(@chars),"")
-```
-
-### [Word frequency](https://wang-q.github.io/helixexpr/#words)
-
-排序后仅取每个词第一次出现的位置。按频数降序稳定排序，同频时保留字母顺序。
-
-```helixexpr
-"the quick brown fox jumps over the lazy dog the quick brown fox" as @text;
-@text | lower() | split(" ") | sort() as @ws;
-range(len(@ws)) | filter(i =>
-  @i == 0 or item(@ws,@i) ne item(@ws,@i - 1)) as @starts;
-map(@starts, i => item(@ws,@i)) as @words;
-map(@words,w => [@w,count(filter(@ws,x => @x eq @w))])
-  | sort_by(pair => -last(@pair))
-```
-
-### [Sieve of Eratosthenes](https://wang-q.github.io/helixexpr/#sieve)
-
-从每个素数的平方起筛掉它的倍数。只遍历平方不大于上限的因子。
-
-```helixexpr
-100 as @limit;
-range(2,@limit + 1) as @xs;
-filter(@xs,p => @p * @p <= @limit) as @factors;
-reduce(@factors,@xs,(a,p) =>
-  if(count(filter(@a,x => @x == @p)) > 0,
-    filter(@a,x => @x < @p * @p or @x % @p != 0), @a))
-```
-
-### [Greatest common divisor](https://wang-q.github.io/helixexpr/#gcd)
-
-枚举两个正整数的公因数，取最大的一个。
-
-```helixexpr
-48 as @a;
-18 as @b;
-range(1,min(@a,@b) + 1)
-  | filter(d => @a % @d == 0 and @b % @d == 0)
-  | last()
-```
+[Hello World](https://wang-q.github.io/helixexpr/#hello) · [99 Bottles of Beer](https://wang-q.github.io/helixexpr/#bottles) · [FizzBuzz](https://wang-q.github.io/helixexpr/#fizzbuzz) · [Factorial](https://wang-q.github.io/helixexpr/#factorial) · [Fibonacci sequence](https://wang-q.github.io/helixexpr/#fib) · [Palindrome detection](https://wang-q.github.io/helixexpr/#palindrome) · [Word frequency](https://wang-q.github.io/helixexpr/#words) · [Sieve of Eratosthenes](https://wang-q.github.io/helixexpr/#sieve) · [Greatest common divisor](https://wang-q.github.io/helixexpr/#gcd)
 
 ## CLI
 
 ### [Filter diamonds](https://wang-q.github.io/helixexpr/#diamonds)
 
-用记录数组模拟 tva 的 filter 模式。网页保留命中的记录，不读 TSV 文件。
+用记录数组模拟 hxe 的 filter 模式。网页保留命中的记录，不读 TSV 文件。
 
 ```helixexpr
 [
@@ -412,7 +313,7 @@ filter(@rows,r => @r:carat > 1 and
 
 ### [Pass or fail](https://wang-q.github.io/helixexpr/#grades)
 
-把 tva 逐行运行的条件写成数组映射。
+把 hxe 逐行运行的条件写成数组映射。
 
 ```helixexpr
 map([60,70,85], score => if(@score >= 70,"pass","fail"))
@@ -420,7 +321,7 @@ map([60,70,85], score => if(@score >= 70,"pass","fail"))
 
 ### [Running total](https://wang-q.github.io/helixexpr/#total)
 
-跨文件累计由 tva 保存。给定整列时，可按前缀求和演示每一步。
+hxe 用跨行绑定保存累计值。给定整列时，可按前缀求和演示每一步。
 
 ```helixexpr
 [10,20,30] as @xs;

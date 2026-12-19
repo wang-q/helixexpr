@@ -1,5 +1,7 @@
 # 从 TVA 原生命令复用表格处理经验
 
+[章节来源与去向](#文档来源与章节对照)记录手册改编。命令行用法见 [hxe 手册](CLI.md)，旧脚本兼容性见[迁移清单](MIGRATION.md)。
+
 对照 TVA 5cd509f 的 docs/conventions.md、src/libs/cli.rs、src/libs/io.rs 和 src/cmd_tva 下的 select、filter、uniq。目标是让按列计算沿用已有的输入、分列和表头约定。
 
 ## 先确定列，再处理记录
@@ -60,3 +62,56 @@ hxe --header-hash1 -E '[@x,@y]' data.tsv
 ### 只有表头且文件末尾没有 LF
 
 单独用 printf x 产生一个字节的输入，传给带 -H 的命令，表达式取 @0。TVA 5cd509f 会输出表头 @0 和一条内容为 x 的记录。补上 LF 后只输出表头。原因是 src/libs/tsv/reader.rs 的 for_each_line_legacy 在 EOF 分支先调用回调，表头回调返回 Interrupted 时跳过了后面的缓冲区清空。hxe 沿用 HelixTSV 的读取位置，两种输入都只输出表头，避免把列名计入数据和执行脚本。此项由 command.rs 单独验证。
+
+## 文档来源与章节对照
+
+[语言手册](LANGUAGE.md)沿用本地 TVA 提交 `5cd509f09c506d164b26a2bf8a111ca4e32d8641` 的 `docs/SUMMARY.md` 编排。表中 `expr/` 和 `help/` 均相对于 TVA 的 `docs/`。七个主题的文件名和顺序不变，示例使用 hxe 或网页运行。原文及本仓库的改编均为 Copyright (c) 2026 Qiang Wang，适用[仓库的 MIT 许可](../LICENSE)。构建手册不读取 TVA 源码或历史快照。
+
+| TVA 的来源 | 现在查阅 | 核对或修订内容 |
+| --- | --- | --- |
+| `docs/expr.md` | [总览](LANGUAGE.md)、[五种输出模式](CLI.md#用同一张表比较五种模式) | 快速示例、主题索引、输入和输出列对照、多文件表头。使用本仓库的三行样例 |
+| `expr/literals.md` | [字面量与类型](expr/literals.md) | 类型表、转换、空字段、引号、q 字符串、数组、整数、浮点、布尔和 Lambda。新增记录并区分空值与 NaN |
+| `expr/variables.md` | [列引用和变量](expr/variables.md) | 列名与列号、类型推断、绑定和遮蔽、参数作用域、分号、累计。换文件延续会话，内置只读名字为 `@__index`、`@__file` |
+| `expr/operators.md` | [运算符](expr/operators.md) | 优先级、算术、文本、比较、短路、管道及分组。拼接用 `concat`，连续加号仍是算术 |
+| `expr/functions.md` | [函数](expr/functions.md) | 保留原分类，在同一页查签名。订正 `int` 转换失败、`len` 字符计数、负下标、`if` 参数数量、日期和标准环境 |
+| `expr/fmt.md` | [字符串格式化](expr/fmt.md) | 占位符、格式说明、列与变量、转义、GNU Parallel 和 Rust 对照。Lambda 参数也通过 `@` 引用 |
+| `expr/syntax.md` | [表达式语法](expr/syntax.md) | 三种调用、组合、Lambda、复杂管道、多步计算、注释、输出和错误。加入闭包与预绑定 |
+| `expr/rosetta.md` | [Rosetta Code](expr/rosetta.md) | 九道题保留输入、程序和结果说明，网页直接提取这里的程序 |
+| `help/expr.md` 和 `--help-expr` | [命令行](CLI.md)、[速查](QUICK.md) | 输入选项、结果列名、表头、条件、选列和更新。以 hxe 帮助及实跑结果为准 |
+| `docs/benchmarks.md` 第 7 节 | [历史实验](#历史实验) | 保留两个工作负载和原数据的测量范围，不推断当前版本的速度 |
+
+## 历史实验
+
+TVA 的过滤实验对完整 `diamonds.tsv` 同时要求 `carat > 1`、`cut eq "Premium"`、`price < 3000`，选列实验按顺序输出 carat、cut、price。原记录使用 hyperfine，预热 3 次，至少运行 50 次，丢弃标准输出。下表保留 TVA `5cd509f` 文档记录的均值和离散程度，单位为毫秒。该记录没有标明实际测量时的二进制提交。三行教学样例只用来核验结果，不参与计时。
+
+| 工具及模式 | 过滤 | 选列 |
+| --- | ---: | ---: |
+| tsv-filter / tsv-select | 21.0 ± 1.2 | 21.0 ± 1.2 |
+| xan filter / select | 63.3 ± 2.2 | 58.8 ± 2.7 |
+| xan select -e | — | 69.2 ± 1.8 |
+| tva expr skip-null | 54.5 ± 3.0 | — |
+| tva expr filter / eval | 42.3 ± 2.2 | 57.3 ± 2.7 |
+| tva filter / select | 21.0 ± 1.6 | 20.5 ± 1.3 |
+
+重测时应使用同一份完整输入和发布构建，先核对表头、输出行数与字段值。选列时注意 hxe 会对数字字段推断类型，原生工具可以保留原始拼写。记录机器、工具版本和数据规模后再比较时间。原表没有测量 hxe。
+
+## 实现与依赖
+
+hxe 位于 `cli/`，以工作区成员身份依赖根目录的 `helix-expr`、clap、flate2 和 HelixTSV。命令行只解析一次程序，表头和替换目标从保留源码写法的语法树读取。`Session::eval_fields_with` 负责引用列的类型推断、错误范围和跨行提交，宿主按行宽重新绑定。读写保持输入顺序，复用缓冲区。工作区 CI 使用 `--workspace --locked`。网页构建只需要表达式库、原生演示和 WASM，使用工作区测试单独核对 hxe。
+
+## 实施与验收
+
+| 阶段 | TVA 测试来源 | hxe 需要验证的结果 |
+| --- | --- | --- |
+| 单次求值与脚本 | cli_expr.rs 的 basic、from_file、file_not_found 等 | 同一源码通过 -E 和 -F 得到相同结果和错误范围，参数冲突、空脚本和不可读文件返回非零，解析失败前不截断输出文件 |
+| 输入与表头 | cli_expr.rs、cli_expr_headers.rs | 比较内联行、标准输入和文件，检查默认无表头与 -H、按名与按序取列、空表、缺列与多列、重复表头、换文件和表头输出次数、首文件顺序重排与不兼容头报错 |
+| 五种输出模式 | cli_expr.rs | 比较结果字节，覆盖数组与空数组、空值、假值、空文本、原始行字段保留、追加列数、mutate 目标校验与数组展开、含制表符或换行的直接输出 |
+| 跨行与多文件 | cli_expr_global_var.rs | 检查全局 @__index、@__file、累计、过滤、重新绑定及失败后状态，补测独立命令之间没有状态泄漏 |
+| 标准环境与输出通道 | cli_expr_docs_functions.rs | 检查 version/platform/env/cwd/now，print/eprint 与结果行的顺序、重定向到 -o、失败行输出保留和写出失败退出 |
+| 参数与文件保护 | CLI 新增用例 | 断言退出码 0、1、2，检查无输入模式、CR/LF 分隔符、输出与脚本或第二个文件重合及链接别名，核对原文件字节 |
+| 输出边界 | CLI 新增用例 | 检查布尔文本、重复生成列名、追加列冲突、字段含制表符时按原文输出，以及多行累计超过预算仍成功、单次超限失败 |
+| 示例与格式 | cli_expr_fmt.rs、cli_expr_docs.rs、cli_expr_docs_functions.rs、cli_expr_docs_rosetta.rs | 逐例核对新语法、数值显示、标准输出和退出状态，迁移差异关联到语言规则 |
+
+原始集成测试的来源及数量见[迁移记录](MIGRATION.md#迁移与复核记录)。`cli/tests/handbook.rs` 逐章读取 `console` 代码块，以 `$ hxe` 开头的每一行是一条命令，后续各行为预期标准输出。`-E` 的表达式用单引号包围，其余选项和数据文件名用空格分隔。测试直接传递参数，不执行 Shell。带管道或重定向的例子另用 `sh` 代码块，行为由命令行集成测试覆盖。
+
+[函数页](expr/functions.md)每组签名使用相同表头，测试核对函数名、必需参数、可选参数与可变参数。`tools/pages.py` 构建九个主题并验证[示例手册](EXAMPLES.md)、[单行速查](QUICK.md)和 [Rosetta 程序](expr/rosetta.md)。`site/test.mjs` 在原生和 WASM 两端核对结果，已有示例的链接标识保持不变。

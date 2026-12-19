@@ -13,20 +13,20 @@
 <main>
   <section class="intro">
     <h1>Example library</h1>
-    <p>Open an example in the playground or compare it with the original tva commands.</p>
+    <p>Run an example in the playground or look up a function in the HelixExpr manual.</p>
   </section>
   <div class="filters">
-    <input type="search" id="query" aria-label="Search examples and reference" placeholder="Search by name, function or expression…">
+    <input type="search" id="query" aria-label="Search examples and manual" placeholder="Search by name, function or expression…">
     <select id="topic" aria-label="Topic"><option value="">All topics</option></select>
   </div>
   <div class="choices" id="modes">
     <button id="native" aria-pressed="true">Run in helixexpr</button>
-    <button id="original" aria-pressed="false">tva reference</button>
+    <button id="manual" aria-pressed="false">Language manual</button>
     <span id="matches" aria-live="polite">Loading…</span>
   </div>
-  <p id="notice" hidden>These commands use tva at revision 5cd509f. Run them in a shell with the original files. Some functions and syntax differ from helixexpr.</p>
+  <p id="notice" hidden>The manual is in Chinese. Open linked expressions in the playground. Run hxe commands in your terminal.</p>
   <div id="entries"></div>
-  <footer><a href="./">← Playground</a><a href="https://github.com/wang-q/helixexpr/blob/main/docs/EXAMPLES.md">中文示例手册 ↗</a></footer>
+  <footer><a href="./">← Playground</a><a href="https://github.com/wang-q/helixexpr/blob/main/docs/EXAMPLES.md">Examples on GitHub ↗</a></footer>
 </main>
 <script type="module" src="./library.mjs"></script>
 </html>

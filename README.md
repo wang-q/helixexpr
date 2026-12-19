@@ -24,6 +24,10 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 ## Documentation in Chinese
 
 - [First expression](docs/LANGUAGE.md#第一条表达式) and [language reference](docs/LANGUAGE.md)
+- [Literals](docs/expr/literals.md), [variables and columns](docs/expr/variables.md),
+  [operators](docs/expr/operators.md), [functions](docs/expr/functions.md),
+  [formatting](docs/expr/fmt.md), [syntax](docs/expr/syntax.md) and
+  [Rosetta Code](docs/expr/rosetta.md)
 - [Runnable examples](docs/EXAMPLES.md) and [quick reference with expected results](docs/QUICK.md)
 - [Embed in Rust](docs/HOST.md) with typed inputs, table rows and diagnostics
 - [Run expressions and scripts with hxe](docs/CLI.md)
@@ -31,8 +35,9 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 
 ## Embed in Rust
 
-The crate is named `helix-expr` and is currently unpublished. Both hosts still use their own
-evaluators in production. See the [integration guide](docs/HOST.md) for a local path dependency and runnable Rust examples.
+The `hxe` CLI uses the `helix-expr` crate in this workspace. The crate is
+currently unpublished. See the [integration guide](docs/HOST.md) for a local
+path dependency and runnable Rust examples.
 
 ```rust
 use helix_expr::{parse, Value::{Int, List}};
@@ -61,7 +66,7 @@ Run `cargo test` without either host checkout. See the
 [language guide](docs/LANGUAGE.md) for syntax, values and diagnostics.
 See the [tva migration checklist](docs/MIGRATION.md) for coverage and differences.
 
-## Examples and tva compatibility
+## Examples and command line
 
 - [Browse and run examples](https://wang-q.github.io/helixexpr/library.html)
   from the [handbook](docs/EXAMPLES.md) and [one-line reference](docs/QUICK.md).
@@ -71,9 +76,17 @@ See the [tva migration checklist](docs/MIGRATION.md) for coverage and difference
 - Try [FizzBuzz](https://wang-q.github.io/helixexpr/#fizzbuzz),
   [word frequency](https://wang-q.github.io/helixexpr/#words) or
   [the prime sieve](https://wang-q.github.io/helixexpr/#sieve).
-- [Search the tva reference](https://wang-q.github.io/helixexpr/library.html#tva)
-  or read the [original chapters](reference/tva/README.md).
-  Shell commands and file processing require tva.
+- [Search the language manual](https://wang-q.github.io/helixexpr/library.html#manual)
+  or compare [all five output modes](docs/CLI.md#用同一张表比较五种模式) on the same table.
+
+Run the CLI from the repository root. No data source means one evaluation.
+Pass `stdin` explicitly to process a pipe. Only run trusted scripts.
+
+```sh
+cargo run --locked -p hxe -- -E 'map([1,2,3], x => @x * 2)'
+cargo run --locked -p hxe -- -HaE '@price / @carat as @unit' docs/data/diamonds.tsv
+printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- -fE '@2 > 5' stdin
+```
 
 ## Local development
 
@@ -88,8 +101,10 @@ python3 tools/pages.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 ```
 
-Visit http://127.0.0.1:8000/ and rebuild after edits. The build compares each handbook
-example on native Rust and WebAssembly, then checks browser diagnostics.
+Visit http://127.0.0.1:8000/ and rebuild after edits. The workspace tests run
+the CLI commands printed in the manual and check function signatures. The
+site build compares each handbook example on native Rust and WebAssembly,
+then checks browser diagnostics.
 The editor accepts up to 16,384 UTF-16 code units and stops a run after
 three seconds. GitHub Actions checks pull requests and deploys the tested
 static site from main.
@@ -101,4 +116,4 @@ It carries forward tva's general-purpose language and functions, replaces
 the Pest parser with Chumsky, and reworks evaluation to preserve numeric
 precision and fix inconsistencies in the original implementation.
 See the [design principles](docs/DESIGN.md) for the pure expression core,
-evaluation order, and the responsibilities of tva and HelixLang.
+evaluation order, and [how hxe and tva divide the work](docs/PROJECTS.md).

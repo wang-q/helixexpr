@@ -1,7 +1,7 @@
 const get = id => document.getElementById(id);
 const query = get("query"), topic = get("topic"), entries = get("entries");
-const url = new URL(location.href);
-let originals = url.hash === "#tva";
+const docs = "https://github.com/wang-q/helixexpr/blob/main/docs/";
+let manual = false;
 const element = (tag, text) => {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -13,39 +13,97 @@ async function load() {
     (await fetch("./" + name + ".json")).json()));
   for (const name of Object.keys(reference)) topic.add(new Option(name, name));
 
+  const chapters = new Map(Object.entries(reference).map(([name, {path}]) => [path, name]));
+
+  // Render the handbook's code, links and tables as text nodes. Resolve
+  // chapter links locally and keep the source path for supporting files.
+  function inline(node, text, path) {
+    let start = 0;
+    for (const match of text.matchAll(/`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g)) {
+      node.append(text.slice(start, match.index));
+      if (match[1]) node.append(element("code", match[1]));
+      else {
+        const link = element("a", match[2]);
+        const dest = new URL(match[3], docs + path);
+        const file = dest.href.split("#")[0].slice(docs.length);
+        if (dest.href.startsWith(docs) && chapters.has(file)) {
+          link.href = "#manual/" + file + dest.hash;
+        } else if (dest.href.startsWith("https://wang-q.github.io/helixexpr/")) {
+          link.href = "./" + dest.hash;
+        } else if (dest.protocol === "https:") link.href = dest.href;
+        node.append(link);
+      }
+      start = match.index + match[0].length;
+    }
+    node.append(text.slice(start));
+    return node;
+  }
+
+  function table(block, path) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "table";
+    const grid = document.createElement("table");
+    for (const [i, line] of block.split("\n").entries()) {
+      if (i === 1) continue;
+      const row = grid.insertRow();
+      for (const cell of line.slice(1, -1).split(/(?<!\\)\|/)) {
+        row.append(inline(document.createElement(i ? "td" : "th"),
+          cell.trim().replaceAll("\\|", "|"), path));
+      }
+    }
+    wrapper.append(grid);
+    return wrapper;
+  }
+
   function render() {
-    get("native").setAttribute("aria-pressed", !originals);
-    get("original").setAttribute("aria-pressed", originals);
-    get("notice").hidden = !originals;
+    get("native").setAttribute("aria-pressed", !manual);
+    get("manual").setAttribute("aria-pressed", manual);
+    get("notice").hidden = !manual;
     const term = query.value.trim().toLowerCase();
     const matches = (name, text) => (!topic.value || topic.value === name)
       && (name + " " + text).toLowerCase().includes(term);
     entries.replaceChildren();
-    entries.className = originals ? "chapters" : "cards";
-    if (originals) {
-      for (const [name,{path,text}] of Object.entries(reference)) {
+    entries.className = manual ? "chapters" : "cards";
+    if (manual) {
+      for (const [name, {path, text}] of Object.entries(reference)) {
         if (!matches(name, text)) continue;
         const chapter = document.createElement("details");
         chapter.open = Boolean(topic.value || term);
         const link = element("a", "Read on GitHub ↗");
-        link.href = "https://github.com/wang-q/helixexpr/blob/main/reference/tva/" + path;
-        chapter.append(element("summary", name), link);
-        // Keep multiline shell commands intact, including their comments.
-        for (const [i,part] of text.split(/^```\w*[ \t]*$/m).entries()) {
+        link.href = docs + path;
+        const title = text.split("\n", 1)[0].slice(2);
+        const whole = matches(name, title);
+        chapter.lang = "zh";
+        chapter.append(element("summary", name === title ? name : name + " · " + title), link);
+        let sectionMatches = whole, heading;
+        for (const [i, part] of text.split(/^```\w*[ \t]*$/m).entries()) {
           if (i % 2) {
-            chapter.append(element("pre", part.trim()));
-          } else {
-            for (const line of part.trim().split(/\n\n+/)) {
-              if (!line) continue;
-              if (line.startsWith("|")) chapter.append(element("pre", line));
-              else if (line.startsWith("#")) chapter.append(element("h3", line.replace(/^#+ /, "")));
-              else chapter.append(element("p", line));
+            if (sectionMatches || matches(name, part)) {
+              if (heading) heading.hidden = false;
+              chapter.append(element("pre", part.slice(1, -1)));
             }
+            continue;
           }
-        }
-        if (term) {
-          for (const node of [...chapter.children].slice(2)) {
-            if (!node.matches("h3") && !matches(name, node.textContent)) node.hidden = true;
+          for (const block of part.trim().split(/\n\n+/)) {
+            if (!block || block.startsWith("# ")) continue;
+            if (block.startsWith("##")) {
+              heading = inline(document.createElement("h3"), block.replace(/^#+ /, ""), path);
+              heading.id = path + "#" + heading.textContent.toLowerCase()
+                .replace(/[^\p{L}\p{N}_ -]/gu,"").replaceAll(" ", "-");
+              sectionMatches = whole || matches(name, block);
+              heading.hidden = !sectionMatches;
+              chapter.append(heading);
+            } else if (sectionMatches || matches(name, block)) {
+              if (heading) heading.hidden = false;
+              if (block.startsWith("|")) chapter.append(table(block, path));
+              else if (block.startsWith("- ")) {
+                const list = document.createElement("ul");
+                for (const item of block.slice(2).split("\n- ")) {
+                  list.append(inline(document.createElement("li"), item, path));
+                }
+                chapter.append(list);
+              } else chapter.append(inline(document.createElement("p"), block, path));
+            }
           }
         }
         entries.append(chapter);
@@ -66,14 +124,31 @@ async function load() {
       }
     }
     const count = entries.childElementCount;
-    get("matches").textContent = count ? count + (originals ? " chapters" : " examples") : "No matches";
+    const unit = manual ? "chapter" : "example";
+    get("matches").textContent = count ? count + " " + unit + (count === 1 ? "" : "s") : "No matches";
   }
-  query.oninput = topic.onchange = render;
-  for (const id of ["native","original"]) get(id).onclick = () => {
-    originals = id === "original";
-    history.replaceState(null, "", originals ? "#tva" : "#examples");
+  function navigate() {
+    manual = location.hash === "#tva" || location.hash === "#manual" || location.hash.startsWith("#manual/");
+    const [file, section] = location.hash.slice("#manual/".length).split("#");
+    topic.value = chapters.get(file) ?? "";
+    query.value = "";
+    render();
+    if (manual && chapters.has(file)) {
+      const target = section && Array.from(entries.querySelectorAll("h3"))
+        .find(h => encodeURIComponent(h.id.split("#")[1]) === section);
+      (target || entries).scrollIntoView();
+    }
+  }
+  query.oninput = topic.onchange = () => {
+    history.replaceState(null, "", manual ? "#manual" : "#examples");
     render();
   };
-  render();
+  for (const id of ["native", "manual"]) get(id).onclick = () => {
+    manual = id === "manual";
+    history.replaceState(null, "", manual ? "#manual" : "#examples");
+    render();
+  };
+  window.addEventListener("hashchange", navigate);
+  navigate();
 }
 load().catch(() => get("matches").textContent = "Could not load the library. Reload to retry.");

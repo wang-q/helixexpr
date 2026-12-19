@@ -88,6 +88,14 @@ footer{padding:24px 0}
 details{margin-top:14px;overflow-wrap:anywhere}
 summary{cursor:pointer;font-weight:650}
 details[open] summary{margin-bottom:16px}
-details p{white-space:pre-wrap;margin:12px 0}
+details p,details li{line-height:1.8;color:#38415b;margin:10px 0}
+details code{display:inline;font-size:.94em;background:#f5f6fc;border-radius:4px;padding:1px 3px}
+details>h3{padding-top:14px;scroll-margin-top:16px}
+details .table{overflow:auto;margin:14px 0}
+details table{border-collapse:collapse;text-align:left;width:100%;min-width:480px}
+details th,details td{padding:8px 10px;border:1px solid var(--edge);vertical-align:top}
+details th{background:#f5f6fc}
+details td:first-child{min-width:120px}
+details a:hover{text-decoration:underline}
 details pre{margin:12px 0}
 @media(max-width:580px){.filters{flex-direction:column}.choices a{margin-left:0}#matches{width:100%}}
