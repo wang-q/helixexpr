@@ -1,5 +1,7 @@
 # HelixExpr 在线示例手册
 
+[文档目录](README.md) · [语言手册](LANGUAGE.md) · [单行速查](QUICK.md)
+
 点击示例标题，在浏览器中编辑并运行。按 Ctrl+Enter 或 Command+Enter 重新计算。
 
 | 想完成的任务 | 示例 |
@@ -10,7 +12,7 @@
 | 比较筛选与累计 | [筛出达标价格](https://wang-q.github.io/helixexpr/#price-filter)、[累计全部价格](https://wang-q.github.io/helixexpr/#running-prices) |
 | 组合多个函数 | [词频统计](https://wang-q.github.io/helixexpr/#words)、[素数筛](https://wang-q.github.io/helixexpr/#sieve) |
 
-查单个函数的输入和输出可用[速查表](QUICK.md)。按主题查阅[语言手册](LANGUAGE.md)，表格处理见 [hxe 命令示例](CLI.md#用同一张表比较五种模式)。每次构建都用 WebAssembly 核对示例结果。
+表格处理见 [hxe 命令示例](CLI.md#用同一张表比较五种模式)。每次构建都用 WebAssembly 核对示例结果。
 
 ## Overview
 

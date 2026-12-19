@@ -1,5 +1,7 @@
 # 从 TVA 原生命令复用表格处理经验
 
+[文档目录](README.md) · [项目分工](PROJECTS.md) · [重跑命令行对照](#重跑命令行对照) · [历史实验](#历史实验)
+
 [章节来源与去向](#文档来源与章节对照)记录手册改编。命令行用法见 [hxe 手册](CLI.md)，旧脚本兼容性见[迁移清单](MIGRATION.md)。
 
 对照 TVA 5cd509f 的 docs/conventions.md、src/libs/cli.rs、src/libs/io.rs 和 src/cmd_tva 下的 select、filter、uniq。目标是让按列计算沿用已有的输入、分列和表头约定。

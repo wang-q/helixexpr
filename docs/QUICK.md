@@ -1,6 +1,6 @@
 # HelixExpr 表达式速查
 
-[基础运算](#overview) · [格式化](#formatting) · [函数](#functions) · [字面量](#literals) · [运算符](#operators) · [语法](#syntax)
+[文档目录](README.md) · [基础运算](#overview) · [格式化](#formatting) · [函数](#functions) · [字面量](#literals) · [运算符](#operators) · [语法](#syntax)
 
 初次使用可从[第一条表达式](LANGUAGE.md#第一条表达式)开始。需要多步计算时查阅[示例手册](EXAMPLES.md)。
 

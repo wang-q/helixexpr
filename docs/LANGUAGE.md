@@ -1,10 +1,12 @@
 # HelixExpr 语言手册
 
-HelixExpr 用一条表达式把输入数据转换成一个值。可以在[在线演示](https://wang-q.github.io/helixexpr/)里直接运行下面的例子。
+[文档目录](README.md) · [按任务查阅](#按任务查阅) · [在线示例](EXAMPLES.md) · [单行速查](QUICK.md) · [语言规范](SPEC.md)
+
+HelixExpr 用一条表达式把输入数据转换成一个值。
 
 ## 第一条表达式
 
-一段区间从 180000000 开始。要算出三个位置离起点有多远，可以从每个位置减去起点。
+一段区间从 180000000 开始。要算出三个位置离起点有多远，可以从每个位置减去起点。打开[在线演示](https://wang-q.github.io/helixexpr/)，输入下面的表达式。
 
 ```helixexpr
 180000000 as @start;
@@ -51,10 +53,8 @@ $ hxe -E 'map([1,2,3,4,5], x => @x * @x)'
 | [表达式语法](expr/syntax.md) | 组合调用、管道、匿名函数和闭包，了解[递归](expr/syntax.md#用匿名函数递归)和资源限制，定位错误 |
 | [Rosetta Code](expr/rosetta.md) | 用完整程序计算词频、生成数列和筛选素数 |
 
-[示例手册](EXAMPLES.md)的标题链接到可编辑的程序。[速查表](QUICK.md)逐条列出返回类型和结果。
-用同一张价格表[对照七种语言](COMPARISON.md)，看 HelixExpr、CEL、Starlark、Luau、JSONata、jq 和 Perl 如何筛选记录、处理空值和保留数值精度。
-需要判断一种写法是否合法、表达式怎样分组或在哪一步报错时，查[语言规范](SPEC.md)。
-在 Rust 中提供输入、注册函数或管理会话，见[宿主接入](HOST.md)。设计取舍见[设计原则](DESIGN.md)。
+需要判断一种写法是否合法、表达式怎样分组或在哪一步报错时，查[文法](spec/02-grammar.md)和[错误阶段](spec/08-errors.md#失败阶段)。
+在 Rust 中提供输入、注册函数或管理会话，见[宿主接入](HOST.md)。还可以用同一张价格表[对照七种语言](COMPARISON.md)。
 
 ## 输出模式
 
@@ -83,4 +83,4 @@ $ hxe -E 'map([1,2,3,4,5], x => @x * @x)'
 | `fmt("%(@name)")` | 字面量模板写法相同，也可写 `fmt("%()",@name)` |
 | `@1`、`@0`、`@__file` | 宿主用 `bind_row` 提供列、整行和文件名，网页里用 `as` 或关联列表提供样例值 |
 
-网页默认求值一次。逐行演示可用[首行基准](https://wang-q.github.io/helixexpr/#row-baseline)中的 `// rows:` 指令。文件处理、表头和输出模式由 hxe 提供，命令外侧的 Shell 引号不属于表达式。其余语义变化见[迁移记录](MIGRATION.md)。
+网页默认求值一次。逐行演示可用[首行基准](https://wang-q.github.io/helixexpr/#row-baseline)中的 `// rows:` 指令。文件处理、表头和输出模式由 hxe 提供，命令外侧的 Shell 引号不属于表达式。旧命令的写法见[命令迁移表](MIGRATION.md#tva-的迁移范围)，其余语义变化见[已确认的迁移决定](MIGRATION.md#已确认)。

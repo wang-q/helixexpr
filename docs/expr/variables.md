@@ -47,7 +47,7 @@ $ hxe -n price,qty,tax -r 10,5,0.1 -E '@price * @qty * (1 + @tax) as @total; fmt
 `@价格2`、`@true` 和 `@null` 都引用名字。关键字按完整单词识别，`true_value` 和 `notable` 可以作为 Lambda 参数名。
 未绑定的名字报 `UnknownName`。
 
-无表头时可以按列号取值，例如 `@2 * 10 as @total`。`as` 的目标只能是普通名字，写 `as @2` 报 `Syntax`。宿主提供原始行与额外输入的方式见[表格绑定](../HOST.md#行宽与列名)。
+无表头时可以按列号取值，例如 `@2 * 10 as @total`。`as` 的目标只能是普通名字，写 `as @2` 报 `Syntax`。宿主提供原始行与额外输入的方式见[表格绑定](../HOST.md#表格输入)。
 
 ## 名字和作用域
 
@@ -63,6 +63,7 @@ $ hxe -n price,qty,tax -r 10,5,0.1 -E '@price * @qty * (1 + @tax) as @total; fmt
 ```
 
 结果为 `[11,20]`。箭头右侧是函数体，把匿名函数绑定到变量时把整个 Lambda 括起来。
+哪些名字对后续表达式可见，由[绑定规则](../spec/04-bindings.md#引入绑定)决定。
 
 ## 绑定与分号
 
@@ -105,4 +106,4 @@ $ hxe -r 10 -r 20 -r 5 -E 'default(@__sum,0) + @1 as @__sum; [@__index,@__sum]'
 
 同样可以用 `default(@__n,0)+1 as @__n` 计数，或用 `concat(@__files,@__file,",") as @__files` 逐行记录来源。后者每条记录都追加一次，同一文件名会重复出现。只需要当前位置时直接取 `@__file`。
 
-整行成功后会话才提交新值。被 filter 或 skip-null 跳过的成功行仍会提交。跨文件保存闭包的例子见[首行基准](syntax.md#跨行保存闭包)，Rust 调用方式见[连续求值环境](../HOST.md#连续求值环境)。
+整行成功后[会话](../spec/10-extensions.md#会话)才提交新值。被 filter 或 skip-null 跳过的成功行仍会提交。[多文件示例](../CLI.md#顺序执行与多文件)演示换文件后继续累计，[首行基准](syntax.md#跨行保存闭包)演示跨行保存闭包。Rust 调用方式见[连续求值环境](../HOST.md#连续求值环境)。

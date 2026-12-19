@@ -28,19 +28,12 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 
 ## Documentation in Chinese
 
-- [First expression](docs/LANGUAGE.md#第一条表达式) and [language guide](docs/LANGUAGE.md)
-- [Compare HelixExpr with CEL, Starlark, Luau, JSONata, jq and Perl](docs/COMPARISON.md)
-  on the same data, from filtering rows to handling missing values and tracking running totals
-- [Language specification](docs/SPEC.md), [grammar](docs/spec/02-grammar.md) and
-  [executable conformance cases](tests/conformance.rs)
-- [Literals](docs/expr/literals.md), [variables and columns](docs/expr/variables.md),
-  [operators](docs/expr/operators.md), [functions](docs/expr/functions.md),
-  [formatting](docs/expr/fmt.md), [syntax](docs/expr/syntax.md) and
-  [Rosetta Code](docs/expr/rosetta.md)
-- [Runnable examples](docs/EXAMPLES.md) and [quick reference with expected results](docs/QUICK.md)
-- [Embed in Rust](docs/HOST.md) with typed inputs, table rows and diagnostics
-- [Run expressions and scripts with hxe](docs/CLI.md)
-- [Design principles](docs/DESIGN.md) and [migration from tva](docs/MIGRATION.md)
+Use the [documentation index](docs/README.md) to find examples, look up
+common questions, or trace a rule to the specification and its tests.
+
+- [Write your first expression](docs/LANGUAGE.md#第一条表达式) or [look up a function](docs/expr/functions.md).
+- [Process a TSV file with hxe](docs/CLI.md) or [embed the engine in Rust](docs/HOST.md).
+- [Check the language specification](docs/SPEC.md) or [migrate a tva script](docs/MIGRATION.md).
 
 ## Embed in Rust
 
@@ -76,10 +69,6 @@ let p = parse_with_registry("print(version())", standard::arity).unwrap().bind(&
 let mut env = standard::Environment::native(env!("CARGO_PKG_VERSION"));
 p.eval_with(&[], &mut |name, args| env.call(name, args)).unwrap();
 ```
-
-Run `cargo test` without either host checkout. See the
-[language guide](docs/LANGUAGE.md) for syntax, values and diagnostics.
-See the [tva migration checklist](docs/MIGRATION.md) for coverage and differences.
 
 ## Examples and command line
 
@@ -117,9 +106,10 @@ python3 tools/regressions.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 ```
 
-Visit http://127.0.0.1:8000/ and rebuild after edits. Workspace tests run the
-conformance cases from the [language specification](docs/SPEC.md), check
-function signatures and execute the manual's CLI examples. The site build
+Visit http://127.0.0.1:8000/ and rebuild after edits. Workspace tests need
+no local checkout of tva or HelixLang. They run the [conformance cases](tests/conformance.rs)
+from the [language specification](docs/SPEC.md), check function signatures
+and execute the manual's CLI examples. The site build
 checks examples and browser diagnostics. `tools/regressions.py` runs the
 core tests on WASI, then compares the native and WASI results for
 the original tva cases.
