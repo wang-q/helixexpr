@@ -8,6 +8,7 @@ use test_case::test_case;
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 
 #[test_case("LANGUAGE")]
+#[test_case("MIGRATION")]
 #[test_case("EXAMPLES")]
 #[test_case("COMPARISON")]
 #[test_case("TROUBLESHOOTING")]

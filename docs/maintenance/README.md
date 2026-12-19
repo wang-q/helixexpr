@@ -65,6 +65,7 @@ python3 tools/regressions.py
 | 核对对象 | 查阅位置 |
 | --- | --- |
 | 十章语言规范 | [每章的依据和测试](conformance.md#逐章审核)、[反查实现](conformance.md#反查实现)、[验收结果与范围](conformance.md#验收结果) |
+| 脚本迁移 | [按旧写法查改法](../MIGRATION.md#改写表达式)、[按编号查已确认的决定](tva/decisions.md#已确认) |
 | 迁自 TVA 的功能、手册和测试 | [原始来源](tva/README.md)、[原函数名](tva/README.md#按原函数名查阅)、[原测试名](tva/tests.md#原测试与公共接口的对应关系)、[原生命令](tva/cli.md) |
 | 固定版本的差异及其处理经过 | [逐项审核清单](tva/differences.md)、[联测样本](tva/results.md)、[首轮审核和复验](tva/review.md) |
 | 借鉴其他项目的测试 | [Perl 和 JSONata 用例来源](test-sources.md)，与从 TVA 迁入的测试分开统计 |

@@ -36,7 +36,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 
 ## 修改表达式与函数
 
-先查[语言规范](docs/SPEC.md)和[语言手册](docs/LANGUAGE.md)对应主题。涉及旧脚本时，再查[迁移决定](docs/MIGRATION.md#已确认)和[设计依据](docs/DESIGN.md)。[待审清单](docs/maintenance/README.md#待审清单)中的实测结果不作为已确认的语义。
+先查[语言规范](docs/SPEC.md)和[语言手册](docs/LANGUAGE.md)对应主题。涉及旧脚本时，再查[迁移决定](docs/maintenance/tva/decisions.md#已确认)和[设计依据](docs/DESIGN.md)。[待审清单](docs/maintenance/README.md#待审清单)中的实测结果不作为已确认的语义。
 
 1. 保持表达式语义。`as @x` 绑定结果，`@x` 读取名字，再次绑定遮蔽旧值。检查先前创建的闭包是否仍读原值。
    数值精度按表格计算的需求确定，避免为绘图方便提前把整数转为浮点数。
