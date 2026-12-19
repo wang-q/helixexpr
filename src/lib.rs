@@ -195,7 +195,7 @@ fn charge_value(
     budget: &mut usize,
     retained: bool,
 ) -> Result<(), Kind> {
-    if depth > 96 {
+    if depth > MAX_DEPTH {
         return Err(Kind::Limit);
     }
     let cost = match v {
@@ -218,7 +218,7 @@ fn charge_value(
                     charge_value(v, depth + 1, budget, true)?;
                 }
             }
-            if depth + f.capture_depth() > 96 {
+            if depth + f.capture_depth() > MAX_DEPTH {
                 return Err(Kind::Limit);
             }
             1
@@ -237,6 +237,7 @@ fn no_host(_: &str, _: &[Value]) -> Result<Value, Kind> {
 }
 
 const LIMIT: usize = 1_000_000;
+const MAX_DEPTH: usize = 96;
 
 /// A stored one-argument lambda with an immutable snapshot of the defining row.
 pub struct Closure<'a> {
@@ -399,12 +400,13 @@ fn run(
 ) -> Result<Value, Error> {
     use Value::*;
     let t = &terms[id];
-    if depth > 96 {
+    if depth > MAX_DEPTH {
         return Err(t.error(Kind::Limit));
     }
-    // Replay the original subtree near exhaustion to preserve the failing span.
+    // Replay the subtree when either limit could fail inside a folded call.
     if let Some((v, cost)) = &t.folded
         && *budget >= *cost
+        && depth + t.depth <= MAX_DEPTH
     {
         *budget -= *cost;
         return Ok(v.clone());
@@ -543,12 +545,18 @@ fn run(
             }
             Ok(Bool(value::truthy(&arg(1)?)))
         }
-        "apply" => {
+        "apply" | "pipe_apply" => {
             let Node::Lambda(slot, _, body) = terms[args[0]].node else {
+                // In a pipe the first argument precedes even the callee.
+                // Explicit placeholders already use a separate left binding.
+                let mut values = Vec::with_capacity(args.len() - 1);
+                if name == "pipe_apply" {
+                    values.push(arg(1)?);
+                }
                 let f = callback(args.len() - 1, arg(0)?)?;
-                let values = (1..args.len())
-                    .map(&mut arg)
-                    .collect::<Result<Vec<_>, _>>()?;
+                for i in 1 + values.len()..args.len() {
+                    values.push(arg(i)?);
+                }
                 return f.invoke(values, budget, host, depth);
             };
             let values = (1..args.len())

@@ -47,7 +47,11 @@ fn check(index: usize) {
 }
 #[test]
 fn entry_list_matches_fixtures() {
-    entries::verify("tva_cases", CASES.iter().map(|case| case.0.as_str()));
+    entries::verify(
+        "tva_cases",
+        CASES.iter().map(|case| &case.0),
+        include_str!("fixtures/tva_cases_entries.rs"),
+    );
     assert_eq!(CASES.len(), 896);
 }
 include!("fixtures/tva_cases_entries.rs");

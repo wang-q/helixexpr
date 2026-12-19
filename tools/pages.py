@@ -65,7 +65,7 @@ subprocess.run(["cargo", "build", "--locked", "--example", "playground", "--targ
 native = target / "debug/examples" / ("playground.exe" if os.name == "nt" else "playground")
 subprocess.run(["node", "site/test.mjs", wasm, catalog, native], cwd=root, check=True)
 (pages / "reference.json").write_text(json.dumps(reference, ensure_ascii=False), encoding="utf-8")
-for name in ("index.html", "mark.svg", "style.css", "app.mjs", "engine.mjs",
+for name in ("index.html", "mark.svg", "style.css", "app.mjs", "highlight.mjs", "engine.mjs",
              "worker.mjs", "examples.mjs", "library.html", "library.mjs"):
     shutil.copyfile(root / "site" / name, pages / name)
 shutil.copyfile(wasm, pages / wasm.name)

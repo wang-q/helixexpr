@@ -3,8 +3,26 @@ import {execFileSync} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {evaluate} from "./engine.mjs";
 import {examples} from "./examples.mjs";
+import {highlights} from "./highlight.mjs";
 
 const wasm = await WebAssembly.compile(await readFile(process.argv[2]));
+const colors = source => Array.from(highlights(source), token => [token.kind, token.text]);
+const raw = "q(a//b\\(c\\))";
+assert.deepEqual(colors(raw + " | len() // end"),
+  [["text", raw], ["word", "len"], ["comment", "// end"]]);
+assert.deepEqual(colors("seq(3) @q(2) q (1) q(4)"),
+  [["word", "seq"], ["num", "3"], ["var", "@q"], ["num", "2"],
+    ["word", "q"], ["num", "1"], ["text", "q(4)"]]);
+assert.deepEqual(colors('@"x//y" + 1.2e-3 + @价格2'),
+  [["var", '@"x//y"'], ["num", "1.2e-3"], ["var", "@价格2"]]);
+assert.deepEqual(colors("q(中\\\\) // end"), [["text", "q(中\\\\)"], ["comment", "// end"]]);
+assert.deepEqual(evaluate(wasm, raw + " | len()"), {type:"Int", value:"7"});
+assert.deepEqual(evaluate(wasm, "q(😀(文))"), {error:"Syntax", start:4, end:5});
+assert.deepEqual(evaluate(wasm, "-9223372036854775808**0"), {error:"Overflow", start:1, end:20});
+assert.deepEqual(evaluate(wasm, "(-9223372036854775808)**0"), {type:"Int", value:"1"});
+assert.deepEqual(evaluate(wasm, "1 as @f; print(1) | @f()"), {
+  error:"Type", start:20, end:22, events:[["stdout","1\n"]]
+});
 assert.equal(examples.length, 6);
 for (const [i, value] of ["[0, 3, 10]", '["002", "001", "003"]', "14", "0.5", '"中文 001 001"'].entries()) {
   assert.equal(evaluate(wasm, examples[i].source).value, value);

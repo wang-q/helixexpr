@@ -86,7 +86,7 @@ impl Function {
             }
         }
         let depth = 1 + captures.iter().map(|(_, v)| nested(v)).max().unwrap_or(0);
-        if depth > 96 {
+        if depth > MAX_DEPTH {
             return Err(terms[body].error(Kind::Limit));
         }
         Ok(Self(Arc::new(Snapshot {

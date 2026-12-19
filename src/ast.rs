@@ -145,7 +145,7 @@ pub enum BinaryOp {
 impl Expr {
     /// Build a left-associated operator chain from alternating operands and operators.
     pub fn fold_left(exprs: Vec<Self>, ops: Vec<BinaryOp>) -> Option<Self> {
-        if exprs.len() != ops.len() + 1 || ops.len() > 96 {
+        if exprs.len() != ops.len() + 1 || ops.len() > crate::MAX_DEPTH {
             return None;
         }
         let mut items = exprs.into_iter();

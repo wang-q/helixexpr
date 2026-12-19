@@ -151,25 +151,34 @@ fn text(v: &Value) -> Result<String, Kind> {
     })
 }
 
-// Scalar table functions accept numeric fields. Keep integer tokens exact.
+// An integer parse can overflow before reaching a non-numeric suffix.
+// Only a complete integer token should preclude a float or text result.
+fn numeric_text(s: &str) -> Result<Option<Value>, Kind> {
+    use std::num::IntErrorKind;
+    match s.parse::<i64>() {
+        Ok(n) => Ok(Some(Int(n))),
+        Err(e)
+            if matches!(
+                e.kind(),
+                IntErrorKind::PosOverflow | IntErrorKind::NegOverflow
+            ) && s
+                .strip_prefix(['+', '-'])
+                .unwrap_or(s)
+                .bytes()
+                .all(|b| b.is_ascii_digit()) =>
+        {
+            Err(Kind::Overflow)
+        }
+        _ => Ok(s.parse().ok().map(Float)),
+    }
+}
+
 fn scalar(v: &Value) -> Result<Value, Kind> {
     match v {
         Null | Int(_) => Ok(v.clone()),
         Bool(b) => Ok(Int(i64::from(*b))),
         Float(x) => Ok(Float(*x)),
-        Text(s) => match s.parse::<i64>() {
-            Ok(n) => Ok(Int(n)),
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    std::num::IntErrorKind::PosOverflow
-                        | std::num::IntErrorKind::NegOverflow
-                ) && !s.contains(['.', 'e', 'E']) =>
-            {
-                Err(Kind::Overflow)
-            }
-            _ => Ok(Float(s.parse().map_err(|_| Kind::Type)?)),
-        },
+        Text(s) => numeric_text(s)?.ok_or(Kind::Type),
         _ => Err(Kind::Type),
     }
 }
@@ -925,29 +934,10 @@ impl Value {
     /// Infer a table field without converting out-of-range integers to floats.
     /// Pass identifiers as Text directly to keep leading zeroes.
     pub fn parse_field(s: &str) -> Result<Self, Kind> {
-        use std::num::IntErrorKind;
         if s.is_empty() {
             return Ok(Null);
         }
-        match s.parse::<i64>() {
-            Ok(i) => return Ok(Int(i)),
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    IntErrorKind::PosOverflow | IntErrorKind::NegOverflow
-                ) && s
-                    .trim_start_matches(['+', '-'])
-                    .bytes()
-                    .all(|b| b.is_ascii_digit()) =>
-            {
-                return Err(Kind::Overflow);
-            }
-            _ => {}
-        }
-        match s.parse() {
-            Ok(f) => Ok(Float(f)),
-            Err(_) => Ok(Text(s.into())),
-        }
+        Ok(numeric_text(s)?.unwrap_or_else(|| Text(s.into())))
     }
     /// Return only a stored float, without coercion.
     pub fn as_float(&self) -> Option<f64> {

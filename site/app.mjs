@@ -1,4 +1,5 @@
 import {examples} from "./examples.mjs";
+import {highlights} from "./highlight.mjs";
 
 const get = id => document.getElementById(id);
 const source = get("source"), run = get("run"), copy = get("copy");
@@ -10,14 +11,13 @@ function highlight() {
   const text = source.value;
   get("numbers").textContent = text.split("\n").map((_,i) => i + 1).join("\n");
   paint.replaceChildren();
-  const pattern = /(?<comment>\/\/[^\n]*)|(?<text>"[^"]*"|'[^']*')|(?<var>@[\p{L}\p{N}_]+)|(?<num>\b\d+(?:\.\d+)?)|(?<word>\b(?:as|true|false|null)\b|[\p{L}_]+(?=\())/gu;
   let last = 0;
-  for (const m of text.matchAll(pattern)) {
+  for (const token of highlights(text)) {
     const span = document.createElement("span");
-    span.className = Object.keys(m.groups).find(key => m.groups[key]);
-    span.textContent = m[0];
-    paint.append(text.slice(last, m.index), span);
-    last = m.index + m[0].length;
+    span.className = token.kind;
+    span.textContent = token.text;
+    paint.append(text.slice(last, token.start), span);
+    last = token.start + token.text.length;
   }
   paint.append(text.slice(last) + "\n");
   sync();

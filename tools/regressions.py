@@ -1,8 +1,12 @@
-"""Compare the two target builds and count repeated fixture inputs."""
+"""Run core tests on WASI and compare native and WASI regression transcripts."""
+import os
 from pathlib import Path
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
+runner = ["node", "tools/wasi.mjs"]
+
+
 def transcript(target):
     command = ["cargo", "build", "--locked", "--release", "--example", "regressions",
                "--target-dir", "target"]
@@ -11,17 +15,20 @@ def transcript(target):
     subprocess.run(command, cwd=root, check=True)
     path = root / "target" / target / "release/examples/regressions"
     if target:
-        run = ["node", "--input-type=module", "-e", """
-import {WASI} from "node:wasi";
-import {readFileSync} from "node:fs";
-const wasi = new WASI({version:"preview1"});
-const {instance} = await WebAssembly.instantiate(readFileSync(process.argv[1]), wasi.getImportObject());
-wasi.start(instance);
-""", path.with_suffix(".wasm")]
+        run = [*runner, path.with_suffix(".wasm")]
     else:
         run = [path]
     return subprocess.check_output(run, cwd=root).decode().splitlines()
 
+
+# WASI aborts on panic. Show the failing assertion before the runtime exits.
+subprocess.run(
+    ["cargo", "test", "--locked", "--release", "-p", "helix-expr",
+     "--target", "wasm32-wasip1", "--tests", "--no-fail-fast",
+     "--", "--test-threads=1", "--no-capture", "--quiet"],
+    cwd=root, check=True,
+    env={**os.environ, "CARGO_TARGET_WASM32_WASIP1_RUNNER": " ".join(runner)},
+)
 native = transcript("")
 wasm = transcript("wasm32-wasip1")
 for suite, count in [("pure",896),("row",487)]:

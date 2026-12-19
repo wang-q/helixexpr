@@ -1,0 +1,155 @@
+use helix_expr::{
+    Error, Kind, Session, Value::*, parse, parse_with_functions, parse_with_registry,
+    standard,
+};
+use test_case::test_case;
+
+#[test]
+fn typed_and_table_inputs_agree_after_field_inference() {
+    let expr = parse("[@price,@qty,@price*@qty,@note,@label]").unwrap();
+    let names = ["price", "qty", "note", "label"];
+    let named = expr.bind(&names).unwrap();
+    let row = expr.bind_row(&names, &[]).unwrap();
+    let values = [Int(10), Float(2.5), Null, Text("null".into())];
+    let result = List(vec![
+        Int(10),
+        Float(2.5),
+        Float(25.),
+        Null,
+        Text("null".into()),
+    ]);
+    for p in [&named, &named.optimized()] {
+        assert_eq!(p.eval(&values), Ok(result.clone()));
+    }
+    for p in [&row, &row.optimized()] {
+        assert_eq!(p.eval_row(&["010", "2.5", "", "null"]), Ok(result.clone()));
+    }
+}
+
+#[test_case("", Null; "empty field")]
+#[test_case("9223372036854775808x", Text("9223372036854775808x".into()); "unit after long digits")]
+#[test_case("-9223372036854775809元", Text("-9223372036854775809元".into()); "signed with unicode suffix")]
+#[test_case("+9223372036854775808 ", Text("+9223372036854775808 ".into()); "trailing whitespace")]
+fn a_non_numeric_field_is_not_an_overflow(input: &str, expected: helix_expr::Value) {
+    let expr = parse("@1").unwrap();
+    let field = expr.bind_row(&["value"], &[]).unwrap();
+    for p in [&field, &field.optimized()] {
+        assert_eq!(p.eval_row(&[input]), Ok(expected.clone()));
+    }
+    let expr = parse("int(@value)").unwrap();
+    let named = expr.bind(&["value"]).unwrap();
+    for p in [&named, &named.optimized()] {
+        assert_eq!(
+            p.eval(&[Text(input.into())]),
+            Err(Error {
+                kind: Kind::Type,
+                span: 0..3
+            })
+        );
+    }
+}
+
+#[test]
+fn every_referenced_column_is_prepared_before_the_first_event() {
+    let source = "emit(1); if(true,@2,@1)";
+    let expr = parse_with_functions(source, &[("emit", 1)]).unwrap();
+    let row = expr.bind_row(&["a", "b"], &[]).unwrap();
+    let at = source.find("@1").unwrap();
+    for p in [&row, &row.optimized()] {
+        let err = p
+            .eval_row_with(
+                &["9223372036854775808", "9223372036854775808"],
+                &mut |_, _| panic!("unexpected event"),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            Error {
+                kind: Kind::Overflow,
+                span: at..at + 2
+            }
+        );
+    }
+}
+
+#[test]
+fn explicit_if_is_an_ordinary_host_call() {
+    let source = "if(true,1,int('bad'))";
+    let p = parse_with_functions(source, &[("if", 3)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for p in [&p, &p.optimized()] {
+        let err = p
+            .eval_with(&[], &mut |_, _| panic!("arguments incomplete"))
+            .unwrap_err();
+        assert_eq!(
+            err,
+            Error {
+                kind: Kind::Type,
+                span: 10..13
+            }
+        );
+    }
+}
+
+#[test]
+fn standard_environment_separates_events_from_the_result() {
+    use standard::Channel::{Stderr, Stdout};
+    let source = "print(version(),eprint('乙')); if(false,print(3),42)";
+    let p = parse_with_registry(source, standard::arity)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for p in [&p, &p.optimized()] {
+        let mut events = Vec::new();
+        let mut env = standard::Environment::new("sample", |channel, line| {
+            events.push((channel, line.to_owned()));
+            Ok(())
+        });
+        let result = p.eval_with(&[], &mut |name, args| env.call(name, args));
+        drop(env);
+        assert_eq!(result, Ok(Int(42)));
+        assert_eq!(
+            events,
+            [(Stderr, "乙\n".into()), (Stdout, "sample 乙\n".into())]
+        );
+    }
+}
+
+#[test_case(false; "ordinary")]
+#[test_case(true; "optimized")]
+fn rebind_and_commit_are_independent(optimized: bool) {
+    let expr = parse("default(@__n,0)+@v as @__n").unwrap();
+    let session = Session::new(&expr, &["v"], &[]).unwrap();
+    let mut session = if optimized {
+        session.optimized()
+    } else {
+        session
+    };
+    assert_eq!(session.get("__n"), Some(&Null));
+    assert_eq!(session.eval_fields(&[b"2"], 1, "a"), Ok(Int(2)));
+    let err = session.eval_fields(&[b"x"], 2, "a").unwrap_err();
+    assert_eq!(
+        err,
+        Error {
+            kind: Kind::Type,
+            span: 15..16
+        }
+    );
+    assert_eq!(session.get("__n"), Some(&Int(2)));
+    let err = session.rebind(&["other"]).unwrap_err();
+    assert_eq!(
+        err,
+        Error {
+            kind: Kind::UnknownName,
+            span: 16..18
+        }
+    );
+    assert_eq!(session.eval_fields(&[b"3"], 3, "a"), Ok(Int(5)));
+    session.rebind(&["other", "v"]).unwrap();
+    assert_eq!(session.eval_fields(&[b"", b"4"], 4, "b"), Ok(Int(9)));
+    session.reset();
+    assert_eq!(session.get("__n"), Some(&Null));
+    assert_eq!(session.eval_fields(&[b"", b"4"], 5, "c"), Ok(Int(4)));
+}

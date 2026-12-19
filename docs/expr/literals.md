@@ -55,6 +55,9 @@ b@example.org
 
 `q(...)` 直接保留引号与换行，只对圆括号和反斜杠转义。`q(a\(b\))` 得 `"a(b)"`。`q(\n)` 中是反斜杠和字母 n。命令行最外层单引号由 Shell 处理。[试写带引号的文本](https://wang-q.github.io/helixexpr/#quotes)。
 
+紧邻的 `q(` 固定引出文本，`q(1+(2))` 在内层左括号处报 `Syntax`。要写出这段文本用 `q(1+\(2\))`。
+若宿主注册了函数 `q`，在名字与左括号之间留空白，写 `q (1+(2))`。详见[文本分词](../spec/01-lexical.md#文本)。
+
 ```console
 $ hxe -E '[len("\n"),len(q(\n)),q(He said "hello"),q(a\(b\))]'
 1	2	He said "hello"	a(b)

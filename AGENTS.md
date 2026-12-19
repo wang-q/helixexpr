@@ -36,7 +36,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 
 ## 修改表达式与函数
 
-先查[语言手册](docs/LANGUAGE.md)和 `docs/expr/` 对应主题。涉及旧脚本时，再查[迁移决定](docs/MIGRATION.md#已确认)和[设计依据](docs/DESIGN.md)。
+先查[语言规范](docs/SPEC.md)和[语言手册](docs/LANGUAGE.md)对应主题。涉及旧脚本时，再查[迁移决定](docs/MIGRATION.md#已确认)和[设计依据](docs/DESIGN.md)。[待审清单](docs/SPEC_PLAN.md#待审清单)中的实测结果不作为已确认的语义。
 
 1. 保持表达式语义。`as @x` 绑定结果，`@x` 读取名字，再次绑定遮蔽旧值。检查先前创建的闭包是否仍读原值。
    数值精度按表格计算的需求确定，避免为绘图方便提前把整数转为浮点数。
@@ -46,7 +46,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
    短路分支也要检查语法和静态调用，未选分支不得提前产生副作用。
 4. 对照普通程序和 `optimized()` 的类型、值、首次错误和输出顺序。错误断言同时检查 `Kind` 与原始源码中的 UTF-8 字节范围，起点从零计，终点不包含在内。
    覆盖多字节字符、空值、数值边界及资源上限。畸形输入不得触发 panic。
-5. 公共语义变化同步更新 `docs/LANGUAGE.md` 和对应主题。Rust 接口变化核对 `docs/HOST.md`、Rustdoc、README 及示例。
+5. 公共语义变化同步更新 `docs/spec/` 的规则、核验用例和对应手册主题。签名表与格式说明保留在 `docs/expr/`。Rust 接口变化核对 `docs/HOST.md`、Rustdoc、README 及示例。
    设计取舍写入 `docs/DESIGN.md`，迁移理由与改写办法写入 `docs/MIGRATION.md`。
 
 ## 修改 hxe 与表格处理
@@ -69,11 +69,14 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 - 对语义相同的入口使用同一组输入。除行覆盖外，按公开约定复核语义、状态转换与接口一致性。发现遗漏时把最小复现留作回归测试。
 - 迁移以 TVA 已有功能和测试为基线。保留原测试名、断言与边界条件，不按当前样例裁减能力。
   合并或删除时记录理由，改变预期时注明依据。改名和归并的独立测试见 `tests/fixtures/tva_test_map.tsv`。
-- `tests/syntax/` 检查分词、语法树和诊断，`tests/ported/` 保留迁入的运行时与函数用例。`tests/perl/`、`tests/jsonata/` 及语法用例借鉴上游场景，按 HelixExpr 规则断言。本地源码放在 `ref/perl-5.42.0/` 和 `ref/jsonata/`。
+- `tests/conformance.rs` 读取规范各章末尾的核验表。按[一致性判据](docs/SPEC.md#如何判定一致)独立写出预期，涉及宿主、调用顺序和多次输入的场景放在 `tests/conformance/`。增删用例或改变输入、类型和顺序后，按下列命令刷新独立测试入口。
+- `tests/syntax/` 检查分词、语法树和诊断，`tests/ported/` 保留迁入的运行时与函数用例。`tests/perl/`、`tests/jsonata/` 及语法用例借鉴上游场景，按 HelixExpr 规则断言。本地参考包括 `ref/perl-5.42.0/`、`ref/jsonata/`、`ref/cel-spec/` 和 `ref/cel-conformance/`。
 - [原版差异](docs/DIFFERENCES.md)记录固定提交的实测结果。保留审核编号及用户确认进度。新发现注明复现输入、版本、预期和验证范围，区分已确认决定与待审问题。
 - 改 `tests/fixtures/tva_cases.rs` 或 `tva_rows.rs` 后，用下列命令刷新并复测入口。`*_entries.rs` 随源码提交，由 `tests/support/entries.rs` 生成，禁止手改。输入条数变化时核对 `tools/regressions.py` 的计数及迁移记录。
 
 ```sh
+UPDATE_SPEC_ENTRIES=1 cargo test --locked -p helix-expr --test conformance entry_list_matches_fixtures
+cargo test --locked -p helix-expr --test conformance
 UPDATE_TVA_ENTRIES=1 cargo test --locked -p helix-expr --test tva_cases --test tva_rows entry_list_matches_fixtures
 cargo test --locked -p helix-expr --test tva_cases --test tva_rows
 ```
@@ -91,7 +94,7 @@ cargo test --locked -p helix-expr --test tva_cases --test tva_rows
 ```sh
 cargo run --locked -p hxe -- -E 'map([1,2,3], x => @x * 2)'
 printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- -fE '@2 > 5' stdin
-cargo test --locked -p helix-expr --test syntax
+cargo test --locked -p helix-expr --test syntax --test conformance
 cargo test --locked -p hxe --test command --test handbook
 ```
 
@@ -105,7 +108,7 @@ python3 tools/pages.py
 ```
 
 - `build.yml` 在 Linux、macOS 和 Windows 测试并执行 `cargo check --workspace --locked --examples`。质量任务另跑 `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps`。调整工具链或检查范围时核对两个包、README 和工作流。
-- `pages.yml` 还运行 `python3 tools/regressions.py`，逐条比较原生与 WASI 的通用及按行回归用例。修改求值器、回归数据或 WASM 入口时用它复核。区分交叉编译、实际运行和浏览器验证。
+- `pages.yml` 还运行 `python3 tools/regressions.py`，先在 WASI 执行包括一致性测试在内的全部核心测试，再逐条比较原生与 WASI 的通用及按行回归用例。修改规范用例、求值器、回归数据或 WASM 入口时用它复核。区分交叉编译、实际运行和浏览器验证。
 - 复核 CLI 兼容性时按 [TVA 对照步骤](docs/TVA.md#重跑命令行对照)使用指定版本的二进制。性能复测见[迁移说明](docs/MIGRATION.md#性能复测)，先核对结果和计时范围。
 
 ## Git 与发布

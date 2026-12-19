@@ -23,7 +23,9 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 
 ## Documentation in Chinese
 
-- [First expression](docs/LANGUAGE.md#第一条表达式) and [language reference](docs/LANGUAGE.md)
+- [First expression](docs/LANGUAGE.md#第一条表达式) and [language guide](docs/LANGUAGE.md)
+- [Language specification](docs/SPEC.md), [grammar](docs/spec/02-grammar.md) and
+  [executable conformance cases](tests/conformance.rs)
 - [Literals](docs/expr/literals.md), [variables and columns](docs/expr/variables.md),
   [operators](docs/expr/operators.md), [functions](docs/expr/functions.md),
   [formatting](docs/expr/fmt.md), [syntax](docs/expr/syntax.md) and
@@ -98,13 +100,16 @@ cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked
 rustup target add wasm32-wasip1
 python3 tools/pages.py
+python3 tools/regressions.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 ```
 
-Visit http://127.0.0.1:8000/ and rebuild after edits. The workspace tests run
-the CLI commands printed in the manual and check function signatures. The
-site build compares each handbook example on native Rust and WebAssembly,
-then checks browser diagnostics.
+Visit http://127.0.0.1:8000/ and rebuild after edits. Workspace tests run the
+conformance cases from the [language specification](docs/SPEC.md), check
+function signatures and execute the manual's CLI examples. The site build
+checks examples and browser diagnostics. `tools/regressions.py` runs the
+core tests on WASI, then compares the native and WASI results for
+the original tva cases.
 The editor accepts up to 16,384 UTF-16 code units and stops a run after
 three seconds. GitHub Actions checks pull requests and deploys the tested
 static site from main.

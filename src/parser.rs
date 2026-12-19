@@ -78,7 +78,8 @@ pub(super) fn read_program<'s>(
             .to_slice(),
         quoted,
         just("//").then(none_of("\n").repeated()).to_slice(),
-        name,
+        // A malformed q literal cannot turn into a host call.
+        just("q(").not().ignore_then(name),
         choice((
             just("**"),
             just("=="),
@@ -158,10 +159,12 @@ pub(super) fn read_program<'s>(
 }
 
 fn ident(s: &str) -> bool {
-    !matches!(
-        s,
-        "Inf" | "NaN" | "true" | "false" | "null" | "and" | "or" | "not" | "as"
-    ) && s.starts_with(|c: char| c.is_alphabetic() || c == '_')
+    !s.starts_with("q(")
+        && !matches!(
+            s,
+            "Inf" | "NaN" | "true" | "false" | "null" | "and" | "or" | "not" | "as"
+        )
+        && s.starts_with(|c: char| c.is_alphabetic() || c == '_')
 }
 
 #[derive(Clone, Copy)]
@@ -242,7 +245,7 @@ impl<'s> Reader<'s, '_> {
             }
             _ => 0,
         };
-        if depth > 96 {
+        if depth > MAX_DEPTH {
             return Err(Error {
                 kind: Kind::Limit,
                 span,
@@ -343,10 +346,11 @@ impl<'s> Reader<'s, '_> {
         {
             let left = args.remove(0);
             let binding = self.push(Node::Bind(slot, left), span.clone())?;
-            let call = self.finish_call(name, span.clone(), args, callee, scope)?;
+            let call =
+                self.finish_call(name, span.clone(), args, callee, scope, false)?;
             return self.push(Node::Call("pipe".into(), vec![binding, call]), span);
         }
-        self.finish_call(name, span, args, callee, scope)
+        self.finish_call(name, span, args, callee, scope, pipeline)
     }
 
     fn arguments(
@@ -380,9 +384,11 @@ impl<'s> Reader<'s, '_> {
         mut args: Vec<Id>,
         callee: Option<Id>,
         scope: usize,
+        implicit_pipe: bool,
     ) -> Result<Id, Error> {
         if let Some(id) = callee {
-            if let Node::Lambda(_, n, _) = self.expr.terms[id].node
+            if self.tree.is_none()
+                && let Node::Lambda(_, n, _) = self.expr.terms[id].node
                 && n != args.len()
             {
                 return Err(Error {
@@ -391,7 +397,8 @@ impl<'s> Reader<'s, '_> {
                 });
             }
             args.insert(0, id);
-            return self.push(Node::Call("apply".into(), args), span);
+            let op = if implicit_pipe { "pipe_apply" } else { "apply" };
+            return self.push(Node::Call(op.into(), args), span);
         }
         if name != "["
             && let Some(arity) = (self.host_arity)(name)
@@ -556,7 +563,7 @@ impl<'s> Reader<'s, '_> {
     }
 
     fn read(&mut self, min: u8, depth: usize) -> Result<Id, Error> {
-        if depth > 96 {
+        if depth > MAX_DEPTH {
             return Err(self.err(Kind::Limit));
         }
         let word = self.word();
@@ -612,7 +619,14 @@ impl<'s> Reader<'s, '_> {
                 inner
             }
             "[" => self.call(word, span, vec![], false, depth)?,
-            "-" if self.word().trim_start_matches('0') == "9223372036854775808" => {
+            // Only a direct operand of unary minus can spell i64::MIN.
+            // Power and postfix operations need the positive operand first.
+            "-" if self.word().trim_start_matches('0') == "9223372036854775808"
+                && !self
+                    .tokens
+                    .get(self.i + 1)
+                    .is_some_and(|next| matches!(next.0, "**" | "." | ":" | "(")) =>
+            {
                 let end = self.span().end;
                 self.i += 1;
                 self.push(Node::Literal(Value::Int(i64::MIN)), span.start..end)?
@@ -759,7 +773,8 @@ impl<'s> Reader<'s, '_> {
             if op == "(" {
                 let mut args = vec![];
                 self.arguments(&mut args, ")", depth, None)?;
-                left = self.finish_call("", at, args, Some(left), self.scope.len())?;
+                left =
+                    self.finish_call("", at, args, Some(left), self.scope.len(), false)?;
             } else if op == "as" {
                 bound = true;
                 let name = self

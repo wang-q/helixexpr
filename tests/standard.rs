@@ -122,6 +122,7 @@ fn native_environment() {
         .unwrap()
         .bind(&[])
         .unwrap();
+    #[cfg(not(target_family = "wasm"))]
     let expected = List(vec![
         Text("host".into()),
         Text(std::env::consts::OS.into()),
@@ -135,10 +136,21 @@ fn native_environment() {
         ),
         Text("datetime".into()),
     ]);
-    assert_eq!(
-        p.optimized().eval_with(&[], &mut |n, a| env.call(n, a)),
-        Ok(expected)
-    );
+    #[cfg(target_family = "wasm")]
+    let expected = List(vec![
+        Text("host".into()),
+        Text("wasm".into()),
+        Null,
+        Null,
+        Null,
+        Text("datetime".into()),
+    ]);
+    for program in [&p, &p.optimized()] {
+        assert_eq!(
+            program.eval_with(&[], &mut |n, a| env.call(n, a)),
+            Ok(expected.clone())
+        );
+    }
     assert!(matches!(env.call("now", &[]), Ok(DateTime(_))));
     assert_eq!(env.call("env", &[Int(1)]), Err(Kind::Type));
     assert_eq!(env.call("print", &[]), Err(Kind::Arity));
