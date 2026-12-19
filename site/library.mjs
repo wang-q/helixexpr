@@ -45,7 +45,7 @@ async function load() {
       const row = grid.insertRow();
       for (const cell of line.slice(1, -1).split(/(?<!\\)\|/)) {
         const node = inline(element(i ? "td" : "th"), cell.trim().replaceAll("\\|", "|"), file);
-        if (file === "QUICK.md" && i && !row.cells.length) {
+        if (file === "examples/quick.md" && i && !row.cells.length) {
           const run = link("", "./#" + quick.get(node.textContent));
           run.append(...node.childNodes);
           node.append(run);
@@ -147,7 +147,7 @@ async function load() {
     // Point a function-name lookup directly at the explanation, using the
     // signature table itself so the search index cannot drift from the guide.
     if (term && (!topic.value || topic.value === "Functions")) {
-      const file = "expr/functions.md";
+      const file = "functions/README.md";
       const signatures = reference[file].text.split("\n").filter(line =>
         line.startsWith("| [`") && line.slice(4).startsWith(term));
       if (signatures.length) {

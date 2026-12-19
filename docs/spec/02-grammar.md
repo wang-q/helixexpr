@@ -1,6 +1,6 @@
 # 02 文法
 
-[规范目录](../SPEC.md) · [上一章 词法](01-lexical.md) · [下一章 值与类型](03-values.md)
+[规范目录](README.md) · [上一章 词法](01-lexical.md) · [下一章 值与类型](03-values.md)
 
 ## 程序
 

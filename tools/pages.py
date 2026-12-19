@@ -16,21 +16,16 @@ subprocess.run(["cargo", "build", "--locked", "--release", "--target", "wasm32-w
                 "--example", "playground", "--target-dir", target], cwd=root, check=True)
 pages.mkdir(exist_ok=True)
 docs = root / "docs"
-# Reading order is independent of the runnable catalog. In particular, host
-# guides and specification chapters do not have to supply playground examples.
+# Each handbook starts at its README. Read siblings in the order they
+# first appear there, independently of the runnable example catalog.
 topics = {
-    "Start here": ["README.md", "LANGUAGE.md", "TROUBLESHOOTING.md"],
-    "Language": ["expr/literals.md", "expr/variables.md", "expr/operators.md",
-                 "expr/syntax.md", "expr/lambda.md"],
-    "Functions": ["expr/functions.md", "expr/numbers.md", "expr/text.md",
-                  "expr/datetime.md", "expr/collections.md", "expr/higher-order.md", "expr/fmt.md"],
-    "Examples": ["EXAMPLES.md", "QUICK.md", "expr/rosetta.md"],
-    "CLI": ["CLI.md", "cli/recipes.md", "cli/input.md", "cli/output.md"],
-    "Rust": ["HOST.md", "host/rows.md", "host/functions.md"],
-    "Specification": ["SPEC.md", *sorted(p.relative_to(docs).as_posix()
-                                         for p in (docs / "spec").glob("*.md"))],
-    "Background": ["DESIGN.md", "COMPARISON.md", "MIGRATION.md"],
+    "Start here": ".", "Language": "language", "Functions": "functions",
+    "Examples": "examples", "CLI": "cli", "Rust": "host",
+    "Specification": "spec", "Background": "design",
 }
+example_index = "examples/README.md"
+quick_index = "examples/quick.md"
+function_index = "functions/README.md"
 
 
 def heading_text(title):
@@ -42,7 +37,8 @@ def anchor(title):
 
 
 # Check the entire repository guide, including unpublished maintenance notes.
-files = [*docs.rglob("*.md"), root / "README.md", root / "AGENTS.md"]
+documents = sorted(docs.rglob("*.md"))
+files = [*documents, root / "README.md", root / "AGENTS.md"]
 sources = {file: file.read_text(encoding="utf-8") for file in files}
 headings = {}
 for file, body in sources.items():
@@ -51,6 +47,7 @@ for file, body in sources.items():
     if len(headings[file]) != len(titles) or not body.startswith("# "):
         raise ValueError(f"Missing title or duplicate heading in {file}")
 
+links = {file: [] for file in sources}
 for file, body in sources.items():
     for href in re.findall(r"\]\(([^)\n]+)\)", body):
         url = urlsplit(href)
@@ -59,14 +56,31 @@ for file, body in sources.items():
         dest = (file.parent / unquote(url.path)).resolve() if url.path else file
         if not dest.exists() or (url.fragment and unquote(url.fragment) not in headings.get(dest, set())):
             raise ValueError(f"Broken link in {file}: {href}")
+        if dest in sources and dest != file and dest not in links[file]:
+            links[file].append(dest)
+
+# The same two-way chapter links work on GitHub and in the manual.
+for file in documents:
+    if file == docs / "README.md":
+        continue
+    parent = file.parent.parent if file.name == "README.md" else file.parent
+    home = parent / "README.md"
+    if file not in links.get(home, ()):
+        raise ValueError(f"{home} should link to {file}")
+    if home not in links[file]:
+        raise ValueError(f"{file} should link to {home}")
 
 reference = {}
-for topic, paths in topics.items():
-    for path in paths:
+for topic, directory in topics.items():
+    home = docs / directory / "README.md"
+    for file in [home, *links[home]]:
+        if file.parent != home.parent:
+            continue
+        path = file.relative_to(docs).as_posix()
         if path in reference:
             raise ValueError(f"Duplicate manual chapter: {path}")
-        reference[path] = dict(topic=topic, text=sources[docs / path])
-for file in docs.rglob("*.md"):
+        reference[path] = dict(topic=topic, text=sources[file])
+for file in documents:
     path = file.relative_to(docs).as_posix()
     if not path.startswith("maintenance/") and path not in reference:
         raise ValueError(f"Missing manual chapter: {path}")
@@ -89,7 +103,7 @@ def sections(path, level):
 programs = {}
 rosetta = []
 for path, chapter in reference.items():
-    if not (path.startswith(("expr/", "cli/")) or path in ("LANGUAGE.md", "CLI.md", "EXAMPLES.md")):
+    if not path.startswith(("language/", "functions/", "examples/", "cli/")):
         continue
     for section in re.split(r"^#{2,3} ", chapter["text"], flags=re.M)[1:]:
         title = section.split("\n", 1)[0]
@@ -103,11 +117,11 @@ for path, chapter in reference.items():
             if slug in programs:
                 raise ValueError(f"Duplicate example #{slug} in {path}")
             programs[slug] = (dest, source)
-            if path == "expr/rosetta.md":
+            if path == "examples/rosetta.md":
                 rosetta.append((heading_text(title), slug))
 
 examples = []
-for topic, body in sections("EXAMPLES.md", 3):
+for topic, body in sections(example_index, 3):
     rows = re.findall(
         r"^\| \[[^]]+\]\(([^)]+)\) \| \[([^]]+)\]\(https://wang-q\.github\.io/helixexpr/#([a-z-]+)\) \|$",
         body, re.M)
@@ -116,8 +130,7 @@ for topic, body in sections("EXAMPLES.md", 3):
     if topic == "Rosetta Code" and rosetta != [(name, slug) for _, name, slug in rows]:
         raise ValueError("Rosetta Code index differs from the chapter")
     for section, name, slug in rows:
-        if section.startswith("#"):
-            section = "EXAMPLES.md" + section
+        section = urljoin(example_index, section)
         if slug not in programs:
             raise ValueError(f"Missing or already listed program #{slug} in {topic}")
         chapter, source = programs.pop(slug)
@@ -129,23 +142,22 @@ if programs:
 
 # A single function call can point straight to its entry. Pipelines and
 # formatting examples are better explained by their specific topic headings.
-index = "expr/functions.md"
 functions = {
-    name: urljoin(index, href)
-    for name, href in re.findall(r"^\| \[`(\w+)\([^`]+`\]\(([^)]+)\)", reference[index]["text"], re.M)
+    name: urljoin(function_index, href)
+    for name, href in re.findall(r"^\| \[`(\w+)\([^`]+`\]\(([^)]+)\)", reference[function_index]["text"], re.M)
 }
-for topic, body in sections("QUICK.md", 2):
+for topic, body in sections(quick_index, 2):
     section = None
     for line in body.splitlines():
         if line.startswith("### "):
-            match = re.fullmatch(r"### \[[^]]+\]\((expr/[^)]+\.md#[^)]+)\)", line)
+            match = re.fullmatch(r"### \[[^]]+\]\(([^)]+\.md#[^)]+)\)", line)
             if not match:
-                raise ValueError(f"Expected a handbook link in QUICK.md: {line}")
-            section = match[1]
+                raise ValueError(f"Expected a handbook link in {quick_index}: {line}")
+            section = urljoin(quick_index, match[1])
         if not line.startswith("| `"):
             continue
         if not section:
-            raise ValueError(f"Missing section in QUICK.md before {line}")
+            raise ValueError(f"Missing section in {quick_index} before {line}")
         source, result = line[3:-3].split("` | ")
         kind, value = result.split(" | `")
         source = source.replace(r"\|", "|")

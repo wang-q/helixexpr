@@ -17,10 +17,10 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 仓库根包是 `helix-expr`，Rust 引用名为 `helix_expr`。`cli/` 是命令行包 `hxe`。两个包都是工作区默认成员。
 
 - 核心负责解析、绑定、求值和诊断。通用运算即使只有一个宿主在用，也可进入核心。`Session` 提供跨行状态机制，宿主决定会话何时创建、重绑和重置。
-- hxe 按顺序执行用户脚本，管理文件、解压、表头、记录和输出。共用的 TSV 读取交给 HelixTSV，专用原生算法由 TVA 维护。参见[项目分工](docs/DESIGN.md#项目分工)。
-- HXS 的设计目标是成为 HelixExpr 的语法超集。新增符号先查[宿主兼容性](docs/DESIGN.md#符号设计与宿主语言兼容性)，核对同一表达式的分组、顺序和结果。
+- hxe 按顺序执行用户脚本，管理文件、解压、表头、记录和输出。共用的 TSV 读取交给 HelixTSV，专用原生算法由 TVA 维护。参见[项目分工](docs/design/hosts.md#项目分工)。
+- HXS 的设计目标是成为 HelixExpr 的语法超集。新增符号先查[宿主兼容性](docs/design/hosts.md#符号设计与宿主语言兼容性)，核对同一表达式的分组、顺序和结果。
   绘图单位、几何和布局归 HelixLang。工作区副本由宿主按提交同步。
-- 普通 `parse` 不启用标准环境。时钟、进程环境和输出由宿主选择注册。区分原生命令与浏览器可用的能力，见[宿主接口](docs/HOST.md)。
+- 普通 `parse` 不启用标准环境。时钟、进程环境和输出由宿主选择注册。区分原生命令与浏览器可用的能力，见[宿主接口](docs/host/README.md)。
 
 ## 源码导航
 
@@ -36,7 +36,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 
 ## 修改表达式与函数
 
-先查[语言规范](docs/SPEC.md)和[语言手册](docs/LANGUAGE.md)对应主题。涉及旧脚本时，再查[迁移决定](docs/maintenance/tva/decisions.md#已确认)和[设计依据](docs/DESIGN.md)。[待审清单](docs/maintenance/README.md#待审清单)中的实测结果不作为已确认的语义。
+先查[语言规范](docs/spec/README.md)和[语言手册](docs/language/README.md)对应主题。涉及旧脚本时，再查[迁移决定](docs/maintenance/tva/decisions.md#已确认)和[设计依据](docs/design/README.md)。[待审清单](docs/maintenance/README.md#待审清单)中的实测结果不作为已确认的语义。
 
 1. 保持表达式语义。`as @x` 绑定结果，`@x` 读取名字，再次绑定遮蔽旧值。检查先前创建的闭包是否仍读原值。
    数值精度按表格计算的需求确定，避免为绘图方便提前把整数转为浮点数。
@@ -46,16 +46,16 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
    短路分支也要检查语法和静态调用，未选分支不得提前产生副作用。
 4. 对照普通程序和 `optimized()` 的类型、值、首次错误和输出顺序。错误断言同时检查 `Kind` 与原始源码中的 UTF-8 字节范围，起点从零计，终点不包含在内。
    覆盖多字节字符、空值、数值边界及资源上限。畸形输入不得触发 panic。
-5. 公共语义变化同步更新 `docs/spec/` 的规则、核验用例和对应手册主题。签名表统一放在[函数索引](docs/expr/functions.md)，格式说明保留在 `docs/expr/fmt.md`。Rust 接口变化核对 `docs/HOST.md`、`docs/host/`、Rustdoc、README 及示例。
-   设计取舍写入 `docs/DESIGN.md`，迁移理由与改写办法写入 `docs/MIGRATION.md`。
+5. 公共语义变化同步更新 `docs/spec/` 的规则、核验用例和对应手册主题。签名表统一放在[函数索引](docs/functions/README.md)，格式说明保留在 `docs/functions/fmt.md`。Rust 接口变化核对 `docs/host/`、Rustdoc、README 及示例。
+   设计取舍写入 `docs/design/` 的对应主题，迁移理由与改写办法写入 `docs/MIGRATION.md`。
 
 ## 修改 hxe 与表格处理
 
 - 先查 [TVA 实现对照](docs/maintenance/tva/cli.md)，再看原生命令、公共模块、设计说明、提交历史和测试。记录原方案解决的问题。优先调用 HelixTSV 的公开接口，迁移适用的 TVA 实现和用例，说明偏离原因与验证依据。
-- [显式 stdin](docs/DESIGN.md#为什么显式指定-stdin) 已定。没有数据源只求值一次，读取管道必须写 `stdin`。标准输出写作 `stdout`。
+- [显式 stdin](docs/design/cli.md#为什么显式指定-stdin) 已定。没有数据源只求值一次，读取管道必须写 `stdin`。标准输出写作 `stdout`。
   按[输入示例](docs/cli/input.md#命令参数与输入)核对空管道和两行输入。不把自动探测、`-` 别名或脚本 shebang 列为待补功能。
-- 保留[单行命令](docs/CLI.md#从-perl-单行命令出发)的短开关，模式和表头的互斥交给 Clap。
-  检查五种输出模式、四种表头模式、`-E`、`-F` 和位置脚本。核对参数优先级、错误先后和 `--help`，同步更新 [CLI 手册](docs/CLI.md)。
+- 保留[单行命令](docs/design/cli.md#从-perl-单行命令出发)的短开关，模式和表头的互斥交给 Clap。
+  检查五种输出模式、四种表头模式、`-E`、`-F` 和位置脚本。核对参数优先级、错误先后和 `--help`，同步更新 [CLI 手册](docs/cli/README.md)。
 - 区分命令、文件与记录的状态。换文件或行宽变化时检查列绑定、重名和重排，区分物理行号与 `@__index`。
   检查空文件、仅表头、尾空列、非法字段、连续求值、失败和重试。求值成功后才提交跨行绑定，过滤输出不撤销更新。
 - 进程测试用 `env!("CARGO_BIN_EXE_hxe")` 定位程序。简单调用复用 `cli/tests/common/`，管道和文件行为见 `cli/tests/command.rs`。
@@ -69,7 +69,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 - 对语义相同的入口使用同一组输入。除行覆盖外，按公开约定复核语义、状态转换与接口一致性。发现遗漏时把最小复现留作回归测试。
 - 迁移以 TVA 已有功能和测试为基线。保留原测试名、断言与边界条件，不按当前样例裁减能力。
   合并或删除时记录理由，改变预期时注明依据。改名和归并的独立测试见 `tests/fixtures/tva_test_map.tsv`。
-- `tests/conformance.rs` 读取规范各章末尾的核验表。按[一致性判据](docs/SPEC.md#如何判定一致)独立写出预期，涉及宿主、调用顺序和多次输入的场景放在 `tests/conformance/`。增删用例或改变输入、类型和顺序后，按下列命令刷新独立测试入口。
+- `tests/conformance.rs` 读取规范各章末尾的核验表。按[一致性判据](docs/spec/README.md#如何判定一致)独立写出预期，涉及宿主、调用顺序和多次输入的场景放在 `tests/conformance/`。增删用例或改变输入、类型和顺序后，按下列命令刷新独立测试入口。
 - `tests/syntax/` 检查分词、语法树和诊断，`tests/ported/` 保留迁入的运行时与函数用例。`tests/perl/`、`tests/jsonata/` 及语法用例借鉴上游场景，按 HelixExpr 规则断言。本地参考包括 `ref/perl-5.42.0/`、`ref/jsonata/`、`ref/cel-spec/` 和 `ref/cel-conformance/`。
 - [原版差异](docs/maintenance/tva/differences.md)记录固定提交的实测结果。保留审核编号及用户确认进度。新发现注明复现输入、版本、预期和验证范围，区分已确认决定与待审问题。
 - 改 `tests/fixtures/tva_cases.rs` 或 `tva_rows.rs` 后，用下列命令刷新并复测入口。`*_entries.rs` 随源码提交，由 `tests/support/entries.rs` 生成，禁止手改。输入条数变化时核对 `tools/regressions.py` 的计数及迁移记录。
@@ -84,7 +84,7 @@ cargo test --locked -p helix-expr --test tva_cases --test tva_rows
 ## 手册与在线演示
 
 - `cli/tests/handbook.rs` 直接运行手册 `console` 块里的 `$ hxe` 命令并核对输出和函数签名。按现有格式给表达式加单引号，保留制表符和换行。依赖 Shell 的管道、重定向和多步命令用 `sh` 块并单独验证。
-- `docs/EXAMPLES.md` 列出讲解位置和稳定运行链接。程序只在对应手册章节写一遍，格式见[维护说明](docs/maintenance/README.md#可运行的示例)。Rosetta Code 的程序只写在 `docs/expr/rosetta.md`，索引顺序与原文一致。`docs/QUICK.md` 的表格提供单行表达式、类型和结果。核对 `site/expected.json` 和 `site/test.mjs` 的预期，变更时说明依据。
+- `docs/examples/README.md` 列出讲解位置和稳定运行链接。程序只在对应手册章节写一遍，格式见[维护说明](docs/maintenance/README.md#可运行的示例)。Rosetta Code 的程序只写在 `docs/examples/rosetta.md`，索引顺序与原文一致。`docs/examples/quick.md` 的表格提供单行表达式、类型和结果。核对 `site/expected.json` 和 `site/test.mjs` 的预期，变更时说明依据。
 - `tools/pages.py` 构建 `target/pages/`，对照原生和 WASM 示例，验证示例链接与诊断。修改 `site/` 或文档源，重新构建后预览。界面改动用浏览器验证选例、编辑、运行、错误高亮和窄屏布局，尤其检查 UTF-8 字节位置到 UTF-16 选区的转换。
 
 ## 构建与验证

@@ -26,12 +26,40 @@ export function manualLink(chapters, file, href) {
   if (dest.href.startsWith(docs) && chapters.has(path)) {
     return "#manual/" + path + decodeURIComponent(dest.hash);
   }
-  if (dest.href.startsWith("https://wang-q.github.io/helixexpr/")) return "./" + dest.hash;
+  const playground = "https://wang-q.github.io/helixexpr/";
+  if (dest.href.startsWith(playground)) return "./" + dest.href.slice(playground.length);
   return dest.protocol === "https:" ? dest.href : "";
 }
 
-// Resolve old handbook bookmarks within the chapters they were split into.
-// The specification and migration notes can have identically named sections.
+// A chapter may have split more than once. Keep the primary destination
+// first, and only search its successors for a matching section. Otherwise
+// names such as 关联列表 could lead to the specification or the quick table.
+const previous = new Map([
+  ["LANGUAGE.md", ["language/README.md", "cli/README.md", "cli/options.md", "examples/playground.md"]],
+  ["CLI.md", ["cli/README.md", "cli/options.md", "cli/input.md", "cli/output.md", "design/cli.md"]],
+  ["HOST.md", ["host/README.md", "host/rows.md", "host/functions.md", "host/programs.md"]],
+  ["SPEC.md", ["spec/README.md"]],
+  ["DESIGN.md", ["design/README.md", "design/hosts.md", "design/cli.md"]],
+  ["COMPARISON.md", ["design/comparison.md"]],
+  ["EXAMPLES.md", ["examples/README.md", "examples/playground.md"]],
+  ["QUICK.md", ["examples/quick.md"]],
+  ["expr/rosetta.md", ["examples/rosetta.md"]],
+  ["expr/literals.md", ["language/values.md"]],
+  ["expr/variables.md", ["language/variables.md"]],
+  ["expr/operators.md", ["language/operators.md"]],
+  ["expr/syntax.md", ["language/calls.md", "language/lambda.md", "TROUBLESHOOTING.md"]],
+  ["expr/lambda.md", ["language/lambda.md"]],
+  ["expr/functions.md", ["functions/README.md", "language/values.md", "language/operators.md",
+    "functions/numbers.md", "functions/text.md", "functions/regex.md", "functions/datetime.md",
+    "functions/collections.md", "functions/higher-order.md", "language/associations.md", "functions/environment.md"]],
+  ["expr/numbers.md", ["functions/numbers.md"]],
+  ["expr/text.md", ["functions/text.md", "functions/regex.md", "functions/datetime.md"]],
+  ["expr/datetime.md", ["functions/datetime.md"]],
+  ["expr/collections.md", ["functions/collections.md", "functions/higher-order.md", "language/associations.md"]],
+  ["expr/higher-order.md", ["functions/higher-order.md", "language/associations.md"]],
+  ["expr/fmt.md", ["functions/fmt.md", "cli/recipes.md"]],
+]);
+
 export function resolveChapter(chapters, bookmark) {
   try {
     bookmark = decodeURIComponent(bookmark);
@@ -40,23 +68,14 @@ export function resolveChapter(chapters, bookmark) {
     bookmark = bookmark.split("#")[0];
   }
   const [file, anchor] = bookmark.split("#");
-  if (!chapters.has(file)) return "README.md";
-  if (!anchor) return file;
   if (bookmark === "LANGUAGE.md#从-tva-迁移") return "MIGRATION.md#改写表达式";
-  const moved = {
-    "LANGUAGE.md":["CLI.md", "EXAMPLES.md"],
-    "CLI.md":["cli/input.md", "cli/output.md"],
-    "HOST.md":["host/rows.md", "host/functions.md"],
-    "expr/functions.md":["expr/literals.md", "expr/operators.md", "expr/numbers.md",
-      "expr/text.md", "expr/datetime.md", "expr/collections.md", "expr/higher-order.md"],
-    "expr/text.md":["expr/datetime.md"],
-    "expr/collections.md":["expr/higher-order.md"],
-    "expr/syntax.md":["expr/lambda.md", "TROUBLESHOOTING.md"],
-    "expr/fmt.md":["cli/recipes.md"],
-  };
-  for (const path of [file, ...(moved[file] ?? [])]) {
-    const dest = path + "#" + anchor;
-    if (chapters.get(path).sections.some(section => section.id === dest)) return dest;
+  const paths = previous.get(file) ?? [file];
+  if (!chapters.has(paths[0])) return "README.md";
+  if (anchor) {
+    for (const path of paths) {
+      const dest = path + "#" + anchor;
+      if (chapters.get(path).sections.some(section => section.id === dest)) return dest;
+    }
   }
-  return file;
+  return paths[0];
 }

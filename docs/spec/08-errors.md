@@ -1,6 +1,6 @@
 # 08 错误
 
-[规范目录](../SPEC.md) · [上一章 函数](07-functions.md) · [下一章 资源限制](09-limits.md)
+[规范目录](README.md) · [上一章 函数](07-functions.md) · [下一章 资源限制](09-limits.md)
 
 ## 失败阶段
 

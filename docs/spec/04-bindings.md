@@ -1,6 +1,6 @@
 # 04 名称与绑定
 
-[规范目录](../SPEC.md) · [上一章 值与类型](03-values.md) · [下一章 求值](05-evaluation.md)
+[规范目录](README.md) · [上一章 值与类型](03-values.md) · [下一章 求值](05-evaluation.md)
 
 ## 名字空间
 

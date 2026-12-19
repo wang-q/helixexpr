@@ -110,37 +110,69 @@ for (const {name, section} of [...catalog, ...examples]) {
   assert.ok(destinations.has(section), name + " links to " + section);
 }
 for (const [source, section] of [
-  ['concat(1,2,3)', "expr/collections.md#concat"],
-  ['split("1,2,3", ",")', "expr/text.md#split"],
-  ['sin(0)', "expr/numbers.md#三角函数"],
-  ['2 | pow(3,_)', "expr/syntax.md#管道调用"],
-  ['fmt("%(:.2)",3.14159)', "expr/fmt.md#格式说明符"],
+  ['concat(1,2,3)', "functions/collections.md#concat"],
+  ['split("1,2,3", ",")', "functions/text.md#split"],
+  ['sin(0)', "functions/numbers.md#三角函数"],
+  ['3 as @x; @x * 2', "language/variables.md#名字和作用域"],
+  ['(x => @x * 2) as @f; 3 | @f()', "language/lambda.md#lambda-参数"],
+  ['(a => (b => @a + @b)) as @add; @add(2)(3)', "language/lambda.md#闭包捕获"],
+  ['2 | pow(3,_)', "language/calls.md#管道调用"],
+  ['fmt("%(:.2)",3.14159)', "functions/fmt.md#格式说明符"],
 ]) {
   assert.equal(catalog.find(e => e.source === source).section, section, source);
 }
+assert.equal(catalog.find(e => e.id === "order").section, "language/associations.md#按固定键读取字段");
+assert.equal(catalog.find(e => e.id === "demo-rows").section, "examples/playground.md#模拟逐行输入");
+assert.equal(catalog.find(e => e.id === "price-stages").section, "language/evaluation.md#一次处理一个数组");
 assert.ok(topicsFor(catalog).includes("Tutorial"));
 assert.ok(!topicsFor(catalog).includes("Rust"));
 assert.ok(topicsFor(chapters.values()).includes("Rust"));
-assert.equal(manualLink(chapters, "expr/functions.md", "higher-order.md#map"), "#manual/expr/higher-order.md#map");
-assert.equal(manualLink(chapters, "LANGUAGE.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
+for (const name of topicsFor(chapters.values())) {
+  const files = [...chapters].filter(([, chapter]) => chapter.topic === name).map(([file]) => file);
+  const home = files[0];
+  assert.ok(home === "README.md" || home.endsWith("/README.md"), home);
+  assert.ok(files.every(file => resolveChapter(chapters, file) === file));
+}
+assert.equal(manualLink(chapters, "functions/README.md", "higher-order.md#map"), "#manual/functions/higher-order.md#map");
+assert.equal(manualLink(chapters, "language/README.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
+assert.equal(manualLink(chapters, "examples/README.md", "https://wang-q.github.io/helixexpr/library.html"), "./library.html");
+assert.equal(manualLink(chapters, "examples/README.md", "../language/README.md#第一条表达式"),
+  "#manual/language/README.md#第一条表达式");
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
-  ["expr/functions.md#类型判断", "expr/literals.md#类型判断"],
-  ["expr/functions.md#高阶函数", "expr/higher-order.md#高阶函数"],
-  ["expr/syntax.md#用匿名函数递归", "expr/lambda.md#用匿名函数递归"],
+  ["LANGUAGE.md", "language/README.md"],
+  ["CLI.md#输出模式", "cli/options.md#输出模式"],
+  ["CLI.md#从-perl-单行命令出发", "design/cli.md#从-perl-单行命令出发"],
+  ["DESIGN.md#项目分工", "design/hosts.md#项目分工"],
+  ["DESIGN.md#为什么显式指定-stdin", "design/cli.md#为什么显式指定-stdin"],
+  ["EXAMPLES.md#模拟逐行输入", "examples/playground.md#模拟逐行输入"],
+  ["HOST.md#语法树和解析缓存", "host/programs.md#语法树和解析缓存"],
+  ["expr/collections.md#关联列表", "language/associations.md#关联列表"],
+  ["expr/higher-order.md#关联列表的映射与归约", "language/associations.md#关联列表的映射与归约"],
+  ["expr/functions.md#时钟版本和进程信息", "functions/environment.md#时钟版本和进程信息"],
+  ["expr/text.md#替换模板", "functions/regex.md#替换模板"],
+  ["expr/functions.md#正则表达式", "functions/regex.md#正则表达式"],
+  ["expr/functions.md#关联列表", "language/associations.md#关联列表"],
+  ["spec/07-functions.md#关联列表", "spec/07-functions.md#关联列表"],
+  ["QUICK.md#类型判断", "examples/quick.md#类型判断"],
+  ["expr/rosetta.md#fizzbuzz", "examples/rosetta.md#fizzbuzz"],
+  ["no-such-file.md#标准环境", "README.md"],
+  ["expr/functions.md#类型判断", "language/values.md#类型判断"],
+  ["expr/functions.md#高阶函数", "functions/higher-order.md#高阶函数"],
+  ["expr/syntax.md#用匿名函数递归", "language/lambda.md#用匿名函数递归"],
   ["expr/fmt.md#与-gnu-parallel-一起使用", "cli/recipes.md#与-gnu-parallel-一起使用"],
-  ["expr/text.md#日期时间", "expr/datetime.md#日期时间"],
-  ["expr/functions.md#日期时间", "expr/datetime.md#日期时间"],
+  ["expr/text.md#日期时间", "functions/datetime.md#日期时间"],
+  ["expr/functions.md#日期时间", "functions/datetime.md#日期时间"],
   ["expr/syntax.md#输出与错误", "TROUBLESHOOTING.md#输出与错误"],
   ["CLI.md#表头和分隔符", "cli/input.md#表头和分隔符"],
   ["LANGUAGE.md#从-tva-迁移", "MIGRATION.md#改写表达式"],
-  ["LANGUAGE.md#快速示例", "EXAMPLES.md#快速示例"],
+  ["LANGUAGE.md#快速示例", "examples/playground.md#快速示例"],
   ["HOST.md#连续求值环境", "host/rows.md#连续求值环境"],
   ["HOST.md#调用函数值", "host/functions.md#调用函数值"],
   ["spec/07-functions.md#高阶函数", "spec/07-functions.md#高阶函数"],
-  ["expr/functions.md#" + encodeURIComponent("标准环境"), "expr/functions.md#标准环境"],
-  ["expr/functions.md#%", "expr/functions.md"],
-  ["expr/functions.md#%E4%B8", "expr/functions.md"],
+  ["expr/functions.md#" + encodeURIComponent("标准环境"), "functions/README.md#标准环境"],
+  ["expr/functions.md#%", "functions/README.md"],
+  ["expr/functions.md#%E4%B8", "functions/README.md"],
   ["%zz", "README.md"],
 ]) {
   assert.equal(resolveChapter(chapters, bookmark), target);
@@ -151,7 +183,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 195);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 203);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 for (const example of catalog) {
   const result = evaluate(wasm, example.source);

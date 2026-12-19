@@ -117,7 +117,7 @@ HelixLang 的 `crates/expr-check/tests/shared/errors-cases.tsv` 和 `errors-rows
 解析器检查 5000 个固定种子输入的错误范围和深度边界。连续括号可以合并，连续加法仍受表达式深度限制。
 这些有限样本不能排除所有异常输入。
 
-运行 `python3 tools/regressions.py` 先在 wasm32-wasip1 上执行包含[语言一致性测试](../../SPEC.md#如何判定一致)的全部核心测试，
+运行 `python3 tools/regressions.py` 先在 wasm32-wasip1 上执行包含[语言一致性测试](../../spec/README.md#如何判定一致)的全部核心测试，
 再对照原生和 wasm32-wasip1 的 release 求值输出，包括错误范围。
 通用表 896 条中有 870 个不同源码，重复的 26 条保留原测试出处。按行表以表头、类型化输入和表达式为键，487 条均不同。
 两端都通过 Cargo 按原测试预期逐项检查。Pages 工作流另跑跨平台对照。

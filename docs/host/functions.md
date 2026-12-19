@@ -1,6 +1,6 @@
 # 在 Rust 中扩展函数环境
 
-[接入指南](../HOST.md) · [注册自己的函数](#宿主调用) · [调用函数值](#调用函数值) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
+[接入指南](README.md) · [注册自己的函数](#宿主调用) · [调用函数值](#调用函数值) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
 
 只需要内置函数时使用 `parse`。要让表达式调用 Rust 代码，注册函数名并提供回调。
 反过来，Rust 拿到表达式返回的匿名函数后也能继续调用它。
@@ -9,7 +9,7 @@
 
 [宿主规范](../spec/10-extensions.md)定义函数注册、表格和会话的共同要求。
 
-下面给输入的整数位置加上应用提供的偏移量。把代码放进[示例应用](../HOST.md#从本地源码引入)，运行 `cargo run`。
+下面给输入的整数位置加上应用提供的偏移量。把代码放进[示例应用](README.md#从本地源码引入)，运行 `cargo run`。
 解析时用 `parse_with_functions` 声明 `shift` 需要一个实参。求值时 `eval_with` 把函数名和已经求出的值交给 Rust 回调。
 
 ```rust
@@ -35,7 +35,7 @@ fn main() {
 回调返回错误类别，求值器补上调用位置。把 `shift(@position)` 写成 `shift()` 会在解析时报 `Arity`，回调没有机会执行。
 
 裸函数名先查显式注册的宿主函数，再查内置函数。
-HelixLang [接入公共语法](../DESIGN.md#符号设计与宿主语言兼容性)时应为绘图扩充使用独立的函数名。
+HelixLang [接入公共语法](../design/hosts.md#符号设计与宿主语言兼容性)时应为绘图扩充使用独立的函数名。
 例如 `cos` 仍按弧度计算，旧图稿中的度数要显式换算。
 有可变参数时，`parse_with_registry` 按名称向宿主查询参数个数的闭区间。
 例如 `print` 返回 `Some(1..=usize::MAX)`，未注册的函数返回 `None`。
@@ -60,11 +60,11 @@ fn main() {
 }
 ```
 
-这里的 `@offset` 在创建函数时[由闭包保存](../expr/lambda.md#闭包捕获)。用 `call_with` 调用依赖宿主函数的闭包时，仍须提供回调。
+这里的 `@offset` 在创建函数时[由闭包保存](../language/lambda.md#闭包捕获)。用 `call_with` 调用依赖宿主函数的闭包时，仍须提供回调。
 
 ## 注册标准环境
 
-普通 `parse` 保持纯求值，遇到未注册的环境函数报 `UnknownName`。需要[标准环境函数](../expr/functions.md#标准环境)时，用 `parse_with_registry(source, standard::arity)` 注册名字和参数数量，用 `eval_with` 传入 `standard::Environment` 的 `call`。原生环境可以读取进程变量，只应向可信表达式开放。宿主也可以只注册部分函数，或在求值回调中替换时钟和输出。
+普通 `parse` 保持纯求值，遇到未注册的环境函数报 `UnknownName`。需要[标准环境函数](../functions/README.md#标准环境)时，用 `parse_with_registry(source, standard::arity)` 注册名字和参数数量，用 `eval_with` 传入 `standard::Environment` 的 `call`。原生环境可以读取进程变量，只应向可信表达式开放。宿主也可以只注册部分函数，或在求值回调中替换时钟和输出。
 
 ```rust
 use helix_expr::{parse_with_registry, standard, Value};

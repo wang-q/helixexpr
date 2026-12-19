@@ -1,6 +1,6 @@
 # HelixExpr 语言入门
 
-[文档目录](README.md) · [按任务查阅](#按任务查阅) · [函数索引](expr/functions.md) · [单行速查](QUICK.md) · [在线示例](EXAMPLES.md)
+[文档目录](../README.md) · [按任务查阅](#按任务查阅) · [求值过程](evaluation.md) · [函数索引](../functions/README.md) · [单行速查](../examples/quick.md) · [在线示例](../examples/README.md)
 
 一段区间从 180000000 开始。手里有三个位置，想知道它们离起点多远，并只留下距离至少为 3 的结果。
 每一步都可以单独运行。点“试算”会在浏览器里打开这一段代码。修改后按 Ctrl+Enter 或 Command+Enter 重新计算。
@@ -73,7 +73,7 @@ map(@positions, p => @p - @start)
 
 ## 每次只读一个位置
 
-如果位置来自文件，每行一个，就让宿主逐行调用表达式。在网页中用首行的 `// rows:` [模拟三行输入](EXAMPLES.md#模拟逐行输入)。
+如果位置来自文件，每行一个，就让宿主逐行调用表达式。在网页中用首行的 `// rows:` [模拟三行输入](../examples/playground.md#模拟逐行输入)。
 每次运行到 `@value` 时，它只代表当前行的数。[试算](https://wang-q.github.io/helixexpr/#distance-rows)
 
 ```helixexpr
@@ -83,7 +83,7 @@ if(@distance >= 3, @distance, null)
 ```
 
 网页收集了三次求值的结果 `[null, 3, 10]`。第一行不满足条件，`if` 返回空值 `null`，它仍占一个位置。
-首行注释由网页解释。在终端里，按 [hxe 入门](CLI.md#运行第一条命令)构建命令，用三个 `-r` 提供同样的数据，用 `-s` 跳过空结果。
+首行注释由网页解释。在终端里，按 [hxe 入门](../cli/README.md#运行第一条命令)构建命令，用三个 `-r` 提供同样的数据，用 `-s` 跳过空结果。
 
 ```console
 $ hxe -n value -r 180000000 -r 180000003 -r 180000010 -sE '@value - 180000000 as @distance; if(@distance >= 3, @distance, null)'
@@ -91,19 +91,18 @@ $ hxe -n value -r 180000000 -r 180000003 -r 180000010 -sE '@value - 180000000 as
 10
 ```
 
-把命令中的 `-sE` 换成 `-E` 就能看到第一行的 `null`。要保留满足条件的原始位置，改用 [filter 模式](CLI.md#filter-保留原行)。
+把命令中的 `-sE` 换成 `-E` 就能看到第一行的 `null`。要保留满足条件的原始位置，改用 [filter 模式](../cli/README.md#filter-保留原行)。
 
 ## 按任务查阅
 
-| 接下来想做什么 | 手册 |
-| --- | --- |
-| 读懂一条表达式 | [值和类型](expr/literals.md)、[名字和列](expr/variables.md)、[运算符与优先级](expr/operators.md) |
-| 写多步脚本或自己的函数 | [函数调用、管道和注释](expr/syntax.md)、[匿名函数、闭包与递归](expr/lambda.md) |
-| 找一个函数，或确认它接受几个参数 | [函数索引](expr/functions.md)、[按名字查签名](expr/functions.md#内置函数) |
-| 转换和汇总数值 | [数值与统计](expr/numbers.md)、[判断类型](expr/literals.md#类型判断)、[选择备用值](expr/operators.md#逻辑和控制) |
-| 处理文本和时间 | [文本、正则与编码](expr/text.md)、[日期时间与 UTC](expr/datetime.md)、[字符串格式化](expr/fmt.md) |
-| 操作数组和键值对 | [数组与关联列表](expr/collections.md)、[映射、筛选、排序和归约](expr/higher-order.md) |
-| 把计算用到真实数据上 | [表格处理实例](cli/recipes.md)、[输出模式](CLI.md#输出模式)、[在 Rust 中传入数据](HOST.md) |
+第 4 步得到两个距离，第 6 步却得到三个值。要弄清其中的差别，可以接着读[一条表达式怎样处理一组数据](evaluation.md)。
 
-遇到报错可以[按错误名查找](TROUBLESHOOTING.md#按错误名查找)。想练习组合多步计算，可以继续做[九道编程题](expr/rosetta.md)，也可以查[语言规范](SPEC.md)核对边界行为。
-[从 TVA 迁移](MIGRATION.md#改写表达式)时请核对参数引用、管道和文本连接。
+- [字面量与类型](values.md)讲数字、文本和数组的写法，以及空值与空字段的关系。
+- [列引用和变量](variables.md)解释 `@price` 读的是哪一列，怎样把累计值传给下一行。
+- [关联列表](associations.md)用 `@row:price` 按键取值，也讲重名和缺键。
+- [运算符和条件](operators.md)解释负号和乘方谁先算，以及零和空数组的真假。
+- [函数调用与管道](calls.md)对照 `f(@x)`、`@x.f()`、`@x | f()` 三种写法。
+- [匿名函数与闭包](lambda.md)讲怎样传递函数、记住外部的值和递归调用。
+
+要选择函数，查[按用途分类的函数库](../functions/README.md#按用途查函数)。要在文件上试一试，查[表格处理实例](../cli/recipes.md)。
+运行失败时可以[按错误名查找](../TROUBLESHOOTING.md#按错误名查找)。精确的边界行为见[语言规范](../spec/README.md)，旧脚本的改写见[迁移指南](../MIGRATION.md#改写表达式)。

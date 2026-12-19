@@ -2,7 +2,7 @@
 
 [维护与验证](README.md) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试)
 
-这里记录从两个项目选取的输入、舍弃的场景和覆盖范围。所有预期按 [HelixExpr 规范](../SPEC.md)独立判断。
+这里记录从两个项目选取的输入、舍弃的场景和覆盖范围。所有预期按 [HelixExpr 规范](../spec/README.md)独立判断。
 [迁自 TVA 的测试](tva/tests.md)另行统计。常规构建和测试都不需要上游源码或解释器。
 
 ## Perl 边界用例
@@ -79,7 +79,7 @@ JSONata 的相应用例没有结果，HelixExpr 报 `Type`。
 
 借鉴两套语法测试时，`tests/syntax.rs` 保留原来 234 项的全部测试名，新增 528 项，当时合计 762 项。
 关联列表改动后的数量见[规范验收](conformance.md#验收结果)。下表按可独立运行的 HelixExpr 测试计数。
-原有用例中有一条对 `"hello\nworld"` 同时接受换行和字面上的 `\n`。现按[文本规则](../expr/literals.md)只接受换行，
+原有用例中有一条对 `"hello\nworld"` 同时接受换行和字面上的 `\n`。现按[文本规则](../language/values.md)只接受换行，
 另查 `q(\n)` 保留反斜杠和字母 n。`&&` 和 `||` 也补查了报错的具体位置。
 
 | 测试 | 新增 | 参考用例 | 在 HelixExpr 中检查什么 |
@@ -90,7 +90,7 @@ JSONata 的相应用例没有结果，HelixExpr 报 `Type`。
 | [错误定位](../../tests/syntax/diagnostics.rs) | 58 | Perl `t/comp/parser.t`，JSONata `errors`、`test/parser-recovery.js`、`test/implementation-tests.js` | 截断后再补全、错用定界符、重复声明、检查调用，以及模板中第二次插值的 UTF-8 字节范围 |
 
 400 组二元运算符都检查显式左、右分组。去掉括号后，12 个比较符之间的 144 组组合须在第二个比较符处报 `Syntax`，
-包括数值和文本比较混用的情形。其余 256 组按[优先级表](../expr/operators.md#运算符优先级)构造预期语法树，还比较优化前后的类型和值。
+包括数值和文本比较混用的情形。其余 256 组按[优先级表](../language/operators.md#运算符优先级)构造预期语法树，还比较优化前后的类型和值。
 
 JSONata 的两个 JavaScript 文件在前述 2030 条 JSON 用例之外。HelixExpr 遇错即停止，借鉴其中的输入和定位方法，不生成带错误节点的语法树。
 例如 `@订单:` 报 `Syntax`，范围为 `8..8`，补成 `@订单:价格` 后两个入口都能解析。

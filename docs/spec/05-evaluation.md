@@ -1,6 +1,6 @@
 # 05 求值
 
-[规范目录](../SPEC.md) · [上一章 名称与绑定](04-bindings.md) · [下一章 运算符](06-operators.md)
+[规范目录](README.md) · [上一章 名称与绑定](04-bindings.md) · [下一章 运算符](06-operators.md)
 
 ## 一次求值
 

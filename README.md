@@ -30,15 +30,16 @@ Evaluation runs locally in a Web Worker. Select an error location to highlight t
 
 Use the [documentation index](docs/README.md) or read the [online manual](https://wang-q.github.io/helixexpr/library.html#manual).
 
-- [Work through six examples](docs/LANGUAGE.md), [look up a function](docs/expr/functions.md) or [troubleshoot a script](docs/TROUBLESHOOTING.md).
-- [Process a TSV file with hxe](docs/CLI.md) or try [common table tasks](docs/cli/recipes.md).
-- [Embed the engine in Rust](docs/HOST.md), [evaluate rows](docs/host/rows.md) or [register a function](docs/host/functions.md).
-- [Check the language specification](docs/SPEC.md) or [migrate a tva script](docs/MIGRATION.md).
+- [Work through six examples](docs/language/README.md) and [see how arrays and rows are evaluated](docs/language/evaluation.md).
+- [Look up a function](docs/functions/README.md), [find a CLI option](docs/cli/options.md) or [troubleshoot a script](docs/TROUBLESHOOTING.md).
+- [Process a TSV file with hxe](docs/cli/README.md) or try [common table tasks](docs/cli/recipes.md).
+- [Embed the engine in Rust](docs/host/README.md), [evaluate rows](docs/host/rows.md) or [register a function](docs/host/functions.md).
+- [Check the language specification](docs/spec/README.md) or [migrate a tva script](docs/MIGRATION.md).
 
 ## Embed in Rust
 
 The `hxe` CLI uses the `helix-expr` crate in this workspace. The crate is
-currently unpublished. See the [integration guide](docs/HOST.md) for a local
+currently unpublished. See the [integration guide](docs/host/README.md) for a local
 path dependency and runnable Rust examples.
 
 ```rust
@@ -52,8 +53,8 @@ assert_eq!(program.eval(&[positions, Int(180000000)]),
 ```
 
 With unbounded resources, the core language is
-[Turing-complete](docs/DESIGN.md#计算能力与终止性). Functions can
-[recurse](docs/expr/lambda.md#用匿名函数递归) indefinitely. The Rust evaluator
+[Turing-complete](docs/design/README.md#计算能力与终止性). Functions can
+[recurse](docs/language/lambda.md#用匿名函数递归) indefinitely. The Rust evaluator
 reports `Limit` when evaluation exceeds its [depth or work budget](docs/spec/09-limits.md).
 Time limits for native callbacks are up to the host.
 
@@ -73,7 +74,7 @@ p.eval_with(&[], &mut |name, args| env.call(name, args)).unwrap();
 ## Examples and command line
 
 - [Browse and run examples](https://wang-q.github.io/helixexpr/library.html)
-  from the [example index](docs/EXAMPLES.md) and [one-line reference](docs/QUICK.md).
+  from the [example index](docs/examples/README.md) and [one-line reference](docs/examples/quick.md).
 - Try [regular expressions](https://wang-q.github.io/helixexpr/#sample-ids),
   [UTC timestamps](https://wang-q.github.io/helixexpr/#utc) or
   [formatted labels](https://wang-q.github.io/helixexpr/#sample-labels).
@@ -81,7 +82,7 @@ p.eval_with(&[], &mut |name, args| env.call(name, args)).unwrap();
   [word frequency](https://wang-q.github.io/helixexpr/#words) or
   [the prime sieve](https://wang-q.github.io/helixexpr/#sieve).
 - [Search the language manual](https://wang-q.github.io/helixexpr/library.html#manual)
-  or compare [all five output modes](docs/CLI.md#用同一张表比较五种模式) on the same table.
+  or compare [all five output modes](docs/cli/README.md#用同一张表比较五种模式) on the same table.
 
 Run the CLI from the repository root. No data source means one evaluation.
 Pass `stdin` explicitly to process a pipe. Only run trusted scripts.
@@ -108,7 +109,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 
 Visit http://127.0.0.1:8000/ and rebuild after edits. Workspace tests need
 no local checkout of tva or HelixLang. They run the [conformance cases](tests/conformance.rs)
-from the [language specification](docs/SPEC.md), check function signatures
+from the [language specification](docs/spec/README.md), check function signatures
 and execute the manual's CLI transcripts and Rust integration examples. The site build
 checks examples and browser diagnostics. `tools/regressions.py` runs the
 core tests on WASI, then compares the native and WASI results for
@@ -125,5 +126,5 @@ helixexpr is a standalone Rust expression engine derived from tva expr.
 It carries forward tva's general-purpose language and functions, replaces
 the Pest parser with Chumsky, and reworks evaluation to preserve numeric
 precision and fix inconsistencies in the original implementation.
-See the [design principles](docs/DESIGN.md) for the pure expression core,
-evaluation order, and [how hxe and tva divide the work](docs/DESIGN.md#项目分工).
+See the [design principles](docs/design/README.md) for the pure expression core,
+evaluation order, and [how hxe and tva divide the work](docs/design/hosts.md#项目分工).

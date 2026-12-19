@@ -2,7 +2,7 @@
 
 [迁移来源](README.md) · [迁移决定](decisions.md#已确认) · [按原函数名查阅](README.md#按原函数名查阅) · [联测样本](results.md) · [首轮审核](review.md)
 
-下文的「现版」固定指本次对照时的版本。审核后的行为和复测方法见[首轮审核与验证](review.md)，当前用法见[语言手册](../../LANGUAGE.md)和[命令行手册](../../CLI.md)。
+下文的「现版」固定指本次对照时的版本。审核后的行为和复测方法见[首轮审核与验证](review.md)，当前用法见[语言手册](../../language/README.md)和[命令行手册](../../cli/README.md)。
 本次对照之后的[负号与 q 文本决定](../../MIGRATION.md#两处语法边界的决定)和[规范核验记录](../conformance.md#反查实现)另列。
 S15、S16 涉及的实参求值顺序和绑定已按[迁移决定](../../MIGRATION.md#高阶函数的回调实参)恢复 TVA 行为。以下固定版本的输出及原审核编号保持不变。
 L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../../MIGRATION.md#从早期记录改用关联列表)。下文各项中的旧记录示例和 Rust 枚举仍描述对照时的版本。
@@ -34,7 +34,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 字面量和名字
 
-对照 TVA `parser/grammar.pest`、`parser/builder/literal.rs` 与现版[解析器](../../../src/parser.rs)、[字面量一章](../../expr/literals.md)。下文 TVA 表达式源码路径均相对于 `src/libs/expr/`。
+对照 TVA `parser/grammar.pest`、`parser/builder/literal.rs` 与现版[解析器](../../../src/parser.rs)、[字面量一章](../../language/values.md)。下文 TVA 表达式源码路径均相对于 `src/libs/expr/`。
 
 - [ ] `L01` 十进制字面量的整数部分允许前导零。`01`、`01.5` 从解析失败变为 `1`、`1.5`。列号另见 V01。
 - [ ] `L02` 指数允许前导零。`1e-01` 从解析失败变为 `0.1`。
@@ -50,7 +50,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 列引用和跨行变量
 
-对照 TVA `parser/builder/primary.rs`、`runtime/mod.rs` 与现版[列引用和变量](../../expr/variables.md)、[会话](../../../src/session.rs)、[会话测试](../../../tests/session.rs)。
+对照 TVA `parser/builder/primary.rs`、`runtime/mod.rs` 与现版[列引用和变量](../../language/variables.md)、[会话](../../../src/session.rs)、[会话测试](../../../tests/session.rs)。
 
 - [ ] `V01` 数字列号后接名字。`-r 10,3` 时 `@1abc` 从 `10` 变为 `Syntax`，`@0x` 也不再指整行。表头名写 `@"1abc"`。普通 `@01`、`@001` 在两版都失败，模板另见 F05。迁 27。
 - [ ] `V02` 超过整数范围的纯整数字段。`-r 9223372036854775808` 下 `type(@1)` 从 `"float"` 变为 `Overflow`。`@0` 和保留的原字段仍能传递原文。迁 18。
@@ -67,7 +67,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 运算符和比较
 
-对照 TVA `runtime/value.rs`、`runtime/mod.rs` 与现版[运算符](../../expr/operators.md)、[值运算](../../../src/value.rs)、[精度测试](../../../tests/numeric.rs)和[非有限值测试](../../../tests/nonfinite.rs)。
+对照 TVA `runtime/value.rs`、`runtime/mod.rs` 与现版[运算符](../../language/operators.md)、[值运算](../../../src/value.rs)、[精度测试](../../../tests/numeric.rs)和[非有限值测试](../../../tests/nonfinite.rs)。
 
 - [ ] `O01` 一元正号。`+2`、`1 + + 2` 从解析失败变为 `2`、`3`。迁 26。
 - [ ] `O02` 连续加号用于数值。`1++2` 从文本 `"12"` 变为整数 `3`。`1 ++ 2 + 3` 从 `"15"` 变为 `6`。保留原分组写 `concat(1,2+3)`。迁 26。
@@ -87,7 +87,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 数值函数和聚合
 
-对照 TVA `functions/numeric.rs` 与现版[数值函数](../../expr/numbers.md#数值与缺省值)。原版没有下文标为「新增」的函数名。
+对照 TVA `functions/numeric.rs` 与现版[数值函数](../../functions/numbers.md#数值与缺省值)。原版没有下文标为「新增」的函数名。
 
 - [ ] `N01` `sqrt(-1)`、`ln(-1)`、`log10(-1)` 从类型错误变为 `NaN`。`ln(0)` 和 `log10(0)` 从类型错误变为 `-Inf`。迁 1。
 - [ ] `N02` `int`、`round`、`ceil`、`floor` 处理非有限值。`int("NaN")` 从 `0` 变为 `Domain`，`int("Inf")` 和 `int("-Inf")` 从整数上下界变为 `Overflow`。迁 1、18。
@@ -96,7 +96,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 - [ ] `N05` 超范围纯整数文本。`sqrt("9223372036854775808")` 由浮点近似值变为 `Overflow`。同类转换还用于 `abs int round ceil floor min max pow exp ln log10 sin cos tan`。需要近似值时可显式用 `float`。迁 18。
 - [ ] `N06` `min`、`max` 处理数组。`min([1,2],5)` 从 `5` 变为 `1`，`max([1],[])` 从 `null` 变为 `1`。现版展开一层并跳过空值。迁 23。
 - [ ] `N07` 极值的数组元素类型。`min(["3"],5)`、`min([[1]],5)` 原版忽略数组返回 `5`，现版报 `Type`。布尔值、日期在数组内也报错。标量数字文本仍能转换。迁 23。
-- [ ] `N08` 手册冲突。`min([x=>1,2])` 从 `null` 变为 `2`，`max` 同样跳过数组内的函数。现版[数值一节](../../expr/numbers.md#数值与缺省值)称数组中非数值非空元素报错，[匿名函数一节](../../expr/lambda.md#匿名函数值)称极值跳过函数。此处需统一口径。
+- [ ] `N08` 手册冲突。`min([x=>1,2])` 从 `null` 变为 `2`，`max` 同样跳过数组内的函数。现版[数值一节](../../functions/numbers.md#数值与缺省值)称数组中非数值非空元素报错，[匿名函数一节](../../language/lambda.md#匿名函数值)称极值跳过函数。此处需统一口径。
 - [ ] `N09` 极值的精度与类型。`min(9007199254740993,9007199254740994)` 从 `9007199254740992` 变为 `9007199254740993`。`type(min(1.0,1))` 从 `"int"` 变为 `"float"`，相等时保留首值。迁 17、18。
 - [ ] `N10` 极值中的非有限数。`min(float("NaN"),1)` 从 `1` 变为 `NaN`，`max(float("Inf"))` 从整数上界变为 `Inf`。迁 1。
 - [ ] `N11` 新增 `sum`。`sum([1,null,3])` 得 `4`，`sum([])` 得 `0`。全整数只检查最终总和，含浮点时补偿求和。迁 18、23。
@@ -107,7 +107,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 文本和隐式转换
 
-对照 TVA `functions/string.rs`、`functions/mod.rs`、`functions/list.rs` 与现版[文本处理](../../expr/text.md#文本处理)、[通用函数](../../expr/collections.md#通用函数)。TVA 的许多函数先调用 `as_string`。表格里的 `123` 会被推断为整数，因而旧调用即使只处理 TSV 也可能受以下类型限制影响。
+对照 TVA `functions/string.rs`、`functions/mod.rs`、`functions/list.rs` 与现版[文本处理](../../functions/text.md#文本处理)、[通用函数](../../functions/collections.md#通用函数)。TVA 的许多函数先调用 `as_string`。表格里的 `123` 会被推断为整数，因而旧调用即使只处理 TSV 也可能受以下类型限制影响。
 
 - [ ] `T01` `len("中文")` 从 6 字节变为 2 个 Unicode 标量。`char_len("中文")` 两版都得 2。迁 22。
 - [ ] `T02` `take`、`drop` 按字符切分文本。`take("中文",3)` 从 `"中"` 变为 `"中文"`。切进多字节字符时，如 `take("中文",1)`，从 `panic` 变为 `"中"`。迁 22。
@@ -132,7 +132,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 数组和序列
 
-对照 TVA `functions/list.rs` 与现版[数组操作](../../expr/collections.md#数组操作)、[范围生成](../../expr/collections.md#范围生成)、[数组测试](../../../tests/arrays.rs)。下标从 0 开始，切片右端不包含在结果内。
+对照 TVA `functions/list.rs` 与现版[数组操作](../../functions/collections.md#数组操作)、[范围生成](../../functions/collections.md#范围生成)、[数组测试](../../../tests/arrays.rs)。下标从 0 开始，切片右端不包含在结果内。
 
 - [ ] `A01` 新增 `item`。与 `nth` 同样支持倒数下标，但 `item([1],1)` 报 `Bounds`，`nth([1],1)` 仍给 `null`。迁 4。
 - [ ] `A02` 新增 `count`，`count([1,null])` 得 `2`。只统计数组，可继续用原有 `len`。
@@ -176,7 +176,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 格式化
 
-对照 TVA `functions/string.rs` 的 `format_template`、`format_value` 和 `runtime/mod.rs` 中的调用分派。现版见[格式化一章](../../expr/fmt.md)、[格式说明实现](../../../src/format.rs)、[命令行测试](../../../cli/tests/cli_expr_fmt.rs)。F03 至 F06 使用 `-n name,y -r 007,3`。
+对照 TVA `functions/string.rs` 的 `format_template`、`format_value` 和 `runtime/mod.rs` 中的调用分派。现版见[格式化一章](../../functions/fmt.md)、[格式说明实现](../../../src/format.rs)、[命令行测试](../../../cli/tests/cli_expr_fmt.rs)。F03 至 F06 使用 `-n name,y -r 007,3`。
 
 - [ ] `F01` 模板本身须为文本。`fmt(123)` 从 `"123"` 变为 `Type`。
 - [ ] `F02` 变量和 Lambda 参数必须带 `@`。`42 as @x; fmt("%(x)")` 从 `"42"` 变为 `Syntax`，应写 `%(@x)`。`%[x]`、`%{x}` 同理。迁 12、29。
@@ -207,7 +207,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 调用、管道和匿名函数
 
-对照 TVA `parser/builder/`、`runtime/mod.rs` 和 `functions/list.rs` 与现版[语法](../../expr/syntax.md)、[函数值测试](../../../tests/function_values.rs)、[绑定测试](../../../tests/bindings.rs)。
+对照 TVA `parser/builder/`、`runtime/mod.rs` 和 `functions/list.rs` 与现版[语法](../../language/calls.md)、[函数值测试](../../../tests/function_values.rs)、[绑定测试](../../../tests/bindings.rs)。
 
 - [ ] `S01` 裸名字提前拒绝。`foo` 从求值时报缺列变为解析时报 `Syntax`。`true or foo` 从真变为 `Syntax`。普通输入写 `@foo`。迁 20、27。
 - [ ] `S02` 未知函数和参数数量提前检查。`true or unknown()`、`true or abs()` 从真变为 `UnknownName`、`Arity`。`abs(print(1),print(2))` 从先打印两次再报错变为直接报错。迁 20、25。
@@ -238,7 +238,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 命令行入口和文件
 
-原版入口在 TVA `src/cmd_tva/{expr,extend,mutate}.rs`，共用 `src/libs/{cli,io}.rs`。现版见[命令行手册](../../CLI.md)、[参数解析](../../../cli/src/main.rs)、[表格处理](../../../cli/src/table.rs)、[文件写出](../../../cli/src/output.rs)及[集成测试](../../../cli/tests/command.rs)。
+原版入口在 TVA `src/cmd_tva/{expr,extend,mutate}.rs`，共用 `src/libs/{cli,io}.rs`。现版见[命令行手册](../../cli/README.md)、[参数解析](../../../cli/src/main.rs)、[表格处理](../../../cli/src/table.rs)、[文件写出](../../../cli/src/output.rs)及[集成测试](../../../cli/tests/command.rs)。
 
 ### 入口和选项
 
@@ -249,7 +249,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 - [ ] `H05` 新增 `-c/--check`。只解析源码和检查静态调用，不读数据、不执行 `print`、不核对列名。可用 `-E`、`-F` 或位置脚本。与数据源、表格选项、输出模式、结果文件、`--line-buffered`、帮助或版本选项组合返回 2。
 - [ ] `H06` `-E`、`-r` 后紧跟以连字符开头的值。`-E '-5 + 3'` 和 `-r -1 -E '@1'` 从用法错误变为正常求值。旧写法 `-E='-5 + 3'` 仍有效。紧随的 `--help` 也可能被当成值。
 - [ ] `H07` `-F` 脚本的首尾空白。原版先 `trim`，现在保留源码字节。文件内容为三个空格时，原来提示表达式为空，现在报 `Syntax at bytes 3..3`。
-- [ ] `H08` 标准输入别名。TVA 的数据源 `-` 和 `stdin` 都能读管道。现版只接受 `stdin`，`-` 返回 2，即使另给 `-r` 也会拒绝。[显式输入的决定](../../DESIGN.md#为什么显式指定-stdin)继续有效。
+- [ ] `H08` 标准输入别名。TVA 的数据源 `-` 和 `stdin` 都能读管道。现版只接受 `stdin`，`-` 返回 2，即使另给 `-r` 也会拒绝。[显式输入的决定](../../design/cli.md#为什么显式指定-stdin)继续有效。
 - [ ] `H09` 输出路径 `-o -`。TVA 写入名为 `-` 的文件，hxe 返回 2。写标准输出使用 `stdout` 或省略 `-o`，要写该文件可用 `./-`。
 - [ ] `H10` `-F stdin`、`-F -`。TVA 按同名普通文件读脚本，现版返回 2。即使 `-E` 已提供也检查这两个保留名。确需同名文件时写 `./stdin`、`./-`。
 - [ ] `H11` 专项帮助。`tva --help-expr`、`tva --help-headers` 由顶层命令提供，现为 `hxe --help-expr`、`hxe --help-headers`，各自独占。`-h` 看摘要，`--help` 看长示例。旧帮助的文字差异见 M03 至 M05。
@@ -296,7 +296,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 - [ ] `E03` 打印空值。`print(null)` 从 `null\nnull\n` 变为 `\nnull\n`。第一行用空文本，第二行是 CLI 写出的结果。`eprint(null)` 的第一行相应写到标准错误。迁 5、14。
 - [ ] `E04` 打印数组。`print([1,2])` 从 `[Int(1), Int(2)]\n1\t2\n` 变为 `[1,2]\n1\t2\n`。打印和最终结果的格式不同。多参数仍用空格分隔，返回末参的原值。迁 8、14。
 - [ ] `E05` 手册冲突。`hxe -E 'x=>1'` 和 `hxe -E '[x=>1]'` 在 TVA 对应命令中输出 `<lambda>`，现版返回 1，诊断为 `hxe: Type`。[CLI 手册](../../cli/output.md#输出文本和各模式)仍写 `<lambda>`。显式写 `str(x=>1)` 可以得到该文本。Rust 的 `Display` 也可以，`Value::expression_text()` 却报 `Type`。迁 9.3。
-- [ ] `E06` 手册冲突。`print(x=>1);0` 原来输出 `<lambda>\n0\n`，现在调用处报 `Type`。`print([x=>1]);0` 原来打印函数内部结构，现打印 `[<lambda>]` 再输出 0。`eprint` 同样处理。按[函数手册](../../expr/functions.md#标准环境)所说的 `str` 规则，`str(x=>1)` 成功而 `str([x=>1])` 报错，恰好相反。迁 9.3、14。
+- [ ] `E06` 手册冲突。`print(x=>1);0` 原来输出 `<lambda>\n0\n`，现在调用处报 `Type`。`print([x=>1]);0` 原来打印函数内部结构，现打印 `[<lambda>]` 再输出 0。`eprint` 同样处理。按[函数手册](../../functions/README.md#标准环境)所说的 `str` 规则，`str(x=>1)` 成功而 `str([x=>1])` 报错，恰好相反。迁 9.3、14。
 - [ ] `E07` 环境函数的可用范围。TVA 默认提供 `now env cwd version platform print eprint`。现代码只调用 `helix_expr::parse("now()")` 会得到 `UnknownName`。hxe 已注册全部七个，其他宿主可以分别开放或替换。[注册办法](../../host/functions.md#注册标准环境)。迁 14。
 - [ ] `E08` 版本号。`version()` 从 TVA 包版本改为宿主提供的版本。两个被核对的命令分别返回 `"0.3.3"` 和 `"0.0.0"`。不要用它们判断两边是否支持同一语法。迁 14。
 - [ ] `E09` 平台名。`platform()` 在 Windows、macOS、Linux 上沿用 `windows`、`macos`、`linux`。其他目标从统一的 `unknown` 改为 Rust 目标系统名，WASM 返回 `wasm`。迁 14。
@@ -306,7 +306,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ## 嵌入接口和错误
 
-对照 TVA `mod.rs`、`parser/ast.rs`、`runtime/`、`functions/mod.rs` 与现版[Rust 手册](../../HOST.md)、[库入口](../../../src/lib.rs)、[公开语法树](../../../src/ast.rs)、[函数值](../../../src/function.rs)。只使用命令的读者也会遇到 I08、I09 和 I15 至 I17。
+对照 TVA `mod.rs`、`parser/ast.rs`、`runtime/`、`functions/mod.rs` 与现版[Rust 手册](../../host/README.md)、[库入口](../../../src/lib.rs)、[公开语法树](../../../src/ast.rs)、[函数值](../../../src/function.rs)。只使用命令的读者也会遇到 I08、I09 和 I15 至 I17。
 
 - [ ] `I01` 包和入口。原先通过 `tva::libs::expr` 调用 `eval_expr`、`eval_expr_cached`、`eval_expr_cached_resolved`。现单独依赖 `helix-expr`，单行用 `helix_expr::eval_row`，重复求值保留 `Program`。原来传 `&[String]` 的字段和表头改用 `&[&str]`。
 - [ ] `I02` 解析。Pest 生成的解析器和构树代码改为 Chumsky 分词和按优先级解析。原 `parser::parse` 的检查和执行用途分开。`ast::parse("unknown()")` 可生成独立语法树，`parse("unknown()")` 报 `UnknownName`。后者的 `Expression` 和绑定后的 `Program` 借用源码。
@@ -334,13 +334,13 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ### 入口、帮助和教程数据
 
-- [ ] `M01` 章节。原书英文 `expr.md`、七个主题和 `help/expr.md` 在 HelixExpr 曾以 `reference/tva/` 合集展示。附录另收 `tva --help-expr` 的输出和一段历史基准。现为中文[总览](../../LANGUAGE.md)、七个同名主题和 [CLI](../../CLI.md)。快速帮助、性能记录分别归入速查和历史实验。原总览 `expr.md` 的 Documentation Index 漏列 `fmt`，现版为它提供独立入口。出处和 MIT 许可见 [TVA 对照记录](README.md#文档来源与章节对照)。
-- [ ] `M02` 总览。保留算术、大写、逐项平方三例，开头增加区间坐标差值。原书九行命令比较表拆成[五种输出模式](../../CLI.md#输出模式)与[项目分工](../../CLI.md#什么时候用哪个工具)。原生 `filter`、`select`、`join` 仍归 TVA，表达式选列用数组。
+- [ ] `M01` 章节。原书英文 `expr.md`、七个主题和 `help/expr.md` 在 HelixExpr 曾以 `reference/tva/` 合集展示。附录另收 `tva --help-expr` 的输出和一段历史基准。现为中文[总览](../../language/README.md)、七个同名主题和 [CLI](../../cli/README.md)。快速帮助、性能记录分别归入速查和历史实验。原总览 `expr.md` 的 Documentation Index 漏列 `fmt`，现版为它提供独立入口。出处和 MIT 许可见 [TVA 对照记录](README.md#文档来源与章节对照)。
+- [ ] `M02` 总览。保留算术、大写、逐项平方三例，开头增加区间坐标差值。原书九行命令比较表拆成[五种输出模式](../../cli/options.md#输出模式)与[项目分工](../../design/cli.md#什么时候用哪个工具)。原生 `filter`、`select`、`join` 仍归 TVA，表达式选列用数组。
 - [ ] `M03` 原书误记。`help/expr.md` 把追加模式列为 `add`，两版都拒绝 `-m add`。原例实际使用 `-m extend`，两版也都接受 `-m a`。现版另有 `-a`。
 - [ ] `M04` 原书误记。`tva --help-expr` 说普通 `@var_name` 跨行保持，还列出内置 `@__row`。普通绑定两版均只在当前行生效。旧 `@__row` 作为未定义全局名取到 `null`，现版报 `UnknownName`。整行用 `@0`。跨行初值的实际变化见 V05 至 V08。
 - [ ] `M05` 原书误记。旧 `tva expr --help` 的位置参数标注默认读 stdin，同页详细说明却要求显式给出。两版在没给数据源时都只求值一次，连上管道也一样。现版[用空管道和两行输入对照](../../cli/input.md#命令参数与输入)。别名 `-` 的变化见 H08 至 H10。
 - [ ] `M06` 十条短命令。原 `help/expr.md` 用假定存在的 `data.tsv` 演示算术、总价、标题、管道、条件、追加、替换、过滤、跳空和内联行。现版按用途分到 CLI、函数和语法三处，没有原样保留这张十项列表。十条命令在提供相同表头后两版结果一致。
-- [ ] `M07` 使用场景。新增[从 Perl 单行命令出发](../../CLI.md#从-perl-单行命令出发)，比较 `perl -nla -F'\t'` 的字段数组、行尾处理和 hxe 的列号、空字段、数组输出。另补脚本文件、静态检查、失败后已有输出和退出码。见 H03 至 H12、H21 至 H33。
+- [ ] `M07` 使用场景。新增[从 Perl 单行命令出发](../../design/cli.md#从-perl-单行命令出发)，比较 `perl -nla -F'\t'` 的字段数组、行尾处理和 hxe 的列号、空字段、数组输出。另补脚本文件、静态检查、失败后已有输出和退出码。见 H03 至 H12、H21 至 H33。
 - [ ] `M08` 数据文件。同名 `docs/data/diamonds.tsv` 在 TVA 为 53,940 行数据、10 列。现版[三行教学数据](../../data/diamonds.tsv)只含 `carat cut price`，数值另选。原书的 `| tva slice -r 5` 去掉，现列出完整结果。复现原书或性能数字不能替换输入文件。
 - [ ] `M09` 求值与追加。原书 eval 只算 `@price / @carat`，现版同时返回切工和名为 `unit` 的单价。原书追加的 `carat_rounded` 直接取 `@carat`，并未取整。现版 `round(@carat) as @rounded` 将 1.5 变成 2，列名也随之改变。替换价格仍按单价计算。
 - [ ] `M10` 过滤与跳空。保留 `carat > 1`、切工为 Premium、价格低于 3000 三个条件。原来只演示返回 `@0`，现在还演示只返回 `@price`，显示两种结果表头。简单条件 `@price > 10000` 没有作为单独一题保留。原生过滤的速度说明见 P08。
@@ -352,7 +352,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 - [ ] `M13` 原书误记。引号表称同种定界符可用反斜杠转义。`"say \"hello\""`、`'it\'s ok'` 作为表达式直接传入时两版均解析失败。现版建议换外层引号或用 `q(...)`。`q` 的未知转义另见 L05。
 - [ ] `M14` 原书误记。`literals.md` 比较两种引号的钻石示例使用 `-H -s`。旧命令不识别 `-s`。现版会成功写出每行布尔值，包括 `false`。保留 Premium 原行应用 `-Hf`。见 H02。
 - [ ] `M15` 原书误记。`variables.md` 说列引用默认是原始字符串，算术解析失败返回 `null`。两版 `-r 007 -E 'type(@1)'` 都输出 `int`，非数字文本参加算术会报错。现版区分原字段、整行和推断后的值。超范围字段与模板例外见 V02、F04。
-- [ ] `M16` 拆分姓名。旧例 `John Smith` 用 `split(" ")` 管道，再以 `++` 连接。旧程序缺少 `split` 参数，现版能拆分却在文本加法处报错。新版[绑定示例](../../expr/variables.md#绑定与分号)改用 `John_Smith`、`split("_")` 和 `concat`，得到 `John.Smith`。见 S06、O03。
+- [ ] `M16` 拆分姓名。旧例 `John Smith` 用 `split(" ")` 管道，再以 `++` 连接。旧程序缺少 `split` 参数，现版能拆分却在文本加法处报错。新版[绑定示例](../../language/variables.md#绑定与分号)改用 `John_Smith`、`split("_")` 和 `concat`，得到 `John.Smith`。见 S06、O03。
 - [ ] `M17` 原书误记。`variables.md` 的重新绑定、名字查找、参数遮蔽和闭包四例在表达式里使用 `#` 行内注释，两个版本都失败。新例移出说明，脚本注释用 `//`。Shell 自己的 `#` 注释不受影响。
 - [ ] `M18` 原书误记。去掉注释后，`10 as @x; map([1,2,3],x=>x+@x)` 在 TVA 得 `[2,4,6]`，原书写 `[11,12,13]`。现版改用输入 100，先绑定 `@base`，再以 `@x + @base` 得 `[101,102,103]`。原写法中的裸参数另见 S11。
 - [ ] `M19` 跨文件。原书只写同一文件内保持状态。TVA 实际在整条命令中共享累计值，换文件仍然保留。新手册写明这一点，并指出 `@__file` 按记录重复追加。原例的 `++` 改用 `concat`。见 V05 至 V10。
@@ -362,7 +362,7 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 
 ### 函数、格式化和语法
 
-- [ ] `M23` 函数目录。原版注册的 81 个函数名全部能在 hxe 使用。现版[签名表](../../expr/functions.md)共 91 个，增加 `sum mean is_finite is_inf is_nan sin_deg sin_rad str item count`。其中 84 个由核心提供，七个由标准环境提供。原来的 IO 和 Meta 两组重新分成标准环境和类型判断，`now` 移到标准环境。名称相同的函数也有参数和结果变化，见 N、T、A、D、F、S、E 各节。
+- [ ] `M23` 函数目录。原版注册的 81 个函数名全部能在 hxe 使用。现版[签名表](../../functions/README.md)共 91 个，增加 `sum mean is_finite is_inf is_nan sin_deg sin_rad str item count`。其中 84 个由核心提供，七个由标准环境提供。原来的 IO 和 Meta 两组重新分成标准环境和类型判断，`now` 移到标准环境。名称相同的函数也有参数和结果变化，见 N、T、A、D、F、S、E 各节。
 - [ ] `M24` 原书误记。`functions.md` 把 `if` 的第三参标为可选。两版 `if(false,1)` 都报参数数量错误。现版明确三参，未选分支从求值改为跳过，见 S03。
 - [ ] `M25` 缺省值。原书只举空值和空串。两版 `default(0,9)`、`default(false,9)`、`default([],9)` 也都返回 9，文本 `"0"` 会保留。现版补明两个实参都求值，和 `if` 分开。
 - [ ] `M26` 类型名。原书 `type` 返回类型表少列 `"datetime"` 和 `"lambda"`，后文示例却已用到 `lambda`。现版列出两者，另加新类型 `"record"`。网页的 `Text` 对应表达式的 `"string"`。
@@ -374,17 +374,17 @@ L10 涉及的记录字面量、字段访问及类型已改用[关联列表](../.
 - [ ] `M32` 管道与函数。旧总览说默认传首参，旧语法章另教多参数用 `_`。现版统一解释默认传参、重复占位、嵌套管道和函数值的调用。将原 `-r "1|2|3|4|5"` 改为源码内的文本常量，仍得到 `"2-4-6-8-10"`。见 S06 至 S11。
 - [ ] `M33` 参数作用域。旧章只讲匿名函数作为回调和遮蔽外层名字。现版增加直接调用、闭包返回、捕获外部输入和跨行保存，说明分支内局部名字的可见范围。见 S04、S05、S12 至 S26。
 - [ ] `M34` 原书误记。`syntax.md` 说末项 `print` 的返回值不会再次显示。两版 `print(42)` 在默认模式都输出两行 42。原例 `@price | print("price:", _)` 注释为 `10 price:`，两边实际均为 `price: 10`。新手册同时给出打印行和最终结果。
-- [ ] `M35` 数值示例的显示精度。`variables.md` 第 52、179 行及 `syntax.md` 第 176、183 行的结果注释写成了 55、220 或 110。两版原命令分别出现 `55.00000000000001`、`220.00000000000003` 和 `110.00000000000001`。现版[税额例子](../../expr/variables.md#列引用)给出实际输出，另用 `fmt` 显示 `55.00`。
+- [ ] `M35` 数值示例的显示精度。`variables.md` 第 52、179 行及 `syntax.md` 第 176、183 行的结果注释写成了 55、220 或 110。两版原命令分别出现 `55.00000000000001`、`220.00000000000003` 和 `110.00000000000001`。现版[税额例子](../../language/variables.md#列引用)给出实际输出，另用 `fmt` 显示 `55.00`。
 - [ ] `M36` 输出和错误表。原书多用方括号表示数组值，现版明确区分网页的数组、终端多列和嵌套值。原错误表将 `10 / 0` 列作中止条件，现按解析、调用检查、绑定、求值分别列例，并将算术异常单列。见 O04、O05、E02、I15 至 I17。
 
 ### 网页和查阅方式
 
 - [ ] `M37` 在线章节。原网页可单独检索 TVA 的英文快照。现在展示总览、七章和 CLI 的现版正文，`#manual` 为手册入口，旧 `#tva` 也进入手册。旧英文全文不再打包，查原句须看上述固定版本。见[页面实现](../../../site/library.mjs)。
-- [ ] `M38` 例子与速查。原书的 Shell 命令和网页的可执行程序计数不同。现版继续提供 [45 个完整例子](../../EXAMPLES.md)和 [191 条速查](../../QUICK.md)，合计 236 个。九题的源码归入 Rosetta 章，沿用既有网页标识。这 236 个来自 HelixExpr 的示例库，不能用来推算原书 348 条命令中删了多少。
+- [ ] `M38` 例子与速查。原书的 Shell 命令和网页的可执行程序计数不同。现版继续提供 [45 个完整例子](../../examples/README.md)和 [191 条速查](../../examples/quick.md)，合计 236 个。九题的源码归入 Rosetta 章，沿用既有网页标识。这 236 个来自 HelixExpr 的示例库，不能用来推算原书 348 条命令中删了多少。
 
 ## 九道程序题
 
-[现版九题及源码](../../expr/rosetta.md)和 TVA `docs/expr/rosetta.md` 顺序相同。下列行号是旧命令起始行。比较的是分别运行两版教材的程序。把旧程序原封不动传给 hxe 的结果另列在[原书命令对照](results.md#原书命令对照)。
+[现版九题及源码](../../examples/rosetta.md)和 TVA `docs/expr/rosetta.md` 顺序相同。下列行号是旧命令起始行。比较的是分别运行两版教材的程序。把旧程序原封不动传给 hxe 的结果另列在[原书命令对照](results.md#原书命令对照)。
 
 - [ ] `R01` Hello World（13）。命令行示例改成可独立保存的源码，`Hello world!\n` 的输出字节相同。
 - [ ] `R02` 99 Bottles（34）。旧版用 `++` 给每节加结尾换行，再用一个换行拼接。现版用 `concat`，节间放两个换行。倒数 99 到 1 及复数写法不变。终端输出从 11,456 字节变为 11,455 字节，仅末尾少一个 LF。

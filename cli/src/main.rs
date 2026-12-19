@@ -25,7 +25,7 @@ Functions: if(@1 > 0, @1, 0), map([1,2], x => @x * 2)
 Pipeline: @1 | upper()
 Environment: version(), platform(), now(), cwd(), env("HOME")
 Output: print(@1), eprint(@1)
-Only run trusted scripts. See docs/LANGUAGE.md for the full language."#;
+Only run trusted scripts. See docs/language/README.md for the full language."#;
 fn diagnostic(error: Error) -> String {
     format!(
         "{:?} at bytes {}..{}",

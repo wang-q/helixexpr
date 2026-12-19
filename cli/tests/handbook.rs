@@ -7,28 +7,32 @@ use test_case::test_case;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 
-#[test_case("LANGUAGE")]
 #[test_case("MIGRATION")]
-#[test_case("EXAMPLES")]
-#[test_case("COMPARISON")]
 #[test_case("TROUBLESHOOTING")]
-#[test_case("CLI")]
+#[test_case("language/README")]
+#[test_case("language/evaluation")]
+#[test_case("language/values")]
+#[test_case("language/variables")]
+#[test_case("language/operators")]
+#[test_case("language/calls")]
+#[test_case("language/lambda")]
+#[test_case("language/associations")]
+#[test_case("functions/numbers")]
+#[test_case("functions/text")]
+#[test_case("functions/regex")]
+#[test_case("functions/datetime")]
+#[test_case("functions/collections")]
+#[test_case("functions/higher-order")]
+#[test_case("functions/fmt")]
+#[test_case("functions/environment")]
+#[test_case("examples/playground")]
+#[test_case("examples/grouping")]
+#[test_case("examples/rosetta")]
+#[test_case("cli/README")]
 #[test_case("cli/recipes")]
 #[test_case("cli/input")]
 #[test_case("cli/output")]
-#[test_case("expr/literals")]
-#[test_case("expr/variables")]
-#[test_case("expr/operators")]
-#[test_case("expr/functions")]
-#[test_case("expr/numbers")]
-#[test_case("expr/text")]
-#[test_case("expr/datetime")]
-#[test_case("expr/collections")]
-#[test_case("expr/higher-order")]
-#[test_case("expr/lambda")]
-#[test_case("expr/fmt")]
-#[test_case("expr/syntax")]
-#[test_case("expr/rosetta")]
+#[test_case("design/comparison")]
 fn transcripts(page: &str) {
     let book = std::fs::read_to_string(Path::new(ROOT).join(format!("docs/{page}.md")))
         .unwrap();
@@ -71,7 +75,7 @@ fn transcripts(page: &str) {
 
 #[test]
 fn fizzbuzz_chapter_writes_one_value_per_line() {
-    let chapter = include_str!("../../docs/expr/rosetta.md");
+    let chapter = include_str!("../../docs/examples/rosetta.md");
     let (_, task) = chapter.split_once("### [FizzBuzz]").unwrap();
     let (_, code) = task.split_once("```helixexpr\n").unwrap();
     let (source, _) = code.split_once("\n```").unwrap();
@@ -107,7 +111,7 @@ fn cli_option_index_matches_help() {
         })
         .map(|word| word.trim_end_matches(','))
         .collect::<BTreeSet<_>>();
-    let index = include_str!("../../docs/CLI.md")
+    let index = include_str!("../../docs/cli/options.md")
         .split_once("\n## 按参数查用法\n")
         .expect("missing CLI option index")
         .1
@@ -125,7 +129,7 @@ fn cli_option_index_matches_help() {
 
 #[test]
 fn function_signatures_match_the_registry() {
-    let index = include_str!("../../docs/expr/functions.md");
+    let index = include_str!("../../docs/functions/README.md");
     let mut names = BTreeSet::new();
     let mut environment = 0;
     for section in index.split("\n## ").skip(1) {

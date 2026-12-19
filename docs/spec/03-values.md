@@ -1,6 +1,6 @@
 # 03 值与类型
 
-[规范目录](../SPEC.md) · [上一章 文法](02-grammar.md) · [下一章 名称与绑定](04-bindings.md)
+[规范目录](README.md) · [上一章 文法](02-grammar.md) · [下一章 名称与绑定](04-bindings.md)
 
 ## 值的集合
 

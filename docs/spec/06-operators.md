@@ -1,6 +1,6 @@
 # 06 运算符
 
-[规范目录](../SPEC.md) · [上一章 求值](05-evaluation.md) · [下一章 函数](07-functions.md)
+[规范目录](README.md) · [上一章 求值](05-evaluation.md) · [下一章 函数](07-functions.md)
 
 分组与结合方向由[文法](02-grammar.md#分组规则)决定。以下规则应用于已求出的值。
 数值只包括 `int` 和 `float`。表中没有规定的操作数组合报 `Type`，不把布尔、空值或数字文本自动转为数。

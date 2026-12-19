@@ -5,14 +5,14 @@
 ## 读懂错误位置
 
 在[浏览器](https://wang-q.github.io/helixexpr/)输入 `"中文" + 1`，运行后点击结果区的行列号。选中的是第 6 列的 `+`。
-在[终端](CLI.md#运行第一条命令)运行同一条表达式，会看到 `hxe: Type at bytes 9..10`。
+在[终端](cli/README.md#运行第一条命令)运行同一条表达式，会看到 `hxe: Type at bytes 9..10`。
 
 ```sh
 hxe -E '"中文" + 1'
 ```
 
 两个汉字各占 3 个 UTF-8 字节，加上两个双引号和一个空格，`+` 前面共有 9 个字节。
-`9..10` 从 0 开始计，不包括末端。Rust 中可以[直接用这个范围截取原文](HOST.md#定位输入错误)。
+`9..10` 从 0 开始计，不包括末端。Rust 中可以[直接用这个范围截取原文](host/README.md#定位输入错误)。
 
 `Type` 表示这次加法收到了不合用的类型。如果想得到标签，改用 `concat`。如果想计算字数再加一，先取长度。
 
@@ -29,15 +29,15 @@ $ hxe -E 'len("中文") + 1'
 
 | 报错 | 先检查什么 | 可以怎样改 |
 | --- | --- | --- |
-| `Syntax` | `@01`、`1 +` 或末尾多了分号 | 列号写 `@1`，列名为 01 时写 `@"01"`。补齐[表达式](expr/syntax.md#多步计算和注释) |
-| `UnknownName` | `unknown()`、缺少列名或读不到变量 | 查[函数名](expr/functions.md)和[作用域](expr/variables.md#名字和作用域)。Rust 默认没有[标准环境](host/functions.md#注册标准环境) |
-| `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](expr/variables.md#跨行变量)保存计数 |
-| `Arity` | `substr("a")` 少了起点，或管道已传入一个参数 | 按[签名](expr/functions.md#内置函数)核对个数，计入[管道传值](expr/syntax.md#管道调用) |
-| `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](expr/collections.md#取值和组合) |
-| `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](expr/literals.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](expr/collections.md#concat) |
-| `Domain` | `range(0,3,0)` 的步长为零，或日期与格式不符 | 改用[非零步长](expr/collections.md#范围生成)，核对[时间格式](expr/datetime.md#从文本读出时刻) |
-| `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](expr/numbers.md#int-和-float)，编号可从[原行](cli/recipes.md#保留编号开头的零)取回 |
-| `Limit` | 表达式嵌套过深、生成的数组过长或保留了太多状态 | 缩小输入，再查[深度和容量](spec/09-limits.md)。连续加法可以改用 [sum](expr/syntax.md#表达式元素与求值) |
+| `Syntax` | `@01`、`1 +` 或末尾多了分号 | 列号写 `@1`，列名为 01 时写 `@"01"`。补齐[表达式](language/calls.md#多步计算和注释) |
+| `UnknownName` | `unknown()`、缺少列名或读不到变量 | 查[函数名](functions/README.md)和[作用域](language/variables.md#名字和作用域)。Rust 默认没有[标准环境](host/functions.md#注册标准环境) |
+| `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](language/variables.md#跨行变量)保存计数 |
+| `Arity` | `substr("a")` 少了起点，或管道已传入一个参数 | 按[签名](functions/README.md#内置函数)核对个数，计入[管道传值](language/calls.md#管道调用) |
+| `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](functions/collections.md#取值和组合) |
+| `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](language/values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](functions/collections.md#concat) |
+| `Domain` | `range(0,3,0)` 的步长为零，或日期与格式不符 | 改用[非零步长](functions/collections.md#范围生成)，核对[时间格式](functions/datetime.md#从文本读出时刻) |
+| `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](functions/numbers.md#int-和-float)，编号可从[原行](cli/recipes.md#保留编号开头的零)取回 |
+| `Limit` | 表达式嵌套过深、生成的数组过长或保留了太多状态 | 缩小输入，再查[深度和容量](spec/09-limits.md)。连续加法可以改用 [sum](language/calls.md#表达式元素与求值) |
 | `Io` | `print` 或 `eprint` 的输出通道写入失败 | 检查接收端，再确认[结果文件和退出码](cli/output.md#结果文件和退出码) |
 
 ## 找到管道中出错的一步
@@ -89,16 +89,16 @@ int	20
 string	null
 ```
 
-`is_numeric` 也接受 `NaN` 和无穷。只允许有限数时改用 [`is_finite`](expr/operators.md#非有限浮点数)。
+`is_numeric` 也接受 `NaN` 和无穷。只允许有限数时改用 [`is_finite`](language/operators.md#非有限浮点数)。
 命令提前停止后，检查[退出码和已写出的内容](cli/output.md#结果文件和退出码)。
 
 ## 能运行但结果不对
 
 - `001` 变成了 `1`。按列读取会推断类型，用[原始字段](cli/recipes.md#保留编号开头的零)保留前导零。
 - 用 `default` 补缺失值时，零也被替换了。改用 [is_null 和 if](cli/recipes.md#只填空字段保留零)。
-- 除以零没有报错。`10 / 0` 得到 `Inf`，`0 / 0` 得到 `NaN`。只接受有限数时用 [is_finite](expr/operators.md#非有限浮点数)。
-- 多了一层数组。要把每次映射得到的数组合成一层，用 [flat_map](expr/higher-order.md#flat_map)。要把数组写入 TSV 的一列，先[转成文本](cli/output.md#输出文本和各模式)。
-- 把网页示例粘到 hxe 以后读不到 `@value`。用 [`-r` 提供记录](LANGUAGE.md#每次只读一个位置)，[`// rows:`](EXAMPLES.md#模拟逐行输入) 在 hxe 中只起注释作用。
+- 除以零没有报错。`10 / 0` 得到 `Inf`，`0 / 0` 得到 `NaN`。只接受有限数时用 [is_finite](language/operators.md#非有限浮点数)。
+- 多了一层数组。要把每次映射得到的数组合成一层，用 [flat_map](functions/higher-order.md#flat_map)。要把数组写入 TSV 的一列，先[转成文本](cli/output.md#输出文本和各模式)。
+- 把网页示例粘到 hxe 以后读不到 `@value`。用 [`-r` 提供记录](language/README.md#每次只读一个位置)，[`// rows:`](examples/playground.md#模拟逐行输入) 在 hxe 中只起注释作用。
 - 管道传了两行却只执行一次。在命令末尾[显式指定 stdin](cli/input.md#命令参数与输入)。
 - 输出里看不到第二行，累计却包含了它。对照[两种累计写法](cli/recipes.md#只累计达标行)，检查条件放在什么位置。
 - 之前能用的脚本算出了不同的结果。先对照[迁移指南](MIGRATION.md#改写表达式)检查连续加号、管道和参数引用。

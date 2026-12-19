@@ -1,0 +1,67 @@
+# 正则匹配、提取和替换
+
+[函数索引](README.md) · [文本处理](text.md) · [捕获组和空结果](#捕获组和空结果) · [替换模板](#替换模板)
+
+只判断有没有匹配用 `regex_match`，要取出匹配的那段文本用 `regex_extract`，要改写全部匹配项用 `regex_replace`。
+三者的模式都是文本。下例用 `[.]` 匹配文件扩展名前的点。
+
+## 正则表达式
+
+要保留编号前面的零，提取捕获组的文本。三个文件名分别得到 `"003"`、`null` 和 `"012"`。[试算](https://wang-q.github.io/helixexpr/#sample-ids)
+
+```helixexpr
+["sample-003.tsv", "readme", "sample-012.tsv"] |
+map(path => regex_extract(@path, "^sample-([0-9]+)[.]tsv$", 1))
+```
+
+三个正则函数都使用 Rust 的 `regex` 语法。只查找或替换固定文本时，也可以直接用 [contains 和 replace](text.md#starts_withends_with-和-replace)。
+
+| 目的 | 表达式 | 结果 |
+| --- | --- | --- |
+| 判断是否匹配 | `regex_match("id42","^id[0-9]+$")` | `true` |
+| 取首次匹配的全文 | `regex_extract("id42","id([0-9]+)")` | `"id42"` |
+| 只取第一个捕获组 | `regex_extract("id42","id([0-9]+)",1)` | `"42"` |
+| [替换全部匹配](#替换模板) | `regex_replace("id42","([0-9]+)","<$1>")` | `"id<42>"` |
+
+```console
+$ hxe -E '[regex_match("id42","^id[0-9]+$"),regex_extract("id42","id([0-9]+)",1),regex_replace("r12","([0-9]+)","<$1>")]'
+true	42	r<12>
+```
+
+### 如何写出反斜杠
+
+模式 `\d+` 匹配连续的十进制数字。用 [q 文本](../language/values.md#文本和转义)可以直接保留反斜杠。若还需要捕获组，可以用双引号包围模式，在文本中写 `\\` 得到一个反斜杠。
+
+```console
+$ hxe -E '[regex_extract("id42",q(\d+)),regex_extract("id42","id(\\d+)",1)]'
+42	42
+```
+
+## 捕获组和空结果
+
+省略组号或传入 0 时取首次匹配的全文。同一位置优先采用第一个匹配的分支，`regex_extract("abc","a|ab")` 得 `"a"`。
+组号接受整数或浮点数，浮点数按最近整数取整，正好居中时远离零。取整后为负报 `Bounds`。
+
+未匹配、分组未参与匹配或组号超出范围时返回 `null`。分组参与了匹配却没有消耗字符时，结果是空文本。
+下面两个模式都匹配 `"b"`。第一个模式让组内的 `a` 重复零次，第二个模式允许跳过整组。用 `str` 可以看清区别。
+
+```console
+$ hxe -E '[regex_extract("b","(a*)b",1),regex_extract("b","(a)?b",1)] | str()'
+["",null]
+```
+
+无效模式报 `Domain`，例如正则不支持环视，`regex_match("a","(?=a)")` 会报错。
+编译或展开超过限制报 `Limit`。字面模式在第一次执行到调用处时编译，后续各行复用。
+
+## 替换模板
+
+`regex_replace` 替换全部匹配。模板中的 `$1` 和 `$name` 指捕获组，`$$` 输出一个美元符号。
+未加花括号时，组名会连续读取字母、数字和下划线。不存在或未参与匹配的组替换为空文本。
+
+```console
+$ hxe -E '[regex_replace("ab","(a)","${1}x"),regex_replace("ab","(a)","$1x")]'
+axb	b
+```
+
+第一项在第 1 组后追加 `x`，第二项查找名为 `1x` 的组。空模式在每个 Unicode 标量之间和两端匹配，
+`regex_replace("中🙂","","-")` 得 `"-中-🙂-"`。

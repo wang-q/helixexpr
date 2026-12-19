@@ -1,6 +1,6 @@
 # 字面量与类型
 
-[语言入门](../LANGUAGE.md) · [列引用和变量](variables.md) · [函数索引](functions.md) · [单行速查](../QUICK.md#值和类型)
+[语言入门](README.md) · [列引用和变量](variables.md) · [函数索引](../functions/README.md) · [单行速查](../examples/quick.md#值和类型)
 
 ## 字面量写法
 
@@ -20,13 +20,13 @@
 | 数组 | `[1, "a", null]`、`[]` | `"list"` |
 | 匿名函数 | `x => @x + 1`、`(x,y) => @x + @y` | `"lambda"` |
 
-[日期时间](datetime.md)通过 `strptime`、`now` 或宿主输入获得。`type(now())` 返回 `"datetime"`。引号内的日期仍是文本。
+[日期时间](../functions/datetime.md)通过 `strptime`、`now` 或宿主输入获得。`type(now())` 返回 `"datetime"`。引号内的日期仍是文本。
 
 ## 类型判断
 
 查看具体类型时用 `type`，返回值见[上表](#字面量写法)。只想判断是否属于某个类型时，可用
 `is_null`、`is_bool`、`is_int`、`is_float`、`is_string` 和 `is_list`。这六个函数遇到匿名函数都返回 `false`，不执行函数体。
-要检查一个值是不是函数，可以写 `type(@x) == "lambda"`。[is_empty](collections.md#lenis_empty-和-contains) 检查内容是否为空，传入函数值会报 `Type`。
+要检查一个值是不是函数，可以写 `type(@x) == "lambda"`。[is_empty](../functions/collections.md#lenis_empty-和-contains) 检查内容是否为空，传入函数值会报 `Type`。
 
 `is_finite`、`is_inf`、`is_nan` 分别检查有限数、无穷和 NaN。对非数值输入都返回 `false`，详见[非有限浮点数](operators.md#非有限浮点数)。
 `is_numeric` 只对整数和浮点数返回 `true`。例如 `filter([1,"001",2.5,null],x=>is_numeric(@x))`
@@ -39,7 +39,7 @@ datetime	lambda	false	true	false	true	true
 
 ## 类型转换
 
-`int` 将数值向零截断，`float` 转成双精度浮点数，`str` 将值写成文本。算术中的整数和浮点数可混算，数字文本先显式转换。`int("bad")` 报 `Type`，`int(null)` 仍得 `null`。取整和精度见[数值转换](numbers.md#int-和-float)，可接受的数字文本见[输入和数值转换](../spec/03-values.md#输入和数值转换)。
+`int` 将数值向零截断，`float` 转成双精度浮点数，`str` 将值写成文本。算术中的整数和浮点数可混算，数字文本先显式转换。`int("bad")` 报 `Type`，`int(null)` 仍得 `null`。取整和精度见[数值转换](../functions/numbers.md#int-和-float)，可接受的数字文本见[输入和数值转换](../spec/03-values.md#输入和数值转换)。
 
 ```console
 $ hxe -E '[int("-3.8"),float("1.25"),type(1+2.5)]'
@@ -56,7 +56,7 @@ null	string	string
 ["", [], null]
 ```
 
-hxe 把空字段读为 `null`。从文件读到四个字母 `null` 时，字段的值是文本 `"null"`。直接在表达式里写 `null` 才表示空值。`type(null)` 返回的也是文本，命令行打印文本时不加引号。
+hxe 在[准备字段](evaluation.md#字段什么时候变成值)时把空字段读为 `null`。从文件读到四个字母 `null` 时，字段的值是文本 `"null"`。直接在表达式里写 `null` 才表示空值。`type(null)` 返回的也是文本，命令行打印文本时不加引号。
 
 | 写法 | 空字段 | 非空字段 `abc` |
 | --- | --- | --- |
@@ -104,25 +104,8 @@ $ hxe -E '[1,2,3] | filter(x => @x > 1) | map(x => @x * 2) | join("-")'
 4-6
 ```
 
-要把一行数据放在一起，可以把每个字段写成 `[键,值]`，再把这些数组按原序放进一个数组，称为关联列表。
-`[]` 表示没有字段。键写成文本，值可以是空串、`null`、另一个数组或函数。
-
-一条订单的单价是 100、数量是 2。读出这两个键的值，乘积是 200。[试算](https://wang-q.github.io/helixexpr/#order)
-
-```helixexpr
-[["price",100], ["qty",2]] as @row;
-@row:price * @row:qty
-```
-
-输入已经按表头绑定时，仍可直接用 `@id` 取列。
-
-```console
-$ hxe -E '[["id","001"],["unit price",3]] as @r; [type(@r),@r:id,@r:"unit price"]'
-list	001	3
-```
-
-冒号后是固定键，带空格、以数字开头或与保留字同名的键要加引号。按键读取第一个匹配的值。
-缺键和键对应的值为 `null` 时都会读到 `null`。要区分两者或使用计算得出的键，见[关联列表](collections.md#关联列表)。
+把数组的每一项写成 `[键,值]`，就可以[按字段名取值](associations.md#按固定键读取字段)。例如 `[["x",3]]:x` 得 3。
+需要按下标操作数组时，查[取值和组合](../functions/collections.md#取值和组合)。
 
 ## 整数和浮点数
 

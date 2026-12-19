@@ -1,6 +1,6 @@
 # 匿名函数与闭包
 
-[语言入门](../LANGUAGE.md) · [函数调用](syntax.md) · [高阶函数](higher-order.md) · [跨行保存闭包](#跨行保存闭包)
+[语言入门](README.md) · [函数调用](calls.md) · [匿名函数速查](../examples/quick.md#调用匿名函数) · [高阶函数](../functions/higher-order.md) · [跨行保存闭包](#跨行保存闭包)
 
 ## Lambda 参数
 
@@ -19,8 +19,7 @@
 `@f(3)` 调用变量绑定的匿名函数，`map([1,2],@f)` 传递它。`3 | @f()` 等价于 `@f(3)`。
 `f(3)`、`3 | f()` 和方法调用只查宿主及内置函数。找不到名字报 `UnknownName`，调用普通数值报 `Type`。
 调用时实参数量须和定义一致。`map` 等逐元素调用要求一个参数，`reduce` 要求两个。
-参数只在函数体内生效。函数体、`if` 两个分支、`and` 和 `or` 右侧各自引入的名字都留在本地。
-普通函数的实参和数组元素从左到右求值，前一项的绑定可供后一项读取。
+参数只在函数体内生效。与外层变量同名时，函数体优先读取参数，见[名字查找与函数参数](variables.md#名字查找与函数参数)。
 
 ```console
 $ hxe -E '(x => @x * 2) as @double; [@double(3),3 | @double()]'
@@ -51,7 +50,7 @@ map([10,20], a => (x => @x + @a)) as @fs;
 `type(@f)` 得字符串 `"lambda"`，直接显示为 `<lambda>`，`str(@f)` 得字符串 `"<lambda>"`。
 隐式文本转换、数值转换、相等和大小比较均报 `Type`。数组可以保存函数。
 `sort`、`unique` 和 `contains` 遇到含函数的元素时报 `Type`。可用 `sort_by` 提取可比较的键，
-例如 `sort_by(@rows,r=>@r:score)`。`min` 和 `max` 跳过单独传入的函数和一维数组内的函数。`sum` 和 `mean` 遇到函数元素报 `Type`，见[数值聚合](numbers.md#min-和-max)。
+例如 `sort_by(@rows,r=>@r:score)`。`min` 和 `max` 跳过单独传入的函数和一维数组内的函数。`sum` 和 `mean` 遇到函数元素报 `Type`，见[数值聚合](../functions/numbers.md#min-和-max)。
 
 类型检查、读取和显示函数值都不会执行函数体。`str` 和 `print` 在集合内也将函数写成 `<lambda>`。
 
@@ -114,7 +113,7 @@ $ hxe -E '((self,n) => if(@n == 0, 1, @n * @self(@self, @n - 1))) as @fact; @fac
 `@fact(@fact, 5)` 中，第一个 `@fact` 是要调用的函数，第二个传给形参 `self`。`self` 是普通参数名，可以换成别的名字。
 每次递归调用都把同一个函数传下去，把 `n` 减一。当 `n` 为 0 时，内置 `if` 返回 1，跳过递归调用。
 
-在不设资源上限的计算模型中，HelixExpr [图灵完备](../DESIGN.md#计算能力与终止性)，表达式可能一直递归下去。
+在不设资源上限的计算模型中，HelixExpr [图灵完备](../design/README.md#计算能力与终止性)，表达式可能一直递归下去。
 实际求值时，即使有退出条件，也可能先超过[深度或工作量限制](../spec/09-limits.md)，报 `Limit`。
 
 先从 5 倒数到 0，再把起始值换成 100。第二次计算会触及[递归深度限制](../spec/09-limits.md#深度)。[试算](https://wang-q.github.io/helixexpr/#countdown)
@@ -129,7 +128,7 @@ $ hxe -E '((self,n) => if(@n == 0, 1, @n * @self(@self, @n - 1))) as @fact; @fac
 跨行变量可以保存函数，也可以保存含函数的数组。
 下面的表达式用第一行的第一列作基准。第一列依次为 100、120、85 时，结果依次为 0、20、−15。
 
-用 `// rows:` [模拟逐行输入](../EXAMPLES.md#模拟逐行输入)，第一行创建闭包，后两行调用它。[试算](https://wang-q.github.io/helixexpr/#row-baseline)
+用 `// rows:` [模拟逐行输入](../examples/playground.md#模拟逐行输入)，第一行创建闭包，后两行调用它。[试算](https://wang-q.github.io/helixexpr/#row-baseline)
 
 ```helixexpr
 // rows: 100 120 85

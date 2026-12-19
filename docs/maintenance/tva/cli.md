@@ -1,6 +1,6 @@
 # 从 TVA 原生命令复用表格处理经验
 
-[迁移来源](README.md) · [hxe 手册](../../CLI.md) · [重跑命令行对照](#重跑命令行对照) · [命令行测试](#命令行测试的迁移)
+[迁移来源](README.md) · [hxe 手册](../../cli/README.md) · [重跑命令行对照](#重跑命令行对照) · [命令行测试](#命令行测试的迁移)
 
 对照 TVA 5cd509f 的 docs/conventions.md、src/libs/cli.rs、src/libs/io.rs 和 src/cmd_tva 下的 select、filter、uniq。目标是让按列计算沿用已有的输入、分列和表头约定。
 
@@ -11,7 +11,7 @@ TVA 先在 83703c8 统一按表头解析字段，随后在 467f59c、e828dc8 将
 | 环节 | TVA 的做法 | hxe 的实现和验收 |
 | --- | --- | --- |
 | 参数 | header_args_with_columns 只提供能识别列名的两种模式 | 沿用 header_args 的四种互斥模式，另两种按 sort 处理元数据。沿用 get_delimiter 对文字 `\t` 的处理，文件输入也接受实际 CR 和 LF。HelixTSV 的 next_row 不接受这两个字节，分别用 read_chunk 和 append_remainder_to 读取原始数据 |
-| 输入 | raw_reader 区分标准输入、普通文件和多成员 gzip | 沿用 raw_input_sources，求值前打开全部输入，避免后续文件打不开时产生部分结果。仅显式 stdin 读取管道，见[决策记录](../../DESIGN.md#为什么显式指定-stdin) |
+| 输入 | raw_reader 区分标准输入、普通文件和多成员 gzip | 沿用 raw_input_sources，求值前打开全部输入，避免后续文件打不开时产生部分结果。仅显式 stdin 读取管道，见[决策记录](../../design/cli.md#为什么显式指定-stdin) |
 | 表头 | select 使用 read_header_mode，按列名输出一次 | 直接用 HelixTSV。跳过注释和无列名的注释文件，保留数据区井号。用读取器位置标出物理行 |
 | 换文件 | select 跳过后续表头 | hxe 每个文件重新绑定。保留原字段的模式按首表顺序回写，用列名索引避免逐列线性搜索 |
 | 写出 | writer 用缓冲写出，filter 和 uniq 可逐行刷新 | 沿用 BufWriter 和 --line-buffered，延迟打开结果文件。退出前显式刷新并检查写入错误 |
@@ -74,7 +74,7 @@ hxe --header-hash1 -E '[@x,@y]' data.tsv
 
 TVA 的七份测试在 `cli/tests/` 保留同名文件，使用本仓库的测试数据，直接启动 hxe。按独立运行的用例计数，cli_expr 59 条、docs 61 条、docs_functions 107 条、docs_rosetta 28 条、fmt 26 条、global_var 8 条、headers 1 条，共 290 条。首批八条已归回对应文件。
 
-- 按[语言手册](../../LANGUAGE.md)改写旧脚本。Lambda 参数引用带 @，拼接用 concat，管道省略占位符时自动插入首参。两条旧管道错例改验结果。未声明的跨行名字报 UnknownName。
+- 按[语言手册](../../language/README.md)改写旧脚本。Lambda 参数引用带 @，拼接用 concat，管道省略占位符时自动插入首参。两条旧管道错例改验结果。未声明的跨行名字报 UnknownName。
 - 独立测试覆盖单字母模式值、短开关及互斥。嵌套集合使用语言规定的紧凑文本。整行引用和多行歌词直接输出。
 - `command.rs` 单独检查输出保护、行号、字段文本、失败后输出、跨命令隔离、列宽和预算。单次求值本身也有资源上限，可能早于输出预算报 Limit。
 - 普通求值和替换均将 `null` 写成字面文本。空文件仍检查 mutate 末项绑定，空输入的目标校验按[输出规则](../../cli/output.md#mutate-的目标检查)处理。

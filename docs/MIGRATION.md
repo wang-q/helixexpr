@@ -7,15 +7,15 @@
 
 ## TVA 的迁移范围
 
-TVA 的 `expr`、`extend` 和 `mutate` 在 hxe 中共用一个入口。下表给出对应的模式，[命令行手册](CLI.md#用同一张表比较五种模式)用同一份输入展示输出。
+TVA 的 `expr`、`extend` 和 `mutate` 在 hxe 中共用一个入口。下表给出对应的模式，[命令行手册](cli/README.md#用同一张表比较五种模式)用同一份输入展示输出。
 
 | TVA 入口 | hxe 参数 | 输出示例 |
 | --- | --- | --- |
-| `expr` | 默认或 `--mode eval` | [每行输出求值结果](CLI.md#eval-计算新行) |
-| `expr --mode skip-null` | `-s` 或 `--mode skip-null` | [跳过空值](CLI.md#skip-null-跳过空结果)，保留 `0`、`false` 和空文本 |
-| `expr --mode filter` | `-f` 或 `--mode filter` | [按条件保留原行](CLI.md#filter-保留原行) |
-| `extend` 或 `expr --mode extend` | `-a` 或 `--mode extend` | [在原字段后追加结果](CLI.md#extend-追加一列或多列) |
-| `mutate` 或 `expr --mode mutate` | `-u` 或 `--mode mutate` | [按末尾绑定替换已有列](CLI.md#mutate-替换已有列) |
+| `expr` | 默认或 `--mode eval` | [每行输出求值结果](cli/README.md#eval-计算新行) |
+| `expr --mode skip-null` | `-s` 或 `--mode skip-null` | [跳过空值](cli/README.md#skip-null-跳过空结果)，保留 `0`、`false` 和空文本 |
+| `expr --mode filter` | `-f` 或 `--mode filter` | [按条件保留原行](cli/README.md#filter-保留原行) |
+| `extend` 或 `expr --mode extend` | `-a` 或 `--mode extend` | [在原字段后追加结果](cli/README.md#extend-追加一列或多列) |
+| `mutate` 或 `expr --mode mutate` | `-u` 或 `--mode mutate` | [按末尾绑定替换已有列](cli/README.md#mutate-替换已有列) |
 
 从管道读入要在数据源位置写 `stdin`。省略数据源时只求值一次，见[命令参数与输入](cli/input.md#命令参数与输入)。
 
@@ -25,7 +25,7 @@ TVA 的全局 `--help-expr` 对应 `hxe --help-expr`。旧帮助中的 `@__row` 
 
 假设原命令是 `tva expr -r 2,3 -r 4,5 -E 'map([@1,@2], x => x * x)'`，要把每行的两列分别平方。
 只把 `tva expr` 换成 `hxe` 会在箭头右边的第一个 `x` 报 `Syntax at bytes 18..19`。
-保留列引用和箭头左侧的参数声明，在读取参数的两处各加一个 `@`。[构建 hxe](CLI.md#运行第一条命令) 后试算。
+保留列引用和箭头左侧的参数声明，在读取参数的两处各加一个 `@`。[构建 hxe](cli/README.md#运行第一条命令) 后试算。
 
 ```console
 $ hxe -r 2,3 -r 4,5 -E 'map([@1,@2], x => @x * @x)'
@@ -48,10 +48,10 @@ $ hxe -r 2,3 -r 4,5 -E 'map([@1,@2], x => @x * @x)'
 | `range(4) \| join(_, ", ")` | 原写法仍可用。也可以写 `range(4) \| join(", ")`，管道把左值放在首位 |
 | `1 \| pow(2,3)` | 旧版忽略了左值，取 2 的三次方可直接写 `pow(2,3)`。原写法现在传入三个参数，报 `Arity` |
 | `fmt("%(@name)")` | 原先只查变量，现可直接读同名输入列。动态模板改用显式传参，如 `fmt(@template,@name)` 配合模板 `"%()"` |
-| `@1`、`@0`、`@__file` | hxe 提供列、整行和文件名。Rust 接入时用 [bind_row](host/rows.md#表格输入)，网页里可[模拟逐行输入](EXAMPLES.md#模拟逐行输入) |
+| `@1`、`@0`、`@__file` | hxe 提供列、整行和文件名。Rust 接入时用 [bind_row](host/rows.md#表格输入)，网页里可[模拟逐行输入](examples/playground.md#模拟逐行输入) |
 
-检查[管道调用](expr/syntax.md#管道调用)时，要把自动传入的首参也算进去。原来传入多余参数的
-`truncate`、`slice` 和 `regex_extract` 也可能报 `Arity`，按[签名](expr/functions.md#内置函数)删去多余实参。
+检查[管道调用](language/calls.md#管道调用)时，要把自动传入的首参也算进去。原来传入多余参数的
+`truncate`、`slice` 和 `regex_extract` 也可能报 `Arity`，按[签名](functions/README.md#内置函数)删去多余实参。
 
 ## 函数和数据
 
@@ -90,36 +90,36 @@ HelixLang 路径中的相对坐标、引号内的字面文本和原版 tva 中�
 旧脚本若要把负数当零，可写 `max(0,round(@n))`。分组大小至少为 1。
 `range` 保留浮点参数，步长须有限且非零。旧脚本需要整数序列时先对各参数调用 `round`。
 
-对文本使用 [take 和 drop](expr/collections.md#take-和-drop) 时，计数单位从字节改成了 Unicode 标量。
+对文本使用 [take 和 drop](functions/collections.md#take-和-drop) 时，计数单位从字节改成了 Unicode 标量。
 `take(null,2)` 在两个命令行入口都得到 `"nu"`。TVA 内部的数组版对空值返回空值，公开入口却把 `null` 交给了文本版。
-[`replace_nth`](expr/collections.md#修改和组合数组) 越界报 `Bounds`，TVA 旧实现报类型错误。
+[`replace_nth`](functions/collections.md#修改和组合数组) 越界报 `Bounds`，TVA 旧实现报类型错误。
 
 ### 数组与文本
 
 | 要检查的操作 | 影响和改写方法 |
 | --- | --- |
-| 计数和截取 | `len("中文")` 从 6 变为 2。[`substr`](expr/text.md#substr) 的负起点从末尾倒数，负长度从末尾排除相应数量的字符。[`truncate`](expr/text.md#truncate) 的后缀长于上限时仍完整保留。三者都按 Unicode 标量计数 |
+| 计数和截取 | `len("中文")` 从 6 变为 2。[`substr`](functions/text.md#substr) 的负起点从末尾倒数，负长度从末尾排除相应数量的字符。[`truncate`](functions/text.md#truncate) 的后缀长于上限时仍完整保留。三者都按 Unicode 标量计数 |
 | 拆分和拼接 | `split("中文","")` 得 `["中","文"]`，TVA 在首尾各多一个空字符串。文本拼接 `concat(123,[])` 报 `Type`，可写 `concat(123,str([]))` |
 | 查找和去重 | TVA 的 `unique` 和数组版 `contains` 按显示文本比较。现在区分数字与文本，整数和浮点数按数值比较，数组逐层比较。例如 `unique([1,"1",1.0])` 从 `[1]` 变成 `[1,"1"]` |
-| 取首尾 | 空数组取首尾得到 `null`，见[数组操作](expr/collections.md#数组操作) |
-| 比较和排序 | 文本比较沿用 `lt`、`le`、`gt`、`ge`，`"apple" < "banana"` 在两边都报错。混合类型[排序](expr/higher-order.md#稳定排序)统一按 TVA 的 `sort_by` 规则，`sort(["10",2,"1"])` 得 `[2,"1","10"]`。排序键必须可比较，同键保留原顺序 |
+| 取首尾 | 空数组取首尾得到 `null`，见[数组操作](functions/collections.md#数组操作) |
+| 比较和排序 | 文本比较沿用 `lt`、`le`、`gt`、`ge`，`"apple" < "banana"` 在两边都报错。混合类型[排序](functions/higher-order.md#稳定排序)统一按 TVA 的 `sort_by` 规则，`sort(["10",2,"1"])` 得 `[2,"1","10"]`。排序键必须可比较，同键保留原顺序 |
 
 ### 类型判断
 
-`type` 和七个类型判断函数沿用 tva 对共同值类型的命名和判据。另有 `is_finite`、`is_inf`、`is_nan` 检查数值的有限性，见[类型判断](expr/literals.md#类型判断)。
+`type` 和七个类型判断函数沿用 tva 对共同值类型的命名和判据。另有 `is_finite`、`is_inf`、`is_nan` 检查数值的有限性，见[类型判断](language/values.md#类型判断)。
 关联列表的类型名为 `"list"`。日期时间的类型名为 `"datetime"`。Lambda 可绑定、调用、捕获和返回，也可存入数组。
 
 ### 数值、模板和文本处理
 
 | 旧脚本用法 | 现在的结果 | 需要核对什么 |
 | --- | --- | --- |
-| `2**3` 输出 8，类型为浮点 | 仍输出 8，类型为整数 | 需要浮点结果时用 [pow](expr/numbers.md#幂和对数)。除乘方外，整数结果越界报 `Overflow` |
-| `9007199254740993 > 9007199254740992.0` 为假 | 为真 | [大整数比较](expr/operators.md#比较运算)保留低位，复查筛选边界 |
-| `1/0` 和 `1%0` 使计算停止 | 分别得到 `Inf` 和 `NaN` | 先检查除数，或用 [is_finite](expr/operators.md#非有限浮点数) 检查结果 |
-| `min([1,2],5)` 得 5 | 展开一层数组后得到 1 | [四个聚合函数](expr/numbers.md#数值与缺省值)都跳过空值，只有 `min`、`max` 还跳过函数 |
-| 模板里的 `%(0)` 取第一个参数 | 报 `Bounds` | 改成 `%(1)`。整数补零写 `%(:05)`，浮点左对齐写 `%(:<5.2)`，见[格式说明符](expr/fmt.md#格式说明符) |
+| `2**3` 输出 8，类型为浮点 | 仍输出 8，类型为整数 | 需要浮点结果时用 [pow](functions/numbers.md#幂和对数)。除乘方外，整数结果越界报 `Overflow` |
+| `9007199254740993 > 9007199254740992.0` 为假 | 为真 | [大整数比较](language/operators.md#比较运算)保留低位，复查筛选边界 |
+| `1/0` 和 `1%0` 使计算停止 | 分别得到 `Inf` 和 `NaN` | 先检查除数，或用 [is_finite](language/operators.md#非有限浮点数) 检查结果 |
+| `min([1,2],5)` 得 5 | 展开一层数组后得到 1 | [四个聚合函数](functions/numbers.md#数值与缺省值)都跳过空值，只有 `min`、`max` 还跳过函数 |
+| 模板里的 `%(0)` 取第一个参数 | 报 `Bounds` | 改成 `%(1)`。整数补零写 `%(:05)`，浮点左对齐写 `%(:<5.2)`，见[格式说明符](functions/fmt.md#格式说明符) |
 | `fmt("%()",[1,2,3])` 输出 `[list]` | 报 `Type` | 用 `fmt("%()",str([1,2,3]))` 写出数组内容 |
-| 解析时间时忽略数字偏移量 | 换算到 UTC，同一时刻可能跨日 | 按原始日期分组时先保留日期字段，见[日期时间](expr/datetime.md#日期时间) |
+| 解析时间时忽略数字偏移量 | 换算到 UTC，同一时刻可能跨日 | 按原始日期分组时先保留日期字段，见[日期时间](functions/datetime.md#日期时间) |
 
 例如第一列编号为 `007` 时，旧版的 `fmt("%(@1)")` 和 `fmt("%(@0)")` 都取到原文 `007`。
 现在 `@1` 读到整数 7，`@0` 读到整行。下例分别演示直接取值、补足三位和[保留原始位数](cli/recipes.md#保留编号开头的零)。
@@ -130,16 +130,16 @@ $ hxe -r 007,3 -r 0007,4 -E '[fmt("%(@1)"),fmt("%(@1:03)"),first(split(@0,"\t"))
 7	007	0007
 ```
 
-算术运算符要求数值。取整、绝对值、平方根和标量极值沿用 TVA 的[数字文本转换](expr/numbers.md)。
-三角函数默认按弧度计算。迁移[旧 HXS 图稿](DESIGN.md#符号设计与宿主语言兼容性)时，将按度计算的 `sin(90)` 改写为 `sin_deg(90)`。
+算术运算符要求数值。取整、绝对值、平方根和标量极值沿用 TVA 的[数字文本转换](functions/numbers.md)。
+三角函数默认按弧度计算。迁移[旧 HXS 图稿](design/hosts.md#符号设计与宿主语言兼容性)时，将按度计算的 `sin(90)` 改写为 `sin_deg(90)`。
 正则、摘要与 Base64 的输入为文本。无效模式、日期、编码及格式的例子见[回归测试](../tests/functions.rs)。
 在 Rust 应用里调用 `now`、`env`、`cwd`、`version`、`platform`、`print` 和 `eprint` 时，先[注册标准环境](host/functions.md#注册标准环境)。
 
 ### 条件分支中的绑定和输出
 
-`if`、`and`、`or` 和 `default` 沿用 TVA 的[真假判据](expr/operators.md#逻辑运算)。
+`if`、`and`、`or` 和 `default` 沿用 TVA 的[真假判据](language/operators.md#逻辑运算)。
 旧版 `if` 会计算三个实参，hxe 只计算条件和选中的分支。因此 `if(true,1,int("bad"))` 从报错变为返回 1，
-`if(true,1,print("bad"))` 也不再打印 `bad`。[`default`](expr/operators.md#逻辑和控制) 仍然计算两个实参。
+`if(true,1,print("bad"))` 也不再打印 `bad`。[`default`](language/operators.md#逻辑和控制) 仍然计算两个实参。
 
 下面第一条命令在 TVA 中最后读到 3。在 hxe 中，分支内的绑定只在分支内有效，最后仍读到最初的 1。
 要继续使用选中的值，把绑定放到 `if` 外面，像第二条那样写。
@@ -182,7 +182,7 @@ $ hxe -E 'if(true,2,3) as @x; @x'
 ### 从早期记录改用关联列表
 
 本项修订独立仓库早期版本的扩充。TVA `5cd509f` 不接受 `{}` 或 `{x:1}`，也没有 `record` 类型。
-HelixExpr `f7c7ea4` 及此前的记录写法按下表迁移。设计理由见[用数组表示关联列表](DESIGN.md#用数组表示关联列表)。
+HelixExpr `f7c7ea4` 及此前的记录写法按下表迁移。设计理由见[用数组表示关联列表](design/README.md#用数组表示关联列表)。
 
 | 早期 HelixExpr | 现在的写法或结果 |
 | --- | --- |
@@ -193,7 +193,7 @@ HelixExpr `f7c7ea4` 及此前的记录写法按下表迁移。设计理由见[�
 | 缺键报 `UnknownName` | 缺键返回 `null`。用 `is_null(assoc(@r,"x"))` 判断键是否缺失。未绑定的 `@r` 仍报 `UnknownName` |
 | 比较和去重忽略字段顺序，记录不能作排序键 | 按数组顺序逐项比较，换序后可以不相等。按指定字段排序仍写 `sort_by(@rows,r=>@r:x)` |
 | `str` 按字段名排序，hxe 把记录写入一列 | 保留键值对的顺序，hxe 会展开最外层数组。要把一行写入一列，用 `str(@r)` |
-| Rust 的 `Value::Record`、`ast::Expr::Record` | 改用嵌套的 `Value::List` 和数组语法树。`Expr::Field` 保留，见[宿主接入](HOST.md#传入关联列表) |
+| Rust 的 `Value::Record`、`ast::Expr::Record` | 改用嵌套的 `Value::List` 和数组语法树。`Expr::Field` 保留，见[宿主接入](host/README.md#传入关联列表) |
 
 ### 高阶函数的回调实参
 
