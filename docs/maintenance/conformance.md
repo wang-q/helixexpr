@@ -45,17 +45,21 @@
 | [03 值与类型](../spec/values.md#值的集合) | 5、8、9.3、17、22 | [数值](../../tests/numeric.rs)、[函数值](../../tests/function_values.rs)、[Unicode](../../tests/perl/unicode.rs) | 空值和显示、真假、标量计数、精确整数 |
 | [04 名称与绑定](../spec/evaluation.md#名字空间) | 12、28、29 | [名字](../../tests/bindings.rs)、[闭包](../../tests/perl/closures.rs) | 形参、外部值、模板和跨行引用 |
 | [05 求值](../spec/evaluation.md#一次求值) | 11、19、20、31 | [运行时](../../tests/semantics.rs)、[求值一致性](../../tests/quality.rs) | 延迟分支、隐式与显式管道的首次错误和事件 |
-| [06 运算符](../spec/values.md#算术) | 1、2、15、16、18 | [非有限数](../../tests/nonfinite.rs)、[整数](../../tests/perl/integer.rs) | 零、最小整数、混合数值与集合相等 |
-| [07 函数](../spec/functions.md#调用约定)、[函数库](../functions/README.md)、[集合比较](../spec/values.md#集合比较) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../cli/tests/handbook.rs)、[数组](../../tests/arrays.rs)、[函数](../../tests/functions.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
+| [06 运算符](../spec/operators.md#算术) | 1、2、15、16、18 | [非有限数](../../tests/nonfinite.rs)、[整数](../../tests/perl/integer.rs) | 零、最小整数、混合数值与集合相等 |
+| [07 函数](../spec/functions.md#调用约定)、[函数库](../functions/README.md)、[集合比较](../spec/operators.md#集合比较) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../cli/tests/handbook.rs)、[数组](../../tests/arrays.rs)、[函数](../../tests/functions.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
 | [08 错误](../spec/diagnostics.md#失败阶段) | 32 | [调用与诊断](../../tests/syntax/diagnostics.rs) | 分开检查语法树、静态调用、输入绑定和求值，保留字节范围 |
 | [09 限制](../spec/diagnostics.md#资源限制) | 9.4、19 | [边界](../../tests/quality.rs)、[状态与捕获](../../tests/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
 | [10 宿主](../spec/functions.md#核心和注册表)、[表格与会话](../spec/rows.md)、[标准环境](../functions/environment.md) | 10、14、30 | [标准环境](../../tests/standard.rs)、[会话](../../tests/session.rs)、[字节输入](../../tests/session_fields.rs) | 注册与覆盖、重绑与回滚、空列名、只读输入 |
 
 ## 已确认的语法边界
 
-[最小整数和 q 文本](../MIGRATION.md#两处语法边界的决定)已单独确认。
+[最小整数和 q 文本](../migration/helixexpr.md#两处语法边界的决定)已单独确认。
 负号必须遵守后缀和乘方的优先级。紧邻的 `q(` 固定引出文本，未转义的内层左括号报 `Syntax`。
-检查直接写法、带空白和注释的写法、括号分组、函数注册前后及无效输入。
+最初对照 TVA `5cd509f` 和 HelixExpr `76be236`，编写规范时以 HelixExpr `6f498b3` 复核。
+[语法一致性测试](../../tests/conformance/syntax.rs)检查原始分组、字节范围、空白和注释、括号改写、函数注册前后及无效输入。
+
+- `-9223372036854775807**0` 两边均得 −1。TVA 无法直接表示最小整数。旧 HelixExpr 的 `-9223372036854775808**0` 提前合并负号，得 1，显式写 `-(9223372036854775808**0)` 则报 `Overflow`。方法调用也有相同的分组差异。
+- `q(1+2)` 和 `q(1+\(2\))` 两边都得到文本。`q(1+(2))` 在 TVA 中报解析错误。旧 HelixExpr 默认报 `UnknownName`，用 `parse_with_functions` 注册一元函数 `q` 后，优化前后宿主都收到整数 3。
 
 ## 反查实现
 
@@ -127,7 +131,7 @@
 
 初次核验时暂缓的[差异 S15](tva/differences.md)现已确认。输入为 `null` 时恢复 TVA 的实参求值和绑定，
 保留 S14 的静态检查和 S26 对空数组的动态检查。规则见[高阶函数](../functions/higher-order.md#实参和回调何时执行)，
-理由见[设计原则](../design/README.md#取得回调与执行函数体)，旧脚本的写法见[迁移说明](../MIGRATION.md#高阶函数的回调实参)。
+理由见[设计原则](../design/README.md#取得回调与执行函数体)，旧脚本的写法见[迁移说明](../migration/helixexpr.md#高阶函数的回调实参)。
 
 下表保留修复前的对照。TVA 为 `5cd509f`，HelixExpr 为 `6f498b3`，在 `daec3ca` 仍能复现。
 TVA 旧式形参引用写成裸名字，表内统一写作 `@x`。
@@ -203,7 +207,7 @@ map([[],null], xs=>last([
 
 ## 关联列表复核
 
-以 `f7c7ea4` 为改动前的基线，按[改写表](../MIGRATION.md#从早期记录改用关联列表)迁移原来的记录测试。
+以 `f7c7ea4` 为改动前的基线，按[改写表](../migration/helixexpr.md#从早期记录改用关联列表)迁移原来的记录测试。
 S16 实验中的记录指该版本当时支持的类型。现在有序键值对属于数组，能直接传给高阶函数。
 
 - [关联列表测试](../../tests/associations.rs)共 85 项。对照字面量、绑定和宿主输入，核对首项匹配、

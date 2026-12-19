@@ -1,6 +1,6 @@
 # HelixExpr 语言规范
 
-[文档目录](../README.md) · [六步入门](../TUTORIAL.md) · [规范目录](#规范目录) · [函数索引](../functions/README.md) · [如何判定一致](#如何判定一致)
+[文档目录](../README.md) · [六步入门](../guide/README.md) · [规范目录](#规范目录) · [函数索引](../functions/README.md) · [如何判定一致](#如何判定一致)
 
 一段 HelixExpr 程序由一条或多条表达式组成。成功求值时，最后一条表达式给出一个有类型的值。
 失败时，求值器报告错误类别和原始源码范围。启用宿主函数或会话后，还需观察调用顺序和跨次求值保留的状态。
@@ -16,9 +16,10 @@
 
 | 章节 | 常用写法与规则 |
 | --- | --- |
-| [词法与文法](syntax.md) | [引号与转义](syntax.md#文本)、[分号和注释](syntax.md#多步计算和注释)、[优先级表](syntax.md#分组规则)、[管道分组](syntax.md#管道和绑定) |
-| [值、类型与运算符](values.md) | [判断类型](values.md#类型判断)、[真假](values.md#真假)、[转换数字](values.md#输入和数值转换)、[算术](values.md#算术)、[比较](values.md#比较)、[按键取值](values.md#关联列表) |
-| [绑定与求值](evaluation.md) | [名字的来源](evaluation.md#名字空间)、[变量和作用域](evaluation.md#引入绑定)、[执行顺序](evaluation.md#一次求值)、[条件与短路](evaluation.md#条件选择与短路) |
+| [词法与文法](syntax.md) | [引号与转义](syntax.md#文本)、[分号和注释](syntax.md#多步计算和注释)、[程序文法](syntax.md#程序)、[管道分组](syntax.md#管道和绑定) |
+| [值、类型与转换](values.md) | [判断类型](values.md#类型判断)、[转换数字](values.md#输入和数值转换)、[文本表示](values.md#文本表示)、[按键取值](values.md#关联列表) |
+| [运算符、优先级与条件选择](operators.md) | [优先级表](operators.md#分组规则)、[算术](operators.md#算术)、[比较](operators.md#比较)、[真假](operators.md#真假)、[条件与短路](operators.md#条件选择与短路) |
+| [绑定与求值](evaluation.md) | [名字的来源](evaluation.md#名字空间)、[变量和作用域](evaluation.md#引入绑定)、[执行顺序](evaluation.md#一次求值)、[未选分支的错误](evaluation.md#为什么没选中的分支也会报错) |
 | [函数调用、管道与闭包](functions.md) | [三种调用写法](functions.md#调用约定)、[管道占位符](functions.md#管道)、[匿名函数](functions.md#lambda-参数)、[捕获](functions.md#闭包)、[递归](functions.md#用匿名函数递归) |
 | [表格输入与会话](rows.md) | [列名和列号](rows.md#表格输入)、[字段转换](rows.md#字段什么时候变成值)、[同名列与变量](rows.md#列名和会话变量重名时)、[跨行状态](rows.md#会话)、[保存闭包](rows.md#跨行保存闭包) |
 | [错误与资源限制](diagnostics.md) | [失败阶段](diagnostics.md#失败阶段)、[错误位置](diagnostics.md#位置)、[递归深度](diagnostics.md#深度)、[工作量与容量](diagnostics.md#工作量和容量) |
@@ -48,7 +49,7 @@
 | 宿主与会话 | 函数调用的次数、次序、参数和输出相同。每次成功提交或失败后，下一次求值可见的状态相同 |
 
 以[管道传参](functions.md#管道)为例，`2 | pow(3,_)` 和 `3**2` 在终端里都显示为 `9`。
-核对[求值用例](cases.md#05-求值)时，前者必须是浮点数 `9.0`，后者按[算术规则](values.md#算术)得到整数 `9`。
+核对[求值用例](cases.md#05-求值)时，前者必须是浮点数 `9.0`，后者按[算术规则](operators.md#算术)得到整数 `9`。
 换成 `2 | pow(3,2)` 时，除了核对错误类别 `Arity`，还要确认它发生在[调用检查](diagnostics.md#失败阶段)阶段，范围是 `pow` 所在的 `4..7`。
 
 [核验用例附录](cases.md)把每段源码与独立预期写在一起，[一致性测试](../../tests/conformance.rs)直接读取。

@@ -37,7 +37,7 @@
 
 ## 02 文法
 
-[程序文法](syntax.md#程序) · [分组](syntax.md#分组规则) · [乘方和前缀](syntax.md#乘方和前缀) · [管道和绑定](syntax.md#管道和绑定)
+[程序文法](syntax.md#程序) · [分组](operators.md#分组规则) · [乘方和前缀](operators.md#乘方和前缀) · [管道和绑定](syntax.md#管道和绑定)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@
 
 ## 03 值与类型
 
-[类型](values.md#值的集合) · [真假](values.md#真假) · [数字文本](values.md#输入和数值转换) · [数值转换](../functions/numbers.md#int-和-float) · [文本表示](values.md#文本表示)
+[类型](values.md#值的集合) · [真假](operators.md#真假) · [数字文本](values.md#输入和数值转换) · [数值转换](../functions/numbers.md#int-和-float) · [文本表示](values.md#文本表示)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -114,7 +114,7 @@
 
 ## 05 求值
 
-[求值顺序](evaluation.md#一次求值) · [条件选择与短路](evaluation.md#条件选择与短路) · [管道](functions.md#管道) · [高阶函数](../functions/higher-order.md#实参和回调何时执行)
+[求值顺序](evaluation.md#一次求值) · [条件选择与短路](operators.md#条件选择与短路) · [管道](functions.md#管道) · [高阶函数](../functions/higher-order.md#实参和回调何时执行)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -143,7 +143,7 @@
 
 ## 06 运算符
 
-[算术](values.md#算术) · [比较](values.md#比较) · [逻辑和组合](evaluation.md#条件选择与短路)
+[算术](operators.md#算术) · [比较](operators.md#比较) · [逻辑和组合](operators.md#条件选择与短路)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -163,7 +163,7 @@
 
 ## 07 函数
 
-[数值](../functions/numbers.md) · [文本](../functions/text.md#文本参数的类型) · [截取与拼接](../functions/sequences.md) · [数组操作](../functions/collections.md) · [关联列表](values.md#关联列表) · [集合比较](values.md#集合比较) · [高阶函数](../functions/higher-order.md#实参和回调何时执行) · [格式模板](../functions/fmt.md#格式模板) · [正则](../functions/regex.md) · [编码](../functions/text.md#编码和摘要) · [日期](../functions/datetime.md)
+[数值](../functions/numbers.md) · [文本](../functions/text.md#文本参数的类型) · [截取与拼接](../functions/sequences.md) · [数组操作](../functions/collections.md) · [关联列表](values.md#关联列表) · [集合比较](operators.md#集合比较) · [高阶函数](../functions/higher-order.md#实参和回调何时执行) · [格式模板](../functions/fmt.md#格式模板) · [正则](../functions/regex.md) · [编码](../functions/text.md#编码和摘要) · [日期](../functions/datetime.md)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |

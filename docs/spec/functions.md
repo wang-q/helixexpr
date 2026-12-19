@@ -77,7 +77,7 @@ $ hxe -E 'print(3) | max(_+1,_*2)'
 ```
 
 占位符按语法确定。管道调用内置 `if` 时，先按上表确定三个参数的位置。`true | if(1,2)` 将左值用作条件。
-即使所有占位符都在未选分支，左侧也已经求值。`int("bad") | if(true,1,_)` 在[选择分支](evaluation.md#条件选择与短路)前失败。
+即使所有占位符都在未选分支，左侧也已经求值。`int("bad") | if(true,1,_)` 在[选择分支](operators.md#条件选择与短路)前失败。
 
 ### 嵌套管道和回调
 
@@ -88,7 +88,7 @@ $ hxe -E 'print(3) | max(_+1,_*2)'
 只写 `map(x=>@x+count(_))` 时，函数体里已有占位符，管道不会再补首参，因而缺少一个实参。
 
 求每项占总数的比例时，`[2,3,5] | map(_,x=>@x/sum(_))` 会为每一项重新求和。
-把总数提到外面只算一次，回调就只剩下除法。总和可能为零时，先[检查分母](evaluation.md#条件选择与短路)。
+把总数提到外面只算一次，回调就只剩下除法。总和可能为零时，先[检查分母](operators.md#条件选择与短路)。
 
 ```console
 $ hxe -E '[2,3,5] as @xs; sum(@xs) as @total; map(@xs,x=>@x/@total)'
@@ -124,7 +124,7 @@ $ hxe -E '"  hello world  " | trim() as @clean; [@clean,substr(@clean,0,5)]'
 hello world	hello
 ```
 
-怎样把管道结果用于算术或再次绑定，见[管道和绑定](syntax.md#管道和绑定)。遇到类型错误时可以[逐段检查](../TROUBLESHOOTING.md#找到管道中出错的一步)。
+怎样把管道结果用于算术或再次绑定，见[管道和绑定](syntax.md#管道和绑定)。遇到类型错误时可以[逐段检查](../guide/troubleshooting.md#找到管道中出错的一步)。
 
 ## Lambda 参数
 
@@ -207,9 +207,9 @@ map(@fs, f => @f(1))
 ### 匿名函数值
 
 函数多了，可以把它们放进数组，或者用[关联列表](values.md#关联列表)给常用操作取名。
-这里把第一个函数放在键 `"add"` 下，再把最后一个函数交给 `map`。
+这里把第一个函数放在键 `"add"` 下，再把最后一个函数交给 `map`。[试算](https://wang-q.github.io/helixexpr/#stored-functions)
 
-```text
+```helixexpr
 map([10,20], a => (x => @x + @a)) as @fs;
 [["add",first(@fs)]] as @ops;
 @ops:add as @f;
@@ -227,7 +227,7 @@ $ hxe -E 'print(x=>@x+1)(4)'
 5
 ```
 
-函数可以[显示成文本](values.md#文本表示)，但含有函数的记录不能[直接比较](values.md#集合比较)。要按得分排序，用 `sort_by(@rows,r=>@r:score)` 提取能比较的字段。
+函数可以[显示成文本](values.md#文本表示)，但含有函数的记录不能[直接比较](operators.md#集合比较)。要按得分排序，用 `sort_by(@rows,r=>@r:score)` 提取能比较的字段。
 
 ## 用匿名函数递归
 

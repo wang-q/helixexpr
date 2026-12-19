@@ -1,9 +1,19 @@
 # 在 Rust 中读取表格和保存跨行状态
 
-[接入指南](README.md) · [每行独立计算](#表格输入) · [跨行累计](#连续求值环境) · [行宽变化](#行宽与列名) · [字节字段](#字节字段求值)
+[接入指南](README.md) · [选择输入](#选择输入方式) · [每行独立计算](#表格输入) · [跨行累计](#连续求值环境) · [行宽变化](#行宽与列名) · [字节字段](#字节字段求值)
 
 已有表头和拆好的字段时，可以直接交给求值器。文件读取、解压和切分记录由调用方完成。
 每一行只依赖本行字段时，复用绑定后的 `Program`。需要记住上一行的结果时，用 `Session`。
+
+## 选择输入方式
+
+| 已有数据 | 怎样交给程序 |
+| --- | --- |
+| 名字和类型都已知，只按名字取值 | [`bind` 和 `eval`](README.md#一次绑定多次求值)，直接传 `Value` |
+| 表头和拆好的文本 | [`bind_row` 和 `eval_row`](#表格输入)，让求值器转换需要的列 |
+| 已定型的列、原始行或额外参数 | [`bind_row` 和 `eval`](#保留字段类型和附加输入)，自己安排输入顺序 |
+| 整行要作为一个值传递，可能有同名键 | [构造嵌套的 `Value::List`](#传入关联列表)，通过一个名字传入 |
+| 要累计或保留前一行的值 | 为每个输入流建立一个 [`Session`](#连续求值环境)。已定型的字段用 `eval`，字节切片用 [`eval_fields`](#字节字段求值) |
 
 ## 表格输入
 
@@ -31,10 +41,49 @@ fn main() {
 `eval_row` 只转换用到的列，规则与 `Value::parse_field` 相同。参见[字段转换的时机和顺序](../spec/rows.md#字段什么时候变成值)。
 要保留前导零，也可以把编号作为 `Value::Text` 传给 `eval`。
 
-已有类型明确的值时，用 `bind_row(headers, extra)` 绑定表格，调用 `eval` 时先传入第 0 项原始行文本，
-再按表头顺序传入各列，最后按 `extra` 的顺序传入文件名、行号等附加值。
+## 保留字段类型和附加输入
 
-普通 [`bind`](README.md#一次绑定多次求值) 只接受按名字读取的输入。更换表头后重新绑定，`input_indices()` 按升序给出各分支引用的输入位置，每个位置只列一次。宿主可把没用到的输入留作 `Null`，输入总长度保持不变。
+如果应用已经知道类型，例如编号 `"001"` 必须是文本，还想在表达式里读取参数 `@start`，
+就用 `bind_row(headers, extra)` 和 `eval`。输入第 0 项留给整行原文，接着按表头顺序放各列，最后依次放附加值。
+
+```rust
+use helix_expr::{parse, Kind, Value::{Int, List, Null, Text}};
+
+fn main() {
+    let source = "[@1, @value - @start]";
+    let tree = parse(source).unwrap();
+    let program = tree.bind_row(&["id", "value"], &["start"]).unwrap();
+    assert_eq!(program.input_indices(), &[1, 2, 3]);
+
+    let inputs = [Null, Text("001".into()), Int(13), Int(10)];
+    assert_eq!(program.eval(&inputs), Ok(List(vec![Text("001".into()), Int(3)])));
+    assert_eq!(program.eval(&inputs[1..]).unwrap_err().kind, Kind::Arity);
+}
+```
+
+`input_indices()` 按升序列出程序各分支引用的位置，重复的位置只列一次。这里没有引用 `@0`，第 0 项可以用 `Null` 占位，
+直接删掉它却会让输入长度少 1。若表达式改读 `@0`，要在第 0 项提供 `Text("001\t13".into())`。
+`Program::eval_row` 只接受没有附加输入的表格程序。
+
+## 传入关联列表
+
+把[关联列表](../spec/values.md#关联列表)的每项构造成包含两个值的 `Value::List`，首项为 `Value::Text`。按源顺序收集各项，保留重名键。
+例如输入两次位置时，按键取到第一个，按下标仍能取到第二个。
+
+```rust
+use helix_expr::{parse, Value::{Int, List, Text}};
+
+fn main() {
+    let row = List(vec![
+        List(vec![Text("x".into()), Int(2)]),
+        List(vec![Text("x".into()), Int(5)]),
+    ]);
+    let program = parse("[@row:x,last(item(@row,1))]").unwrap().bind(&["row"]).unwrap();
+    assert_eq!(program.eval(&[row]), Ok(List(vec![Int(2), Int(5)])));
+}
+```
+
+如果只想读某一列，使用前面的 [`bind_row`](#表格输入) 即可。
 
 ## 连续求值环境
 
@@ -76,16 +125,48 @@ fn main() {
 
 无数据行时，宿主可用 `Session::eval_once_with` 将 `@0` 置为空文本、`@__index` 和 `@__file` 置为 `null`，并按顶层绑定目标补初值。
 
-### 行宽与列名
+## 行宽与列名
 
 行宽固定且每列有名字时使用 `Session::new` 和 `rebind`。记录长度可变时使用 `Session::new_with_width(&expr, headers, width, initial)` 和 `rebind_with_width(headers, width)`。`width` 是当前记录的实际字段数，`headers` 只传已有的名字。无表头时传 `&[]`，用空字符串补齐会声明可由 `@""` 读取的列。
 
-例如表头为 `["x"]`、行宽为 2 时，第二列可用 `@2` 读取。下一行只有一列时，引用 `@2` 的程序重新绑定失败。失败后旧绑定和已提交的状态保持不变，hxe 遇到此错误即停止。
+例如只有第一列有名字，第二列按位置读取。下一条记录只有一列时，`@2` 超出行宽。这里只检查重绑是否成功，失败后仍可以用旧布局处理下一条完整记录。
 
-### 字节字段求值
+```rust
+use helix_expr::{parse, Kind, Session, Value::Int};
+
+fn main() {
+    let tree = parse("default(@__sum,0) + @2 as @__sum").unwrap();
+    let mut rows = Session::new_with_width(&tree, &["id"], 2, &[]).unwrap();
+    assert_eq!(rows.eval_fields(&[b"A", b"4"], 1, "a.tsv"), Ok(Int(4)));
+    let error = rows.rebind_with_width(&["id"], 1).unwrap_err();
+    assert_eq!(error.kind, Kind::Bounds);
+    assert_eq!(rows.eval_fields(&[b"C", b"6"], 3, "a.tsv"), Ok(Int(10)));
+}
+```
+
+如果重绑成功，后续记录必须符合新宽度。保留旧宽度、直接少传一个字段会在准备输入时报 `Arity`。
+
+## 字节字段求值
 
 `Session::eval_fields` 接受按列分开的字节切片、全局行号和文件名。`eval_fields_with` 另外接受宿主回调。
 字段数必须等于绑定宽度。想避免解码整行时，按列取值并省去 `@0`。转换失败时仍可用 `get` 读取上次提交的值。
 哪些字段需要解码、何时报 `Type` 或 `Overflow`，见[字段转换](../spec/rows.md#字段什么时候变成值)。
+
+下面两次都传入相同的非法字节。只取第二列时，求值器可以跳过第一列。改为读取整行时，错误指向 `@0`。
+
+```rust
+use helix_expr::{parse, Kind, Session, Value::Int};
+
+fn main() {
+    let fields: &[&[u8]] = &[b"\xff", b"42"];
+    let headers = ["id", "value"];
+    let mut column = Session::new(&parse("@value").unwrap(), &headers, &[]).unwrap();
+    assert_eq!(column.eval_fields(fields, 1, "a.tsv"), Ok(Int(42)));
+
+    let mut row = Session::new(&parse("@0").unwrap(), &headers, &[]).unwrap();
+    let error = row.eval_fields(fields, 1, "a.tsv").unwrap_err();
+    assert_eq!((error.kind, error.span), (Kind::Type, 0..2));
+}
+```
 
 输入含非法 UTF-8 时，hxe 先按[字段转换规则](../cli/input.md#字段转换)替换，再交给上述严格接口。

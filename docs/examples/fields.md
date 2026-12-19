@@ -1,6 +1,6 @@
 # 清理字段并计算比例
 
-[示例索引](README.md) · [保留前导零](#保留编号开头的零) · [填空值](#只填空字段保留零) · [缺列](#区分缺列空字段和缺失标记) · [得分率](#计算比例和筛选原行)
+[示例索引](README.md) · [保留前导零](#保留编号开头的零) · [填空值](#只填空字段保留零) · [缺列](#区分缺列空字段和缺失标记) · [同名列](#保留同名列) · [得分率](#计算比例和筛选原行)
 
 第一列是编号，`001` 必须保留三位。第二列是数量，`0` 是有效数据。先看输入是否每行都有两列。
 
@@ -42,7 +42,7 @@ $ hxe -r 001,0 -r 007, -r 012,23 -E '[first(split(@0,"\t")),if(is_null(@2),"NA",
 012	23
 ```
 
-如果换成 `default(@2,"NA")`，第一行和第二行都会显示 `NA`。原因见 [if 和 default](../spec/evaluation.md#条件选择与短路)。
+如果换成 `default(@2,"NA")`，第一行和第二行都会显示 `NA`。原因见 [if 和 default](../spec/operators.md#条件选择与短路)。
 同样的办法也能给缺失的邮箱地址填入提示。
 
 ```console
@@ -107,6 +107,26 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields;
 第一项是 `["001",0]`，中间三项保留各自的编号，数量都是 `null`，最后一项是 `["005",12]`。
 在网页程序末尾接上 `| map(row=>last(@row)) | mean()`，就能只对数量求平均。
 [`mean`](../functions/numbers.md#sum-和-mean) 跳过三个空值，保留零，按 `(0 + 12) / 2` 得到 6。
+
+## 保留同名列
+
+一张联系人表里有两个 `name` 和一个 `email`。要同时取出两个名字，先[按位置取列](../cli/input.md#列名重名或以双下划线开头)。下面第一行的邮箱留空。
+
+```console
+$ hxe -n name,name,email -r A,B, -E '[@name,@2,@email]'
+A	B	null
+```
+
+如果还要把整条记录传给函数，用 [`zip`](../functions/collections.md#zip) 把表头和值配成[关联列表](../spec/values.md#关联列表)。这样两个 `name` 都会保留。
+
+```console
+$ hxe -n name,name,email -r A,B, -E 'zip(["name","name","email"],[@1,@2,@3]) as @r; [@name,@r:name,item(@r,1),assoc(@r,"email"),assoc(@r,"missing")]'
+A	A	["name","B"]	["email",null]	null
+```
+
+`@name` 和 `@r:name` 都读到第一个名字 `A`。`item(@r,1)` 取出第二对，名字是 `B`。
+`assoc` 能区分末尾的空字段和不存在的列，前者得到 `["email",null]`，后者得到 `null`。
+要按键取出全部名字，见[取出所有同名项](grouping.md#取出所有同名项)。
 
 ## 计算比例和筛选原行
 

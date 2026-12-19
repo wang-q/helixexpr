@@ -743,9 +743,6 @@ mod guide {
     #[doc = include_str!("../docs/host/README.md")]
     struct GettingStarted;
 
-    #[doc = include_str!("../docs/host/programs.md")]
-    struct Programs;
-
     #[doc = include_str!("../docs/host/rows.md")]
     struct Rows;
 

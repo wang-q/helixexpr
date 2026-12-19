@@ -1,6 +1,6 @@
 # HelixExpr 与其他语言
 
-[语言规范与示例](../spec/README.md) · [hxe 命令行](../cli/README.md) · [宿主接入](../host/README.md) · [从 TVA 迁移](../MIGRATION.md)
+[语言规范与示例](../spec/README.md) · [hxe 命令行](../cli/README.md) · [宿主接入](../host/README.md) · [从 TVA 迁移](../migration/README.md)
 
 要筛出价格至少为 2500 的商品，表格工具可以逐行写出结果，JSON 接口可能要求始终返回一个数组，结算页面则只需要知道当前商品是否达标。
 选择语言时，先看数据放在哪里，谁负责遍历和保存状态，以及下游需要什么结果。
@@ -79,7 +79,7 @@ carat	cut	price	eligible
 
 对 [jq](https://jqlang.org/manual/v1.7/#invoking-jq) 来说，一份包含 `rows` 数组的 JSON 文档是一个输入值。上面的 `.rows[]` 逐项产生输出，默认读取时仍要先解析整个文档。如果上游可以每行发一个 JSON 对象，直接用 `select(.price >= 2500) | .price` 就能逐个对象处理。
 
-上游传来嵌套 JSON 时，JSONata 或 jq 可以直接沿路径取值。使用 HelixExpr 时，宿主要先把对象转换成数组、[关联列表](../host/README.md#传入关联列表)或命名输入。
+上游传来嵌套 JSON 时，JSONata 或 jq 可以直接沿路径取值。使用 HelixExpr 时，宿主要先把对象转换成数组、[关联列表](../host/rows.md#传入关联列表)或命名输入。
 
 ### 映射结果保留几层
 
@@ -106,7 +106,7 @@ HelixExpr 的 [map](../functions/higher-order.md#高阶函数) 为每一项保�
 | [CEL](https://cel.dev/overview/cel-overview) | `price >= minimum` | 可以预先声明两个输入都是 `int`，在保存规则时检查表达式和结果类型，使用时按名字传值 |
 | [Luau](https://luau.org/api/) | `return function(price, minimum) return price >= minimum end` | 在虚拟机中加载并运行这段脚本，保留返回的函数，收到价格或门槛变化的事件时调用 |
 
-如果应用只接受布尔结果，HelixExpr 调用方可以检查返回值是否为 `Value::Bool`。例如，用户把规则写成常量 `1`，这样的应用会拒绝它。hxe 的 `-f` 按[真假规则](../spec/values.md#真假)判断，结果为 `1` 时会保留每一行。
+如果应用只接受布尔结果，HelixExpr 调用方可以检查返回值是否为 `Value::Bool`。例如，用户把规则写成常量 `1`，这样的应用会拒绝它。hxe 的 `-f` 按[真假规则](../spec/operators.md#真假)判断，结果为 `1` 时会保留每一行。
 
 如果只让用户配置判断条件，应用可以保留更新界面的代码，只向表达式传入两个数。如果希望脚本决定接下来更新哪个控件，可以让 Luau 脚本调用应用提供的界面函数。
 
@@ -147,7 +147,7 @@ null	null	["note",null]	null
 
 | 语言 | `"2" + 1` | 条件 `0` | 条件 `"0"` | `9007199254740992 + 1` |
 | --- | --- | --- | --- | --- |
-| [HelixExpr](../spec/values.md#真假) | `Type` | 假 | 真 | `9007199254740993` |
+| [HelixExpr](../spec/operators.md#真假) | `Type` | 假 | 真 | `9007199254740993` |
 | [CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#gradual-type-checking) | 类型检查失败 | 要求布尔值 | 要求布尔值 | `9007199254740993` |
 | [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#booleans) | 求值报错 | 假 | 真 | `9007199254740993` |
 | [Luau](https://luau.org/types/#type-inference-modes) | 运行得 `3`，严格检查报错 | 真 | 真 | `9007199254740992` |
@@ -164,7 +164,7 @@ $ hxe -r 001,0 -E '[@1,type(@1),@0]'
 1	int	001	0
 ```
 
-HelixExpr 的[整数加法](../spec/values.md#算术)保留有符号 64 位精度，越界报 `Overflow`。若上游已把两个不同编号舍入为同一个浮点数，之后再转整数也无法恢复编号。跨系统传递编号时可保留原始文本。
+HelixExpr 的[整数加法](../spec/operators.md#算术)保留有符号 64 位精度，越界报 `Overflow`。若上游已把两个不同编号舍入为同一个浮点数，之后再转整数也无法恢复编号。跨系统传递编号时可保留原始文本。
 
 ## 商品名有多长
 
@@ -198,7 +198,7 @@ hxe 的 `-c` 检查语法、静态函数名和参数数量。用它检查 `"2" +
 因此，检查表格脚本时还要用实际表头和代表性的行试算。即使从未执行到 `@prcie` 所在的分支，绑定仍然需要这个名字。
 
 迁移规则时，还要检查左右两个条件中有一个报错的情况。[CEL 的逻辑与](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#logical-operators)只要有一边为假，就能确定结果。`int("bad") > 0 && false` 和 `false && int("bad") > 0` 都得到 `false`。
-HelixExpr 的[逻辑与](../spec/evaluation.md#条件选择与短路)从左向右求值。`int("bad") > 0 and false` 在 `int` 处报 `Type`，`false and int("bad") > 0` 则跳过转换。要用一个条件保护后面的转换，就把它写在左边。
+HelixExpr 的[逻辑与](../spec/operators.md#条件选择与短路)从左向右求值。`int("bad") > 0 and false` 在 `int` 处报 `Type`，`false and int("bad") > 0` 则跳过转换。要用一个条件保护后面的转换，就把它写在左边。
 
 ## 跳过输出会改变累计值吗
 

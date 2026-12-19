@@ -1,8 +1,8 @@
 # 用 hxe 处理第一张表
 
-[文档目录](../README.md) · [五种模式](#用同一张表比较五种模式) · [参数速查](options.md#按参数查用法) · [输入与表头](input.md#命令参数与输入) · [输出与退出码](output.md) · [表格处理实例](../examples/README.md#表格处理实例) · [脚本排错](../TROUBLESHOOTING.md#检查通过后仍然报错)
+[文档目录](../README.md) · [五种模式](#用同一张表比较五种模式) · [参数和脚本](options.md#按参数查用法) · [输入与表头](input.md#命令参数与输入) · [输出与退出码](output.md) · [表格处理实例](../examples/README.md#表格处理实例) · [脚本排错](../guide/troubleshooting.md#检查通过后仍然报错)
 
-hxe 可以计算一条[表达式](../TUTORIAL.md)，也能把同一段脚本应用到表格的每一行。只运行可信脚本，本机标准环境允许读取工作目录和环境变量。
+hxe 可以计算一条[表达式](../guide/README.md)，也能把同一段脚本应用到表格的每一行。只运行可信脚本，本机标准环境允许读取工作目录和环境变量。
 
 ## 运行第一条命令
 
@@ -29,7 +29,7 @@ fail
 pass
 ```
 
-把管道当成数据源时写 `stdin`，例如 `printf 'a\t3\nb\t7\n' | hxe -fE '@2 > 5' stdin`。
+把管道当成数据源时要[显式指定 `stdin`](input.md#命令参数与输入)。
 省略数据源只求值一次。接下来用同一张表试算五种输出模式。
 
 ## 用同一张表比较五种模式
@@ -109,17 +109,21 @@ carat	cut	price
 1.2	Premium	2880
 ```
 
-在浏览器中可以用关联列表试同一条条件。下面是两行独立的练习数据，第一行价格为 2800。网页筛选数组里的元素，不读取 TSV 文件。[试算](https://wang-q.github.io/helixexpr/#diamonds)
+在浏览器中，把[同一张表](#用同一张表比较五种模式)的三条记录写成[关联列表](../spec/values.md#关联列表)，再用 `filter` 筛选数组。hxe 从当前行读 `@price`，这里从传进来的记录读 `@r:price`。[试算](https://wang-q.github.io/helixexpr/#diamonds)
 
 ```helixexpr
 [
-  [["carat",1.2], ["cut","Premium"], ["price",2800]],
-  [["carat",0.8], ["cut","Ideal"], ["price",2000]]
+  [["carat",1.2], ["cut","Premium"], ["price",2880]],
+  [["carat",0.8], ["cut","Ideal"],   ["price",2000]],
+  [["carat",1.5], ["cut","Premium"], ["price",3600]]
 ] as @rows;
 filter(@rows,r => @r:carat > 1 and
   @r:cut eq q(Premium) and @r:price < 3000)
 ```
 
+网页和 hxe 都只保留价格为 2880 的第一条记录。把两处的 `< 3000` 分别改成 `< 4000` 再运行，第三条也会留下。
+要对留下的两笔价格求和，见[先筛选再求和](../examples/totals.md#一次处理一个数组)。
+
 不同模式怎样处理空数组、空文本和空值，见[输出规则](output.md#空结果和替换目标)。要把脚本保存为文件，
-先[检查脚本](input.md#位置脚本与静态检查)，再指定[输入文件和表头](input.md#表头和分隔符)。
-想把条件和计算结合起来，可以试试[只累计达标行](../examples/totals.md#只累计达标行)，或[换文件继续累计](input.md#顺序执行与多文件)。
+可以跟着[从网页到文件](../guide/scripts.md#保存脚本并处理-tsv)做一遍，或直接查[脚本参数](options.md#位置脚本与静态检查)和[表头选项](input.md#表头和分隔符)。
+想把条件和计算结合起来，可以试试[只累计达标行](../examples/totals.md#只累计达标行)，或[决定换文件后是否继续累计](../examples/files.md)。

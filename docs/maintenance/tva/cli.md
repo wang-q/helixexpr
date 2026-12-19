@@ -34,7 +34,7 @@ hxe --header-hash1 -E '[@x,@y]' data.tsv
 
 ## expr 兼容性复核
 
-按 5cd509f 的 src/cmd_tva/expr.rs 复核参数优先级、空上下文、重名列重排和写出。固定行宽会阻止处理可选尾列，单值索引会丢掉同名列，统一重定向会把 print 混入结果文件。具体规则见[脚本和输入](../../cli/input.md)、[输出和退出码](../../cli/output.md)，回归用例在[命令行测试](../../../cli/tests/command.rs)中。
+按 5cd509f 的 src/cmd_tva/expr.rs 复核参数优先级、空上下文、重名列重排和写出。固定行宽会阻止处理可选尾列，单值索引会丢掉同名列，统一重定向会把 print 混入结果文件。具体规则见[脚本参数](../../cli/options.md)、[表格输入](../../cli/input.md)、[输出和退出码](../../cli/output.md)，回归用例在[命令行测试](../../../cli/tests/command.rs)中。
 
 ### 重跑命令行对照
 
@@ -94,4 +94,4 @@ TVA 的七份测试在 `cli/tests/` 保留同名文件，使用本仓库的测�
 | 输出边界 | CLI 新增用例 | 检查布尔文本、重复生成列名、追加列冲突、字段含制表符时按原文输出，以及多行累计超过预算仍成功、单次超限失败 |
 | 示例与格式 | cli_expr_fmt.rs、cli_expr_docs.rs、cli_expr_docs_functions.rs、cli_expr_docs_rosetta.rs | 逐例核对新语法、数值显示、标准输出和退出状态，迁移差异关联到语言规则 |
 
-手册中的命令和函数签名由[手册测试](../../../cli/tests/handbook.rs)另行核对，写法和复核步骤见[维护与验证](../README.md#修改后怎样验证)。
+手册中的命令和函数签名由[手册测试](../../../cli/tests/handbook.rs)另行核对，写法和复核步骤见[编写手册](../handbook.md)。

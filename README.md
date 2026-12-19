@@ -13,28 +13,28 @@ Embed the engine in Rust to evaluate a rule against many inputs, or use the
 
 ## Try it in the browser
 
-[Open the playground](https://wang-q.github.io/helixexpr/) and paste this expression.
+[Open the playground](https://wang-q.github.io/helixexpr/) and select **Offsets**.
 It converts genomic positions to offsets from the start of a region.
 
 ```helixexpr
 180000000 as @start;
 [180000000, 180000003, 180000010] as @positions;
-@positions | map(p => @p - @start)
+map(@positions, p => @p - @start)
 ```
 
-Press Ctrl+Enter or Command+Enter. The result is `[0, 3, 10]`.
-Change the start to `179999999` and run again to get `[1, 4, 11]`.
+The result is `[0, 3, 10]`. Change the start to `179999999` and press
+Ctrl+Enter or Command+Enter to get `[1, 4, 11]`.
 Evaluation runs locally in a Web Worker. Select an error location to highlight the source.
 
 ## Documentation in Chinese
 
 Use the [documentation index](docs/README.md) or read the [online manual](https://wang-q.github.io/helixexpr/library.html#manual).
 
-- [Work through six examples](docs/TUTORIAL.md) and [see how arrays and rows are evaluated](docs/examples/totals.md#一次处理一个数组).
-- [Look up a function](docs/functions/README.md), [find a CLI option](docs/cli/options.md) or [troubleshoot a script](docs/TROUBLESHOOTING.md).
+- [Work through six examples](docs/guide/README.md) and [run the same script in the browser and on a TSV file](docs/guide/scripts.md).
+- [Look up a function](docs/functions/README.md), [find a CLI option](docs/cli/options.md) or [troubleshoot a script](docs/guide/troubleshooting.md).
 - [Process a TSV file with hxe](docs/cli/README.md) or try [common table tasks](docs/examples/README.md#表格处理实例).
 - [Embed the engine in Rust](docs/host/README.md), [evaluate rows](docs/host/rows.md) or [register a function](docs/host/functions.md).
-- [Look up language rules and worked examples](docs/spec/README.md) or [migrate a tva script](docs/MIGRATION.md).
+- [Look up language rules and worked examples](docs/spec/README.md), [migrate a tva script](docs/migration/README.md) or [upgrade an earlier HelixExpr script](docs/migration/helixexpr.md).
 
 ## Embed in Rust
 

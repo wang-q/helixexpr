@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
+import {spawnSync} from "node:child_process";
+import {pathToFileURL} from "node:url";
 import {readFile} from "node:fs/promises";
 import {evaluate} from "./engine.mjs";
-import {examples} from "./examples.mjs";
 import {highlights} from "./highlight.mjs";
 import {indexFunctions, indexManual, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
 
@@ -24,7 +24,9 @@ assert.deepEqual(evaluate(wasm, "(-9223372036854775808)**0"), {type:"Int", value
 assert.deepEqual(evaluate(wasm, "1 as @f; print(1) | @f()"), {
   error:"Type", start:20, end:22, events:[["stdout","1\n"]]
 });
-assert.equal(examples.length, 6);
+const {examples} = await import(new URL("./examples.mjs", pathToFileURL(process.argv[3])));
+assert.deepEqual(examples.map(e => e.name),
+  ["Offsets", "Sort rows", "Reduce", "Precision", "Format text", "Output"]);
 for (const [i, value] of ["[0, 3, 10]", '["002", "001", "003"]', "14", "0.5", '"中文 001 001"'].entries()) {
   assert.equal(evaluate(wasm, examples[i].source).value, value);
 }
@@ -88,7 +90,26 @@ assert.equal(evaluate(wasm, "map([1,2], first([x=>@x*2]))").value, "[2, 4]");
 assert.equal(evaluate(wasm, "(a=>(x=>@a+@x)) as @make; @make(10)(5)").value, "15");
 assert.equal(evaluate(wasm, "[['f',x=>@x*2]] as @r; @r:f(3)").value, "6");
 const catalog = JSON.parse(await readFile(process.argv[3], "utf8"));
+for (const {name, source, section} of examples) {
+  assert.ok(catalog.some(e => e.source === source && e.section === section),
+    name + " should use the program from its handbook section");
+}
 const chapters = indexManual(JSON.parse(await readFile(process.argv[5], "utf8")));
+
+// Compare all tutorial inputs, including rows that do not affect the result.
+const positions = await readFile(new URL("../docs/data/positions.tsv", import.meta.url), "utf8");
+const values = positions.trimEnd().split("\n").slice(1).map(line => line.split("\t")[1]);
+assert.equal(catalog.find(e => e.id === "distance-script").source.split("\n")[0],
+  "// rows: " + values.join(" "));
+
+const diamonds = await readFile(new URL("../docs/data/diamonds.tsv", import.meta.url), "utf8");
+assert.ok(chapters.get("cli/README.md").sections.some(s => s.body.includes("```tsv\n" + diamonds + "```")));
+const demo = catalog.find(e => e.id === "diamonds");
+const demoRows = JSON.parse(evaluate(wasm, demo.source + "; @rows").value);
+const [headers, ...fields] = diamonds.trimEnd().split("\n").map(line => line.split("\t"));
+assert.deepEqual(demoRows.map(row => row.map(([key]) => key)), fields.map(() => headers));
+assert.deepEqual(demoRows.map(row => row.map(([, value]) => String(value))), fields);
+
 const destinations = new Set();
 for (const {sections} of chapters.values()) {
   for (const {id} of sections) {
@@ -111,6 +132,9 @@ for (const {name, section} of [...catalog, ...examples]) {
   assert.ok(destinations.has(section), name + " links to " + section);
 }
 for (const [source, section] of [
+  ['2 + 3 * 4', "spec/operators.md#分组规则"],
+  ['"10" lt "2"', "spec/operators.md#比较"],
+  ['false or false', "spec/operators.md#条件选择与短路"],
   ['concat(1,2,3)', "functions/sequences.md#concat"],
   ['split("1,2,3", ",")', "functions/sequences.md#split"],
   ['item([1, 2, 3], 1)', "functions/collections.md#itemnth-和-replace_nth"],
@@ -127,8 +151,11 @@ for (const [source, section] of [
 ]) {
   assert.equal(catalog.find(e => e.source === source).section, section, source);
 }
+assert.equal(catalog.find(e => e.id === "power").section, "spec/operators.md#乘方和前缀");
+assert.equal(catalog.find(e => e.id === "short").section, "spec/operators.md#条件选择与短路");
 assert.equal(catalog.find(e => e.id === "order").section, "spec/values.md#固定键和动态键");
-assert.equal(catalog.find(e => e.id === "demo-rows").section, "examples/playground.md#模拟逐行输入");
+assert.equal(catalog.find(e => e.id === "distance-script").section, "guide/scripts.md#给缺失的位置留空");
+assert.equal(catalog.find(e => e.id === "demo-rows").section, "guide/scripts.md#模拟逐行输入");
 assert.equal(catalog.find(e => e.id === "clean-fields").section, "examples/fields.md#区分缺列空字段和缺失标记");
 assert.equal(catalog.find(e => e.id === "slice-or-length").section, "functions/sequences.md#位置与数量");
 assert.equal(catalog.find(e => e.id === "total").section, "examples/totals.md#查看每一步的结果");
@@ -136,8 +163,12 @@ assert.equal(catalog.find(e => e.id === "price-filter").section, "examples/total
 assert.equal(catalog.find(e => e.id === "order-summary").section, "examples/grouping.md#一次汇总数量和金额");
 assert.equal(catalog.find(e => e.id === "price-stages").section, "examples/totals.md#一次处理一个数组");
 assert.equal(catalog.find(e => e.id === "countdown").section, "spec/diagnostics.md#深度");
-assert.equal(chapters.get("TUTORIAL.md").topic, "Start here");
-assert.deepEqual([...chapters.keys()].slice(0, 2), ["README.md", "TUTORIAL.md"]);
+assert.equal(chapters.get("guide/README.md").topic, "Start here");
+assert.deepEqual([...chapters.keys()].slice(0, 4), [
+  "README.md", "guide/README.md", "guide/scripts.md", "guide/troubleshooting.md",
+]);
+assert.deepEqual([...chapters].filter(([, ch]) => ch.topic === "Migration").map(([file]) => file),
+  ["migration/README.md", "migration/expressions.md", "migration/helixexpr.md"]);
 assert.equal(chapters.get("spec/README.md").topic, "Language");
 assert.ok(topicsFor(catalog).includes("Tutorial"));
 assert.ok(!topicsFor(catalog).includes("Rust"));
@@ -148,17 +179,40 @@ for (const name of topicsFor(chapters.values())) {
   assert.ok(home === "README.md" || home.endsWith("/README.md"), home);
 }
 assert.equal(manualLink(chapters, "functions/README.md", "higher-order.md#map"), "#manual/functions/higher-order.md#map");
-assert.equal(manualLink(chapters, "TUTORIAL.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
+assert.equal(manualLink(chapters, "guide/README.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
 assert.equal(manualLink(chapters, "examples/README.md", "https://wang-q.github.io/helixexpr/library.html"), "./library.html");
-assert.equal(manualLink(chapters, "examples/README.md", "../TUTORIAL.md#第一条表达式"),
-  "#manual/TUTORIAL.md#第一条表达式");
+assert.equal(manualLink(chapters, "examples/README.md", "../guide/README.md#第一条表达式"),
+  "#manual/guide/README.md#第一条表达式");
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
+  ["spec/syntax.md#分组规则", "spec/operators.md#分组规则"],
+  ["language/operators.md#非有限浮点数", "spec/values.md#非有限浮点数"],
+  ["expr/operators.md#非有限浮点数", "spec/values.md#非有限浮点数"],
+  ["spec/06-operators.md#逻辑和组合", "spec/operators.md#条件选择与短路"],
+  ["spec/syntax.md#乘方和前缀", "spec/operators.md#乘方和前缀"],
+  ["spec/values.md#算术", "spec/operators.md#算术"],
+  ["spec/values.md#比较", "spec/operators.md#比较"],
+  ["spec/values.md#集合比较", "spec/operators.md#集合比较"],
+  ["spec/values.md#真假", "spec/operators.md#真假"],
+  ["spec/evaluation.md#条件选择与短路", "spec/operators.md#条件选择与短路"],
+  ["spec/evaluation.md#选择备用值", "spec/operators.md#选择备用值"],
+  ["TUTORIAL.md#每次只读一个位置", "guide/README.md#每次只读一个位置"],
+  ["examples/playground.md#快速示例", "guide/scripts.md#在网页上重现终端命令"],
+  ["examples/playground.md#模拟逐行输入", "guide/scripts.md#模拟逐行输入"],
+  ["TROUBLESHOOTING.md#检查通过后仍然报错", "guide/troubleshooting.md#检查通过后仍然报错"],
+  ["MIGRATION.md", "migration/README.md"],
+  ["MIGRATION.md#兼容性审核清单", "migration/README.md#兼容性审核清单"],
+  ["MIGRATION.md#第-32-项的诊断对照", "migration/README.md#核对错误类别和位置"],
+  ["MIGRATION.md#跨行变量的初值", "migration/expressions.md#跨行变量的初值"],
+  ["MIGRATION.md#早期版本的语法和求值变化", "migration/helixexpr.md"],
+  ["MIGRATION.md#高阶函数的回调实参", "migration/helixexpr.md#高阶函数的回调实参"],
   ["README.md#查写法", "README.md#查写法和规则"],
   ["cli/recipes.md", "examples/README.md#表格处理实例"],
   ["cli/recipes.md#保留编号开头的零", "examples/fields.md#保留编号开头的零"],
   ["cli/recipes.md#返回值和下一行的初值", "examples/totals.md#返回值和下一行的初值"],
-  ["cli/recipes.md#与-gnu-parallel-一起使用", "cli/input.md#与-gnu-parallel-一起使用"],
+  ["cli/input.md#与-gnu-parallel-一起使用", "examples/files.md#与-gnu-parallel-一起使用"],
+  ["CLI.md#与-gnu-parallel-一起使用", "examples/files.md#与-gnu-parallel-一起使用"],
+  ["cli/recipes.md#与-gnu-parallel-一起使用", "examples/files.md#与-gnu-parallel-一起使用"],
   ["spec/evaluation.md#表格输入", "spec/rows.md#表格输入"],
   ["spec/evaluation.md#会话", "spec/rows.md#会话"],
   ["spec/04-bindings.md#表格输入", "spec/rows.md#表格输入"],
@@ -170,8 +224,8 @@ for (const [bookmark, target] of [
   ["expr/text.md#split", "functions/sequences.md#split"],
   ["expr/collections.md#位置与数量", "functions/sequences.md#位置与数量"],
   ["spec/functions.md#位置与数量", "functions/sequences.md#位置与数量"],
-  ["LANGUAGE.md", "TUTORIAL.md"],
-  ["language/README.md#第一条表达式", "TUTORIAL.md#第一条表达式"],
+  ["LANGUAGE.md", "guide/README.md"],
+  ["language/README.md#第一条表达式", "guide/README.md#第一条表达式"],
   ["language/evaluation.md", "examples/totals.md#一次处理一个数组"],
   ["language/evaluation.md#字段什么时候变成值", "spec/rows.md#字段什么时候变成值"],
   ["language/values.md#文本和转义", "spec/syntax.md#文本"],
@@ -179,31 +233,37 @@ for (const [bookmark, target] of [
   ["functions/text.md#把值转成文本", "spec/values.md#文本表示"],
   ["expr/text.md#把值转成文本", "spec/values.md#文本表示"],
   ["language/variables.md#两个分支共用一个结果", "spec/evaluation.md#两个分支共用一个结果"],
-  ["language/operators.md#比较运算", "spec/values.md#比较"],
+  ["language/operators.md#比较运算", "spec/operators.md#比较"],
   ["language/calls.md#管道调用", "spec/functions.md#管道"],
   ["language/lambda.md#跨行保存闭包", "spec/rows.md#跨行保存闭包"],
   ["language/associations.md#按固定键读取字段", "spec/values.md#固定键和动态键"],
   ["spec/evaluation.md#闭包", "spec/functions.md#闭包"],
   ["spec/functions.md#格式模板", "functions/fmt.md#格式模板"],
   ["spec/10-extensions.md", "spec/functions.md#核心和注册表"],
+  ["cli/input.md#位置脚本与静态检查", "cli/options.md#位置脚本与静态检查"],
+  ["CLI.md#源码和路径", "cli/options.md#源码和路径"],
   ["CLI.md#输出模式", "cli/options.md#输出模式"],
   ["CLI.md#从-perl-单行命令出发", "design/cli.md#从-perl-单行命令出发"],
   ["DESIGN.md#项目分工", "design/hosts.md#项目分工"],
   ["DESIGN.md#为什么显式指定-stdin", "design/cli.md#为什么显式指定-stdin"],
-  ["EXAMPLES.md#模拟逐行输入", "examples/playground.md#模拟逐行输入"],
-  ["HOST.md#语法树和解析缓存", "host/programs.md#语法树和解析缓存"],
+  ["EXAMPLES.md#模拟逐行输入", "guide/scripts.md#模拟逐行输入"],
+  ["HOST.md#语法树和解析缓存", "host/README.md#语法树和解析缓存"],
+  ["host/programs.md", "host/README.md#语法树和解析缓存"],
+  ["host/programs.md#预先计算常量", "host/README.md#预先计算常量"],
+  ["host/README.md#传入关联列表", "host/rows.md#传入关联列表"],
+  ["HOST.md#选择输入方式", "host/rows.md#选择输入方式"],
   ["expr/collections.md#关联列表", "spec/values.md#关联列表"],
   ["expr/higher-order.md#关联列表的映射与归约", "examples/grouping.md#关联列表的映射与归约"],
   ["expr/functions.md#时钟版本和进程信息", "functions/environment.md#时钟版本和进程信息"],
   ["expr/text.md#替换模板", "functions/regex.md#替换模板"],
   ["expr/functions.md#正则表达式", "functions/regex.md#正则表达式"],
   ["expr/functions.md#关联列表", "spec/values.md#关联列表"],
-  ["language/values.md#布尔值与匿名函数", "spec/values.md#真假"],
-  ["expr/literals.md#布尔值与匿名函数", "spec/values.md#真假"],
-  ["language/operators.md#乘方与负号", "spec/syntax.md#乘方和前缀"],
-  ["expr/operators.md#乘方与负号", "spec/syntax.md#乘方和前缀"],
-  ["language/operators.md#取余", "spec/values.md#算术"],
-  ["expr/operators.md#取余", "spec/values.md#算术"],
+  ["language/values.md#布尔值与匿名函数", "spec/operators.md#真假"],
+  ["expr/literals.md#布尔值与匿名函数", "spec/operators.md#真假"],
+  ["language/operators.md#乘方与负号", "spec/operators.md#乘方和前缀"],
+  ["expr/operators.md#乘方与负号", "spec/operators.md#乘方和前缀"],
+  ["language/operators.md#取余", "spec/operators.md#算术"],
+  ["expr/operators.md#取余", "spec/operators.md#算术"],
   ["language/operators.md#管道和分组", "spec/syntax.md#管道和绑定"],
   ["expr/operators.md#" + encodeURIComponent("管道和分组"), "spec/syntax.md#管道和绑定"],
   ["language/calls.md#表达式元素与求值", "examples/totals.md#一次处理一个数组"],
@@ -211,12 +271,12 @@ for (const [bookmark, target] of [
   ["SPEC.md#如何判定一致", "spec/README.md#如何判定一致"],
   ["spec/01-lexical.md#文本", "spec/syntax.md#文本"],
   ["spec/02-grammar.md", "spec/syntax.md#程序"],
-  ["spec/03-values.md#真假", "spec/values.md#真假"],
+  ["spec/03-values.md#真假", "spec/operators.md#真假"],
   ["spec/04-bindings.md#模板与跨次求值", "functions/fmt.md#模板引用"],
   ["spec/05-evaluation.md#管道", "spec/functions.md#管道"],
-  ["spec/06-operators.md", "spec/values.md#算术"],
+  ["spec/06-operators.md", "spec/operators.md#算术"],
   ["spec/07-functions.md#关联列表", "spec/values.md#关联列表"],
-  ["spec/07-functions.md#集合比较", "spec/values.md#集合比较"],
+  ["spec/07-functions.md#集合比较", "spec/operators.md#集合比较"],
   ["spec/08-errors.md#位置", "spec/diagnostics.md#位置"],
   ["spec/09-limits.md#可观察行为", "spec/diagnostics.md#资源限制"],
   ["spec/10-extensions.md#会话", "spec/rows.md#会话"],
@@ -229,13 +289,13 @@ for (const [bookmark, target] of [
   ["expr/functions.md#类型判断", "spec/values.md#类型判断"],
   ["expr/functions.md#高阶函数", "functions/higher-order.md#高阶函数"],
   ["expr/syntax.md#用匿名函数递归", "spec/functions.md#用匿名函数递归"],
-  ["expr/fmt.md#与-gnu-parallel-一起使用", "cli/input.md#与-gnu-parallel-一起使用"],
+  ["expr/fmt.md#与-gnu-parallel-一起使用", "examples/files.md#与-gnu-parallel-一起使用"],
   ["expr/text.md#日期时间", "functions/datetime.md#日期时间"],
   ["expr/functions.md#日期时间", "functions/datetime.md#日期时间"],
-  ["expr/syntax.md#输出与错误", "TROUBLESHOOTING.md#输出与错误"],
+  ["expr/syntax.md#输出与错误", "guide/troubleshooting.md#输出与错误"],
   ["CLI.md#表头和分隔符", "cli/input.md#表头和分隔符"],
-  ["LANGUAGE.md#从-tva-迁移", "MIGRATION.md#改写表达式"],
-  ["LANGUAGE.md#快速示例", "examples/playground.md#快速示例"],
+  ["LANGUAGE.md#从-tva-迁移", "migration/expressions.md#改写表达式"],
+  ["LANGUAGE.md#快速示例", "guide/scripts.md#在网页上重现终端命令"],
   ["HOST.md#连续求值环境", "host/rows.md#连续求值环境"],
   ["HOST.md#调用函数值", "host/functions.md#调用函数值"],
   ["spec/07-functions.md#高阶函数", "functions/higher-order.md#实参和回调何时执行"],
@@ -270,8 +330,12 @@ for (const example of catalog) {
   const result = evaluate(wasm, example.source);
   assert.ok(!result.error, example.id + ": " + JSON.stringify(result));
   if (example.id === "output-channels") assert.deepEqual(result.events,[["stdout","out\n"],["stderr","err\n"]]);
-  const native = execFileSync(process.argv[4], [], {input:example.source, encoding:"utf8",stdio:["pipe","pipe","pipe"]});
-  assert.equal(native.trimEnd().replace(example.id === "output-channels" ? "out\n" : "", ""), result.type + "\n" + result.value, example.id);
+  const native = spawnSync(process.argv[4], [], {input:example.source, encoding:"utf8"});
+  assert.equal(native.status, 0, example.id + ": " + (native.error ?? native.stderr));
+  const output = channel => (result.events ?? []).filter(([name]) => name === channel)
+    .map(([, text]) => text).join("");
+  assert.equal(native.stdout, output("stdout") + result.type + "\n" + result.value + "\n", example.id);
+  assert.equal(native.stderr, output("stderr"), example.id);
   if (example.expected !== undefined) {
     assert.deepEqual(result, {type:example.name, value:example.expected}, example.source);
   } else assert.deepEqual(JSON.parse(result.value), expected[example.id], example.name);

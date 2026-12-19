@@ -1,6 +1,6 @@
 # 函数索引
 
-[文档目录](../README.md) · [语言入门](../TUTORIAL.md) · [按用途查函数](#按用途查函数) · [内置函数 A–Z](#内置函数) · [标准环境](#标准环境) · [函数调用与管道](../spec/functions.md#调用约定)
+[文档目录](../README.md) · [语言入门](../guide/README.md) · [按用途查函数](#按用途查函数) · [内置函数 A–Z](#内置函数) · [标准环境](#标准环境) · [函数调用与管道](../spec/functions.md#调用约定)
 
 已知函数名时，在本页搜索 `名字(`，点击签名可跳到该函数的规则与示例。找不到 `print`、`env` 或 `now` 时，先核对宿主是否启用了[标准环境](#标准环境)。
 
@@ -8,12 +8,12 @@
 
 | 我想做什么 | 查阅位置 |
 | --- | --- |
-| 认出空值，决定要不要填补 | [类型判断](../spec/values.md#类型判断)、[空字段](../spec/rows.md#字段什么时候变成值)、[选择备用值](../spec/evaluation.md#选择备用值) |
+| 认出空值，决定要不要填补 | [类型判断](../spec/values.md#类型判断)、[空字段](../spec/rows.md#字段什么时候变成值)、[选择备用值](../spec/operators.md#选择备用值) |
 | 转换数字、取整或汇总 | [数值函数](numbers.md)、[统计时怎样处理空值](numbers.md#数值与缺省值)、[无穷和 NaN](../spec/values.md#非有限浮点数) |
 | 测量、查找或截取文本和数组 | [长度和空值](sequences.md#长度和空值)、[查子串或数组成员](sequences.md#contains)、[按终点或长度截取](sequences.md#位置与数量) |
 | 清理文本、提取内容或生成标签 | [大小写与替换](text.md#文本处理)、[正则表达式](regex.md#正则表达式)、[拆分和拼接](sequences.md#拆分和拼接)、[格式化](fmt.md)、[编码和摘要](text.md#编码和摘要) |
 | 计算日期和时间 | [解析、比较与显示](datetime.md)、[读取当前时间](datetime.md#读取当前时间) |
-| 生成数组，取一项或合并多组数据 | [生成序列](collections.md#范围生成)、[按下标取值](collections.md#数组操作)、[按键取值](../spec/values.md#关联列表)、[组合和分组](collections.md#修改和组合数组) |
+| 生成数组，取一项或合并多组数据 | [生成序列](collections.md#范围生成)、[按下标取值](collections.md#数组操作)、[按键取值](../spec/values.md#关联列表)、[组合和分组](collections.md#修改和组合数组)、[空数组和缺失的数组](collections.md#数组与空值) |
 | 对每一项使用同一个函数 | [映射、筛选和归约](higher-order.md#高阶函数)、[稳定排序](higher-order.md#稳定排序)、[编写回调](../spec/functions.md#lambda-参数) |
 | 查看运行环境或中间结果 | [读取进程信息](environment.md#时钟版本和进程信息)、[打印并返回一个值](environment.md#输出和返回值) |
 
@@ -34,7 +34,7 @@
 | [`contains(x, part)`](sequences.md#contains) | 布尔 | 检查子串或数组成员 |
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
 | [`count(xs)`](sequences.md#lencount-和-char_len) | 整数 | 元素总数，`null` 元素也计入 |
-| [`default(value, fallback)`](../spec/evaluation.md#条件选择与短路) | 值 | 按真假选择原值或备用值，两个实参都求值 |
+| [`default(value, fallback)`](../spec/operators.md#条件选择与短路) | 值 | 按真假选择原值或备用值，两个实参都求值 |
 | [`drop(x, n)`](sequences.md#take-和-drop) | 文本或数组 | 从切分点取到末尾，负数从末尾倒数 |
 | [`ends_with(s, suffix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查后缀 |
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |
@@ -47,7 +47,7 @@
 | [`floor(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向下取整 |
 | [`fmt(template, ...)`](fmt.md#格式化) | 文本 | 把参数或绑定值填入模板 |
 | [`grouped(xs, size)`](collections.md#grouped) | 数组 | 按组长切分，保留最后不足一组的部分 |
-| [`if(condition, yes, no)`](../spec/evaluation.md#条件选择与短路) | 值 | 只求选中一支，三个实参都要写 |
+| [`if(condition, yes, no)`](../spec/operators.md#条件选择与短路) | 值 | 只求选中一支，三个实参都要写 |
 | [`int(x)`](numbers.md#int-和-float) | 整数 | 向零截断，整数文本保留全部有效位 |
 | [`is_bool(x)`](../spec/values.md#类型判断) | 布尔 | 是否为布尔值 |
 | [`is_empty(x)`](sequences.md#is_empty) | 布尔 | 检查空值、空文本或空数组 |

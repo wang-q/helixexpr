@@ -47,7 +47,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 4. 对照普通程序和 `optimized()` 的类型、值、首次错误和输出顺序。错误断言同时检查 `Kind` 与原始源码中的 UTF-8 字节范围，起点从零计，终点不包含在内。
    覆盖多字节字符、空值、数值边界及资源上限。畸形输入不得触发 panic。
 5. 公共语义变化同步更新对应小节的规则、示例和[核验用例](docs/spec/cases.md)。语言构造写在 `docs/spec/`，具体函数的行为写在签名链接到的小节。签名表统一放在[函数索引](docs/functions/README.md)，格式说明保留在 `docs/functions/fmt.md`。Rust 接口变化核对 `docs/host/`、Rustdoc、README 及示例。
-   设计取舍写入 `docs/design/` 的对应主题，迁移理由与改写办法写入 `docs/MIGRATION.md`。
+   设计取舍写入 `docs/design/` 的对应主题，改写办法按脚本来源写入[迁移指南](docs/migration/README.md)，原版对照及确认记录保留在 `docs/maintenance/`。
 
 ## 修改 hxe 与表格处理
 
@@ -84,7 +84,7 @@ cargo test --locked -p helix-expr --test tva_cases --test tva_rows
 ## 手册与在线演示
 
 - `cli/tests/handbook.rs` 直接运行手册 `console` 块里的 `$ hxe` 命令并核对输出和函数签名。按现有格式给表达式加单引号，保留制表符和换行。依赖 Shell 的管道、重定向和多步命令用 `sh` 块并单独验证。
-- `docs/examples/README.md` 列出讲解位置和稳定运行链接。每段在线程序只在教程、规范或相应的手册章节写一遍，格式见[维护说明](docs/maintenance/README.md#可运行的示例)。Rosetta Code 的程序只写在 `docs/examples/rosetta.md`，索引顺序与原文一致。`docs/examples/quick.md` 的表格提供单行表达式、类型和结果。核对 `site/expected.json` 和 `site/test.mjs` 的预期，变更时说明依据。
+- `docs/examples/README.md` 列出讲解位置和稳定运行链接。每段在线程序只在教程、规范或相应的手册章节写一遍，格式见[维护说明](docs/maintenance/handbook.md#可运行的示例)。Rosetta Code 的程序只写在 `docs/examples/rosetta.md`，索引顺序与原文一致。`docs/examples/quick.md` 的表格提供单行表达式、类型和结果。核对 `site/expected.json` 和 `site/test.mjs` 的预期，变更时说明依据。
 - `tools/pages.py` 构建 `target/pages/`，对照原生和 WASM 示例，验证示例链接与诊断。修改 `site/` 或文档源，重新构建后预览。界面改动用浏览器验证选例、编辑、运行、错误高亮和窄屏布局，尤其检查 UTF-8 字节位置到 UTF-16 选区的转换。
 
 ## 构建与验证

@@ -1,6 +1,6 @@
 # 在 Rust 中扩展函数环境
 
-[接入指南](README.md) · [注册自己的函数](#宿主调用) · [调用函数值](#调用函数值) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
+[接入指南](README.md) · [注册自己的函数](#宿主调用) · [可选参数](#让宿主函数接受不同数量的参数) · [调用函数值](#调用函数值) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
 
 只需要内置函数时使用 `parse`。要让表达式调用 Rust 代码，注册函数名并提供回调。
 反过来，Rust 拿到表达式返回的匿名函数后也能继续调用它。
@@ -20,6 +20,7 @@ fn main() {
     let tree = parse_with_functions(source, &[("shift", 1)]).unwrap();
     let program = tree.bind(&["position"]).unwrap();
     let offset = 3;
+    assert_eq!(program.eval(&[Int(10)]).unwrap_err().kind, Kind::UnknownName);
     let mut shift = |name: &str, args: &[helix_expr::Value]| match (name, args) {
         ("shift", [Int(n)]) => n.checked_add(offset).map(Int).ok_or(Kind::Overflow),
         ("shift", _) => Err(Kind::Type),
@@ -34,16 +35,44 @@ fn main() {
 
 回调返回错误类别，求值器补上调用位置。把 `shift(@position)` 写成 `shift()` 会在解析时报 `Arity`，回调没有机会执行。
 
-裸函数名先查显式注册的宿主函数，再查内置函数。
-HelixLang [接入公共语法](../design/hosts.md#符号设计与宿主语言兼容性)时应为绘图扩充使用独立的函数名。
-例如 `cos` 仍按弧度计算，旧图稿中的度数要显式换算。
-有可变参数时，`parse_with_registry` 按名称向宿主查询参数个数的闭区间。
-例如 `print` 返回 `Some(1..=usize::MAX)`，未注册的函数返回 `None`。
-`builtin_arity` 返回内置函数接受的参数个数范围，不包含宿主覆盖。
+只注册签名却调用 `program.eval` 时，程序在执行到 `shift` 时报 `UnknownName`。要保存函数实现所需的配置，可以像上例一样让 Rust 闭包捕获 `offset`。
+如果要对一批数据求值，可以让多次 `eval_with` 调用共用同一个回调。
+
+### 让宿主函数接受不同数量的参数
+
+如果要让 `shift` 也能接收指定的偏移量，可以在解析时用 `parse_with_registry` 声明一个闭区间。这里的第二个实参缺省为 3。
+注册表只回答参数数量，回调负责处理实参的值和类型。去掉第二个调用中的 `,5`，并把下面断言里的 `Int(15)` 改为 `Int(13)`，再运行一次。
+
+```rust
+use helix_expr::{parse_with_registry, Kind, Value, Value::{Int, List}};
+
+fn main() {
+    let registry = |name: &str| (name == "shift").then_some(1..=2);
+    let source = "[shift(@position),shift(@position,5)]";
+    let tree = parse_with_registry(source, registry).unwrap();
+    let program = tree.bind(&["position"]).unwrap();
+    let mut shift = |name: &str, args: &[Value]| {
+        let (n, offset) = match (name, args) {
+            ("shift", [Int(n)]) => (*n, 3),
+            ("shift", [Int(n), Int(offset)]) => (*n, *offset),
+            ("shift", _) => return Err(Kind::Type),
+            _ => return Err(Kind::UnknownName),
+        };
+        n.checked_add(offset).map(Int).ok_or(Kind::Overflow)
+    };
+    assert_eq!(program.eval_with(&[Int(10)], &mut shift), Ok(List(vec![Int(13), Int(15)])));
+    let error = parse_with_registry("shift()", registry).unwrap_err();
+    assert_eq!(error.kind, Kind::Arity);
+}
+```
+
+对其他名字，`registry` 返回 `None`，求值器会继续查内置函数。要避免意外覆盖原有函数，应用可以先用 `builtin_arity(name)` 查看内置签名。
+需要开放标准环境中的部分函数时，见[只启用输出函数](#只启用输出函数)。
 
 ## 调用函数值
 
-`Program::capture` 保存一元闭包时只保留函数体可能读取的外部值，返回的 `Closure` 借用程序。对普通求值返回的 `Value::Lambda`，宿主可取得 `Function`，用 `arity()` 查询参数个数，再调用 `call` 或 `call_with` 传入参数。`Function` 与程序共享代码，原程序释放后仍可调用。
+反过来，表达式可以生成供 Rust 调用的函数。下例让表达式捕获偏移量 3，等程序释放后再从 Rust 传入位置 10。
+从 `Value::Lambda` 取出的 `Function` 持有共享代码和[捕获的值](../spec/functions.md#闭包)。先用 `arity()` 查询参数个数，再用 `call` 传入参数。
 
 ```rust
 use helix_expr::{parse, Value::{Int, Lambda}};
@@ -60,7 +89,22 @@ fn main() {
 }
 ```
 
-这里的 `@offset` 在创建函数时[由闭包保存](../spec/functions.md#闭包)。用 `call_with` 调用依赖宿主函数的闭包时，仍须提供回调。
+程序末项直接写出一元 Lambda，且调用期间能保留 `Program` 时，也可以通过 `capture` 取得借用程序的 `Closure`。
+它的 `call` 直接接受一个值。下例在同一个程序上创建两次，各自保留自己的偏移量。
+
+```rust
+use helix_expr::{parse, Value::Int};
+
+fn main() {
+    let program = parse("x => @x + @offset").unwrap().bind(&["offset"]).unwrap();
+    let first = program.capture(&[Int(3)]).unwrap();
+    let second = program.capture(&[Int(5)]).unwrap();
+    assert_eq!(first.call(Int(10)), Ok(Int(13)));
+    assert_eq!(second.call(Int(10)), Ok(Int(15)));
+}
+```
+
+两种调用都只保存函数体可能读取的外部值。若函数体内还要调用宿主函数，使用 `call_with` 在调用时提供回调。
 
 ## 注册标准环境
 
@@ -116,7 +160,7 @@ fn main() {
 
 假设一次请求需要逐行运行 100 次，并允许脚本输出调试信息。三个[资源上限](../spec/diagnostics.md#工作量和容量)的计数周期不同，应用要分别选择复用哪些对象。
 
-- 在每行上调用 `Program::eval_with`，每次都有新的求值额度。一次表达式中的递归调用共用这份额度。要限制整次请求，还需由应用控制记录数和总用时。
+- 在每行上调用 `Program::eval_with`，每次都有新的求值额度。递归调用共用本次额度。要限制整次请求，还需由应用控制记录数和总用时。
 - 把[上例](#只启用输出函数)的 `Environment::new` 放在行循环外，所有行共享输出额度。放在循环内，每行重新计数。hxe 采用后一种做法。
 - 不同数据流需要独立累计时，分别[建立会话](rows.md#连续求值环境)。每个会话提交时检查整份状态，换行或重绑不会清空累计值。
 

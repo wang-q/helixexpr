@@ -7,11 +7,14 @@ use test_case::test_case;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 
-#[test_case("MIGRATION")]
-#[test_case("TROUBLESHOOTING")]
-#[test_case("TUTORIAL")]
+#[test_case("guide/scripts")]
+#[test_case("guide/troubleshooting")]
+#[test_case("migration/README")]
+#[test_case("migration/expressions")]
+#[test_case("migration/helixexpr")]
 #[test_case("spec/syntax")]
 #[test_case("spec/values")]
+#[test_case("spec/operators")]
 #[test_case("spec/evaluation")]
 #[test_case("spec/functions")]
 #[test_case("spec/rows")]
@@ -24,14 +27,16 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 #[test_case("functions/higher-order")]
 #[test_case("functions/fmt")]
 #[test_case("functions/environment")]
-#[test_case("examples/playground")]
 #[test_case("examples/fields")]
 #[test_case("examples/totals")]
 #[test_case("examples/grouping")]
+#[test_case("examples/files")]
 #[test_case("examples/rosetta")]
 #[test_case("cli/README")]
+#[test_case("cli/options")]
 #[test_case("cli/input")]
 #[test_case("cli/output")]
+#[test_case("design/README")]
 #[test_case("design/comparison")]
 fn transcripts(page: &str) {
     let book = std::fs::read_to_string(Path::new(ROOT).join(format!("docs/{page}.md")))
@@ -58,19 +63,69 @@ fn transcripts(page: &str) {
                 .args(files.split_ascii_whitespace())
                 .output()
                 .unwrap();
-            assert!(
-                out.status.success() && out.stderr.is_empty(),
-                "{page}: {line}: {out:?}"
-            );
+            // A final hxe diagnostic goes to stderr, independently of stdout buffering.
+            let expected = format!("{expected}\n");
+            let (stdout, stderr) = match expected.lines().last() {
+                Some(line) if line.starts_with("hxe: ") => {
+                    expected.split_at(expected.len() - line.len() - 1)
+                }
+                _ => (expected.as_str(), ""),
+            };
+            let code = i32::from(!stderr.is_empty());
+            assert_eq!(out.status.code(), Some(code), "{page}: {line}: {out:?}");
             assert_eq!(
                 String::from_utf8(out.stdout).unwrap(),
-                format!("{expected}\n"),
+                stdout,
+                "{page}: {line}"
+            );
+            assert_eq!(
+                String::from_utf8(out.stderr).unwrap(),
+                stderr,
                 "{page}: {line}"
             );
             count += 1;
         }
     }
     assert!(count > 0, "{page}: no CLI examples");
+}
+
+#[test]
+fn tutorial_script_uses_the_same_source_for_demo_rows_and_tsv() {
+    let chapter = include_str!("../../docs/guide/scripts.md");
+    let (_, task) = chapter.split_once("/#distance-script)").unwrap();
+    let (_, code) = task.split_once("```helixexpr\n").unwrap();
+    let (source, _) = code.split_once("\n```").unwrap();
+    let temp = std::env::temp_dir().join(format!("hxe-guide-{}", std::process::id()));
+    std::fs::create_dir(&temp).unwrap();
+    let script = temp.join("distance.hxe");
+    std::fs::write(&script, source).unwrap();
+    let run = |args: &[&str], data: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_hxe"))
+            .current_dir(ROOT)
+            .args(args)
+            .arg(&script)
+            .args(data)
+            .output()
+            .unwrap();
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert_eq!(run(&["-c"], &[]), "");
+    assert_eq!(
+        run(&["-n", "value", "-r", "180000003", "-r", "NA"], &[]),
+        "3\nnull\n"
+    );
+    let mut tables = task.split("```tsv\n").skip(1);
+    for mode in ["-Hs", "-Ha"] {
+        let (expected, _) = tables.next().unwrap().split_once("```").unwrap();
+        assert_eq!(
+            run(&[mode], &["docs/data/positions.tsv"]),
+            expected,
+            "{mode}"
+        );
+    }
+    std::fs::remove_file(script).unwrap();
+    std::fs::remove_dir(temp).unwrap();
 }
 
 #[test]

@@ -50,6 +50,14 @@ $ hxe -E 'fmt("%[2] %{1} %() %%","001","中文")'
 
 ### 模板引用
 
+已经有一个编号 `@id` 时，可以把它作为第一个实参，得到 `"中文 001 001"`。把模板中的 `%{1}` 改成 `%(@id)`，改为按名字读取，结果相同。[试算](https://wang-q.github.io/helixexpr/#format-id)
+
+```helixexpr
+"001" as @id;
+
+fmt("%[2] %{1} %()", @id, "中文")
+```
+
 字面量模板中的名字按进入 `fmt` 调用时可见的绑定解析。下面的 `%(@x)` 读取原来的 2，`%()` 读取实参的结果 3。退出调用后再读 `@x`，值为 3。
 
 ```console
@@ -177,7 +185,7 @@ $ hxe -E 'fmt("(%[1]) [%{2:+}]", "score",42)'
 (score) [+42]
 ```
 
-在 Shell 中组合多个程序时，另见[与 GNU Parallel 一起使用](../cli/input.md#与-gnu-parallel-一起使用)。
+在 Shell 中组合多个程序时，另见[与 GNU Parallel 一起使用](../examples/files.md#与-gnu-parallel-一起使用)。
 
 ## 与 Rust 格式化对照
 

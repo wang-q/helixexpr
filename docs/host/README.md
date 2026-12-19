@@ -1,13 +1,14 @@
-# 在 Rust 中接入 HelixExpr
+# 在 Rust 中接入和复用 HelixExpr
 
-[文档目录](../README.md) · [选择输入方式](#选择输入方式) · [定位输入错误](#定位输入错误) · [语法树和程序复用](programs.md) · [表格与会话](rows.md) · [宿主函数](functions.md)
+[文档目录](../README.md) · [第一个程序](#一次绑定多次求值) · [错误处理](#定位输入错误) · [复用与缓存](#语法树和解析缓存) · [表格与会话](rows.md) · [宿主函数](functions.md)
 
-[入门教程](../TUTORIAL.md#第一条表达式)把起点写在表达式里。这里由 Rust 传入起点和位置，解析一次就能处理多组数据。
-下列 Rust 示例都可以单独放进 `src/main.rs` 运行。成功时断言通过，程序没有输出。
+[入门教程](../guide/README.md#第一条表达式)把起点写在表达式里。这里由 Rust 传入起点和位置。先对两组输入复用同一条规则，再试试改变输入顺序、处理错误和预览表头。
+本指南的每个 Rust 代码块都可以单独作为 `src/main.rs` 运行。成功时断言通过，程序没有输出。
 
 ## 从本地源码引入
 
-`helix-expr` 尚未发布。假设应用目录与 `helixexpr` 目录同级，在应用的 `Cargo.toml` 中加入下列依赖。已有 `[dependencies]` 时只添加第二行。
+`helix-expr` 尚未发布。假设应用和 `helixexpr` 目录同级。还没有应用时，在这两个目录的父目录中运行 `cargo new --bin offsets`，然后进入 `offsets`。
+在应用的 `Cargo.toml` 中加入下列依赖。已有 `[dependencies]` 时只添加第二行。
 
 ```toml
 [dependencies]
@@ -24,7 +25,7 @@ use helix_expr::{parse, Value::Int};
 fn main() {
     let source = "@position - @start";
     let tree = parse(source).unwrap();
-    let program = tree.bind(&["position", "start"]).unwrap().optimized();
+    let program = tree.bind(&["position", "start"]).unwrap();
     for (position, offset) in [(180000003, 3), (180000010, 10)] {
         let inputs = [Int(position), Int(180000000)];
         assert_eq!(program.eval(&inputs), Ok(Int(offset)));
@@ -32,71 +33,146 @@ fn main() {
 }
 ```
 
-表达式里的名字带 `@`，绑定时去掉前缀。`eval` 按绑定时的顺序读取值。两列都是整数时，传反仍能求值，但偏移量会变成负数。输入顺序变化后应重新绑定。程序借用表达式源码，复用程序期间要保留源码。
+`parse` 检查源码、函数名和静态调用的参数数量。`bind` 把表达式里的名字对应到输入位置，绑定时去掉 `@`。
+`eval` 按绑定时的顺序读取值。试着把 `inputs` 里的两项调换，两列都是整数，运算仍成功，断言却会因偏移量变成负数而失败。
 
-准备好程序之后，只有求值随输入重复。`parse` 检查源码、函数名和静态调用的参数数量。`bind` 把表达式里的名字对应到输入位置。
-`eval` 用这一组值执行程序。数据变了只需再调用 `eval`，列的顺序变了从 `bind` 开始，源码变了再 `parse`。
-
-## 选择输入方式
-
-| 输入和任务 | Rust 入口 | 使用要点 |
-| --- | --- | --- |
-| [已有类型明确的值](#一次绑定多次求值) | `bind`、`eval` | 输入布局相同时复用程序 |
-| [把整行作为关联列表传递](#传入关联列表) | 嵌套的 `Value::List` | 按原顺序保留重名键 |
-| [按列读取文本字段](rows.md#表格输入) | `bind_row`、`eval_row` | 每份表头绑定一次 |
-| [跨行累计](rows.md#连续求值环境) | `Session` | 每个独立数据流创建一个会话 |
-| [按列传入字节切片](rows.md#字节字段求值) | `Session::eval_fields` | [表头或行宽变化](rows.md#行宽与列名)时重绑 |
-| [提供时钟或输出](functions.md#注册标准环境) | `standard::Environment` | 宿主决定开放的函数和输出去向 |
-| [注册自己的函数](functions.md#宿主调用) | `parse_with_functions`、`eval_with` | 先声明参数个数，再提供实现 |
-| [检查语法或推导表头](programs.md#不执行脚本也能取得列名) | `ast::parse` | 不检查函数注册表 |
-| [在多种输入布局之间复用源码](programs.md#换输入顺序时重新绑定) | `ParseCache` | 每种布局分别绑定 |
+如果输入已经是字段，见[传入表格或整行数据](rows.md#选择输入方式)。如果规则要读取时钟、打印或调用应用的代码，解析时还要[注册函数](functions.md)。
 
 ## 定位输入错误
 
-[第一个程序](#一次绑定多次求值)用 `unwrap()` 核对固定输入。处理用户输入时，保留原始字符串并分别处理解析、绑定和求值错误。
-下例中 `@起点` 没有对应输入，绑定失败。用错误范围直接截取 UTF-8 字符串即可得到完整名字。
+处理用户提供的规则时，把 `parse`、`bind`、`eval` 返回的 `Error` 交还给调用方。下面的函数用 `?` 传递首次错误。
+先漏掉一个输入名，再传入类型不对的值，看看两次报错指向哪里。
 
 ```rust
-use helix_expr::{Kind, parse};
+use helix_expr::{parse, Error, Kind, Value, Value::{Int, Text}};
+
+fn compute(source: &str, names: &[&str], values: &[Value]) -> Result<Value, Error> {
+    parse(source)?.bind(names)?.eval(values)
+}
 
 fn main() {
     let source = "@位置 - @起点";
-    let tree = parse(source).unwrap();
-    let error = tree.bind(&["位置"]).unwrap_err();
-    assert_eq!(error.kind, Kind::UnknownName);
-    assert_eq!(&source[error.span], "@起点");
+    let missing = compute(source, &["位置"], &[Int(13)]).unwrap_err();
+    assert_eq!(missing.kind, Kind::UnknownName);
+    assert_eq!(&source[missing.span], "@起点");
+
+    let inputs = [Int(13), Text("10".into())];
+    let wrong = compute(source, &["位置", "起点"], &inputs).unwrap_err();
+    assert_eq!(wrong.kind, Kind::Type);
+    assert_eq!(&source[wrong.span], "-");
 }
 ```
 
-`Error.kind` 给出错误类别，`Error.span` 给出原始表达式的 UTF-8 字节范围，起点从 0 计，终点不含在内。
-宿主根据这两个字段生成诊断文本。程序判断错误时应读取字段，避免匹配提示文字。
-想先确认错误的成因，可以[按错误名查找](../TROUBLESHOOTING.md#按错误名查找)。例如 `!true` 的 `Syntax` 指向 `!`，`"abc" / 2` 的 `Type` 指向 `/`。
-`range(0,3,0)` 的步长为零，`Domain` 指向函数名 `range`。
-使用 `optimized()` 后，求值结果和错误位置应与原程序相同。
-
-[失败阶段](../spec/diagnostics.md#失败阶段)列出各入口检查的内容，[错误位置](../spec/diagnostics.md#位置)说明出错时应标出哪段源码。
+`Error.kind` 适合程序判断，`Error.span` 用于标出原文。这里两次错误都来自同一段源码，可以直接按 [UTF-8 字节范围](../spec/diagnostics.md#位置)截取。
+若实参中含有从另一段程序取得的[函数值](functions.md#调用函数值)，函数体内的错误指向定义它的源码。应用要保留相应原文。
+错误所在的[阶段](../spec/diagnostics.md#失败阶段)由调用的操作确定，需要区分解析、绑定和求值时，在各步分别处理 `Result`。
 
 ## 显示求值结果
 
-宿主可调用 `Value::expression_text()`，按表达式 [`str` 的规则](../spec/values.md#文本表示)输出集合和标量，超限返回错误。
-函数单独出现或作为集合成员时都写成 `<lambda>`，不执行函数体。Rust 的 `Display` 对数组使用调试格式，要输出表达式里的紧凑文本请用 `expression_text()`。
-
-## 传入关联列表
-
-把[关联列表](../spec/values.md#关联列表)的每项构造成包含两个值的 `Value::List`，首项为 `Value::Text`。按源顺序收集各项，保留重名键。
-例如输入两次位置时，按键取到第一个，按下标仍能取到第二个。
+应用可以对 `Value` 直接做模式匹配。需要显示结果时，用 `expression_text()` 取得表达式 [`str` 的紧凑文本](../spec/values.md#文本表示)。
+例如返回数组的场合，下例保留了文本的引号，也保留了数值的类型。
 
 ```rust
-use helix_expr::{parse, Value::{Int, List, Text}};
+use helix_expr::parse;
 
 fn main() {
-    let row = List(vec![
-        List(vec![Text("x".into()), Int(2)]),
-        List(vec![Text("x".into()), Int(5)]),
-    ]);
-    let program = parse("[@row:x,last(item(@row,1))]").unwrap().bind(&["row"]).unwrap();
-    assert_eq!(program.eval(&[row]), Ok(List(vec![Int(2), Int(5)])));
+    let program = parse(r#"["001", 1, 1.0, null]"#).unwrap().bind(&[]).unwrap();
+    let value = program.eval(&[]).unwrap();
+    assert_eq!(value.expression_text().unwrap(), r#"["001",1,1.0,null]"#);
 }
 ```
 
-[`bind_row`](rows.md#表格输入) 仍直接使用表头和字段。只有需要把整行作为值传递时才组装关联列表。
+Rust 的 `Display` 对数组使用调试格式。`expression_text()` 超限时返回错误，遇到函数写成 `<lambda>`，不执行函数体。
+如果要模拟 hxe 逐列写出，还要遵循[顶层数组和空值的输出规则](../cli/output.md#输出文本和各模式)。
+
+## 语法树和解析缓存
+
+前面的 `compute` 每次都从头开始，适合只求值一次的规则。循环处理数据时，先判断哪些东西会变。
+`Expression`、`Program` 和 `ParseCache` 都借用源码，应用要让源字符串保持有效。
+
+| 发生了什么变化 | 可以复用什么 | 要做的操作 |
+| --- | --- | --- |
+| 只改输入值 | 已绑定的 `Program` | 在循环里直接 `eval`，必要时提前[折叠常量](#预先计算常量) |
+| 改了输入名或排列顺序 | `parse` 返回的 `Expression` | [重新绑定](#换输入顺序时重新绑定)。已有会话可用 [`rebind`](rows.md#连续求值环境) |
+| 多条源码轮流出现 | 应用持有的 `ParseCache` | 按源码查找，只缓存解析成功的核心表达式 |
+| 改了函数名或可接受的参数数量 | 原始源码 | 用新的[注册表](functions.md#宿主调用)重新解析，随后绑定输入 |
+| 编辑器里改了源码 | 更新后的源字符串 | 只需[预览列名](#不执行脚本也能取得列名)时用 `ast::parse`。要执行则重新解析和绑定 |
+
+## 换输入顺序时重新绑定
+
+两批数据都含有 `position` 和 `start`，只是顺序不同。缓存只保存同一段源码的解析结果，每种输入布局各自绑定。
+下面故意对两个程序传入同一组值，以便看出输入顺序的影响。
+
+```rust
+use helix_expr::{Kind, ParseCache, Value::Int};
+
+fn main() {
+    let source = "@position - @start";
+    let mut cache = ParseCache::default();
+    let first = cache.parse(source).unwrap().bind(&["position", "start"]).unwrap();
+    let second = cache.parse(source).unwrap().bind(&["start", "position"]).unwrap();
+    assert_eq!(cache.len(), 1);
+    assert_eq!(first.eval(&[Int(13), Int(10)]), Ok(Int(3)));
+    assert_eq!(second.eval(&[Int(13), Int(10)]), Ok(Int(-3)));
+
+    assert_eq!(cache.parse("1+").unwrap_err().kind, Kind::Syntax);
+    assert_eq!(cache.len(), 1);
+    cache.clear();
+    assert!(cache.is_empty());
+    assert_eq!(second.eval(&[Int(10), Int(13)]), Ok(Int(3)));
+}
+```
+
+`ParseCache::default()` 创建空缓存。`len` 给出缓存的表达式数，`clear` 清空缓存，已经绑定的程序仍可继续使用。
+`cache.parse` 使用普通 `parse` 的函数环境。
+应用注册过自己的函数时，用 [parse_with_registry](functions.md#让宿主函数接受不同数量的参数) 或 [parse_with_functions](functions.md#宿主调用) 解析，按实际使用的函数环境保存结果。
+
+## 预先计算常量
+
+`Program::optimized()` 返回新程序。可以把它和原程序放在相同的输入下运行，核对结果和错误。
+例如关闭换算时，未选分支中的错误不应提前出现。打开换算后，两种程序都应在 `int` 报错。
+
+```rust
+use helix_expr::{parse, Kind, Value::{Bool, Int}};
+
+fn main() {
+    let source = r#"if(@convert, int("bad"), 2 * 3)"#;
+    let program = parse(source).unwrap().bind(&["convert"]).unwrap();
+    for p in [&program, &program.optimized()] {
+        assert_eq!(p.eval(&[Bool(false)]), Ok(Int(6)));
+        let error = p.eval(&[Bool(true)]).unwrap_err();
+        assert_eq!(error.kind, Kind::Type);
+        assert_eq!(&source[error.span], "int");
+    }
+}
+```
+
+[优化约束](../spec/evaluation.md#优化约束)还要求保持宿主调用次数和顺序。需要读取哪些列可以查 [input_indices](rows.md#保留字段类型和附加输入)。
+
+## 不执行脚本也能取得列名
+
+`ast::parse` 返回独立的语法树，保留方法调用、管道、占位符和绑定名。它只检查语法，允许宿主稍后解析函数名。
+例如下面的应用能先预览输出的两列，再指出 `shift` 还没有注册。
+
+```rust
+use helix_expr::{ast, parse, Kind};
+
+fn main() {
+    let source = "[@1, shift(@position) as @offset]";
+    let tree = ast::parse(source).unwrap();
+    let headers = ["id".to_owned(), "position".to_owned()];
+    assert_eq!(tree.header_names(&headers), ["id", "offset"]);
+    assert_eq!(tree.get_mutate_target(), None);
+    assert_eq!(parse(source).unwrap_err().kind, Kind::UnknownName);
+
+    let update = ast::parse("@position + 1 as @position").unwrap();
+    assert_eq!(update.get_mutate_target().as_deref(), Some("position"));
+}
+```
+
+`header_names` 按最后一项生成列名，[实际结果的列数](../cli/output.md#让结果列数和表头一致)仍取决于值。直接引用跨行名字时保留 `@`，显式绑定使用去掉 `@` 的目标名。
+`get_mutate_target` 要求末项本身是绑定，所以数组中的 `as @offset` 只提供列名。
+`format` 用于显示，可能省略分组括号和原始字面量写法。要重新执行或标出错误位置，请保留原始源码。
+
+要让刚才的 `shift` 真正参与计算，继续[注册自己的函数](functions.md#宿主调用)。需要按表头读取位置时，见[表格输入](rows.md#表格输入)。
+要查完整的类型和方法签名，在 HelixExpr 仓库根目录运行 `cargo doc --locked -p helix-expr --no-deps --open`。

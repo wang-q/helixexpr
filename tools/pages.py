@@ -19,9 +19,9 @@ docs = root / "docs"
 # Each handbook starts at its README. Read siblings in the order they
 # first appear there, independently of the runnable example catalog.
 topics = {
-    "Start here": ".", "Language": "spec", "Functions": "functions",
-    "Examples": "examples", "CLI": "cli", "Rust": "host",
-    "Background": "design",
+    ".": "Start here", "guide": "Start here", "spec": "Language",
+    "functions": "Functions", "examples": "Examples", "cli": "CLI",
+    "host": "Rust", "migration": "Migration", "design": "Background",
 }
 example_index = "examples/README.md"
 quick_index = "examples/quick.md"
@@ -71,7 +71,7 @@ for file in documents:
         raise ValueError(f"{file} should link to {home}")
 
 reference = {}
-for topic, directory in topics.items():
+for directory, topic in topics.items():
     home = docs / directory / "README.md"
     for file in [home, *links[home]]:
         if file.parent != home.parent:
@@ -166,11 +166,23 @@ for topic, body in sections(quick_index, 2):
         explanation = section if "|" in source or name == "fmt" else functions.get(name, section)
         examples.append(dict(topic=topic, id="quick-" + hashlib.sha256(source.encode()).hexdigest()[:10],
                              name=kind, source=source, expected=value, section=explanation))
-ids = {example["id"] for example in examples}
+by_id = {example["id"]: example for example in examples}
 for path, chapter in reference.items():
     for slug in re.findall(r"\]\(https://wang-q.github.io/helixexpr/#([^)]+)\)", chapter["text"]):
-        if slug not in ids:
+        if slug not in by_id:
             raise ValueError(f"Unknown example #{slug} in {path}")
+
+# Keep the six editor buttons available without fetching the full catalog.
+# The programs and their explanation links come from the handbook.
+featured = {
+    "Offsets": "map-positions", "Sort rows": "sort-rows", "Reduce": "sum-of-squares",
+    "Precision": "integer-mean", "Format text": "format-id", "Output": "trace-values",
+}
+buttons = [dict(name=name, source=by_id[slug]["source"], section=by_id[slug]["section"])
+           for name, slug in featured.items()]
+(pages / "examples.mjs").write_text(
+    "export const examples = " + json.dumps(buttons, ensure_ascii=False) + ";\n", encoding="utf-8")
+
 catalog = pages / "catalog.json"
 catalog.write_text(json.dumps(examples, ensure_ascii=False), encoding="utf-8")
 subprocess.run(["cargo", "build", "--locked", "--example", "playground", "--target-dir", target],
@@ -180,6 +192,6 @@ manual = pages / "reference.json"
 manual.write_text(json.dumps(reference, ensure_ascii=False), encoding="utf-8")
 subprocess.run(["node", "site/test.mjs", wasm, catalog, native, manual], cwd=root, check=True)
 for name in ("index.html", "mark.svg", "style.css", "app.mjs", "highlight.mjs", "engine.mjs",
-             "worker.mjs", "examples.mjs", "library.html", "library.mjs", "manual.mjs"):
+             "worker.mjs", "library.html", "library.mjs", "manual.mjs"):
     shutil.copyfile(root / "site" / name, pages / name)
 shutil.copyfile(wasm, pages / wasm.name)

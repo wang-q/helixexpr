@@ -1,9 +1,12 @@
-# HelixExpr 语言入门
+# 六步学会写 HelixExpr 表达式
 
-[文档目录](README.md) · [语言规范](spec/README.md) · [函数索引](functions/README.md) · [单行速查](examples/quick.md)
+[文档目录](../README.md) · [保存脚本并处理文件](scripts.md) · [排查错误](troubleshooting.md)
 
-一段区间从 180000000 开始。手里有三个位置，想知道它们离起点多远，并只留下距离至少为 3 的结果。
-每一步都可以单独运行。点“试算”会在浏览器里打开这一段代码。修改后按 Ctrl+Enter 或 Command+Enter 重新计算。
+一段区间从 180000000 开始。给定三个位置，先算它们离起点有多远，再筛出距离至少为 3 的项，最后做成标签 `"3, 10"`。
+前五步把所有位置放在一起算，第六步改成每次读一个位置。
+
+点每一步的“试算”就能在浏览器中运行，无须安装。修改代码后点击 Run 或按 Ctrl+Enter、Command+Enter。Reset 恢复原例。
+网址只记录选了哪个例子，想保留改动时请另存源码。
 
 ## 第一条表达式
 
@@ -13,7 +16,7 @@
 180000003 - 180000000
 ```
 
-结果是整数 `3`。最后一个表达式的值就是整个程序的结果，不需要写 `return` 或 `print`。
+在 Result 区能看到类型 `Int` 和结果 `3`。最后一个表达式的值就是整个程序的结果，不需要写 `return` 或 `print`。
 
 ## 给起点取名
 
@@ -73,7 +76,7 @@ map(@positions, p => @p - @start)
 
 ## 每次只读一个位置
 
-如果位置来自文件，每行一个，就让宿主逐行调用表达式。在网页中用首行的 `// rows:` [模拟三行输入](examples/playground.md#模拟逐行输入)。
+如果文件里每行只有一个位置，可以让读取文件的程序逐行调用表达式。在网页中用首行的 `// rows:` [模拟三行输入](scripts.md#模拟逐行输入)。
 每次运行到 `@value` 时，它只代表当前行的数。[试算](https://wang-q.github.io/helixexpr/#distance-rows)
 
 ```helixexpr
@@ -83,19 +86,12 @@ if(@distance >= 3, @distance, null)
 ```
 
 网页收集了三次求值的结果 `[null, 3, 10]`。第一行不满足条件，`if` 返回空值 `null`，它仍占一个位置。
-首行注释由网页解释。在终端里，按 [hxe 入门](cli/README.md#运行第一条命令)构建命令，用三个 `-r` 提供同样的数据，用 `-s` 跳过空结果。
-
-```console
-$ hxe -n value -r 180000000 -r 180000003 -r 180000010 -sE '@value - 180000000 as @distance; if(@distance >= 3, @distance, null)'
-3
-10
-```
-
-把命令中的 `-sE` 换成 `-E` 就能看到第一行的 `null`。要保留满足条件的原始位置，改用 [filter 模式](cli/README.md#filter-保留原行)。
+把第一行末尾的 `180000010` 换成 `180000002`，再算一次。只剩中间一行达标，结果应为 `[null, 3, null]`。
 
 ## 接下来做什么
 
-用 `filter` 筛数组得到两个距离，逐行用 `if` 计算时网页却保留了三个位置。用[同一批价格试算数组和逐行输入](examples/totals.md#一次处理一个数组)，看看空值怎样影响输出和累计。
+如果有个位置记成了 `NA`，减法会在哪里停下？继续[从网页试算到处理文件](scripts.md)，让程序跳过缺失位置，再把同一段代码保存成 hxe 脚本。遇到报错可以[按错误名查找](troubleshooting.md#按错误名查找)。
 
-想改写上面的程序，可以查[管道的传参位置](spec/functions.md#管道)、[函数怎样记住起点](spec/functions.md#闭包)或[名字的作用域](spec/evaluation.md#引入绑定)。
-更多练习见[在线示例](examples/README.md)。
+- 想知道数组和逐行输入怎样影响累计值，用[同一批价格试算两种写法](../examples/totals.md#一次处理一个数组)。
+- 想改写这段代码，查[管道的传参位置](../spec/functions.md#管道)、[函数怎样记住起点](../spec/functions.md#闭包)或[名字的作用域](../spec/evaluation.md#引入绑定)。
+- 想把起点交给应用来指定，试试[在 Rust 中传入位置和起点](../host/README.md#一次绑定多次求值)。

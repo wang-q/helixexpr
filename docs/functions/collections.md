@@ -48,11 +48,11 @@ S000/S001/S002/S003
 ### first 和 last
 
 `first` 和 `last` 分别取首尾元素。空数组和 `null` 输入都返回 `null`。
-下面最后一项用 [`slice`](sequences.md#slice) 取前两个元素，结果仍是一个数组。
+`first([null,2])` 取到的第一项本来就是空值。需要区分它和空数组时，先[检查元素个数](#数组与空值)。
 
 ```console
-$ hxe -E '[count([1,null]),first([]),last([1,2]),slice([10,20,30],-3,-1)]'
-2	null	2	[10,20]
+$ hxe -E '[first([]),last([1,2]),first([null,2]),last(null)]'
+null	2	null	null
 ```
 
 ### item、nth 和 replace_nth
@@ -60,18 +60,18 @@ $ hxe -E '[count([1,null]),first([]),last([1,2]),slice([10,20,30],-3,-1)]'
 设数组有 `n` 个元素，按[位置规则](sequences.md#位置与数量)换算后下标 `i` 满足 `0 ≤ i < n` 时有效。
 要区分缺项和存在但值为 `null` 的项，可以用 `item` 强制检查下标。
 
-| 写法 | 下标有效 | 下标越界 | 首参为 `null` |
-| --- | --- | --- | --- |
-| `item` | 返回该项 | `Bounds` | `Type` |
-| `nth` | 返回该项 | `null` | `null` |
-| `replace_nth` | 返回替换该项后的新数组 | `Bounds` | `null` |
+| 写法 | 下标有效 | 下标越界 |
+| --- | --- | --- |
+| `item` | 返回该项 | `Bounds` |
+| `nth` | 返回该项 | `null` |
+| `replace_nth` | 返回替换该项后的新数组 | `Bounds` |
 
-`nth` 容许缺项，仍要求合法的数字下标。`nth([],NaN)` 报 `Domain`。
+首参为 `null` 时，`item` 报 `Type`，`nth` 和 `replace_nth` [返回空值，不检查下标](#数组与空值)。
 第一条命令中，`nth` 在两个元素的数组中查找下标 2，已经越界。第二条命令的 `-1.9` 向零截断为 −1，指向最后一项。
 
 ```console
-$ hxe -E '[item([1,2],-1),nth([1,2],2),count([1,null,3])]'
-2	null	3
+$ hxe -E '[item([1,2],-1),nth([1,2],2),replace_nth([1,2],0,3)]'
+2	null	[3,2]
 $ hxe -E '[item([10,20,30],-1.9),nth([10,20,30],1.9),replace_nth([1,2,3],-1,8)]'
 30	20	[1,2,8]
 ```
@@ -80,12 +80,12 @@ $ hxe -E '[item([10,20,30],-1.9),nth([10,20,30],1.9),replace_nth([1,2,3],-1,8)]'
 
 ### flatten 和 reverse
 
-`flatten` 只展开一层，遇到普通值就原样保留。`reverse` 只颠倒最外层的顺序，直接传入文本报 `Type`。
+`flatten` 只展开一层，遇到普通值就原样保留。`reverse` 只颠倒最外层的顺序，直接传入文本报 `Type`。两者收到 `null` 都返回 `null`。
 要把多个独立数组接成一个数组用 [`concat`](sequences.md#concat)。要边映射边展开一层用 [`flat_map`](higher-order.md#flat_map)。
 
 ```console
-$ hxe -E '[reverse([[1,2],null,[3]]),flatten([[1,2],3,[[4]]]),unique([1,1.0,"1",1])]'
-[[3],null,[1,2]]	[1,2,3,[4]]	[1,"1"]
+$ hxe -E '[reverse([[1,2],null,[3]]),flatten([[1,2],3,[[4]]]),flatten([[1],2,[[3]]])]'
+[[3],null,[1,2]]	[1,2,3,[4]]	[1,2,[3]]
 ```
 
 ### zip
@@ -95,42 +95,60 @@ $ hxe -E '[reverse([[1,2],null,[3]]),flatten([[1,2],3,[[4]]]),unique([1,1.0,"1",
 把列名和值配成[关联列表](../spec/values.md#关联列表)时，重名项都会保留，较长一边多出的项会被丢弃。
 
 ```console
-$ hxe -E '[zip(["x","x","y"],[1,2]),zip([1,2],null),grouped([1,2,3,4,5],2)]'
-[["x",1],["x",2]]	[]	[[1,2],[3,4],[5]]
+$ hxe -E '[zip(["x","x","y"],[1,2]),zip([1,2],null),zip([1,2],[3])]'
+[["x",1],["x",2]]	[]	[[1,3]]
 ```
 
 ### grouped
 
-`grouped` 用第二个参数指定每组的长度，从头开始分组，不足一组的尾部单独保留。
+`grouped` 用第二个参数指定每组的长度，从头开始分组，不足一组的尾部单独保留。首参为 `null` 时[直接返回空值](#数组与空值)。
 组长按[数量规则](sequences.md#位置与数量)向零截断，截断后小于 1 报 `Domain`。按相同字段的值分组，见[按切工汇总](../examples/grouping.md#按键分组求和)。
 
 ```console
-$ hxe -E '[replace_nth([1,2],0,3),flatten([[1],2,[[3]]]),zip([1,2],[3]),grouped([1,2,3],2)]'
-[3,2]	[1,2,[3]]	[[1,3]]	[[1,2],[3]]
+$ hxe -E '[grouped([1,2,3,4,5],2),grouped([1,2,3],2),grouped([1,2,3],2.9)]'
+[[1,2],[3,4],[5]]	[[1,2],[3]]	[[1,2],[3]]
 ```
 
 ## 去重和查找
 
-`unique([1,1.0,"1",1])` 得 `[1,"1"]`，按出现顺序保留每个值的第一项。
+`unique` 按出现顺序保留每个值的第一项，连同它的类型。传入 `null` 返回 `null`。
+下面第一组的整数 1 和浮点数 1.0 相等，留下整数。文本 `"1"` 另算一项。
+
+```console
+$ hxe -E '[unique([1,1.0,"1",1]),unique([null,NaN,null,NaN]),unique([[NaN],[NaN]])]'
+[1,"1"]	[null,NaN]	[[NaN]]
+```
+
 要按类别求和，可以[只对类别名去重](../examples/grouping.md#按键分组求和)，再从原数组中取出每类的全部记录。
 
-`unique` 和数组上的 [`contains`](sequences.md#contains) 使用相同的[集合比较规则](../spec/values.md#集合比较)。
+`unique` 和数组上的 [`contains`](sequences.md#contains) 使用相同的[集合比较规则](../spec/operators.md#集合比较)。
 `unique([9007199254740992.0,9007199254740992,9007199254740993])` 保留第一个浮点数和最后一个整数。
 前两项数值相等，第三项比它们大 1。
-`unique([null,NaN,null,NaN])` 得 `[null,NaN]`。把两个 NaN 换成两个嵌套数组 `[NaN]`，同样只保留第一个。
 
 ## 数组与空值
 
-空数组 `[]`、含一个空值的数组 `[null]` 和缺失的数组 `null` 分别表示三种输入。
+单看 `first(@xs)` 的结果，分不清数组缺失、数组为空、第一项为空这三种情况。
+下面依次传入 `null`、`[]` 和 `[null]`。每组结果的前三项分别回答“数组缺失吗”“有几个位置”“第一项是什么”。
 
-| 函数 | 数组本身是 `null` 时 |
-| --- | --- |
-| `count`、`item` | 报 `Type` |
-| `first`、`last`、`sort`、`reverse`、`unique`、`flatten`、`join`、`slice`、`nth`、`replace_nth`、`grouped` | 返回 `null` |
-| `zip` | 每个参数都须为数组或 `null`，将 `null` 当成空数组 |
-| `assoc`、`lookup` | 报 `Type`，详见[关联列表](../spec/values.md#关联列表) |
+```console
+$ hxe -E 'map([null,[],[null]],xs=>[is_null(@xs),len(@xs),first(@xs),reverse(@xs)])'
+[true,0,null,null]	[false,0,null,[]]	[false,1,null,[null]]
+```
 
-`map`、`reduce` 等函数对空值和空数组的处理见[高阶函数](higher-order.md#实参和回调何时执行)。
+最后一项是翻转后的数组，三种输入仍然可辨。要让缺失的数组报错，用 [`count` 计数](sequences.md#lencount-和-char_len)。
+需要按键读取时，[`assoc` 和 `lookup`](../spec/values.md#关联列表) 接受空数组，拒绝 `null`。
+数组中的空值是否参与计算，见[数值统计](numbers.md#数值与缺省值)和[高阶函数的回调](higher-order.md#实参和回调何时执行)。
 
-对照 `count([])` 得 0，`count([null])` 得 1，`count(null)` 报 `Type`。
-[长度、截取和拼接](sequences.md)中的 `len`、`take` 和 `concat` 还可以处理标量或文本。
+`nth`、`replace_nth`、`grouped`、[`slice`](sequences.md#slice) 和 [`join`](sequences.md#join) 都先[求出全部实参](../spec/evaluation.md#一次求值)。
+首参为 `null` 时，函数返回 `null`，跳过对下标、组长或分隔符的检查。传入空数组时仍会检查。
+
+```console
+$ hxe -E 'nth(null,NaN)'
+null
+$ hxe -E 'nth([],NaN)'
+hxe: Domain at bytes 0..3
+$ hxe -E 'nth(null,int("bad"))'
+hxe: Type at bytes 9..12
+```
+
+第二条在 `nth` 处失败，因为 NaN 不能作下标。第三条在 `int` 处就失败了，此时还没有进入 `nth`。
