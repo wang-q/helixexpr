@@ -11,11 +11,14 @@ const tokens = new RegExp([
 const keywords = new Set(["as", "true", "false", "null", "NaN", "Inf", "not", "and", "or",
   "eq", "ne", "lt", "le", "gt", "ge"]);
 
+// Match the lexer's whitespace and line comments between a name and its arguments.
+const argumentsFollow = /^(?:\p{White_Space}|\/\/[^\n]*\n)*\(/u;
+
 export function* highlights(source) {
   for (const match of source.matchAll(tokens)) {
     const text = match[0], start = match.index;
     const kind = Object.keys(match.groups).find(key => match.groups[key]);
-    if (kind === "word" && !keywords.has(text) && !/^\s*\(/.test(source.slice(start + text.length))) continue;
+    if (kind === "word" && !keywords.has(text) && !argumentsFollow.test(source.slice(start + text.length))) continue;
     yield {start, kind, text};
   }
 }

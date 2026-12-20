@@ -8,6 +8,16 @@ import {indexFunctions, indexManual, manualLink, resolveChapter, topicsFor} from
 
 const wasm = await WebAssembly.compile(await readFile(process.argv[2]));
 const colors = source => Array.from(highlights(source), token => [token.kind, token.text]);
+const commentedCall = '" a ".trim // ignore (\n // next\n()';
+assert.deepEqual(colors(commentedCall), [
+  ["text", '" a "'], ["word", "trim"], ["comment", "// ignore ("], ["comment", "// next"]
+]);
+assert.deepEqual(evaluate(wasm, commentedCall), {type:"Text", value:'"a"'});
+assert.deepEqual(colors("trim // ("), [["comment", "// ("]]);
+assert.deepEqual(colors("abs\u0085(-1)"), [["word", "abs"], ["num", "1"]]);
+assert.deepEqual(evaluate(wasm, "abs\u0085(-1)"), {type:"Int", value:"1"});
+assert.deepEqual(colors("abs\uFEFF(-1)"), [["num", "1"]]);
+assert.deepEqual(evaluate(wasm, "abs\uFEFF(-1)"), {error:"Syntax", start:3, end:4});
 const raw = "q(a//b\\(c\\))";
 assert.deepEqual(colors(raw + " | len() // end"),
   [["text", raw], ["word", "len"], ["comment", "// end"]]);
@@ -400,8 +410,22 @@ for (const name of ["@1", "@value"]) {
 }
 assert.deepEqual(evaluate(wasm, "// rows: 001  10\n@value"), {type:"List", value:"[1, 10]"});
 assert.deepEqual(evaluate(wasm, "// rows:\n@value"), {type:"List", value:"[]"});
+assert.deepEqual(evaluate(wasm, "// rows:\n@missing"), {error:"UnknownName", start:9, end:17});
+assert.deepEqual(evaluate(wasm, "// rows:\n1 as @__index"), {error:"Duplicate", start:14, end:22});
+assert.deepEqual(evaluate(wasm, "1 as @__index"), {type:"Int", value:"1"});
 assert.equal(evaluate(wasm, " // rows: 1 4\n@value").error, "UnknownName");
-assert.equal(evaluate(wasm, "// rows: " + "1 ".repeat(1001) + "\n@1").error, "Limit");
+const thousand = "// rows: " + "中 ".repeat(1000);
+assert.deepEqual(evaluate(wasm, thousand + "\r\n@__index"), {
+  type:"List", value:"[" + Array.from({length:1000}, (_, i) => i + 1).join(", ") + "]"
+});
+const tooMany = thousand + "中";
+assert.deepEqual(evaluate(wasm, tooMany + "\r\n@1"), {error:"Limit", start:0, end:tooMany.length});
+// Each line uses 500,000 bytes including the space, final zero and LF.
+const threeRows = "// rows: 1 2 3\n";
+const shared = evaluate(wasm, threeRows + 'print(fmt("%(:499997)",1),0)');
+assert.deepEqual([shared.error, shared.start, shared.end], ["Limit", threeRows.length, threeRows.length + 5]);
+assert.deepEqual(shared.events.map(([tag, line]) => [tag, line.length, line.slice(-4)]),
+  [["stdout", 500000, "1 0\n"], ["stdout", 500000, "1 0\n"]]);
 const delta = "if(@__index==1,x=>@x-@1,@__f) as @__f; @__f(@1)";
 assert.equal(evaluate(wasm, rows + delta).value, "[0, 20, -15]");
 assert.equal(evaluate(wasm, "// rows: 1 4\n" + delta).value, "[0, 3]");
