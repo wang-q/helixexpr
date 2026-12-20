@@ -36,7 +36,8 @@
 
 ### 终端命令
 
-[手册测试](../../cli/tests/handbook.rs)逐条执行 `console` 代码块中的 `$ hxe` 命令。表达式用单引号包围，放在 `-E` 或以 `E` 结尾的短开关之后。其他参数用空白分开。
+[手册测试](../../cli/tests/handbook.rs)逐条执行 `console` 代码块中的 `$ hxe` 命令。章节第一次加入这类例子时，把相对 `docs/` 的路径去掉扩展名，加入 `transcript_pages!`。测试会扫描所有章节，报告漏掉的路径。
+表达式用单引号包围，放在 `-E` 或以 `E` 结尾的短开关之后。其他参数用空白分开。
 成功时逐行写标准输出。保留字段间的制表符和行末空列。
 
 对退出码为 1 的例子，先写已产生的标准输出，再在最后一行写完整的 `hxe: ` 诊断，见[输入记录出错的例子](../examples/troubleshooting.md#从报错找到输入记录)。
@@ -60,7 +61,7 @@
 ### Rust 程序
 
 [接入指南](../host/README.md)中的每个 `rust` 代码块都能独立作为应用的 `src/main.rs`。写出导入项、输入和可执行断言。
-用 `cargo test --locked -p helix-expr --doc` 验证。新增含 Rust 代码的接入章节时，在[库的文档测试](../../src/lib.rs)中引入该文件。
+用 `cargo test --locked -p helix-expr --doc` 验证接入指南和[根目录 README](../../README.md#embed-in-rust) 的 Rust 代码。新增含 Rust 代码的接入章节时，在[库的文档测试](../../src/lib.rs)中引入该文件。
 
 ## 新增或移动章节
 

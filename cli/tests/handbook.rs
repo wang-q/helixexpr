@@ -7,36 +7,77 @@ use test_case::test_case;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 
-#[test_case("maintenance/migration")]
-#[test_case("spec/syntax")]
-#[test_case("spec/values")]
-#[test_case("spec/operators")]
-#[test_case("spec/evaluation")]
-#[test_case("spec/functions")]
-#[test_case("spec/rows")]
-#[test_case("functions/numbers")]
-#[test_case("functions/text")]
-#[test_case("functions/regex")]
-#[test_case("functions/datetime")]
-#[test_case("functions/sequences")]
-#[test_case("functions/collections")]
-#[test_case("functions/higher-order")]
-#[test_case("functions/fmt")]
-#[test_case("functions/environment")]
-#[test_case("examples/tutorial")]
-#[test_case("examples/troubleshooting")]
-#[test_case("examples/fields")]
-#[test_case("examples/totals")]
-#[test_case("examples/grouping")]
-#[test_case("examples/files")]
-#[test_case("examples/rosetta")]
-#[test_case("cli/README")]
-#[test_case("cli/options")]
-#[test_case("cli/input")]
-#[test_case("cli/output")]
-#[test_case("design/README")]
-#[test_case("design/comparison")]
-fn transcripts(page: &str) {
+// Keep a separately runnable test for each chapter and check for omissions.
+macro_rules! transcript_pages {
+    ($($page:literal),+ $(,)?) => {
+        const PAGES: &[&str] = &[$($page),+];
+
+        $(#[test_case($page)])+
+        fn transcripts(page: &str) {
+            run_transcripts(page);
+        }
+    };
+}
+
+transcript_pages!(
+    "maintenance/migration",
+    "spec/syntax",
+    "spec/values",
+    "spec/operators",
+    "spec/evaluation",
+    "spec/functions",
+    "spec/rows",
+    "functions/numbers",
+    "functions/text",
+    "functions/regex",
+    "functions/datetime",
+    "functions/sequences",
+    "functions/collections",
+    "functions/higher-order",
+    "functions/fmt",
+    "functions/environment",
+    "examples/tutorial",
+    "examples/troubleshooting",
+    "examples/fields",
+    "examples/totals",
+    "examples/grouping",
+    "examples/files",
+    "examples/rosetta",
+    "cli/README",
+    "cli/options",
+    "cli/input",
+    "cli/output",
+    "design/README",
+    "design/comparison",
+);
+
+#[test]
+fn every_console_chapter_has_a_test() {
+    let docs = Path::new(ROOT).join("docs");
+    let mut pending = vec![docs.clone()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if entry.file_type().unwrap().is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "md")
+                && std::fs::read_to_string(&path)
+                    .unwrap()
+                    .contains("\n```console\n")
+            {
+                let page = path.strip_prefix(&docs).unwrap().with_extension("");
+                assert!(
+                    PAGES.iter().any(|name| Path::new(name) == page),
+                    "Add {} to transcript_pages!",
+                    path.display()
+                );
+            }
+        }
+    }
+}
+
+fn run_transcripts(page: &str) {
     let book = std::fs::read_to_string(Path::new(ROOT).join(format!("docs/{page}.md")))
         .unwrap();
     let mut count = 0;

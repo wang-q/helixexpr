@@ -171,8 +171,8 @@ for topic, body in sections(quick_index, 2):
         examples.append(dict(topic=topic, id="quick-" + hashlib.sha256(source.encode()).hexdigest()[:10],
                              name=kind, source=source, expected=value, section=explanation))
 by_id = {example["id"]: example for example in examples}
-for path, chapter in reference.items():
-    for slug in re.findall(r"\]\(https://wang-q.github.io/helixexpr/#([^)]+)\)", chapter["text"]):
+for path, body in sources.items():
+    for slug in re.findall(r"\]\(https://wang-q\.github\.io/helixexpr/#([^)]+)\)", body):
         if slug not in by_id:
             raise ValueError(f"Unknown example #{slug} in {path}")
 

@@ -684,6 +684,9 @@ impl Program<'_> {
 // Keep each reported snippet location relative to its source document.
 #[cfg(doctest)]
 mod guide {
+    #[doc = include_str!("../README.md")]
+    struct Readme;
+
     #[doc = include_str!("../docs/host/README.md")]
     struct GettingStarted;
 
