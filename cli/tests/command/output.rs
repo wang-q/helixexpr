@@ -8,6 +8,62 @@ fn evaluate() {
     assert!(out.stderr.is_empty());
 }
 
+#[test_case::test_case("pow(2,60)", "1.152921504606847e18", "@1 == 1152921504606846976", "true"; "exact large integer")]
+#[test_case::test_case("-1e20", "-1e20", "type(@1)", "float"; "below i64 minimum")]
+#[test_case::test_case("1e20", "1e20", "type(@1)", "float"; "above i64 maximum")]
+#[test_case::test_case("-0.0", "-0.0", "1/@1", "-Inf"; "negative zero")]
+#[test_case::test_case("9007199254740992.0", "9007199254740992", "@1 == 9007199254740992", "true"; "two to the power of 53")]
+#[test_case::test_case("-9007199254740994.0", "-9.007199254740994e15", "@1 == -9007199254740994", "true"; "next magnitude above two to the power of 53")]
+fn numeric_fields_round_trip(source: &str, field: &str, check: &str, expected: &str) {
+    let first = run(&["-E", source]);
+    assert!(
+        first.status.success() && first.stderr.is_empty(),
+        "{first:?}"
+    );
+    assert_eq!(first.stdout, format!("{field}\n").as_bytes());
+    let next = piped(&["-E", check], &first.stdout);
+    assert!(next.status.success() && next.stderr.is_empty(), "{next:?}");
+    assert_eq!(next.stdout, format!("{expected}\n").as_bytes());
+}
+
+#[test]
+fn only_numeric_result_fields_use_the_round_trip_format() {
+    let out = piped(
+        &[
+            "-aE",
+            r#"[@1,-0.0,5.0,0.0,1.25,Inf,-Inf,NaN,9007199254740993,str(@1),fmt("%()",@1),"-0",[@1,-0.0]]"#,
+        ],
+        b"1.00E20\n",
+    );
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"1.00E20\t1e20\t-0.0\t5\t0\t1.25\tInf\t-Inf\tNaN\t9007199254740993\t100000000000000000000\t100000000000000000000\t-0\t[1e20,-0.0]\n"
+    );
+}
+
+#[test_case::test_case("''", b"a\t\n"; "empty text")]
+#[test_case::test_case("['']", b"a\t\n"; "one empty field")]
+#[test_case::test_case("['','']", b"a\t\t\n"; "two empty fields")]
+#[test_case::test_case("null", b"a\tnull\n"; "null")]
+#[test_case::test_case("[]", b"a\t[]\n"; "empty array")]
+fn extend_preserves_result_fields(source: &str, expected: &[u8]) {
+    for out in [
+        run(&["-aE", source, "-r", "a"]),
+        piped(&["-aE", source], b"a\n"),
+    ] {
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+        assert_eq!(out.stdout, expected);
+    }
+}
+
+#[test]
+fn extend_keeps_the_column_when_formatting_an_empty_input_field() {
+    let out = piped(&["-HaE", r#"fmt("%()",@x) as @y"#], b"id\tx\nA\t\nB\tQ\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"id\tx\ty\nA\t\t\nB\tQ\tQ\n");
+}
+
 #[test_case::test_case("null", "29..32"; "null input")]
 #[test_case::test_case("1", "26..29"; "invalid input")]
 fn failed_callback_argument_preserves_the_initial_value_output(input: &str, span: &str) {

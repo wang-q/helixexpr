@@ -29,9 +29,6 @@ impl<'a> Output<'a> {
             writer: None,
         }
     }
-    pub fn is_file(&self) -> bool {
-        self.path.is_some()
-    }
 
     pub fn line(&mut self, bytes: &[u8]) -> Result<(), String> {
         let flush = self.line_buffered;

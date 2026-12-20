@@ -125,7 +125,7 @@ fn reject_dash_streams() {
 #[test_case::test_case(&["-E","@0"], b"a\tb\nc\n", b"a\tb\nc\n" ; "whole rows")]
 #[test_case::test_case(&["-HaE","@x"], b"x\tx\na\tb\n", b"x\tx\tx\na\tb\ta\n" ; "duplicate labels")]
 #[test_case::test_case(&["-HE","[]"], b"x\na\n", b"\n[]\n" ; "empty labels")]
-#[test_case::test_case(&["-ma","-E","''"], b"a\n", b"a\n" ; "empty extension")]
+#[test_case::test_case(&["-ma","-E","''"], b"a\n", b"a\t\n" ; "empty extension")]
 #[test_case::test_case(&["--line-buffered","-me","-E","@1"], b"\xff\n", b"\xef\xbf\xbd\n" ; "lossy field")]
 #[test_case::test_case(&["-HE","@2"], b"x\na\tb\n", b"@2\nb\n" ; "extra column")]
 #[test_case::test_case(&["-E","default(@__sum,0)+@1 as @__sum"], b"1\n2\tx\n3\n", b"1\n3\n6\n" ; "resize keeps state")]

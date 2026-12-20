@@ -127,6 +127,8 @@ pub fn execute(
     if mutation.is_some() && !named_header && input.header.is_some() {
         return Err("Expected named input".into());
     }
+    let keep_fields = matches!(mode, "filter" | "mutate" | "extend");
+    let append_result = !matches!(mode, "filter" | "mutate");
     let mut metadata_written = false;
     let mut session: Option<Session> = None;
 
@@ -189,9 +191,7 @@ pub fn execute(
                 .text_positions(&names)
                 .map_err(|e| format!("{file}: {e}"))?
         };
-        let mut target = mutation
-            .as_ref()
-            .and_then(|name| names.iter().position(|v| v == name));
+        let mut target = None;
         let mut raw_record = Vec::new();
         loop {
             line += 1;
@@ -239,17 +239,26 @@ pub fn execute(
                         .map(|f| String::from_utf8_lossy(f).into_owned())
                         .collect();
                     text = input.text_positions(&names)?;
-                    let keep = matches!(mode, "extend" | "filter" | "mutate");
-                    if let Some(name) = &mutation {
-                        target = names.iter().position(|v| v == name);
-                        // Defer the error until evaluation, without truncating the file.
-                        if first.is_empty() && target.is_none() && dest.is_file() {
-                            return Ok(());
-                        }
+                    if keep_fields && !first.is_empty() && first != names {
+                        order = Some(reorder(&first, &names)?);
                     }
+                }
+                // Resolve once per source, before writing its header or running a row.
+                if let Some(name) = &mutation
+                    && target.is_none()
+                {
+                    target = Some(
+                        names
+                            .iter()
+                            .position(|v| v == name)
+                            .ok_or("Unknown mutation target")?,
+                    );
+                }
+                if names_line.is_some() {
                     if first.is_empty() {
-                        let mut labels = if keep { names.clone() } else { vec![] };
-                        if !matches!(mode, "filter" | "mutate") {
+                        let mut labels =
+                            if keep_fields { names.clone() } else { vec![] };
+                        if append_result {
                             labels.extend(
                                 tree.as_ref()
                                     .expect("named header")
@@ -262,12 +271,13 @@ pub fn execute(
                             &labels.iter().map(String::as_bytes).collect::<Vec<_>>(),
                         )?;
                         first = names.clone();
-                    } else if keep && first != names {
-                        order = Some(reorder(&first, &names)?);
                     }
                     return Ok(());
                 }
                 if width != Some(fields.len()) {
+                    if target.is_some_and(|i| i >= fields.len()) {
+                        return Err("Missing mutation field".into());
+                    }
                     let refs: Vec<_> = names
                         .iter()
                         .take(fields.len())
@@ -326,13 +336,7 @@ pub fn execute(
                 } else {
                     render(&value)?
                 };
-                if matches!(mode, "filter" | "mutate" | "extend") {
-                    if mutation.is_some() && target.is_none() {
-                        return Err("Unknown mutation target".into());
-                    }
-                    if !inline && target.is_some_and(|i| i >= fields.len()) {
-                        return Err("Missing mutation field".into());
-                    }
+                if keep_fields {
                     if order.as_ref().is_some_and(|o| o.len() != fields.len()) {
                         return Err("Row width differs from reordered header".into());
                     }
@@ -345,22 +349,15 @@ pub fn execute(
                         }
                     }
                 }
-                if !matches!(mode, "filter" | "mutate")
-                    && !(mode == "extend"
-                        && rendered.len() == 1
-                        && rendered[0].is_empty())
-                {
+                if append_result {
                     output.extend(rendered.iter().map(String::as_bytes));
                 }
                 write_line(&mut buffer, dest, &output)
             };
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
         }
-        if named_header && mutation.is_some() && target.is_none() && dest.is_file() {
-            return Err(format!("{file}: Unknown mutation target"));
-        }
     }
-    if mutation.is_some() && dest.is_file() && first.is_empty() && !inline {
+    if mutation.is_some() && first.is_empty() && !inline {
         return Err("Missing header for mutation target".into());
     }
     dest.open()?.flush().map_err(|e| e.to_string())

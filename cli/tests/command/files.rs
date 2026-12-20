@@ -272,23 +272,21 @@ fn missing_later_input_prevents_earlier_effects() {
 }
 
 #[test]
-fn invalid_mutation_keeps_file_and_runs_print() {
+fn invalid_mutation_neither_creates_nor_overwrites_the_result_file() {
     let path = std::env::temp_dir()
         .join(format!("hxe-invalid-mutation-{}", std::process::id()));
-    std::fs::write(&path, "keep\n").unwrap();
-    for (data, want) in [("y\n1\n", "1\n"), ("y\n", "")] {
-        let out = piped(
-            &["-HuE", "print(1) as @x", "-o", path.to_str().unwrap()],
-            data.as_bytes(),
-        );
+    for data in ["y\n1\n", "y\n"] {
+        let args = ["-HuE", "print(1) as @x", "-o", path.to_str().unwrap()];
+        let out = piped(&args, data.as_bytes());
         assert_eq!(out.status.code(), Some(1));
-        assert!(
-            String::from_utf8_lossy(&out.stderr).contains("Unknown mutation target")
-        );
-        assert_eq!(out.stdout, want.as_bytes());
+        assert!(out.stdout.is_empty());
+        assert_eq!(out.stderr, b"hxe: stdin:1: Unknown mutation target\n");
+        assert!(!path.exists());
+        std::fs::write(&path, "keep\n").unwrap();
+        assert_eq!(piped(&args, data.as_bytes()), out);
         assert_eq!(std::fs::read(&path).unwrap(), b"keep\n");
+        std::fs::remove_file(&path).unwrap();
     }
-    std::fs::remove_file(path).unwrap();
 }
 
 #[test_case::test_case("direct")]

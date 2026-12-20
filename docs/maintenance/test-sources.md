@@ -26,7 +26,7 @@ cargo build --locked -p hxe
 python3 tools/compare_tva.py --tva ../tva/target/debug/tva
 ```
 
-[对照脚本](../../tools/compare_tva.py)检查退出码、标准输出、结果文件和诊断。已知差异是嵌套数组的显示方式和缺列时 `print` 是否执行。新差异按[兼容性决定](tva.md)和[进程测试](../../cli/tests/command/main.rs)复核。
+[对照脚本](../../tools/compare_tva.py)检查退出码、标准输出、结果文件和诊断。已知差异包括嵌套数组的显示方式、缺列时 `print` 是否执行，以及[浮点数、空结果字段和替换目标的修正](tva.md#命令行输出修正)。新差异按[兼容性决定](tva.md)和[进程测试](../../cli/tests/command/main.rs)复核。
 
 ## Perl 边界用例
 

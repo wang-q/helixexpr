@@ -38,67 +38,76 @@ fn mutate_checks_calls_before_the_final_binding(source: &str, message: &str) {
     }
 }
 
-#[test]
-fn mutate_checks_stdout_target_on_data_rows() {
-    let args = ["-HuE", "2 as @missing"];
-    for (input, expected, code) in [("", "", 0), ("x\n", "x\n", 0), ("x\n1\n", "x\n", 1)]
-    {
-        let out = piped(&args, input.as_bytes());
-        assert_eq!(out.status.code(), Some(code));
-        assert_eq!(out.stdout, expected.as_bytes());
-        if code != 0 {
-            assert!(
-                String::from_utf8_lossy(&out.stderr).contains("Unknown mutation target")
-            );
-        }
-    }
-}
-
-#[test]
-fn empty_headerless_mutation_has_no_target_to_validate() {
-    let out = piped(&["-uE", "1 as @x"], b"");
-    assert!(out.status.success(), "{out:?}");
-    assert!(out.stdout.is_empty());
-}
-
-#[test]
-fn mutation_runs_before_target_lookup() {
-    for out in [
-        piped(&["-uE", "print(1) as @x"], b"a\n"),
-        run(&["-uE", "print(1) as @x", "-r", "a", "-n", "y"]),
-        run(&["-uE", "print(1) as @x", "-r", "a"]),
-    ] {
-        assert_eq!(out.status.code(), Some(1));
-        assert_eq!(out.stdout, b"1\n");
-        assert!(
-            String::from_utf8_lossy(&out.stderr).contains("Unknown mutation target")
-        );
-    }
-}
-
-#[test_case::test_case("-uE", b"", 1, b"hxe: Missing header for mutation target\n", b"keep\n"; "empty input")]
-#[test_case::test_case("-HuE", b"x\n", 0, b"", b"x\n"; "matching header only")]
-fn mutation_without_data_rows(
-    mode: &str,
-    data: &[u8],
-    status: i32,
-    stderr: &[u8],
-    expected: &[u8],
-) {
-    let path =
-        std::env::temp_dir().join(format!("hxe-mutation-{mode}-{}", std::process::id()));
+#[test_case::test_case(&["-HuE"], b"", "Missing header for mutation target"; "empty named input")]
+#[test_case::test_case(&["-uE"], b"", "Missing header for mutation target"; "empty headerless input")]
+#[test_case::test_case(&["-uE"], b"a\n", "stdin:1: Unknown mutation target"; "no header")]
+#[test_case::test_case(&["-HuE"], b"y\n", "stdin:1: Unknown mutation target"; "header only")]
+#[test_case::test_case(&["-HuE"], b"y\n1\n", "stdin:1: Unknown mutation target"; "header with data")]
+#[test_case::test_case(&["--header-hash1","-uE"], b"\n#one\ny\n1\n", "stdin:3: Unknown mutation target"; "after comments")]
+#[test_case::test_case(&["--header-hash1","-uE"], b"#one\n", "Missing header for mutation target"; "comments only")]
+fn invalid_target_precedes_header_and_print(flags: &[&str], data: &[u8], error: &str) {
+    let path = std::env::temp_dir().join(format!(
+        "hxe-mutation-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     std::fs::write(&path, "keep\n").unwrap();
-    let out = piped(&[mode, "1 as @x", "-o", path.to_str().unwrap()], data);
-    assert_eq!(out.status.code(), Some(status));
-    assert!(out.stdout.is_empty());
-    assert_eq!(out.stderr, stderr);
-    assert_eq!(std::fs::read(&path).unwrap(), expected);
+    let args = [flags, &["print(1) as @x"]].concat();
+    let stdout = piped(&args, data);
+    let file = piped(&[&args[..], &["-o", path.to_str().unwrap()]].concat(), data);
+    assert_eq!(stdout, file);
+    assert_eq!(stdout.status.code(), Some(1));
+    assert!(stdout.stdout.is_empty(), "{stdout:?}");
+    assert_eq!(stdout.stderr, format!("hxe: {error}\n").as_bytes());
+    assert_eq!(std::fs::read(&path).unwrap(), b"keep\n");
     std::fs::remove_file(path).unwrap();
 }
 
-#[test_case::test_case("z\ty\n3\t4\n","Incompatible header","1\n"; "incompatible")]
-#[test_case::test_case("y\tx\n3\n","Missing mutation field","1\n3\n"; "short reordered row")]
-fn mutation_error_order(second: &str, error: &str, prints: &str) {
+#[test]
+fn matching_header_without_rows_is_written_once() {
+    let path =
+        std::env::temp_dir().join(format!("hxe-matching-header-{}", std::process::id()));
+    std::fs::write(&path, "keep\n").unwrap();
+    let args = ["-HuE", "print(1) as @x"];
+    let out = piped(&args, b"x\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"x\n");
+    let file = piped(
+        &[&args[..], &["-o", path.to_str().unwrap()]].concat(),
+        b"x\n",
+    );
+    assert!(file.status.success() && file.stderr.is_empty(), "{file:?}");
+    assert!(file.stdout.is_empty());
+    assert_eq!(std::fs::read(&path).unwrap(), out.stdout);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test_case::test_case(&["-r","a"], "Unknown mutation target"; "no inline names")]
+#[test_case::test_case(&["-n","y","-r","a"], "Unknown mutation target"; "unknown inline name")]
+#[test_case::test_case(&["-n","a,x","-r","1"], "Missing mutation field"; "short inline row")]
+fn invalid_inline_target_precedes_print(input: &[&str], error: &str) {
+    let out = run(&[input, &["-uE", "print(8) as @x"]].concat());
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, format!("hxe: <inline>:1: {error}\n").as_bytes());
+}
+
+#[test]
+fn an_empty_target_can_be_replaced_but_a_later_missing_field_stops_before_print() {
+    let script = "print(@a) as @x";
+    let inline = run(&["-uE", script, "-n", "a,x", "-r", "1,", "-r", "2"]);
+    assert_eq!(inline.status.code(), Some(1), "{inline:?}");
+    assert_eq!(inline.stdout, b"1\n1\t1\n");
+    assert_eq!(inline.stderr, b"hxe: <inline>:2: Missing mutation field\n");
+    let file = piped(&["--line-buffered", "-HuE", script], b"a\tx\n1\t\n2\n");
+    assert_eq!(file.status.code(), Some(1), "{file:?}");
+    assert_eq!(file.stdout, b"a\tx\n1\n1\t1\n");
+    assert_eq!(file.stderr, b"hxe: stdin:3: Missing mutation field\n");
+}
+
+#[test_case::test_case("z\ty\n3\t4\n","b:1: Incompatible header"; "incompatible")]
+#[test_case::test_case("y\tx\n3\n","b:2: Missing mutation field"; "short reordered row")]
+fn mutation_error_order(second: &str, error: &str) {
     let dir = std::env::temp_dir().join(format!(
         "hxe-order-{}-{}",
         second.len(),
@@ -117,15 +126,12 @@ fn mutation_error_order(second: &str, error: &str, prints: &str) {
         }
         let out = cmd.output().unwrap();
         assert_eq!(out.status.code(), Some(1));
-        assert!(
-            String::from_utf8_lossy(&out.stderr).contains(error),
-            "{out:?}"
-        );
+        assert_eq!(out.stderr, format!("hxe: {error}\n").as_bytes(), "{out:?}");
         if file {
             assert_eq!(std::fs::read_to_string(dir.join("out")).unwrap(), first);
-            assert_eq!(out.stdout, prints.as_bytes());
+            assert_eq!(out.stdout, b"1\n");
         } else {
-            assert_eq!(out.stdout, format!("{prints}{first}").as_bytes());
+            assert_eq!(out.stdout, format!("1\n{first}").as_bytes());
         }
         assert_eq!(std::fs::read_to_string(dir.join("a")).unwrap(), first);
         assert_eq!(std::fs::read_to_string(dir.join("b")).unwrap(), second);

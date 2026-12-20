@@ -106,10 +106,17 @@ fn render(value: &Value) -> Result<Vec<String>, String> {
 }
 
 fn field_text(value: &Value) -> Result<String, String> {
-    if value.is_null() {
-        return Ok("null".into());
+    // Integer-looking fields are read back as i64. Above 2^53 the shortest
+    // decimal for a float can denote a different integer, or overflow i64.
+    const MAX_CONSECUTIVE_INT: f64 = (1_u64 << f64::MANTISSA_DIGITS) as f64;
+    match value {
+        Value::Null => Ok("null".into()),
+        Value::Float(n) if *n == 0.0 && n.is_sign_negative() => Ok("-0.0".into()),
+        Value::Float(n) if n.is_finite() && n.abs() > MAX_CONSECUTIVE_INT => {
+            Ok(format!("{n:e}"))
+        }
+        _ => value.expression_text().map_err(|e| format!("{e:?}")),
     }
-    value.expression_text().map_err(|e| format!("{e:?}"))
 }
 
 fn inspect(expr: &Expression<'_>, names: Option<&str>) -> Result<(), String> {
@@ -163,8 +170,9 @@ fn run() -> Result<(), (u8, String)> {
 Output:
   e eval       Write the result. Lists expand one level.
   f filter     Write input rows with a truthy result.
-  a extend     Append nonempty result text to the row.
+  a extend     Append result fields, including empty text.
   u mutate     Replace the first matching column using the final as @name.
+               With input, the column must exist in the names and each row.
   s skip-null  Skip null results only.
   Tabs and newlines in text are written literally. Results are buffered.
   print writes directly to stdout, even with -o. Use --line-buffered for order.
