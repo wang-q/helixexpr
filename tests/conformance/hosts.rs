@@ -102,6 +102,10 @@ fn first_input_reference_in_a_format_call(source: &str) {
 #[test]
 fn explicit_if_is_an_ordinary_host_call() {
     let source = "if(true,1,int('bad'))";
+    let builtin = parse(source).unwrap().bind(&[]).unwrap();
+    for p in [&builtin, &builtin.optimized()] {
+        assert_eq!(p.eval(&[]), Ok(Int(1)));
+    }
     let p = parse_with_functions(source, &[("if", 3)])
         .unwrap()
         .bind(&[])
@@ -116,6 +120,56 @@ fn explicit_if_is_an_ordinary_host_call() {
                 kind: Kind::Type,
                 span: 10..13
             }
+        );
+    }
+}
+
+#[test_case("fmt('%(@missing)',7)"; "ordinary")]
+#[test_case("'%(@missing)'.fmt(7)"; "method")]
+#[test_case("'%(@missing)' | fmt(7)"; "implicit pipe")]
+#[test_case("7 | fmt('%(@missing)',_)"; "explicit pipe")]
+fn overridden_fmt_receives_the_literal_without_capture(source: &str) {
+    let p = parse_with_functions(source, &[("fmt", 2)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for p in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let result = p.eval_with(&[], &mut |name, args| {
+            assert_eq!(name, "fmt");
+            assert_eq!(args, [Text("%(@missing)".into()), Int(7)]);
+            calls += 1;
+            Ok(Int(42))
+        });
+        assert_eq!(result, Ok(Int(42)));
+        assert_eq!(calls, 1);
+    }
+}
+
+#[test]
+fn list_pipe_and_application_syntax_do_not_call_the_host() {
+    let source = "first([x=>@x+1]) as @f; \
+        [list(1),pipe(2,3),apply(4),pipe_apply(5),6 | default(_,0),(x=>@x+1)(7),8 | @f()]";
+    let names = [("list", 1), ("pipe", 2), ("apply", 1), ("pipe_apply", 1)];
+    let p = parse_with_functions(source, &names)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for p in [&p, &p.optimized()] {
+        let mut calls = Vec::new();
+        let result = p.eval_with(&[], &mut |name, args| {
+            calls.push((name.to_owned(), args.to_vec()));
+            Ok(Int(0))
+        });
+        assert_eq!(result, Ok(List([0, 0, 0, 0, 6, 8, 9].map(Int).to_vec())));
+        assert_eq!(
+            calls,
+            [
+                ("list".into(), vec![Int(1)]),
+                ("pipe".into(), vec![Int(2), Int(3)]),
+                ("apply".into(), vec![Int(4)]),
+                ("pipe_apply".into(), vec![Int(5)]),
+            ]
         );
     }
 }

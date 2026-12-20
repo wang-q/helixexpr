@@ -108,6 +108,8 @@ fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
     "replace_nth preserves input"
 )]
 #[test_case("take([1],-1)", List(vec![]); "take negative count")]
+#[test_case("take('甲乙丙',-1)", Text("甲乙".into()); "negative cut counts characters")]
+#[test_case("[1,2,3].take(-1)", List(vec![Int(1), Int(2)]); "negative cut counts list items")]
 #[test_case("drop([1],9223372036854775807)", List(vec![]); "drop maximum count")]
 #[test_case("take('中😀a',2)", Text("中😀".into()); "take unicode scalars")]
 #[test_case("drop('中😀a',2)", Text("a".into()); "drop unicode scalars")]
@@ -157,6 +159,25 @@ fn sequence_transforms(source: &str, expected: Value) {
     check(source, expected);
 }
 
+#[test_case("replace('甲乙甲','甲','丙')"; "ordinary")]
+#[test_case("'甲乙甲'.replace('甲','丙')"; "method")]
+#[test_case("'甲乙甲' | replace('甲','丙')"; "implicit pipe")]
+#[test_case("'甲乙甲' | replace(_,'甲','丙')"; "explicit pipe")]
+fn replace_keeps_argument_order(source: &str) {
+    check(source, Text("丙乙丙".into()));
+}
+
+#[test_case("take('甲乙丙',1.5)", 0..4; "ordinary")]
+#[test_case("'甲乙丙'.take(1.5)", 12..16; "method")]
+#[test_case("'甲乙丙' | take(1.5)", 14..18; "implicit pipe")]
+#[test_case("'甲乙丙' | take(_,1.5)", 14..18; "explicit pipe")]
+fn fractional_cut_points_report_the_call_name(
+    source: &str,
+    span: std::ops::Range<usize>,
+) {
+    fails_at(source, Eval, Domain, span);
+}
+
 #[test_case("take(null,2)"; "take at a positive position")]
 #[test_case("take(null,-1)"; "take at a negative position")]
 #[test_case("drop(null,2)"; "drop at a positive position")]
@@ -169,6 +190,7 @@ fn missing_sequence_remains_null(source: &str) {
 
 #[test_case("take(null,null)", Type, 0..4; "missing cut point")]
 #[test_case("'中'; take(null,'2')", Type, 7..11; "invalid cut point after multibyte source")]
+#[test_case("'中'; take(null,1.5)", Domain, 7..11; "fractional cut point after multibyte source")]
 #[test_case("drop(null,NaN)", Domain, 0..4; "nonfinite cut point")]
 #[test_case("'中'; null.take(0.5)", Domain, 12..16; "fractional cut point in method")]
 #[test_case("null | drop(-1.9)", Domain, 7..11; "fractional cut point in pipe")]

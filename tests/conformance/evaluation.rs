@@ -6,6 +6,7 @@ use test_case::test_case;
 #[test_case("emit(0) and emit(1)", Bool(false), vec![0]; "short circuit and")]
 #[test_case("emit(1) or emit(0)", Bool(true), vec![1]; "short circuit or")]
 #[test_case("default(emit(1),emit(2))", Int(1), vec![1,2]; "eager default")]
+#[test_case("5 as @x; fmt('%(@x) %()',emit(7) as @x)", Text("5 7".into()), vec![7]; "format captures before argument rebinding")]
 #[test_case("take(null,emit(2))", Null, vec![2]; "missing text still evaluates the cut point")]
 #[test_case("null as @xs; nth(@xs,emit(2))", Null, vec![2]; "missing bound array still evaluates the index")]
 #[test_case("if(is_null(null),null,nth(null,emit(2)+int('bad')))", Null, vec![]; "guard skips indexing and its arguments")]

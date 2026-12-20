@@ -229,6 +229,28 @@ fn format_inspection_does_not_infer_values_or_check_runtime_limits(source: &str)
 }
 
 #[test]
+fn inspecting_a_bad_template_leaves_the_branch_lazy() {
+    let expr = parse("if(true,1,fmt('%('))").unwrap();
+    let warnings = expr.format_warnings();
+    let [warning] = warnings.as_slice() else {
+        panic!("Expected one warning, got {warnings:?}");
+    };
+    assert_eq!(
+        warning.error,
+        Error {
+            kind: Kind::Syntax,
+            span: 14..18
+        }
+    );
+    assert_eq!(warning.problem, FormatError::MissingClose(')'));
+    assert_eq!(warning.template_offset, 0);
+    let program = expr.bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        assert_eq!(p.eval(&[]), Ok(Value::Int(1)));
+    }
+}
+
+#[test]
 fn format_inspection_skips_overridden_calls() {
     let expr =
         parse_with_registry(r#"fmt("%(",1)"#, |name| (name == "fmt").then_some(2..=2))
