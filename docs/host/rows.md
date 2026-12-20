@@ -185,3 +185,21 @@ fn main() {
 ```
 
 输入含非法 UTF-8 时，hxe 先按[字段转换规则](../cli/input.md#字段转换)替换，再交给上述严格接口。
+
+需要逐列控制类型时，用 `eval_fields_with_parser`。字段解析函数依次接收从 1 开始的物理列号和解码后的文本，同一列只处理一次。只有 `@0` 用到的字段只解码。空字段传入空串，返回的错误指向该列的引用并阻止本行提交。
+
+```rust
+use helixexpr::{parse, Session, Value, Value::*};
+
+let expr = parse("[@id,@price+1]").unwrap();
+let mut rows = Session::new(&expr, &["id","price"], &[]).unwrap();
+let result = rows.eval_fields_with_parser(
+    &[b"001", b"30"], 1, "a.tsv",
+    |column, s| match column {
+        1 if !s.is_empty() => Ok(Text(s.to_owned())),
+        _ => Value::parse_field(s),
+    },
+    &mut |_, _| unreachable!(),
+);
+assert_eq!(result, Ok(List(vec![Text("001".into()), Int(31)])));
+```

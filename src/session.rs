@@ -194,6 +194,28 @@ impl<'s> Session<'s> {
         file: &str,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
+        self.eval_fields_with_parser(
+            fields,
+            index,
+            file,
+            |_, text| Value::parse_field(text),
+            host,
+        )
+    }
+
+    /// Like [Self::eval_fields_with], choosing how to parse each referenced
+    /// field. The parser receives a one-based physical column and UTF-8 text
+    /// (including empty fields), once per column in ascending order. Use
+    /// [Value::parse_field] for the default conversion. Reading `@0` alone
+    /// never calls the parser. A field error precedes any script effects.
+    pub fn eval_fields_with_parser(
+        &mut self,
+        fields: &[&[u8]],
+        index: i64,
+        file: &str,
+        mut parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
         let p = &self.program;
         if fields.len() + 1 + self.names.len() != p.arity {
             return Err(Error {
@@ -218,8 +240,7 @@ impl<'s> Session<'s> {
                     row.push_str(decode(field)?);
                 }
             } else {
-                values[i - 1] =
-                    Value::parse_field(decode(fields[i - 1])?).map_err(error)?;
+                values[i - 1] = parse_field(i, decode(fields[i - 1])?).map_err(error)?;
             }
         }
         self.eval_with(&row, &values, index, file, host)

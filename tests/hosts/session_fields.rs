@@ -12,3 +12,75 @@ fn conversion_is_selective_and_atomic() {
     assert_eq!(err.span, 0..2);
     assert_eq!(s.get("__x"), Some(&Value::Int(3)));
 }
+
+#[test]
+fn custom_parser_sees_referenced_columns_once_in_physical_order() {
+    use Value::*;
+    let src = r#"[@0,@编号,@2,@1,@__index]"#;
+    let e = parse(src).unwrap();
+    for optimized in [false, true] {
+        let mut s = Session::new_with_width(&e, &["编号"], 3, &[]).unwrap();
+        if optimized {
+            s = s.optimized();
+        }
+        let mut seen = vec![];
+        let result = s.eval_fields_with_parser(
+            &[b"01", b"3", b"ignored"],
+            7,
+            "a",
+            |column, field| {
+                seen.push((column, field.to_owned()));
+                match column {
+                    1 => Ok(Text(field.to_owned())),
+                    _ => Value::parse_field(field),
+                }
+            },
+            &mut |_, _| unreachable!(),
+        );
+        assert_eq!(seen, [(1, "01".to_owned()), (2, "3".to_owned())]);
+        assert_eq!(
+            result,
+            Ok(List(vec![
+                Text("01\t3\tignored".into()),
+                Text("01".into()),
+                Int(3),
+                Text("01".into()),
+                Int(7)
+            ]))
+        );
+    }
+}
+
+#[test_case::test_case(b"bad", Kind::Domain; "conversion")]
+#[test_case::test_case(b"\xff", Kind::Type; "invalid utf8")]
+fn field_parser_failure_does_not_run_the_program_or_commit(bad: &[u8], kind: Kind) {
+    let src = "print(@编号) as @__id";
+    let expr = helixexpr::parse_with_registry(src, helixexpr::standard::arity).unwrap();
+    let mut s = Session::new(&expr, &["编号", "other"], &[]).unwrap();
+    let mut events = vec![];
+    let mut evaluate = |s: &mut Session<'_>, field: &[u8]| {
+        s.eval_fields_with_parser(
+            &[field, b"\xff"],
+            1,
+            "a",
+            |_, s| {
+                if s == "bad" {
+                    Err(Kind::Domain)
+                } else {
+                    Ok(Value::Text(s.into()))
+                }
+            },
+            &mut |_, args| {
+                events.push(args[0].clone());
+                Ok(args[0].clone())
+            },
+        )
+    };
+    let first = evaluate(&mut s, b"001").unwrap();
+    let err = evaluate(&mut s, bad).unwrap_err();
+    assert_eq!((err.kind, err.span), (kind, 6..13));
+    assert_eq!(s.get("__id"), Some(&first));
+    let retry = evaluate(&mut s, b"002").unwrap();
+    assert_eq!(s.get("__id"), Some(&retry));
+    assert_eq!(events, [first, retry]);
+}

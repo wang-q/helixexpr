@@ -25,7 +25,9 @@ const HEADERS: &str = r#"Choose one header mode per command:
 Both hash modes recognize # only at the start of a line. After the header,
 all lines are data. Metadata provides no names and cannot be used with mutate.
 Read headers per file and output once. Duplicate names resolve to the first
-occurrence. Filter, extend and mutate restore the order of the first header."#;
+occurrence. Filter, extend and mutate restore the order of the first header.
+Use --text-column @id or --text-column @2 to keep nonempty fields as text.
+Names follow each file's header. Positions follow the current input order."#;
 const SYNTAX: &str = r#"HelixExpr syntax
 Values: null, true, false, 42, 3.14, "text", [1,2]
 Association lists: [["x",1]] as @r; [@r:x, lookup(@r,"x"), assoc(@r,"x")]
@@ -135,6 +137,7 @@ Output:
 
 Examples:
   hxe -E '2 + 3'
+  hxe --text-column @id -H -E '[@id,@qty*2]' orders.tsv
   hxe -HaE '@price * @qty as @total' sales.tsv.gz
   hxe -fE '@2 > 5' stdin
   hxe -m e -E '@0' -r a,b
@@ -156,6 +159,7 @@ See --help-headers and --help-expr."#)
  .arg(Arg::new("hash1").long("header-hash1").action(ArgAction::SetTrue).help("Skip initial empty lines, then # comments, then read column names"))
  .arg(Arg::new("header").short('H').long("header").action(ArgAction::SetTrue).help("Read column names from each file"))
  .arg(Arg::new("delimiter").short('d').long("delimiter").help("ASCII field separator (default TAB, also accepts \\t)"))
+ .arg(Arg::new("text-column").long("text-column").value_name("COLUMN").action(ArgAction::Append).value_parser(table::text_column).conflicts_with("check").help("Keep nonempty values of @name or @2 as text (repeatable)"))
  .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).help("Comma-separated inline row (repeatable)"))
  .arg(Arg::new("names").short('n').long("colnames").help("Comma-separated inline column names"))
  .arg(Arg::new("dest").short('o').long("outfile").value_parser(clap::value_parser!(PathBuf)).help("Write results here (print stays on stdout) (default stdout)"))
@@ -216,6 +220,7 @@ See --help-headers and --help-expr."#)
         files: m.remove_many("files").into_iter().flatten().collect(),
         rows: m.remove_many("row").into_iter().flatten().collect(),
         names: m.remove_one("names"),
+        text_columns: m.remove_many("text-column").into_iter().flatten().collect(),
         header: if let Some(&n) = m.get_one::<usize>("lines") {
             if n == 0 {
                 return Err((2, "--header-lines must be positive".into()));
@@ -261,6 +266,26 @@ See --help-headers and --help-expr."#)
         input.header = None;
     }
     let single = input.files.is_empty() && input.rows.is_empty();
+    if !input.text_columns.is_empty() {
+        if single {
+            return Err((
+                2,
+                "--text-column requires input rows or a data source".into(),
+            ));
+        }
+        if input.names.is_none()
+            && !input.named_header()
+            && input
+                .text_columns
+                .iter()
+                .any(|c| matches!(c, ast::ColumnRef::Name(_)))
+        {
+            return Err((
+                2,
+                "Named --text-column requires -n with -r, -H or --header-hash1".into(),
+            ));
+        }
+    }
     if !single
         && input.rows.is_empty()
         && let Some(d) = m.get_one::<String>("delimiter")

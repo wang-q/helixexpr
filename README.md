@@ -88,6 +88,7 @@ Pass `stdin` explicitly to process a pipe. Only run trusted scripts.
 
 ```sh
 cargo run --locked -p hxe -- -E 'map([1,2,3], x => @x * 2)'
+cargo run --locked -p hxe -- --text-column @id -n id,price -r 001,30 -E '[@id,@price+1]'
 cargo run --locked -p hxe -- -HaE '@price / @carat as @unit' docs/data/diamonds.tsv
 printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- -fE '@2 > 5' stdin
 ```

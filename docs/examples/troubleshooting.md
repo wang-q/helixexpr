@@ -222,13 +222,13 @@ $ hxe -E 'sum(range(1,101))'
 | `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](../cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](../functions/collections.md#itemnth-和-replace_nth) |
 | `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](../spec/values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](../functions/sequences.md#concat) |
 | `Domain` | `range(0,3,0)` 的步长为零，或日期与格式不符 | 改用[非零步长](../functions/collections.md#范围生成)，核对[时间格式](../functions/datetime.md#从文本读出时刻) |
-| `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](../functions/numbers.md#int-和-float)，编号可从[原行](fields.md#保留编号开头的零)取回 |
+| `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](../functions/numbers.md#int-和-float)，编号可[指定为文本列](../cli/input.md#指定文本列) |
 | `Limit` | 表达式嵌套过深、生成的数组过长或保留了太多状态 | 缩小输入，再查[深度和容量](../spec/diagnostics.md#资源限制)。检查能否[把连续加法改成求和](#把连续加法改成求和) |
 | `Io` | `print` 或 `eprint` 的输出通道写入失败 | 检查接收端，再确认[结果文件和退出码](../cli/output.md#结果文件和退出码) |
 
 ## 能运行但结果不对
 
-- `001` 变成了 `1`。按列读取会推断类型，用[原始字段](fields.md#保留编号开头的零)保留前导零。
+- `001` 变成了 `1`。按列读取会推断类型，用 [`--text-column`](fields.md#保留编号开头的零) 保留前导零。
 - 用 `default` 补缺失值时，零也被替换了。改用 [is_null 和 if](fields.md#只填空字段保留零)。
 - 除以零没有报错。`10 / 0` 得到 `Inf`，`0 / 0` 得到 `NaN`。只接受有限数时用 [is_finite](../spec/values.md#非有限浮点数)。
 - 多了一层数组。要把每次映射得到的数组合成一层，用 [flat_map](../functions/higher-order.md#flat_map)。要把数组写入 TSV 的一列，先[转成文本](../cli/output.md#输出文本和各模式)。

@@ -1,15 +1,69 @@
 use super::*;
 use helixexpr::Session;
 use helixtsv::TsvReader;
-use std::{collections::HashMap, io::Read};
+use std::{
+    collections::{BTreeSet, HashMap},
+    io::Read,
+};
 
 #[derive(Default)]
 pub struct Input {
     pub files: Vec<String>,
     pub rows: Vec<String>,
     pub names: Option<String>,
+    pub text_columns: Vec<ast::ColumnRef>,
     pub header: Option<helixtsv::HeaderMode>,
     pub delim: Option<u8>,
+}
+
+// Reuse expression syntax, but require a single column token, with no
+// parentheses, comments or other parts of an expression.
+pub fn text_column(source: &str) -> Result<ast::ColumnRef, String> {
+    use ast::ColumnRef::{Index, Name};
+    if let Some(token) = source.strip_prefix('@')
+        && let Ok(ast::Expr::ColumnRef(column)) = ast::parse(source)
+    {
+        match &column {
+            Index(_) if token.bytes().all(|b| b.is_ascii_digit()) => return Ok(column),
+            Name(name)
+                if token == name
+                    || (token.starts_with(['\'', '"'])
+                        && token.len() == name.len() + 2) =>
+            {
+                return Ok(column);
+            }
+            _ => {}
+        }
+    }
+    Err(format!(
+        "Expected a column such as @id or @2, got {source:?}"
+    ))
+}
+
+impl Input {
+    pub fn named_header(&self) -> bool {
+        matches!(
+            self.header,
+            Some(helixtsv::HeaderMode::FirstLine | helixtsv::HeaderMode::HashLines1)
+        )
+    }
+
+    // Resolve names before any header is written. Only a data record can
+    // establish the actual width, including unnamed trailing columns.
+    fn text_positions(&self, names: &[String]) -> Result<BTreeSet<usize>, String> {
+        self.text_columns
+            .iter()
+            .map(|selector| match selector {
+                ast::ColumnRef::Index(i) => Ok(*i),
+                ast::ColumnRef::Name(name) => names
+                    .iter()
+                    .position(|n| n == name)
+                    .map(|pos| pos + 1)
+                    .ok_or_else(|| format!("Unknown text column {name:?}")),
+                ast::ColumnRef::WholeRow => unreachable!("validated column selector"),
+            })
+            .collect()
+    }
 }
 
 fn write_line(
@@ -60,10 +114,7 @@ pub fn execute(
     mode: &str,
     dest: &mut Output,
 ) -> Result<(), String> {
-    let named_header = matches!(
-        input.header,
-        Some(helixtsv::HeaderMode::FirstLine | helixtsv::HeaderMode::HashLines1)
-    );
+    let named_header = input.named_header();
     let Script {
         expr,
         tree,
@@ -127,6 +178,13 @@ pub fn execute(
             .as_deref()
             .map(|s| s.split(',').map(|v| v.trim().to_owned()).collect())
             .unwrap_or_default();
+        let mut text = if named_header {
+            BTreeSet::new()
+        } else {
+            input
+                .text_positions(&names)
+                .map_err(|e| format!("{file}: {e}"))?
+        };
         let mut target = mutation
             .as_ref()
             .and_then(|name| names.iter().position(|v| v == name));
@@ -176,6 +234,7 @@ pub fn execute(
                         .iter()
                         .map(|f| String::from_utf8_lossy(f).into_owned())
                         .collect();
+                    text = input.text_positions(&names)?;
                     let keep = matches!(mode, "extend" | "filter" | "mutate");
                     if let Some(name) = &mutation {
                         target = names.iter().position(|v| v == name);
@@ -219,6 +278,11 @@ pub fn execute(
                                 .map_err(diagnostic)?,
                         );
                     }
+                    if let Some(&i) = text.last()
+                        && i > fields.len()
+                    {
+                        return Err(format!("Missing text column @{i}"));
+                    }
                     width = Some(fields.len());
                 }
                 index += 1;
@@ -232,9 +296,19 @@ pub fn execute(
                     session
                         .as_mut()
                         .unwrap()
-                        .eval_fields_with(&fields, index, file, &mut |name, args| {
-                            env.call(name, args)
-                        })
+                        .eval_fields_with_parser(
+                            &fields,
+                            index,
+                            file,
+                            |i, field| {
+                                if !field.is_empty() && text.contains(&i) {
+                                    Ok(Value::Text(field.into()))
+                                } else {
+                                    Value::parse_field(field)
+                                }
+                            },
+                            &mut |name, args| env.call(name, args),
+                        )
                         .map_err(diagnostic)?
                 };
                 if mode == "skip-null" && value.is_null()

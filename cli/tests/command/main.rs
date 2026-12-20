@@ -10,6 +10,7 @@ mod mutate;
 mod options;
 mod output;
 mod session;
+mod text_columns;
 
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_hxe"))
