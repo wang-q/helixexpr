@@ -355,6 +355,9 @@ fn effects_happen_once_before_a_callback_fails() {
 #[test_case("fmt('%(:999996)中中',0)",LimitReason::Work,0..3; "formatter runs out of space")]
 #[test_case("fmt('%(:.65536)',1.0)",LimitReason::Precision,0..3; "independent float precision limit")]
 #[test_case("regex_match('x','a{1000000}')",LimitReason::RegexSize,0..11; "regex compiler size limit")]
+#[test_case("len(fmt('%(:999994)',0)); len(fmt('%(:03)',1))",LimitReason::Work,34..42; "replay stops at the template literal")]
+#[test_case("len(fmt('%(:999993)',0)); len(fmt('%(:03)',1))",LimitReason::Work,43..44; "replay stops at the format argument")]
+#[test_case("len(fmt('%(:999992)',0)); len(fmt('%(:03)',1))",LimitReason::Work,30..33; "replay reaches the renderer")]
 fn limits_keep_the_original_span_and_record_only_the_known_reason(
     source: &str,
     reason: LimitReason,

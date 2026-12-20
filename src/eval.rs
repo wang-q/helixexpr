@@ -47,10 +47,10 @@ impl Program<'_> {
                 ) => {
                     continue;
                 }
-                Node::Call(
-                    Call::Builtin(Builtin::Fmt | Builtin::RegexReplace),
-                    args,
-                ) => (args, true),
+                Node::Format { args, explicit } if *explicit == args.len() => {
+                    (args, true)
+                }
+                Node::Call(Call::Builtin(Builtin::RegexReplace), args) => (args, true),
                 Node::Call(_, args) => (args, false),
                 Node::ArrayCall(operation, args) if operation.can_fold() => {
                     (args, false)
@@ -253,7 +253,7 @@ fn run_composite(
             return Function::capture(terms, (*slot, *n, *body), slots, budget)
                 .map(Lambda);
         }
-        Node::Format(args, explicit) => {
+        Node::Format { args, explicit } => {
             let values = args
                 .iter()
                 .map(|&i| run(terms, i, slots, budget, host, depth + 1))
@@ -321,7 +321,7 @@ fn run_composite(
             arg(0)?;
             arg(1)
         }
-        Call::Builtin(Builtin::If) => {
+        Call::If => {
             let condition = arg(0)?;
             arg(if value::truthy(&condition) { 1 } else { 2 })
         }
@@ -422,6 +422,9 @@ mod folding {
     #[test_case("fmt('%(:.42)','a')", false; "precision larger than output")]
     #[test_case("regex_replace('a','a','b')", true; "literal replacement")]
     #[test_case("regex_replace('a','a','$0')", false; "capture expansion bound")]
+    #[test_case("fmt(concat('%','()'),1)", true; "constant computed template")]
+    #[test_case("'%(:03)'.fmt(1)", true; "format method")]
+    #[test_case("fmt('%%(@x)')", true; "escaped capture marker")]
     fn replayable_text_calls(call: &str, fold: bool) {
         let source = format!("len({call})");
         let p = parse(&source).unwrap().bind(&[]).unwrap();

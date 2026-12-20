@@ -1,5 +1,10 @@
 //! Check the published function tables against both registries.
-use crate::{builtin::Builtin, builtin_arity, higher_order::Operation, standard};
+use crate::{
+    builtin::{Builtin, Special},
+    builtin_arity,
+    higher_order::Operation,
+    standard,
+};
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
@@ -30,7 +35,7 @@ fn signatures(heading: &str) -> impl Iterator<Item = (&'static str, &'static str
 
 #[test]
 fn handbook_lists_every_registered_function() {
-    let builtins = [Builtin::NAMES, Operation::NAMES].concat();
+    let builtins = [Builtin::NAMES, Special::NAMES, Operation::NAMES].concat();
     let tables = [
         (BUILTINS, builtins.as_slice()),
         (ENVIRONMENT, standard::FUNCTION_NAMES),

@@ -7,20 +7,20 @@ use crate::{
     Kind, Value,
     Value::{Bool, DateTime, Float, Int, List, Null, Text},
     diagnostic::EvalState,
-    format, higher_order,
+    higher_order,
     transform::{self, RegexOp},
     value::{Conversion, lookup, stringify, truthy},
 };
 use std::{cmp::Ordering, ops::RangeInclusive};
 
 macro_rules! builtins {
-    ($($op:ident => $name:literal, $arity:expr;)+) => {
+    ($kind:ident, $($op:ident => $name:literal, $arity:expr;)+) => {
         #[derive(Clone, Copy, PartialEq, Eq)]
-        pub(super) enum Builtin {
+        pub(super) enum $kind {
             $($op,)+
         }
 
-        impl Builtin {
+        impl $kind {
             fn lookup(name: &str) -> Option<Self> {
                 match name {
                     $($name => Some(Self::$op),)+
@@ -46,9 +46,16 @@ macro_rules! builtins {
     };
 }
 
+// These calls need their own executable nodes for branches and captures.
 builtins! {
-    // Evaluation and type queries.
+    Special,
     If => "if", 3..=3;
+    Fmt => "fmt", 1..=usize::MAX;
+}
+
+builtins! {
+    Builtin,
+    // Evaluation and type queries.
     Default => "default", 2..=2;
     Type => "type", 1..=1;
     IsNull => "is_null", 1..=1;
@@ -122,7 +129,6 @@ builtins! {
     Substr => "substr", 2..=3;
     Truncate => "truncate", 2..=3;
     Replace => "replace", 3..=3;
-    Fmt => "fmt", 1..=usize::MAX;
     RegexMatch => "regex_match", 2..=2;
     RegexExtract => "regex_extract", 2..=3;
     RegexReplace => "regex_replace", 3..=3;
@@ -136,6 +142,7 @@ builtins! {
 
 pub(super) enum Resolved {
     Ordinary(Builtin),
+    Special(Special),
     Array(higher_order::Operation),
 }
 
@@ -143,6 +150,8 @@ impl Resolved {
     pub fn lookup(name: &str) -> Option<Self> {
         if let Some(builtin) = Builtin::lookup(name) {
             Some(Self::Ordinary(builtin))
+        } else if let Some(special) = Special::lookup(name) {
+            Some(Self::Special(special))
         } else {
             higher_order::Operation::lookup(name).map(Self::Array)
         }
@@ -151,6 +160,7 @@ impl Resolved {
     pub fn arity(&self) -> RangeInclusive<usize> {
         match *self {
             Self::Ordinary(op) => op.arity(),
+            Self::Special(op) => op.arity(),
             Self::Array(op) => op.signature().arity(),
         }
     }
@@ -225,7 +235,6 @@ impl Builtin {
     ) -> Result<Value, Kind> {
         let args = values.as_slice();
         match self {
-            Self::If => unreachable!("conditional branches are evaluated on demand"),
             Self::Default => {
                 Ok(if truthy(&args[0]) { &args[0] } else { &args[1] }.clone())
             }
@@ -302,7 +311,6 @@ impl Builtin {
             Self::Substr => text::substr(args),
             Self::Truncate => text::truncate(args),
             Self::Replace => text::replace(args, budget),
-            Self::Fmt => format::render(args, &[], budget),
             Self::RegexMatch => {
                 transform::pattern(RegexOp::Match, args, budget, pattern)
             }

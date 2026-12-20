@@ -2,7 +2,7 @@
 use crate::{
     Error, Kind, Value,
     ast::{BinaryOp, UnaryOp},
-    builtin::Builtin,
+    builtin::{Builtin, Special},
     diagnostic::MAX_DEPTH,
     higher_order, transform,
 };
@@ -13,6 +13,7 @@ pub(super) type Id = usize;
 #[derive(Clone, Copy)]
 pub(super) enum Call {
     Builtin(Builtin),
+    If,
     Unary(UnaryOp),
     Binary(BinaryOp),
     List,
@@ -25,6 +26,7 @@ impl fmt::Debug for Call {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = match self {
             Self::Builtin(op) => op.name(),
+            Self::If => Special::If.name(),
             Self::Unary(op) => op.symbol(),
             Self::Binary(op) => op.symbol(),
             Self::List => "list",
@@ -48,7 +50,9 @@ pub(super) enum Node {
     Call(Call, Vec<Id>),
     ArrayCall(higher_order::Operation, Vec<Id>),
     Host(String, Vec<Id>),
-    Format(Vec<Id>, usize),
+    // The first `explicit` terms supply the template and positional arguments.
+    // All remaining terms are references captured from the caller's scope.
+    Format { args: Vec<Id>, explicit: usize },
     Lambda(usize, usize, Id),
 }
 
@@ -59,7 +63,7 @@ impl Node {
             Self::Call(_, args)
             | Self::ArrayCall(_, args)
             | Self::Host(_, args)
-            | Self::Format(args, _) => Some(args),
+            | Self::Format { args, .. } => Some(args),
             Self::Bind(_, child) | Self::Field(child, _) | Self::Lambda(_, _, child) => {
                 Some(std::slice::from_ref(child))
             }

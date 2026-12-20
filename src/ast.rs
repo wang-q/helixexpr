@@ -512,7 +512,7 @@ impl Builder {
             Node::Call(Call::Binary(op), ids) => {
                 Expr::binary(*op, self.take(ids[0]), self.take(ids[1]))
             }
-            Node::Call(..) | Node::ArrayCall(..) | Node::Format(..) => {
+            Node::Call(..) | Node::ArrayCall(..) | Node::Format { .. } => {
                 unreachable!("named calls and pipes are lowered after AST parsing")
             }
             Node::Host(name, ids) => {

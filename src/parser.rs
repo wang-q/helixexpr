@@ -1,7 +1,7 @@
 use crate::{
     Error, Expression, Kind, Value,
     ast::{self, BinaryOp, UnaryOp},
-    builtin::{Builtin, Resolved},
+    builtin::{Resolved, Special},
     diagnostic::MAX_DEPTH,
     format,
     program::{Call, Id, Node},
@@ -266,7 +266,7 @@ impl<'s> Reader<'s, '_> {
         };
         // Only the built-in conditional scopes the two branches separately.
         let conditional =
-            name == Builtin::If.name() && (self.host_arity)(name).is_none();
+            name == Special::If.name() && (self.host_arity)(name).is_none();
         // In a piped if, two written arguments are branches. With three, the
         // first is the condition even when the placeholder occurs later.
         let written_condition = conditional && pipeline && {
@@ -389,8 +389,10 @@ impl<'s> Reader<'s, '_> {
                 span,
             });
         }
-        let builtin = match call {
-            Resolved::Ordinary(builtin) => builtin,
+        let node = match call {
+            Resolved::Ordinary(op) => Node::Call(Call::Builtin(op), args),
+            Resolved::Special(Special::If) => Node::Call(Call::If, args),
+            Resolved::Special(Special::Fmt) => self.format_call(args, &span, scope)?,
             Resolved::Array(operation) => {
                 let signature = operation.signature();
                 // Check known callbacks before short-circuiting or null propagation.
@@ -403,16 +405,24 @@ impl<'s> Reader<'s, '_> {
                         span,
                     });
                 }
-                return self.push(Node::ArrayCall(operation, args), span);
+                Node::ArrayCall(operation, args)
             }
         };
-        if builtin == Builtin::Fmt
-            && let Node::Literal(Value::Text(template)) = &self.expr.terms[args[0]].node
+        self.push(node, span)
+    }
+
+    fn format_call(
+        &mut self,
+        mut args: Vec<Id>,
+        span: &Range<usize>,
+        scope: usize,
+    ) -> Result<Node, Error> {
+        let explicit = args.len();
+        if let Node::Literal(Value::Text(template)) = &self.expr.terms[args[0]].node
             && template.contains('@')
         {
             let literal = self.expr.terms[args[0]].span.clone();
             let template = template.clone();
-            let explicit = args.len();
             // Escapes can change byte offsets but never insert or remove an @.
             let mut markers = self.expr.source[literal.clone()].match_indices('@');
             let mut scanned = 0;
@@ -426,7 +436,7 @@ impl<'s> Reader<'s, '_> {
                 {
                     return Err(Error {
                         kind: Kind::Syntax,
-                        span,
+                        span: span.clone(),
                     });
                 }
                 let skipped = template[scanned..pos].matches('@').count();
@@ -435,11 +445,8 @@ impl<'s> Reader<'s, '_> {
                 let at = start..start + key.len();
                 args.push(self.reference(&self.expr.source[at.clone()], at, scope)?);
             }
-            if args.len() > explicit {
-                return self.push(Node::Format(args, explicit), span);
-            }
         }
-        self.push(Node::Call(Call::Builtin(builtin), args), span)
+        Ok(Node::Format { args, explicit })
     }
 
     fn reference(

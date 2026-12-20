@@ -1,11 +1,5 @@
 //! Read-only queries over resolved names and statically known calls.
-use crate::{
-    Error, Expression, FormatError, Value,
-    builtin::Builtin,
-    format,
-    program::{Call, Node},
-    transform,
-};
+use crate::{Error, Expression, FormatError, Value, format, program::Node, transform};
 use std::ops::Range;
 
 /// How the parser classified an occurrence before any inputs were bound.
@@ -108,12 +102,8 @@ impl Expression<'_> {
     pub fn format_warnings(&self) -> Vec<FormatWarning> {
         let mut warnings = Vec::new();
         for term in self.terms.iter() {
-            let args = match &term.node {
-                Node::Call(Call::Builtin(Builtin::Fmt), args) => args.as_slice(),
-                Node::Format(args, explicit) => &args[..*explicit],
-                _ => continue,
-            };
-            if let Some((&id, args)) = args.split_first()
+            if let Node::Format { args, explicit } = &term.node
+                && let Some((&id, args)) = args[..*explicit].split_first()
                 && let Node::Literal(Value::Text(template)) = &self.terms[id].node
                 && let Err((kind, problem, template_offset)) =
                     format::check_template(template, args.len())
