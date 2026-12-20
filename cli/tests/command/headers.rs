@@ -230,6 +230,42 @@ fn header_without_lf_never_becomes_a_data_row() {
     }
 }
 
+#[test_case::test_case(
+    &["-HuE", "@__index as @x"],
+    b"", b"x\n7\n", b"x\n1\n"; "empty file before names"
+)]
+#[test_case::test_case(
+    &["--header-hash1", "-uE", "@__index as @x"],
+    b"# skip me\n", b"# note\nx\n7\n", b"x\n1\n"; "comments without names"
+)]
+#[test_case::test_case(
+    &["--header-hash", "-E", "@__index"],
+    b"7\n", b"# note\n8\n", b"1\n# note\n2\n"; "first comments after data"
+)]
+#[test_case::test_case(
+    &["--header-lines", "1", "-E", "@__index"],
+    b"\n7\n", b"ignored\n8\n", b"\n1\n2\n"; "blank metadata counts"
+)]
+fn first_header_across_files(
+    args: &[&str],
+    first: &[u8],
+    second: &[u8],
+    expected: &[u8],
+) {
+    let path = std::env::temp_dir().join(format!(
+        "hxe-header-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::write(&path, first).unwrap();
+    let out = piped(&[args, &[path.to_str().unwrap()]].concat(), second);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, expected);
+    assert_eq!(std::fs::read(&path).unwrap(), first);
+    std::fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn explicit_empty_label_and_anonymous_tail() {
     let out = piped(&["-H", "-E", "[@'',@3]"], b"x\t\n1\t2\t3\n");
