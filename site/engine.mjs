@@ -1,7 +1,8 @@
 // Minimal WASI preview1 host. Each run gets fresh memory and only stdin/stdout.
 export function evaluate(module, source) {
   const input = new TextEncoder().encode(source);
-  const decoder = new TextDecoder();
+  // A leading U+FEFF is part of the source and occupies one selection unit.
+  const decoder = new TextDecoder("utf-8", {ignoreBOM:true});
   let cursor = 0, output = "";
   const view = () => new DataView(instance.exports.memory.buffer);
   const put = (ptr, value) => view().setUint32(ptr, value, true);

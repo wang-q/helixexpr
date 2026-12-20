@@ -68,6 +68,7 @@ assert.equal(evaluate(wasm, "[is_finite(0),is_inf(-Inf),is_nan(0/0)]").value, "[
 assert.deepEqual(evaluate(wasm, '"中文" + 1'), {error:"Type", start:5, end:6});
 assert.deepEqual(evaluate(wasm, "is_empty(x=>@x)"), {error:"Type", start:0, end:8});
 assert.deepEqual(evaluate(wasm, "😀"), {error:"Syntax", start:0, end:2});
+assert.deepEqual(evaluate(wasm, "\uFEFF1"), {error:"Syntax", start:0, end:1});
 assert.equal(evaluate(wasm, "@missing").error, "UnknownName");
 assert.equal(evaluate(wasm, "null").type, "Null");
 assert.equal(evaluate(wasm, "1+2").value, "3");
@@ -374,7 +375,25 @@ for (const example of catalog) {
 }
 console.log("Verified " + catalog.length + " handbook examples");
 
+// Plain programs have no table or session. The rows directive enables both.
+for (const [source, error] of [["@0","Bounds"], ["@__index","UnknownName"], ["@__file","UnknownName"]]) {
+  assert.deepEqual(evaluate(wasm, source), {error, start:0, end:source.length});
+}
 const rows = "// rows: 100 120 85\n";
+const oversized = "// rows: 中😀 9223372036854775808\n";
+assert.deepEqual(evaluate(wasm, oversized + "@0"), {type:"List", value:'["中😀", "9223372036854775808"]'});
+assert.deepEqual(evaluate(wasm, oversized + "@__index"), {type:"List", value:"[1, 2]"});
+for (const name of ["@1", "@value"]) {
+  const prefix = oversized + "print(@0); false and ";
+  const source = prefix + name;
+  assert.deepEqual(evaluate(wasm, source), {
+    error:"Overflow", start:prefix.length, end:source.length, events:[["stdout","中😀\n"]]
+  });
+  const native = spawnSync(process.argv[4], [], {input:source, encoding:"utf8"});
+  assert.equal(native.status, 0);
+  assert.equal(native.stderr, "");
+  assert.equal(native.stdout, `中😀\nError Overflow ${Buffer.byteLength(prefix)} ${Buffer.byteLength(source)}\n`);
+}
 assert.deepEqual(evaluate(wasm, "// rows: 001  10\n@value"), {type:"List", value:"[1, 10]"});
 assert.deepEqual(evaluate(wasm, "// rows:\n@value"), {type:"List", value:"[]"});
 assert.equal(evaluate(wasm, " // rows: 1 4\n@value").error, "UnknownName");

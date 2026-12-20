@@ -52,17 +52,14 @@ fn main() -> io::Result<()> {
         let mut session = helix_expr::Session::new(&tree, &["value"], &[])?;
         let mut out = Vec::new();
         for (i, field) in rows.split_whitespace().enumerate() {
-            let error = |kind| helix_expr::Error {
-                kind,
-                span: 0..source.lines().next().unwrap().len(),
-            };
             if i >= 1000 {
-                return Err(error(helix_expr::Kind::Limit));
+                return Err(helix_expr::Error {
+                    kind: helix_expr::Kind::Limit,
+                    span: 0..source.lines().next().unwrap().len(),
+                });
             }
-            let value = Value::parse_field(field).map_err(error)?;
-            out.push(session.eval_with(
-                field,
-                &[value],
+            out.push(session.eval_fields_with(
+                &[field.as_bytes()],
                 i as i64 + 1,
                 "demo",
                 &mut |n, a| env.call(n, a),
