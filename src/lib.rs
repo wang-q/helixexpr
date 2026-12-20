@@ -577,7 +577,7 @@ fn run(
             run(terms, body, slots, budget, host, depth + 1)
         }
         "map" | "filter" | "sort_by" | "partition" | "take_while" | "filter_index"
-        | "flat_map" | "group_by" | "reduce" | "scan" => {
+        | "flat_map" | "group_by" | "reduce" | "scan" | "any" | "all" => {
             let input = arg(0)?;
             let binary = matches!(name, "reduce" | "scan");
             let mut acc = if binary { arg(1)? } else { Null };
@@ -619,13 +619,19 @@ fn run(
                 }
                 return Ok(if name == "scan" { List(out) } else { acc });
             }
+            let predicate = matches!(name, "any" | "all");
             let mut keyed: Vec<(Value, Value)> = Vec::new();
             let mut rejected = Vec::new();
             let mut groups = value::Groups::default();
             for (index, v) in items.into_iter().enumerate() {
                 let (result, original) = if let Some(f) = &dynamic {
-                    charge(&v, 0, budget).map_err(|k| t.error(k))?;
-                    (f.invoke(vec![v.clone()], budget, host, depth)?, v)
+                    let original = if predicate {
+                        Null
+                    } else {
+                        charge(&v, 0, budget).map_err(|k| t.error(k))?;
+                        v.clone()
+                    };
+                    (f.invoke(vec![v], budget, host, depth)?, original)
                 } else {
                     let Node::Lambda(slot, _, body) = terms[args[1]].node else {
                         unreachable!()
@@ -644,6 +650,12 @@ fn run(
                         keyed.push((result, original));
                     }
                     "map" => out.push(result),
+                    "any" | "all" => {
+                        let matched = value::truthy(&result);
+                        if matched == (name == "any") {
+                            return Ok(Bool(matched));
+                        }
+                    }
                     "group_by" => groups
                         .push(result, original, budget)
                         .map_err(|k| t.error(k))?,
@@ -662,6 +674,9 @@ fn run(
                     "take_while" => break,
                     _ => {}
                 }
+            }
+            if predicate {
+                return Ok(Bool(name == "all"));
             }
             if name == "group_by" {
                 return Ok(groups.finish());

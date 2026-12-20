@@ -84,3 +84,23 @@ fn field_parser_failure_does_not_run_the_program_or_commit(bad: &[u8], kind: Kin
     assert_eq!(s.get("__id"), Some(&retry));
     assert_eq!(events, [first, retry]);
 }
+
+#[test_case::test_case("any([1,0],x=>if(@x,1,@1))")]
+#[test_case::test_case("all([0,1],x=>if(@x,@1,0))")]
+fn a_short_circuit_cannot_skip_field_preparation(source: &str) {
+    let tree = parse(source).unwrap();
+    for optimized in [false, true] {
+        let session = Session::new(&tree, &["n"], &[]).unwrap();
+        let mut session = if optimized {
+            session.optimized()
+        } else {
+            session
+        };
+        let err = session
+            .eval_fields(&[b"9223372036854775808"], 1, "a")
+            .unwrap_err();
+        assert_eq!(err.kind, Kind::Overflow);
+        let start = source.find("@1").unwrap();
+        assert_eq!(err.span, start..start + 2);
+    }
+}

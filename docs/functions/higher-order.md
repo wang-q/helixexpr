@@ -11,6 +11,7 @@
 | --- | --- |
 | 每项对应的结果，或把结果展开一层 | [map](#map)、[flat_map](#flat_map) |
 | 符合条件的原值，或它们在原数组中的位置 | [filter 和 filter_index](#filter-和-filter_index) |
+| 是否有一项或所有项满足条件 | [any 和 all](#any-和-all) |
 | 开头连续达标的原值，或分成两组的原值 | [take_while 和 partition](#take_while-和-partition) |
 | 每个文本键对应的全部记录 | [group_by](#group_by) |
 | 最终累计值，或每一步的累计值 | [reduce](#reduce)、[scan](#scan) |
@@ -50,6 +51,30 @@ $ hxe -E '[1,2,3,2] as @xs; [filter(@xs,x=>@x>1),filter_index(@xs,x=>@x>1)]'
 ```
 
 筛选带列名的记录时，可先保留整条记录再取列，见[按价格筛选](../examples/totals.md#按记录的字段筛选)。
+
+### any 和 all
+
+二者从左到右把元素交给谓词，按和 [filter](#filter-和-filter_index) 相同的[真假规则](../spec/operators.md#真假)判断，返回布尔值。只要结论确定，后面的元素就不会再传给谓词。
+
+| 函数 | 何时提前停止 | 遍历结束时的结果（含空数组） |
+| --- | --- | --- |
+| `any` | 遇到第一个真值就返回 `true` | `false` |
+| `all` | 遇到第一个假值就返回 `false` | `true` |
+
+下面前两次调用都只转换第一项。第三次调用在结论确定前遇到错误，立即报错。第四次在构造数组时已经失败，谓词一次也没执行。
+
+```console
+$ hxe -E 'any([1,"bad"],x=>int(@x)>0)'
+true
+$ hxe -E 'all([0,"bad"],x=>int(@x)>0)'
+false
+$ hxe -E 'any(["bad",1],x=>int(@x)>0)'
+hxe: Type at bytes 17..20
+$ hxe -E 'any([1,int("bad")],x=>@x)'
+hxe: Type at bytes 7..10
+```
+
+输入为 `null` 时两者都返回 `null`。若数组里的一项是 `null`，仍把这一项交给谓词。例如 `any([0,null],x=>is_null(@x))` 得 `true`。
 
 ### take_while 和 partition
 
@@ -199,7 +224,7 @@ $ hxe -E '[sort_by([3,2,1,4],x=>@x%2),sort(["a",2,null,true]),sort([[1,10],[],[1
 | 输入 | 回调函数体 | 结果 |
 | --- | --- | --- |
 | `null` | 不执行 | `reduce` 返回已求出的初值，其余返回 `null` |
-| `[]` | 不执行 | `reduce` 返回初值，`partition` 返回 `[[],[]]`，其余返回 `[]` |
+| `[]` | 不执行 | `reduce` 返回初值，`any` 返回 `false`，`all` 返回 `true`，`partition` 返回 `[[],[]]`，其余返回 `[]` |
 | 非空数组 | 按顺序对每个访问到的元素执行一次 | 依[各函数](#高阶函数)的规则确定 |
 | 其他类型 | 不执行 | 在高阶函数名处报 `Type` |
 

@@ -35,6 +35,10 @@ use test_case::test_case;
 #[test_case("scan([1,2],emit(3),last([emit(8),(a,x)=>emit(@a+@x)]))", List(vec![Int(4),Int(6)]), vec![3,8,4,6]; "scan seed callback and steps")]
 #[test_case("scan(null,emit(1),last([emit(2),(a,x)=>emit(3)]))", Null, vec![1,2]; "null scan skips body after seed and callback")]
 #[test_case("scan([],emit(1),last([emit(2),(a,x)=>emit(3)]))", List(vec![]), vec![1,2]; "empty scan evaluates seed and callback")]
+#[test_case("any([0,1,2],x=>emit(@x))", Bool(true),vec![0,1]; "any stops after the first true")]
+#[test_case("all([1,0,2],first([x=>emit(@x)]))", Bool(false),vec![1,0]; "dynamic all stops after the first false")]
+#[test_case("any([emit(1),emit(2)],last([emit(3),x=>emit(@x+3)]))", Bool(true),vec![1,2,3,4]; "any evaluates all arguments before the first callback")]
+#[test_case("all(null,emit(1))", Null,vec![1]; "all with null input evaluates callback argument")]
 fn events(source: &str, expected: Value, order: Vec<i64>) {
     let p = parse_with_functions(source, &[("emit", 1)])
         .unwrap()
@@ -63,6 +67,8 @@ fn events(source: &str, expected: Value, order: Vec<i64>) {
 #[test_case("group_by")]
 #[test_case("reduce")]
 #[test_case("scan")]
+#[test_case("any")]
+#[test_case("all")]
 fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
     let (initial, params, args) = if matches!(name, "reduce" | "scan") {
         ("0,", "(a,x)", "0,0")
@@ -111,6 +117,10 @@ fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
 #[test_case("scan(emit(1),emit(2),emit(3))", Kind::Type,"scan",vec![1,2,3]; "scan input type after all arguments")]
 #[test_case("scan(null,int('bad'),emit(3))", Kind::Type,"int",vec![]; "scan seed fails before callback")]
 #[test_case("scan([1,2,3],0,(a,x)=>if(emit(@x)==2,int('bad'),@a))", Kind::Type,"int",vec![1,2]; "scan stops at first callback failure")]
+#[test_case("any([0,1,2],x=>if(emit(@x)==1,int('bad'),@x))", Kind::Type,"int",vec![0,1]; "any stops at error before a true value")]
+#[test_case("all([2,1,0],x=>if(emit(@x)==1,int('bad'),@x))", Kind::Type,"int",vec![2,1]; "all stops at error before a false value")]
+#[test_case("all([emit(0),int('bad')],x=>emit(1))", Kind::Type,"int",vec![0]; "all cannot skip construction of the input array")]
+#[test_case("any(emit(1),emit(2))", Kind::Type,"any",vec![1,2]; "any checks input type after arguments")]
 fn higher_order_call_stops_at_first_error(
     source: &str,
     kind: Kind,

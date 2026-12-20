@@ -50,6 +50,12 @@ assert.deepEqual(evaluate(wasm, examples[5].source), {
 assert.equal(evaluate(wasm, "[platform(),env('HOME'),cwd(),type(now())]").value, '["wasm", null, null, "datetime"]');
 assert.equal(evaluate(wasm, "version()").type, "Text");
 assert.deepEqual(evaluate(wasm, "if(false,print(0),1)"), {type:"Int", value:"1"});
+assert.deepEqual(evaluate(wasm, "any([0,1,2],x=>print(@x))"), {
+  type:"Bool", value:"true", events:[["stdout","0\n"],["stdout","1\n"]]
+});
+assert.deepEqual(evaluate(wasm, "all([1,0,2],x=>eprint(@x))"), {
+  type:"Bool", value:"false", events:[["stderr","1\n"],["stderr","0\n"]]
+});
 assert.deepEqual(evaluate(wasm, "map(null,print(8) as @x); @x"), {
   type:"Int", value:"8", events:[["stdout","8\n"]]
 });
@@ -356,7 +362,7 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 95);
+assert.equal(functions.length, 97);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
   .map(f => [f.signature, f.result]), [["substr(s, start, length?)", "文本"]]);
@@ -371,7 +377,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 203);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 207);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 for (const example of catalog) {
   const result = evaluate(wasm, example.source);

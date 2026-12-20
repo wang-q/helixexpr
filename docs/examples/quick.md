@@ -380,6 +380,10 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `partition([1,2,3],x=>@x>1)` | List | `[[2, 3], [1]]` |
 | `flat_map([1,2],x=>[@x,@x])` | List | `[1, 1, 2, 2]` |
 | `take_while([1,2,1],x=>@x<2)` | List | `[1]` |
+| `any([1,"bad"],x=>int(@x)>0)` | Bool | `true` |
+| `all([0,"bad"],x=>int(@x)>0)` | Bool | `false` |
+| `group_by(["b","a","b"],x=>@x)` | List | `[["b", ["b", "b"]], ["a", ["a"]]]` |
+| `scan([2,3,4],1,(a,x)=>@a*@x)` | List | `[2, 6, 24]` |
 | `filter_index([1,2,3],x=>@x>1)` | List | `[1, 2]` |
 
 ### [稳定排序](../functions/higher-order.md#稳定排序)

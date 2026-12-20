@@ -140,3 +140,37 @@ fn ten_thousand_integer_prefixes_fit_the_work_budget() {
         List((0..10000).map(|i| Int(i * (i + 1) / 2)).collect()),
     );
 }
+
+#[test_case("any([1,'bad'],x=>int(@x)>0)",Bool(true); "any stops at first true")]
+#[test_case("[0,'bad'].all(x=>int(@x)>0)",Bool(false); "all stops at first false")]
+#[test_case("[0,null,'0'] | any(first([x=>@x]))",Bool(true); "any uses truthiness and a function value")]
+#[test_case("['0',[0],1] | all(_,first([x=>@x]))",Bool(true); "all accepts non boolean values")]
+#[test_case("any([0,[],false,'',null],x=>@x)",Bool(false); "no matches")]
+#[test_case("all([true,1,null],x=>@x)",Bool(false); "missing last item")]
+#[test_case("any([],x=>int('bad'))",Bool(false); "empty any")]
+#[test_case("all([],x=>int('bad'))",Bool(true); "empty all")]
+#[test_case("any(null,1)",Null; "missing any input")]
+#[test_case("all(null,1)",Null; "missing all input")]
+#[test_case("any([1,2],x=>if(@x==1,true,range(1000001)))",Bool(true); "skip expensive second callback")]
+fn predicate_values(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("any(['bad',1],x=>int(@x)>0)", Eval, Type, "int"; "first error precedes true")]
+#[test_case("all(['bad',0],x=>int(@x)>0)", Eval, Type, "int"; "first error precedes false")]
+#[test_case("any([1,int('bad')],x=>@x)", Eval, Type, "int"; "array built before any")]
+#[test_case("all([0,int('bad')],x=>@x)", Eval, Type, "int"; "array built before all")]
+#[test_case("any([],1)", Eval, Type, "any"; "empty still requires a predicate")]
+#[test_case("all([],first([(a,b)=>@a]))", Eval, Arity, "all"; "empty checks dynamic arity")]
+#[test_case("if(false,any(null,(a,b)=>@a),1)", Check, Arity, "any"; "known arity in skipped branch")]
+#[test_case("all([1])", Check, Arity, "all"; "missing predicate")]
+#[test_case("any([1,2],x=>if(true,1,missing()))", Check, UnknownName, "missing"; "static call check")]
+#[test_case("all([0,1],x=>if(@x,@missing,0))", Bind, UnknownName, "@missing"; "input binding precedes short circuit")]
+fn predicate_errors(
+    source: &str,
+    stage: super::errors::Stage,
+    kind: helixexpr::Kind,
+    token: &str,
+) {
+    fails_on(source, stage, kind, token);
+}

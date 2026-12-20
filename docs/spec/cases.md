@@ -225,6 +225,15 @@
 | `last(scan([1e16,1,-1e16],0,(a,x)=>@a+@x))` | 结果 | float | `0.0` |
 | `scan([1,null],0,(a,x)=>@a+@x)` | 求值 | Type | `25..26` |
 | `scan(null,5,x=>@x)` | 检查 | Arity | `0..4` |
+| `any([1,"bad"],x=>int(@x)>0)` | 结果 | bool | `true` |
+| `all([0,"bad"],x=>int(@x)>0)` | 结果 | bool | `false` |
+| `any([],x=>@x)` | 结果 | bool | `false` |
+| `all([],x=>@x)` | 结果 | bool | `true` |
+| `any(null,x=>@x)` | 结果 | null | `null` |
+| `all(null,x=>@x)` | 结果 | null | `null` |
+| `any(["bad",1],x=>int(@x)>0)` | 求值 | Type | `17..20` |
+| `any([1,int("bad")],x=>@x)` | 求值 | Type | `7..10` |
+| `all([],(x,y)=>@x)` | 检查 | Arity | `0..3` |
 
 ## 08 错误
 
