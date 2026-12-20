@@ -143,6 +143,50 @@ fn host_arity_ranges_and_lazy_output() {
 }
 
 #[test]
+fn host_failure_points_to_call() {
+    use helixexpr::{Error, Kind::Domain};
+
+    let p = helixexpr::parse_with_functions("local(1) + 2", &[("local", 1)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(
+            program.eval_with(&[], &mut |_, _| Err(Domain)),
+            Err(Error {
+                kind: Domain,
+                span: 0..5
+            })
+        );
+        assert!(
+            program
+                .eval_with(&[], &mut |_, _| Ok(Float(f64::NAN)))
+                .unwrap()
+                .is_nan()
+        );
+    }
+}
+
+#[test]
+fn unregistered_at_runtime() {
+    use helixexpr::{Error, Kind, parse_with_functions};
+
+    let p = parse_with_functions("foo(1)", &[("foo", 1)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for q in [&p, &p.optimized()] {
+        assert_eq!(
+            q.eval(&[]),
+            Err(Error {
+                kind: Kind::UnknownName,
+                span: 0..3
+            })
+        );
+    }
+}
+
+#[test]
 fn row_accumulator_is_owned_by_the_caller() {
     let e = parse("[@__index,@__file,default(@__sum,0)+@1 as @__sum]").unwrap();
     let p = e.bind_row(&["n"], &["__index", "__file", "__sum"]).unwrap();

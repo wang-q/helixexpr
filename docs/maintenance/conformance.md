@@ -25,11 +25,11 @@
 | [02 文法](../spec/syntax.md#程序) | 26 | [运算符组合](../../tests/syntax/precedence.rs)、[显式分组](../../tests/syntax/grouping.rs) | 前缀和后缀、负号与乘方、分号和管道分组 |
 | [03 值与类型](../spec/values.md#值的集合) | 5、8、9.3、17、22 | [数值](../../tests/language/numeric.rs)、[函数值](../../tests/functions/function_values.rs)、[Unicode](../../tests/perl/unicode.rs) | 空值和显示、真假、标量计数、精确整数 |
 | [04 名称与绑定](../spec/evaluation.md#名字空间) | 12、28、29 | [名字](../../tests/language/bindings.rs)、[闭包](../../tests/perl/closures.rs) | 形参、外部值、模板和跨行引用 |
-| [05 求值](../spec/evaluation.md#一次求值) | 11、19、20、31 | [运行时](../../tests/language/semantics.rs)、[求值一致性](../../tests/language/quality.rs) | 延迟分支、隐式与显式管道的首次错误和事件 |
-| [06 运算符](../spec/operators.md#算术) | 1、2、15、16、18 | [非有限数](../../tests/language/nonfinite.rs)、[整数](../../tests/perl/integer.rs) | 零、最小整数、混合数值与集合相等 |
-| [07 函数](../spec/functions.md#调用约定)、[函数库](../functions/README.md)、[集合比较](../spec/operators.md#集合比较) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../src/handbook.rs)、[数组](../../tests/functions/arrays.rs)、[函数](../../tests/functions/builtins.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
-| [08 错误](../spec/diagnostics.md#失败阶段) | 32 | [调用与诊断](../../tests/syntax/diagnostics.rs) | 分开检查语法树、静态调用、输入绑定和求值，保留字节范围 |
-| [09 限制](../spec/diagnostics.md#资源限制) | 9.4、19 | [边界](../../tests/language/quality.rs)、[状态与捕获](../../tests/functions/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
+| [05 求值](../spec/evaluation.md#一次求值) | 11、19、20、31 | [分支](../../tests/language/branches.rs)、[优化前后](../../tests/language/optimization.rs)、[属性测试](../../tests/language/properties.rs) | 延迟分支、隐式与显式管道的首次错误和事件 |
+| [06 运算符](../spec/operators.md#算术) | 1、2、15、16、18 | [运算与比较](../../tests/language/operators.rs)、[非有限数](../../tests/language/nonfinite.rs)、[整数](../../tests/perl/integer.rs) | 零、最小整数、混合数值与集合相等 |
+| [07 函数](../spec/functions.md#调用约定)、[函数库](../functions/README.md)、[集合比较](../spec/operators.md#集合比较) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../src/handbook.rs)、[数组](../../tests/functions/arrays.rs)、[序列与文本](../../tests/functions/sequences.rs)、[内置函数](../../tests/functions/builtins.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
+| [08 错误](../spec/diagnostics.md#失败阶段) | 32 | [语法诊断](../../tests/syntax/diagnostics.rs)、[失败阶段和范围](../../tests/language/diagnostics.rs) | 分开检查语法树、静态调用、输入绑定和求值，保留字节范围 |
+| [09 限制](../spec/diagnostics.md#资源限制) | 9.4、19 | [深度和容量](../../tests/language/limits.rs)、[状态与捕获](../../tests/functions/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
 | [10 宿主](../spec/functions.md#核心和注册表)、[表格与会话](../spec/rows.md)、[标准环境](../functions/environment.md) | 10、14、30 | [标准环境](../../tests/hosts/standard.rs)、[会话](../../tests/hosts/session.rs)、[字节输入](../../tests/hosts/session_fields.rs) | 注册与覆盖、重绑与回滚、空列名、只读输入 |
 
 ## 反查实现

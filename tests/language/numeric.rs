@@ -1,141 +1,109 @@
 use helixexpr::{
-    Error,
+    Error, Kind,
     Kind::*,
     Number::{self, *},
     parse,
 };
+use test_case::test_case;
 
-fn run(src: &str) -> Result<Number, Error> {
-    parse(src)?.bind(&[])?.eval(&[])
-}
+use crate::errors::{Stage::Eval, fails_at_call};
+use crate::support::check;
 
-#[test]
-fn arithmetic() {
-    for (src, want) in [
-        ("1 + 2 * 3", Int(7)),
-        ("(1 + 2) * 3", Int(9)),
-        ("10-3-2", Int(5)),
-        ("- -3 + +1", Int(4)),
-        ("10/3*3", Float(10.0)),
-        ("4/2", Float(2.0)),
-        ("12 / 3 / 2", Float(2.0)),
-        ("1 + 2.5", Float(3.5)),
-        ("1.5e-2 * 1E+3", Float(15.0)),
-        ("9007199254740993 - 9007199254740992", Int(1)),
-        ("-9223372036854775808", Int(i64::MIN)),
-    ] {
-        assert_eq!(run(src), Ok(want), "{src}");
-    }
+#[test_case("1 + 2 * 3", Int(7); "multiplication before addition")]
+#[test_case("(1 + 2) * 3", Int(9); "parenthesized sum")]
+#[test_case("10-3-2", Int(5); "left associative subtraction")]
+#[test_case("- -3 + +1", Int(4); "repeated unary signs")]
+#[test_case("10/3*3", Float(10.0); "division then multiplication")]
+#[test_case("4/2", Float(2.0); "exact division returns float")]
+#[test_case("12 / 3 / 2", Float(2.0); "left associative division")]
+#[test_case("1 + 2.5", Float(3.5); "mixed addition")]
+#[test_case("1.5e-2 * 1E+3", Float(15.0); "decimal exponent notation")]
+#[test_case("9007199254740993 - 9007199254740992", Int(1); "adjacent large integers")]
+#[test_case("-9223372036854775808", Int(i64::MIN); "minimum integer literal")]
+fn arithmetic(source: &str, expected: Number) {
+    check(source, expected);
 }
 
 #[test]
 fn positions() {
     let tree = parse("@position - @start").unwrap();
     let program = tree.bind(&["position", "start"]).unwrap();
-    for offset in [0, 3, 10] {
-        assert_eq!(
-            program.eval(&[Int(180000000 + offset), Int(180000000)]),
-            Ok(Int(offset))
-        );
-        assert_eq!(
-            program.eval(&[Float(180000000.0 + offset as f64), Float(180000000.0)]),
-            Ok(Float(offset as f64))
-        );
-    }
-    assert_eq!(
-        tree.bind(&["start", "position"])
-            .unwrap()
-            .eval(&[Int(1), Int(4)]),
-        Ok(Int(3))
-    );
-    assert_eq!(program.eval(&[]).unwrap_err().kind, Arity);
-}
-
-#[test]
-fn diagnostics() {
-    for (src, kind, span) in [
-        ("1 + )", Syntax, 4..5),
-        ("1 +", Syntax, 3..3),
-        ("1 2", Syntax, 2..3),
-        ("@x + @missing", UnknownName, 5..13),
-        ("9223372036854775807 + 1", Overflow, 20..21),
-        ("-(-9223372036854775808)", Overflow, 0..1),
-        ("9223372036854775808", Overflow, 0..19),
-        ("@x % false", Type, 3..4),
-        ("@半径 % false", Type, 8..9),
-        ("1%false + 2%false", Type, 1..2),
-    ] {
-        let error = parse(src)
-            .and_then(|tree| tree.bind(&["x", "半径"]))
-            .and_then(|p| p.eval(&[Int(1), Int(2)]))
-            .unwrap_err();
-        assert_eq!(error, Error { kind, span }, "{src}");
-    }
-    for src in [
-        "", "()", "1e", "1.", "1..2", "1***2", "(2", "2)", "$x", "2x", "1 + * 2",
-        "1e--2",
-    ] {
-        assert_eq!(run(src).unwrap_err().kind, Syntax, "{src}");
-    }
-    let p = parse("@note").unwrap().bind(&["note"]).unwrap();
-    assert!(p.eval(&[Float(f64::NAN)]).unwrap().is_nan());
-}
-
-#[test]
-fn long_expression() {
-    assert_eq!(
-        run(&format!("{}1{}", "(".repeat(10000), ")".repeat(10000))),
-        Ok(Int(1))
-    );
-}
-
-#[test]
-fn table_numbers_keep_integer_digits() {
-    for (src, expected) in [
-        ("min('10','5')", Int(5)),
-        ("min(null,'5.0',true)", Int(1)),
-        ("max(null,2.0)", Float(2.0)),
-        ("min(1,[2])", Int(1)),
-        (
-            "max('9007199254740993',9007199254740992.0)",
-            Int(9007199254740993),
-        ),
-        (
-            "min(-9007199254740992.0,'-9007199254740993')",
-            Int(-9007199254740993),
-        ),
-        (
-            "max(9223372036854775807,9223372036854775808.0)",
-            Float(9223372036854775808.0),
-        ),
-        ("abs('-9223372036854775807')", Int(i64::MAX)),
-        ("round('9007199254740993')", Int(9007199254740993)),
-        ("sum([9007199254740993,0.5,-9007199254740992])", Float(1.5)),
-        ("mean([9007199254740993,0.5,-9007199254740992])", Float(0.5)),
-        ("sum([1e20,1.0,-1e20])", Float(1.0)),
-    ] {
-        let p = parse(src).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(expected.clone()), "{src}");
-        }
-    }
-    for (src, kind) in [
-        ("abs('-9223372036854775808')", Overflow),
-        ("ceil('9223372036854775808')", Overflow),
-        ("min('abc','def')", Type),
-    ] {
-        let p = parse(src).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
+    for q in [&program, &program.optimized()] {
+        for offset in [0, 3, 10] {
             assert_eq!(
-                q.eval(&[]),
-                Err(Error {
-                    kind,
-                    span: 0..src.find('(').unwrap()
-                }),
-                "{src}"
+                q.eval(&[Int(180000000 + offset), Int(180000000)]),
+                Ok(Int(offset))
+            );
+            assert_eq!(
+                q.eval(&[Float(180000000.0 + offset as f64), Float(180000000.0)]),
+                Ok(Float(offset as f64))
             );
         }
+        assert_eq!(
+            q.eval(&[]),
+            Err(Error {
+                kind: Arity,
+                span: 0..18
+            })
+        );
     }
+    let reversed = tree.bind(&["start", "position"]).unwrap();
+    for q in [&reversed, &reversed.optimized()] {
+        assert_eq!(q.eval(&[Int(1), Int(4)]), Ok(Int(3)));
+    }
+}
+
+#[test_case("min('10','5')", Int(5); "min numeric text")]
+#[test_case("min(null,'5.0',true)", Int(1); "min null numeric text and boolean")]
+#[test_case("max(null,2.0)", Float(2.0); "max skips null")]
+#[test_case("min(1,[2])", Int(1); "min scalar and list")]
+#[test_case(
+    "max('9007199254740993',9007199254740992.0)",
+    Int(9007199254740993);
+    "max large positive integer text"
+)]
+#[test_case(
+    "min(-9007199254740992.0,'-9007199254740993')",
+    Int(-9007199254740993);
+    "min large negative integer text"
+)]
+#[test_case(
+    "max(9223372036854775807,9223372036854775808.0)",
+    Float(9223372036854775808.0);
+    "max above integer range"
+)]
+#[test_case("abs('-9223372036854775807')", Int(i64::MAX); "abs negative integer text")]
+#[test_case("round('9007199254740993')", Int(9007199254740993); "round large integer text")]
+#[test_case("sum([9007199254740993,0.5,-9007199254740992])", Float(1.5); "sum exact cancellation")]
+#[test_case(
+    "mean([9007199254740993,0.5,-9007199254740992])",
+    Float(0.5);
+    "mean exact cancellation"
+)]
+#[test_case("sum([1e20,1.0,-1e20])", Float(1.0); "sum recovers small term")]
+fn table_numbers_keep_integer_digits(source: &str, expected: Number) {
+    check(source, expected);
+}
+
+#[test_case("abs('-9223372036854775808')", Overflow; "abs minimum integer")]
+#[test_case("ceil('9223372036854775808')", Overflow; "ceil above maximum")]
+#[test_case("min('abc','def')", Type; "min nonnumeric text")]
+fn invalid_table_numbers(source: &str, kind: Kind) {
+    fails_at_call(source, Eval, kind);
+}
+
+#[test_case("sum([9223372036854775807,1,-1])", Int(i64::MAX); "sum intermediate above maximum")]
+#[test_case("sum([-9223372036854775808,-1,1])", Int(i64::MIN); "sum intermediate below minimum")]
+#[test_case(
+    "mean([9223372036854775807,1,-9223372036854775808])",
+    Float(0.0);
+    "mean opposite integer limits"
+)]
+#[test_case("min(2.0,3)", Float(2.0); "min preserves winning float")]
+#[test_case("max(2.0,2)", Float(2.0); "max tie keeps first float")]
+#[test_case("max(2,2.0)", Int(2); "max tie keeps first integer")]
+fn aggregate_precision(source: &str, expected: Number) {
+    check(source, expected);
 }
 
 #[test]
@@ -156,38 +124,19 @@ fn adjacent_table_positions_survive_binding() {
 }
 
 #[test]
-fn non_finite_table_fields_propagate() {
-    for source in ["sqrt(@x)", "exp(@x)"] {
-        let p = parse(source).unwrap().bind(&["x"]).unwrap();
-        for x in [f64::INFINITY, f64::NAN] {
-            for q in [&p, &p.optimized()] {
-                let v = q.eval(&[Float(x)]).unwrap();
-                assert!(v == Float(x) || x.is_nan() && v.is_nan());
-            }
-        }
-    }
-    assert_eq!(run("pow(-1,'9007199254740993')"), Ok(Float(-1.0)));
+fn large_odd_exponent_as_text() {
+    check("pow(-1,'9007199254740993')", Float(-1.0));
 }
 
 #[test]
-fn invalid_binary_arguments_are_not_arithmetic() {
-    for src in [
-        "starts_with(1,2)",
-        "ends_with(1,2)",
-        "truncate(1,2)",
-        "slice(1,2)",
-    ] {
-        let p = parse(src).unwrap().bind(&[]).unwrap();
-        let end = src.find('(').unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(
-                q.eval(&[]),
-                Err(Error {
-                    kind: Type,
-                    span: 0..end
-                }),
-                "{src}"
-            );
-        }
-    }
+fn sine_in_degrees() {
+    check("sin_deg(90)", Float(1.0));
+}
+
+#[test_case("starts_with(1,2)"; "starts_with")]
+#[test_case("ends_with(1,2)"; "ends_with")]
+#[test_case("truncate(1,2)"; "truncate")]
+#[test_case("slice(1,2)"; "slice")]
+fn invalid_binary_arguments_are_not_arithmetic(source: &str) {
+    fails_at_call(source, Eval, Type);
 }

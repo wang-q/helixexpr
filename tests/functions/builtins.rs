@@ -323,6 +323,10 @@ fn structured_text_escapes_and_limits() {
 #[test_case("fmt('%(:*^6.2)','中文文本')", "**中文**"; "fmt unicode fill and clipping")]
 #[test_case("fmt('%(:.2e)',12.5)", "1.25e1"; "fmt scientific notation")]
 #[test_case("fmt('%(2:.3) %()',1,2)", "002 1"; "fmt explicit and implicit positions")]
+#[test_case("fmt('%(:e)',42)", "4.2e1"; "integer exponent")]
+#[test_case("fmt('%(:E)',42)", "4.2E1"; "integer upper exponent")]
+#[test_case("fmt('%(:+.1E)',4.0)", "+4.0E0"; "positive float")]
+#[test_case("fmt('%(:?)',4.0)", "4.0"; "debug float")]
 fn formatting(source: &str, expected: &str) {
     check(source, Text(expected.into()));
 }

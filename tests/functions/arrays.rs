@@ -291,3 +291,66 @@ fn sequence_boundaries(source: &str, expected: Value) {
 fn invalid_sequence_boundaries(source: &str, kind: Kind) {
     fails_at_call(source, Eval, kind);
 }
+
+#[test_case(
+    "180000000 as @start; [180000000,180000003,180000010] as @positions; @positions | map(p => @p - @start)",
+    List(vec![Int(0), Int(3), Int(10)]);
+    "map offsets from captured origin"
+)]
+#[test_case(
+    "[1,2,3] | map(x => @x*@x) | filter(x => @x>1)",
+    List(vec![Int(4), Int(9)]);
+    "filter after map"
+)]
+#[test_case(
+    "map([1,2], x => map([3], y => @x+@y))",
+    List(vec![List(vec![Int(4)]), List(vec![Int(5)])]);
+    "nested map"
+)]
+#[test_case("map([],x=>1%false)", List(vec![]); "map empty list skips body")]
+#[test_case("item(sort([3,1,2]),0)", Int(1); "item after sort")]
+#[test_case("count([1,2])", Int(2); "count elements")]
+#[test_case("item([\"001\"],0)", Text("001".into()); "item keeps leading zeros")]
+#[test_case("first([])", Null; "first empty list")]
+#[test_case("last([1,2])", Int(2); "last element")]
+#[test_case("[3,2,1].sort().first()", Int(1); "first after sort method")]
+#[test_case(
+    "sort([2,1.0,1])",
+    List(vec![Float(1.), Int(1), Int(2)]);
+    "sort keeps numeric tie order"
+)]
+fn collections(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test]
+fn item_on_empty_list() {
+    fails_at_call("item([],0)", Eval, Bounds);
+}
+
+#[test]
+fn sort_once_per_row_and_borrow_columns() {
+    let n = 4096;
+    let p = helixexpr::parse_with_functions(
+        "sort_by(@rows,i=>key(item(@keys,@i)))",
+        &[("key", 1)],
+    )
+    .unwrap()
+    .bind(&["rows", "keys"])
+    .unwrap();
+    let args = [
+        List((0..n).map(Int).collect()),
+        List((0..n).rev().map(Int).collect()),
+    ];
+    for program in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let sorted = program
+            .eval_with(&args, &mut |_, v| {
+                calls += 1;
+                Ok(v[0].clone())
+            })
+            .unwrap();
+        assert_eq!(calls, n);
+        assert_eq!(sorted, args[1]);
+    }
+}

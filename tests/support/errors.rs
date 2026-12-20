@@ -1,5 +1,5 @@
 //! Pin the first failure to a public API, an error kind and a source range.
-use helixexpr::{Error, Kind, ast, parse};
+use helixexpr::{Error, Kind, Value, ast, parse};
 use std::ops::Range;
 
 #[derive(Debug)]
@@ -12,6 +12,18 @@ pub enum Stage {
 
 #[track_caller]
 pub fn fails_at(source: &str, stage: Stage, kind: Kind, span: Range<usize>) {
+    fails_with_inputs(source, stage, kind, span, &[], &[]);
+}
+
+#[track_caller]
+pub fn fails_with_inputs(
+    source: &str,
+    stage: Stage,
+    kind: Kind,
+    span: Range<usize>,
+    names: &[&str],
+    inputs: &[Value],
+) {
     assert!(source.get(span.clone()).is_some(), "{source:?} at {span:?}");
     let expected = Error { kind, span };
     let actual = match stage {
@@ -23,12 +35,12 @@ pub fn fails_at(source: &str, stage: Stage, kind: Kind, span: Range<usize>) {
             ast::parse(source).expect(source);
             parse(source).expect_err(source)
         }
-        Stage::Bind => parse(source).expect(source).bind(&[]).expect_err(source),
+        Stage::Bind => parse(source).expect(source).bind(names).expect_err(source),
         Stage::Eval => {
-            let program = parse(source).expect(source).bind(&[]).expect(source);
-            let error = program.eval(&[]).expect_err(source);
+            let program = parse(source).expect(source).bind(names).expect(source);
+            let error = program.eval(inputs).expect_err(source);
             assert_eq!(
-                program.optimized().eval(&[]).expect_err(source),
+                program.optimized().eval(inputs).expect_err(source),
                 error,
                 "{source}"
             );

@@ -324,3 +324,29 @@ fn session_capture_limits_are_atomic() {
     assert_eq!(s.get("__n"), Some(&Int(6)));
     assert_eq!(s.get("__f"), old.as_ref());
 }
+
+#[test]
+fn dynamic_arity() {
+    let p = parse("x=>@x").unwrap().bind(&[]).unwrap();
+    for q in [&p, &p.optimized()] {
+        let Lambda(f) = q.eval(&[]).unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            f.call(vec![]),
+            Err(Error {
+                kind: Arity,
+                span: 3..5
+            })
+        );
+        assert_eq!(format!("{f:?}"), "<lambda>");
+    }
+}
+
+#[test]
+fn type_and_is_list_leave_the_function_body_unevaluated() {
+    check(
+        "(x=>1%false) as @f; [type(@f),is_list(@f)]",
+        List(vec![Text("lambda".into()), Bool(false)]),
+    );
+}

@@ -1,11 +1,16 @@
 #[path = "../support/discovery.rs"]
 mod discovery;
+#[path = "../support/errors.rs"]
+mod errors;
 #[path = "../support/mod.rs"]
 mod support;
 
 mod bindings;
-mod compat;
+mod branches;
+mod diagnostics;
+mod limits;
 mod nonfinite;
 mod numeric;
-mod quality;
-mod semantics;
+mod operators;
+mod optimization;
+mod properties;

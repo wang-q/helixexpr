@@ -198,6 +198,7 @@ fn sequence_transforms(source: &str, expected: Value) {
 #[test_case("truncate('abc',3)", Text("abc".into()); "truncate exact fit")]
 #[test_case("replace('中😀','','-')", Text("-中-😀-".into()); "replace empty pattern between scalars")]
 #[test_case("replace('aaa','aa','x')", Text("xa".into()); "replace nonoverlapping matches")]
+#[test_case("len(\"中文\")", Int(2); "len counts unicode scalars")]
 fn membership_and_text(source: &str, expected: Value) {
     check(source, expected);
 }

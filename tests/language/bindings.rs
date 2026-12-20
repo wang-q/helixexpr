@@ -1,69 +1,94 @@
-use helixexpr::{Kind::*, Value::*, parse, parse_with_functions};
+use helixexpr::{Kind, Kind::*, Value, Value::*, parse, parse_with_functions};
+use std::ops::Range;
+use test_case::test_case;
 
-#[test]
-fn binding_is_an_expression() {
-    for (s, want) in [
-        ("10 as @x; @x * 2 as @x; @x + 3 as @x; @x", Int(23)),
-        ("1+2*3 as @x", Int(7)),
-        (
-            "[1,2,3] as @xs; @xs | sum() as @total; [count(@xs),@total]",
-            List(vec![Int(3), Int(6)]),
-        ),
-        (
-            "[1 as @x, @x+1 as @x, @x]",
-            List(vec![Int(1), Int(2), Int(2)]),
-        ),
-        ("('hi' as @s).upper(); @s", Text("hi".into())),
-        ("3 as @a; @a as @b; @a+@b", Int(6)),
-        ("10 as @x; (n=>@n+@x) as @f; 'text' as @x; @f(1)", Int(11)),
-        ("10 as @x; map([1,2],x=>@x+1 as @x); @x", Int(10)),
-        ("1 as @x; if(true,2 as @x,1/0 as @x); @x", Int(1)),
-        ("false and (1/0 as @x); true", Bool(true)),
-        ("(x=>@x+1) as @f; @f(3 as @f); @f", Int(3)),
-        ("(x=>@x+1) as @f; (x=>@f(@x)*2) as @f; @f(3)", Int(8)),
-        (
-            "1 as @a; [@a, 'text' as @a, @a]",
-            List(vec![Int(1), Text("text".into()), Text("text".into())]),
-        ),
-        ("2 as @ascent; @ascent", Int(2)),
-    ] {
-        let p = parse(s).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(want.clone()), "{s}");
-        }
-    }
+use crate::errors::{Stage, Stage::*, fails_at};
+use crate::support::check;
+
+#[test_case("10 as @x; @x * 2 as @x; @x + 3 as @x; @x", Int(23); "successive rebinding")]
+#[test_case("1+2*3 as @x", Int(7); "arithmetic before binding")]
+#[test_case(
+    "[1,2,3] as @xs; @xs | sum() as @total; [count(@xs),@total]",
+    List(vec![Int(3), Int(6)]);
+    "capture pipeline result"
+)]
+#[test_case(
+    "[1 as @x, @x+1 as @x, @x]",
+    List(vec![Int(1), Int(2), Int(2)]);
+    "list elements see earlier bindings"
+)]
+#[test_case("('hi' as @s).upper(); @s", Text("hi".into()); "receiver binding")]
+#[test_case("3 as @a; @a as @b; @a+@b", Int(6); "alias keeps original name")]
+#[test_case(
+    "10 as @x; (n=>@n+@x) as @f; 'text' as @x; @f(1)",
+    Int(11);
+    "closure retains shadowed integer"
+)]
+#[test_case(
+    "10 as @x; map([1,2],x=>@x+1 as @x); @x",
+    Int(10);
+    "lambda parameter shadows outer name"
+)]
+#[test_case("1 as @x; if(true,2 as @x,1/0 as @x); @x", Int(1); "branch binding local to branch")]
+#[test_case("false and (1/0 as @x); true", Bool(true); "short circuit skips binding")]
+#[test_case("(x=>@x+1) as @f; @f(3 as @f); @f", Int(3); "callee before argument rebinding")]
+#[test_case(
+    "(x=>@x+1) as @f; (x=>@f(@x)*2) as @f; @f(3)",
+    Int(8);
+    "rebound function calls earlier definition"
+)]
+#[test_case(
+    "1 as @a; [@a, 'text' as @a, @a]",
+    List(vec![Int(1), Text("text".into()), Text("text".into())]);
+    "list captures before type change"
+)]
+#[test_case("2 as @ascent; @ascent", Int(2); "as prefix in name")]
+fn binding_is_an_expression(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("3 as @equal; @equal", Int(3); "operator prefix")]
+#[test_case("2 as @notice; @notice+1 as @truex; max(abs(-3),min(5,@truex))", Int(3); "keyword prefixes")]
+#[test_case("7 as @x; item(map([2], x => @x),0)+@x", Int(9); "outer name after map")]
+#[test_case(
+    "map([2], x=>@x+1) as @y; 4 as @v; map(@y,z=>@z+@v)",
+    List(vec![Int(7)]);
+    "closure over later binding"
+)]
+fn name_resolution(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("let x=1; @x", 0..3; "let declaration")]
+#[test_case("1 as x", 5..6; "bare target")]
+#[test_case("1 as", 4..4; "missing target")]
+#[test_case("1 as @", 6..6; "incomplete reference")]
+#[test_case("1 as @@x", 6..7; "double at sign")]
+#[test_case("1 as @x;", 8..8; "trailing semicolon")]
+fn invalid_binding_syntax(source: &str, span: Range<usize>) {
+    fails_at(source, Grammar, Syntax, span);
+}
+
+#[test_case("@x as @x", 0..2; "read before binding")]
+#[test_case("if(false,1 as @x,2); @x", 21..23; "unselected branch")]
+#[test_case("true or (false as @x); @x", 23..25; "right operand of or")]
+#[test_case("map([1],x=>@x as @y); @y", 22..24; "lambda body")]
+fn out_of_scope_reference(source: &str, span: Range<usize>) {
+    fails_at(source, Bind, UnknownName, span);
 }
 
 #[test]
-fn scope_and_errors() {
-    for s in [
-        "let x=1; @x",
-        "1 as x",
-        "1 as",
-        "1 as @",
-        "1 as @@x",
-        "1 as @x;",
-    ] {
-        assert_eq!(parse(s).unwrap_err().kind, Syntax, "{s}");
-    }
-    for s in [
-        "@x as @x",
-        "if(false,1 as @x,2); @x",
-        "true or (false as @x); @x",
-        "map([1],x=>@x as @y); @y",
-    ] {
-        let e = parse(s).unwrap().bind(&[]).unwrap_err();
-        assert_eq!(e.kind, UnknownName);
-        assert_eq!(
-            e.span.start,
-            if s.starts_with('@') { 0 } else { s.len() - 2 }
-        );
-    }
+fn closure_captures_the_visible_input_binding() {
     let p = parse("@x*2 as @x; (n=>@n+@x) as @f; 0 as @x; @f")
         .unwrap()
         .bind(&["x"])
         .unwrap();
-    assert_eq!(p.capture(&[Int(5)]).unwrap().call(Int(1)), Ok(Int(11)));
+    for program in [&p, &p.optimized()] {
+        assert_eq!(
+            program.capture(&[Int(5)]).unwrap().call(Int(1)),
+            Ok(Int(11))
+        );
+    }
 }
 
 #[test]
@@ -86,38 +111,36 @@ fn intermediate_value_runs_once() {
     }
 }
 
+#[test_case(
+    "(x=>@x*2) as @abs; [abs(-3),@abs(-3),(-3).abs(),-3 | abs()]",
+    List(vec![Int(3), Int(-6), Int(3), Int(3)]);
+    "abs function variable and method"
+)]
+#[test_case("((c,a,b)=>@a) as @if; if(true,1,int('bad'))", Int(1); "if remains lazy")]
+#[test_case("(x=>@x*2) as @f; @f as @g; 3 | @g()", Int(6); "pipe to function alias")]
+#[test_case("((a,b)=>@a-@b) as @f; 2 | @f(5,_)", Int(3); "placeholder in binary function call")]
+fn lambda_variables_never_replace_named_functions(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("(x=>@x) as @f; f(3)", Check, UnknownName, "f"; "bare call")]
+#[test_case("(x=>@x) as @f; 3 | f()", Check, UnknownName, "f"; "piped call")]
+#[test_case("(x=>@x) as @f; (3).f()", Check, UnknownName, "f"; "method call")]
+#[test_case("(x=>@x) as @倍; @倍()", Check, Arity, "@倍"; "unicode callee arity")]
+#[test_case("@missing(3)", Bind, UnknownName, "@missing"; "unbound callee")]
+#[test_case("1 as @f; @f(3)", Eval, Type, "@f"; "integer callee")]
+#[test_case(
+    "((c,a,b)=>@a) as @if; @if(true,1,int('bad'))",
+    Eval, Type, "int";
+    "function variable evaluates arguments"
+)]
+fn call_resolution_errors(source: &str, stage: Stage, kind: Kind, token: &str) {
+    let at = source.rfind(token).unwrap();
+    fails_at(source, stage, kind, at..at + token.len());
+}
+
 #[test]
-fn lambda_variables_never_replace_named_functions() {
-    for (source, want) in [
-        (
-            "(x=>@x*2) as @abs; [abs(-3),@abs(-3),(-3).abs(),-3 | abs()]",
-            List(vec![Int(3), Int(-6), Int(3), Int(3)]),
-        ),
-        ("((c,a,b)=>@a) as @if; if(true,1,int('bad'))", Int(1)),
-        ("(x=>@x*2) as @f; @f as @g; 3 | @g()", Int(6)),
-        ("((a,b)=>@a-@b) as @f; 2 | @f(5,_)", Int(3)),
-    ] {
-        let p = parse(source).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(want.clone()), "{source}");
-        }
-    }
-    for (source, kind, token) in [
-        ("(x=>@x) as @f; f(3)", UnknownName, "f"),
-        ("(x=>@x) as @f; 3 | f()", UnknownName, "f"),
-        ("(x=>@x) as @f; (3).f()", UnknownName, "f"),
-        ("(x=>@x) as @倍; @倍()", Arity, "@倍"),
-        ("@missing(3)", UnknownName, "@missing"),
-        ("1 as @f; @f(3)", Type, "@f"),
-        ("((c,a,b)=>@a) as @if; @if(true,1,int('bad'))", Type, "int"),
-    ] {
-        let err = parse(source)
-            .and_then(|e| e.bind(&[]))
-            .and_then(|p| p.eval(&[]))
-            .unwrap_err();
-        assert_eq!(err.kind, kind);
-        assert_eq!(&source[err.span], token);
-    }
+fn host_and_function_variable_share_a_name() {
     let p = parse_with_functions(
         "(x=>@x*2) as @width; [width(3),@width(3)]",
         &[("width", 1)],
@@ -125,21 +148,67 @@ fn lambda_variables_never_replace_named_functions() {
     .unwrap()
     .bind(&[])
     .unwrap();
-    assert_eq!(
-        p.eval_with(&[], &mut |_, _| Ok(Int(10))),
-        Ok(List(vec![Int(10), Int(6)]))
-    );
-    for source in ["@01(3)", "3 | @01()"] {
-        assert_eq!(helixexpr::ast::parse(source).unwrap_err().kind, Syntax);
-        assert_eq!(parse(source).unwrap_err().kind, Syntax);
+    for q in [&p, &p.optimized()] {
+        assert_eq!(
+            q.eval_with(&[], &mut |_, _| Ok(Int(10))),
+            Ok(List(vec![Int(10), Int(6)]))
+        );
     }
+}
+
+#[test_case("@01(3)", 0..3; "direct call")]
+#[test_case("3 | @01()", 4..7; "piped call")]
+fn invalid_column_callee(source: &str, span: Range<usize>) {
+    fails_at(source, Grammar, Syntax, span);
+}
+
+#[test]
+fn format_variable_call() {
     assert_eq!(helixexpr::ast::parse("@f(3)").unwrap().format(), "@f(3)");
+}
+
+// Perl t/op/closure.t and tva LambdaValue.captured_vars.
+#[test]
+fn captured_rows() {
+    let p = parse("@price*2 as @base; x => map([1,2], y => @x+@y+@base+@price)")
+        .unwrap()
+        .bind(&["price"])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let first = program.capture(&[Int(10)]).unwrap();
+        let second = program.capture(&[Int(20)]).unwrap();
+        assert_eq!(second.call(Int(1)), Ok(List(vec![Int(62), Int(63)])));
+        assert_eq!(first.call(Int(1)), Ok(List(vec![Int(32), Int(33)])));
+        assert_eq!(first.call(Int(2)), Ok(List(vec![Int(33), Int(34)])));
+    }
+}
+
+#[test_case("(x=>@x*@x) as @square; [2,3] | map(@square)", List(vec![Int(4), Int(9)]); "map")]
+#[test_case("(x=>@x*@x) as @square; @square(5)", Int(25); "direct call")]
+fn bound_square_function(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test]
+fn unused_columns_are_not_captured() {
+    let p = parse("@price+1 as @base; x=>@x+@base")
+        .unwrap()
+        .bind(&["price", "unused"])
+        .unwrap();
+    let c = p.capture(&[Int(4), Text("x".repeat(1_000_001))]).unwrap();
+    assert_eq!(c.call(Int(1)), Ok(Int(6)));
 }
 
 #[test]
 fn nested_capture_preserves_outer_lambda_and_row_inputs() {
-    let p=parse("100 as @x; (n=>@n+@price) as @f; (x=>map([1],y=>[@f(@x+@y),@1,@__index,@__file,9 as @x,@x])) as @g; 0 as @price; @g").unwrap()
-        .bind_row(&["price"],&["__index","__file"]).unwrap();
+    let p = parse(concat!(
+        "100 as @x; (n=>@n+@price) as @f; ",
+        "(x=>map([1],y=>[@f(@x+@y),@1,@__index,@__file,9 as @x,@x])) as @g; ",
+        "0 as @price; @g",
+    ))
+    .unwrap()
+    .bind_row(&["price"], &["__index", "__file"])
+    .unwrap();
     for q in [&p, &p.optimized()] {
         let capture = |n, i, file: &str| {
             q.capture(&[Null, Int(n), Int(i), Text(file.into())])
@@ -163,49 +232,35 @@ fn nested_capture_preserves_outer_lambda_and_row_inputs() {
     }
 }
 
-#[test]
-fn single_binding_per_pipe_expression() {
-    for source in [
-        "3 as @a as @b",
-        "3 as @a | abs() as @b",
-        "[1 as @a as @b]",
-        "x=>@x as @a as @b",
-    ] {
-        let error = parse(source).unwrap_err();
-        assert_eq!(error.kind, Syntax);
-        assert_eq!(error.span.start, source.rfind("as").unwrap());
-        assert_eq!(helixexpr::ast::parse(source).unwrap_err(), error);
-    }
-    for source in ["(3 as @a) as @b", "3 as @a | abs()", "3 as @a; @a as @b"] {
-        assert_eq!(
-            parse(source).unwrap().bind(&[]).unwrap().eval(&[]),
-            Ok(Int(3))
-        );
-    }
+#[test_case("3 as @a as @b"; "two targets")]
+#[test_case("3 as @a | abs() as @b"; "after pipe")]
+#[test_case("[1 as @a as @b]"; "in list")]
+#[test_case("x=>@x as @a as @b"; "in lambda")]
+fn single_binding_per_pipe_expression(source: &str) {
+    let at = source.rfind("as").unwrap();
+    fails_at(source, Grammar, Syntax, at..at + 2);
 }
 
-#[test_case::test_case("1 as @x + 1", 8)]
-#[test_case::test_case("1 as @x > 0", 8)]
-#[test_case::test_case("1 as @x.upper()", 7)]
-#[test_case::test_case("1 | abs() + 1", 10)]
-#[test_case::test_case("1 | abs().abs()", 9)]
-#[test_case::test_case("1 as @名 | abs() and true", 18)]
-fn pipe_and_binding_need_grouping(source: &str, start: usize) {
-    let err = parse(source).unwrap_err();
-    assert_eq!(err.kind, Syntax);
-    assert_eq!(err.span.start, start);
-    assert_eq!(helixexpr::ast::parse(source).unwrap_err(), err);
+#[test_case("(3 as @a) as @b"; "grouped binding")]
+#[test_case("3 as @a | abs()"; "bind before pipe")]
+#[test_case("3 as @a; @a as @b"; "bind again in next expression")]
+fn separate_binding_expressions(source: &str) {
+    check(source, Int(3));
 }
 
-#[test]
-fn grouped_pipeline_operands() {
-    for source in [
-        "(1 as @x) + 1",
-        "(1 | abs()) + 1",
-        "1 | abs() as @x | abs(); @x + 1",
-    ] {
-        let p = parse(source).unwrap().bind(&[]).unwrap();
-        assert_eq!(p.eval(&[]), Ok(Int(2)));
-        assert_eq!(p.optimized().eval(&[]), Ok(Int(2)));
-    }
+#[test_case("1 as @x + 1", 8..9; "addition after binding")]
+#[test_case("1 as @x > 0", 8..9; "comparison after binding")]
+#[test_case("1 as @x.upper()", 7..8; "method after binding")]
+#[test_case("1 | abs() + 1", 10..11; "addition after pipe")]
+#[test_case("1 | abs().abs()", 9..10; "method after pipe")]
+#[test_case("1 as @名 | abs() and true", 18..21; "and after unicode binding and pipe")]
+fn pipe_and_binding_need_grouping(source: &str, span: Range<usize>) {
+    fails_at(source, Grammar, Syntax, span);
+}
+
+#[test_case("(1 as @x) + 1"; "binding in addition")]
+#[test_case("(1 | abs()) + 1"; "pipe in addition")]
+#[test_case("1 | abs() as @x | abs(); @x + 1"; "reuse bound pipe result")]
+fn grouped_pipeline_operands(source: &str) {
+    check(source, Int(2));
 }
