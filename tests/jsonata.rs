@@ -3,6 +3,10 @@ use helixexpr::{
     Value::{self, *},
     parse,
 };
+
+#[path = "support/discovery.rs"]
+mod discovery;
+
 #[path = "jsonata/associations.rs"]
 mod associations;
 #[path = "jsonata/functions.rs"]

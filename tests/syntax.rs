@@ -4,6 +4,11 @@ use helixexpr::ast::*;
 use helixexpr::{Error, Kind, Value};
 use std::ops::Range;
 
+#[path = "support/discovery.rs"]
+mod discovery;
+#[path = "support/tva_names.rs"]
+mod tva_names;
+
 #[path = "syntax/ast.rs"]
 mod ast;
 #[path = "syntax/binary.rs"]

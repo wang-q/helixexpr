@@ -68,8 +68,8 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 - 公共行为放在 `tests/`，进程行为放在 `cli/tests/`。仅参数不同的用例优先用 `#[test_case]` 共享断言，每条输入可独立运行和报告。不同语义和错误路径分别命名。
 - 对语义相同的入口使用同一组输入。除行覆盖外，按公开约定复核语义、状态转换与接口一致性。发现遗漏时把最小复现留作回归测试。
 - 迁移以 TVA 已有功能和测试为基线。保留原测试名、断言与边界条件，不按当前样例裁减能力。
-  合并或删除时记录理由，改变预期时注明依据。改名和归并的独立测试见 `tests/fixtures/tva_test_map.tsv`。
-- `tests/conformance.rs` 读取[核验用例附录](docs/spec/cases.md)各组末尾的表格。移动正文时保留[组号和用例顺序](docs/maintenance/conformance.md#维护核验用例)。按[一致性判据](docs/spec/README.md#如何判定一致)独立写出预期，涉及宿主、调用顺序和多次输入的场景放在 `tests/conformance/`。增删用例或改变输入、类型和顺序后，按下列命令刷新独立测试入口。
+  合并或删除时记录理由，改变预期时注明依据。保留 [TVA 原测试清单](tests/fixtures/tva_original_tests.tsv)，改名、换模块或归并时更新 [迁移对应表](tests/fixtures/tva_test_map.tsv)。
+- `tests/conformance.rs` 读取[核验用例附录](docs/spec/cases.md)各组末尾的表格。移动正文时保留[组号和用例顺序](docs/maintenance/conformance.md#维护核验用例)。按[一致性判据](docs/spec/README.md#如何判定一致)独立写出预期，涉及宿主、调用顺序和多次输入的场景放在 `tests/conformance/`。增删用例或改变源码、阶段、类型、错误类别或顺序后，按下列命令刷新独立测试入口。
 - `tests/syntax/` 检查分词、语法树和诊断，`tests/ported/` 保留迁入的运行时与函数用例。`tests/perl/`、`tests/jsonata/` 及语法用例借鉴上游场景，按 HelixExpr 规则断言。本地参考包括 `ref/perl-5.42.0/`、`ref/jsonata/`、`ref/cel-spec/` 和 `ref/cel-conformance/`。
 - [原版差异](docs/maintenance/tva.md#逐项确认进度)可按编号查到固定提交的实测结果。保留审核编号及用户确认进度。新发现注明复现输入、版本、预期和验证范围，区分已确认决定与待审问题。
 - 改 `tests/fixtures/tva_cases.rs` 或 `tva_rows.rs` 后，用下列命令刷新并复测入口。`*_entries.rs` 随源码提交，由 `tests/support/entries.rs` 生成，禁止手改。输入条数变化时核对 `tools/regressions.py` 的计数及迁移记录。
@@ -108,7 +108,7 @@ python3 tools/pages.py
 ```
 
 - `build.yml` 在 Linux、macOS 和 Windows 测试并执行 `cargo check --workspace --locked --examples`。质量任务另跑 `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps`。调整工具链或检查范围时核对两个包、README 和工作流。
-- `pages.yml` 还运行 `python3 tools/regressions.py`，先在 WASI 执行包括一致性测试在内的全部核心测试，再逐条比较原生与 WASI 的通用及按行回归用例。修改规范用例、求值器、回归数据或 WASM 入口时用它复核。区分交叉编译、实际运行和浏览器验证。
+- `pages.yml` 还运行 `python3 tools/regressions.py`，先在 WASI 执行核心行为和一致性测试，再逐条比较原生与 WASI 的通用及按行回归用例。目录和迁移登记检查只在原生环境运行。修改规范用例、求值器、回归数据或 WASM 入口时用它复核。区分交叉编译、实际运行和浏览器验证。
 - 复核 CLI 兼容性时按 [TVA 对照步骤](docs/maintenance/test-sources.md#重跑命令行对照)使用指定版本的二进制。性能复测见[维护说明](docs/maintenance/README.md#性能复测)，先核对结果和计时范围。
 
 ## Git 与发布

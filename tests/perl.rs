@@ -11,6 +11,10 @@ fn check(src: &str, expected: Value) {
         support::same(&q.eval(&[]), &Ok(expected.clone()), src);
     }
 }
+
+#[path = "support/discovery.rs"]
+mod discovery;
+
 #[path = "perl/arrays.rs"]
 mod arrays;
 #[path = "perl/bytes.rs"]

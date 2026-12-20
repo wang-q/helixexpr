@@ -18,7 +18,8 @@
 ## 复核命令
 
 在 HelixExpr 根目录执行。先运行改动涉及的测试，交付前再运行全套。[本地构建说明](../../README.md#local-development)列出站点和 WASI 所需的工具。
-`tools/regressions.py` 用 Node.js 在 `wasm32-wasip1` 上执行包括一致性用例在内的全部核心测试，再逐条比较原生与 WASI 的[通用及按行回归结果](test-sources.md#从-tva-迁入的测试)。
+原生测试会[检查子模块](../../tests/support/discovery.rs)和 [TVA 测试去向](test-sources.md#从-tva-迁入的测试)。这两项需要读取目录或启动测试程序，仅在原生环境运行。
+`tools/regressions.py` 用 Node.js 在 `wasm32-wasip1` 上执行核心行为和一致性测试，再逐条比较原生与 WASI 的[通用及按行回归结果](test-sources.md#从-tva-迁入的测试)。
 两端共用 Rust 实现，其他实现也可以读取[同一份核验表](../spec/cases.md)独立检查预期。
 
 ```sh

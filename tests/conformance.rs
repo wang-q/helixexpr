@@ -7,6 +7,9 @@ use test_case::test_case;
 #[path = "support/entries.rs"]
 mod entries;
 
+#[path = "support/discovery.rs"]
+mod discovery;
+
 #[path = "conformance/evaluation.rs"]
 mod evaluation;
 #[path = "conformance/hosts.rs"]
@@ -62,9 +65,12 @@ static CASES: LazyLock<Vec<Case>> = LazyLock::new(|| {
 fn entry_list_matches_fixtures() {
     entries::verify(
         "conformance",
-        CASES
-            .iter()
-            .map(|c| format!("ch{:02} {} {}", c.group, c.kind, c.source)),
+        CASES.iter().map(|c| {
+            (
+                format!("ch{:02} {} {}", c.group, c.kind, c.source),
+                (c.group, c.stage, c.kind, &c.source),
+            )
+        }),
         include_str!("fixtures/conformance_entries.rs"),
     );
 }

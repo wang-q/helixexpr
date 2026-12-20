@@ -52,7 +52,9 @@ fn check(index: usize) {
 fn entry_list_matches_fixtures() {
     entries::verify(
         "tva_rows",
-        CASES.iter().map(|case| &case.source),
+        CASES
+            .iter()
+            .map(|case| (&case.source, (&case.headers, &case.inputs, &case.source))),
         include_str!("fixtures/tva_rows_entries.rs"),
     );
     assert_eq!(CASES.len(), 487);

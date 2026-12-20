@@ -39,6 +39,12 @@ fn eval_expr(
     support::same(&result, &program.optimized().eval_row(&fields), src);
     result.map_err(|e| e.kind)
 }
+
+#[path = "support/discovery.rs"]
+mod discovery;
+#[path = "support/tva_names.rs"]
+mod tva_names;
+
 #[path = "ported/datetime.rs"]
 mod datetime;
 #[path = "ported/hash.rs"]

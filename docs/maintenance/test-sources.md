@@ -7,9 +7,15 @@
 
 ## 从 TVA 迁入的测试
 
-基线为 TVA `5cd509f`。按旧测试名查[语法](../../tests/syntax.rs)和[运行时与函数](../../tests/ported.rs)，改名和归并的测试查[对应表](../../tests/fixtures/tva_test_map.tsv)。命令行用例保留在 [cli/tests](../../cli/tests) 的七份 `cli_expr*.rs` 中。
+基线为 TVA `5cd509f`。[来源清单](../../tests/fixtures/tva_original_tests.tsv)按 `src/libs/expr/` 下的相对路径和函数名记录原版 935 个普通 `#[test]`，同名函数按路径区分。原版的 `#[test_case]` 和命令行用例另计。
 
-[通用表](../../tests/fixtures/tva_cases.rs)有 896 条，[按行表](../../tests/fixtures/tva_rows.rs)有 487 条。编号从零开始，重复表达式按来源保留。用 `cargo test --locked --test tva_cases case_0000_` 单独运行第一条。改动用例后[刷新测试入口](../../AGENTS.md#测试与迁移)。
+查找时先看[迁移对应表](../../tests/fixtures/tva_test_map.tsv)，未列入的按原名查[语法](../../tests/syntax.rs)和[运行时与函数](../../tests/ported.rs)。改名、换模块或合并时更新对应表，保留来源清单。例如 `functions/datetime.rs` 中的 `test_now` 现在是 `host::test_now`，函数名没变也需要登记。多个来源可以指向同一测试。
+
+[原生检查](../../tests/support/tva_names.rs)对照测试程序实际列出的名称，报告未知来源、重复登记和找不到的目标。修改去向时还要逐条核对断言。运行 `cargo test --locked -p helixexpr --test syntax --test ported every_original_test_has_a_target` 可复核，无需检出 TVA。
+
+命令行用例保留在 [cli/tests](../../cli/tests) 的七份 `cli_expr*.rs` 中。
+
+[通用表](../../tests/fixtures/tva_cases.rs)有 896 条，[按行表](../../tests/fixtures/tva_rows.rs)有 487 条。编号从零开始，重复表达式按来源保留。用 `cargo test --locked --test tva_cases case_0000_` 单独运行第一条。短名只用于筛选，[生成器](../../tests/support/entries.rs)同时核对完整源码，按行表还核对表头和带类型的输入值。改动用例后[刷新测试入口](../../AGENTS.md#测试与迁移)。
 
 ### 重跑命令行对照
 
