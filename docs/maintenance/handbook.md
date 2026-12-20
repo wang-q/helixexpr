@@ -32,12 +32,10 @@
 同一张表也供[在线手册](../../site/manual.mjs)提取签名，显示在搜索结果和对应小节旁。
 核对可选参数、可变参数和返回类型。在正文给出常见输入与结果，再列空值、边界与错误。
 
-核对签名时要双向检查。[核心测试](../../src/lib.rs)从两个注册表逐个查找手册条目，
-[手册测试](../../cli/tests/handbook.rs)从索引逐项检查名字、分组、顺序和参数数量。
+[核心库的签名测试](../../src/handbook.rs)将两张表分别与内置函数和标准环境的注册表对照，检查缺失、多余、重复或顺序错误的条目，再按每个签名的必需参数、可选参数和 `...` 核对参数数量。
 
 ```sh
-cargo test --locked -p helixexpr --lib handbook_lists_every_registered_function
-cargo test --locked -p hxe --test handbook function_signatures_match_the_registry
+cargo test --locked -p helixexpr --lib handbook
 ```
 
 ## 可运行的示例

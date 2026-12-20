@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 语法和求值 | [语法树和分组](../../tests/syntax.rs)、[按用例组查专项测试](conformance.md#逐章审核) | 失败阶段、错误范围、普通程序与优化程序的值和类型 |
 | 输入、会话和宿主函数 | [宿主测试](../../tests/conformance/hosts.rs)、[求值测试](../../tests/conformance/evaluation.rs) | 绑定与重绑、回调顺序、错误发生后保存的状态 |
-| 函数和格式 | [函数测试](../../tests/functions.rs)、[手册测试](../../cli/tests/handbook.rs) | 签名与注册表、调用方式、实参数量、边界值和返回类型 |
+| 函数和格式 | [函数测试](../../tests/functions.rs)、[签名测试](../../src/handbook.rs) | 签名与注册表、调用方式、实参数量、边界值和返回类型 |
 | 命令行 | [进程测试](../../cli/tests/command.rs)、[手册中的命令](handbook.md#终端命令) | 退出码、标准输出和标准错误、输入文件和结果文件的字节 |
 | Rust 接口 | [接入指南的代码块](handbook.md#rust-程序)、[根目录 README](../../README.md#embed-in-rust) 和 Rustdoc | 从应用构建并运行，检查所有公开入口与示例的写法一致 |
 | 章节、链接和在线程序 | [站点构建](../../tools/pages.py)、[网页测试](../../site/test.mjs) | 章节顺序、旧书签、在线程序的讲解位置、原生和 WebAssembly 的结果 |
@@ -24,6 +24,7 @@
 
 ```sh
 cargo test --locked -p helixexpr --test syntax --test conformance
+cargo test --locked -p helixexpr --lib handbook
 cargo test --locked -p hxe --test command --test handbook
 cargo test --locked -p helixexpr --doc
 cargo fmt --all --check

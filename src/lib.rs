@@ -752,27 +752,8 @@ mod folding {
     }
 }
 
-#[test]
-fn handbook_lists_every_registered_function() {
-    let (builtins, environment) = include_str!("../docs/functions/README.md")
-        .split_once("\n## 标准环境\n")
-        .expect("missing standard environment section");
-    let mut missing = Vec::new();
-    for (section, names) in [
-        (builtins, parser::FUNCTION_NAMES),
-        (environment, standard::FUNCTION_NAMES),
-    ] {
-        for name in names {
-            if !section.contains(&format!("\n| [`{name}(")) {
-                missing.push(name);
-            }
-        }
-    }
-    assert!(
-        missing.is_empty(),
-        "Missing signatures in the function index: {missing:?}"
-    );
-}
+#[cfg(test)]
+mod handbook;
 
 // Keep each reported snippet location relative to its source document.
 #[cfg(doctest)]
