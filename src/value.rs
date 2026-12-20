@@ -3,6 +3,9 @@ use Value::*;
 use std::cmp::Ordering;
 use std::fmt;
 
+/// An expression result or a typed host input. Rust `PartialEq` distinguishes
+/// variants, so `Int(1)` and `Float(1.0)` differ here even though expression
+/// equality and [Self::compare] treat them as numerically equal.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Lambda(super::Function),
@@ -940,7 +943,8 @@ impl fmt::Display for Value {
 }
 
 impl Value {
-    /// Format a value with the same representation and size limit as str().
+    /// Render as `str(value)` with a fresh output budget. A standalone null
+    /// produces an empty string. Lists use compact expression text.
     pub fn expression_text(&self) -> Result<String, Kind> {
         let mut budget = crate::LIMIT;
         stringify(self, &mut budget)
@@ -966,13 +970,17 @@ impl Value {
     pub fn as_float(&self) -> Option<f64> {
         if let Float(v) = self { Some(*v) } else { None }
     }
-    /// Convert numeric values to f64. Integer precision can be lost above 2^53.
+    /// Read a float or convert an integer to `f64`. Text and booleans return
+    /// `None`. Integer precision can be lost above 2^53.
     pub fn as_f64(&self) -> Option<f64> {
         number(self).ok()
     }
+    /// Apply expression truthiness, including to non-boolean values.
     pub fn as_bool(&self) -> bool {
         truthy(self)
     }
+    /// Convert as `int(value)`, including numeric text and booleans.
+    /// Null, invalid input and overflow all yield `None`.
     pub fn as_int(&self) -> Option<i64> {
         if let Ok(Int(i)) = convert("int", self) {
             Some(i)
@@ -989,6 +997,7 @@ impl Value {
     pub fn is_null(&self) -> bool {
         matches!(self, Null)
     }
+    /// Return the name used by the expression function `type`.
     pub fn type_name(&self) -> &'static str {
         match self {
             Lambda(_) => "lambda",
@@ -1002,8 +1011,8 @@ impl Value {
         }
     }
 
-    /// Ordering for sort_by keys. Lists compare lexicographically.
-    /// Functions have no sort order, even inside a list.
+    /// Ordering for `sort` and `sort_by` keys. Lists compare lexicographically.
+    /// All NaNs sort together. A function, even inside a list, yields `None`.
     pub fn compare(&self, other: &Self) -> Option<Ordering> {
         self.check_key().ok()?;
         other.check_key().ok()?;
@@ -1040,6 +1049,8 @@ impl Value {
                 _ => compare(self, other).expect("validated sort keys"),
             })
     }
+    /// Apply `**`, preserving exact integer results when possible.
+    /// The expression function `pow` produces floating-point numeric results.
     pub fn pow(&self, other: &Self) -> Result<Self, Kind> {
         power(self, other)
     }

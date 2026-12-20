@@ -623,8 +623,11 @@ fn run(
     }
 }
 
-/// Evaluate one table row, inferring only referenced fields. For many rows
-/// bind once with [Expression::bind_row] and reuse [Program::eval_row].
+/// Evaluate one table row, inferring only referenced fields.
+/// With `None` the field count determines the width. With `Some(headers)`
+/// binding uses the header count, then a different field count returns
+/// [Kind::Arity]. For many rows of the same width, bind once with
+/// [Expression::bind_row] and reuse [Program::eval_row].
 pub fn eval_row(
     source: &str,
     fields: &[&str],
@@ -639,8 +642,9 @@ pub fn eval_row(
 }
 
 impl Program<'_> {
-    /// Supply fields in header order to a program bound with bind_row
-    /// without extra host inputs. Slot zero contains the tab-joined row.
+    /// Supply exactly one field per header to a program bound with
+    /// [Expression::bind_row] without extra inputs. Slot zero contains
+    /// the tab-joined row. Other layouts or field counts return [Kind::Arity].
     pub fn eval_row(&self, fields: &[&str]) -> Result<Value, Error> {
         self.eval_row_with(fields, &mut no_host)
     }

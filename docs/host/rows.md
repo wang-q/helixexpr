@@ -17,9 +17,23 @@
 
 ## 表格输入
 
-单行求值时，可以按[列号或列名](../spec/rows.md#表格输入)读取字段。
-没有表头时，`eval_row("@1", &["010"], None)` 得到整数 10。
-提供表头后，`eval_row("@price*2", &["010"], Some(&["price"]))` 得到整数 20。
+单行求值时，`eval_row` 用 `None` 表示没有表头，按实际字段数绑定[列号](../spec/rows.md#表格输入)。
+传入 `Some(headers)` 时先按表头长度绑定，绑定成功后再核对字段数。即使只读第一列，多传或少传字段也会报 `Arity`。
+
+```rust
+use helix_expr::{eval_row, Kind, Value::Int};
+
+fn main() {
+    let fields = ["010", "2"];
+    assert_eq!(eval_row("@2", &fields, None), Ok(Int(2)));
+    let headers = Some(["price"].as_slice());
+    assert_eq!(eval_row("@2", &fields, headers).unwrap_err().kind, Kind::Bounds);
+    assert_eq!(eval_row("@price", &fields, headers).unwrap_err().kind, Kind::Arity);
+    assert_eq!(eval_row("@price*2", &fields[..1], headers), Ok(Int(20)));
+}
+```
+
+只有部分列有名字或记录长短不一时，用 [`Session::new_with_width`](#行宽与列名) 分别指定列名和行宽。
 
 多行共用表头时，先用 `bind_row(headers, &[])` 绑定，再逐行调用 `Program::eval_row`。
 有标准环境或其他宿主函数时，使用 `Program::eval_row_with` 传入同一个回调。

@@ -1,6 +1,6 @@
 # 在 Rust 中接入和复用 HelixExpr
 
-[文档目录](../README.md) · [第一个程序](#一次绑定多次求值) · [错误处理](#定位输入错误) · [复用与缓存](#语法树和解析缓存) · [表格与会话](rows.md) · [宿主函数](functions.md)
+[文档目录](../README.md) · [第一个程序](#一次绑定多次求值) · [错误处理](#定位输入错误) · [读取结果](#读取和比较值) · [复用与缓存](#语法树和解析缓存) · [表格与会话](rows.md) · [宿主函数](functions.md)
 
 [入门教程](../examples/tutorial.md#第一条表达式)把起点写在表达式里。这里由 Rust 传入起点和位置。先对两组输入复用同一条规则，再试试改变输入顺序、处理错误和预览表头。
 本指南的每个 Rust 代码块都可以单独作为 `src/main.rs` 运行。成功时断言通过，程序没有输出。
@@ -67,6 +67,40 @@ fn main() {
 若实参中含有从另一段程序取得的[函数值](functions.md#调用函数值)，函数体内的错误指向定义它的源码。应用要保留相应原文。
 错误所在的[阶段](../spec/diagnostics.md#失败阶段)由调用的操作确定，需要区分解析、绑定和求值时，在各步分别处理 `Result`。
 
+## 读取和比较值
+
+要确认返回的类型，用 `match` 匹配 `Value` 的变体，或用 `type_name()` 取得和 [`type`](../spec/values.md#类型判断) 相同的名字。
+要把结果交给下游计算，先分清各方法会做哪些转换。
+
+| Rust 方法 | 读取规则 |
+| --- | --- |
+| `as_float()` | 只读取 `Float`。对 `Int(3)` 返回 `None` |
+| `as_f64()` | 接受 `Float` 和 `Int`。整数转成浮点数时可能损失精度 |
+| `as_int()` | 按 [`int`](../functions/numbers.md#int-和-float) 转换，也接受布尔值和数字文本。空值、转换失败或越界都返回 `None` |
+| `as_bool()` | 按[条件的真假](../spec/operators.md#真假)判断。例如文本 `"0"` 为真 |
+| `pow(&exponent)` | 使用 [`**` 运算符](../spec/operators.md#算术)的规则，可能得到整数。表达式中的 [`pow` 函数](../functions/numbers.md#幂和对数)有数值结果时总是返回浮点数 |
+
+Rust 的 `==` 区分 `Value` 变体，`compare` 使用[排序键的顺序](../functions/higher-order.md#排序键的顺序)。
+需要表达式的[相等规则](../spec/operators.md#比较)时，直接对两个输入求值。
+
+```rust
+use helix_expr::{parse, Value::{Bool, Float, Int, Text}};
+use std::cmp::Ordering;
+
+fn main() {
+    let id = Text("010".into());
+    assert_eq!(id.as_int(), Some(10));
+    assert_eq!(id.as_f64(), None);
+    assert_eq!(Int(2).pow(&Int(3)), Ok(Int(8)));
+
+    assert_ne!(Int(1), Float(1.0));
+    assert_eq!(Int(1).compare(&Float(1.0)), Some(Ordering::Equal));
+    let equal = parse("@a == @b").unwrap().bind(&["a", "b"]).unwrap();
+    assert_eq!(equal.eval(&[Int(1), Float(1.0)]), Ok(Bool(true)));
+    assert_eq!(equal.eval(&[Float(f64::NAN), Float(f64::NAN)]), Ok(Bool(false)));
+}
+```
+
 ## 显示求值结果
 
 应用可以对 `Value` 直接做模式匹配。需要显示结果时，用 `expression_text()` 取得表达式 [`str` 的紧凑文本](../spec/values.md#文本表示)。
@@ -82,7 +116,8 @@ fn main() {
 }
 ```
 
-Rust 的 `Display` 对数组使用调试格式。`expression_text()` 超限时返回错误，遇到函数写成 `<lambda>`，不执行函数体。
+Rust 的 `Display` 把空值写成 `null`，对数组使用调试格式。`expression_text()` 把单独的空值写成空文本，遇到函数写成 `<lambda>`，不执行函数体。
+每次调用 `expression_text()` 都有独立的 1,000,000 字节额度，超限返回 `Kind::Limit`。表达式里的 `str` 使用[本次求值的剩余额度](../spec/diagnostics.md#工作量和容量)。
 如果要模拟 hxe 逐列写出，还要遵循[顶层数组和空值的输出规则](../cli/output.md#输出文本和各模式)。
 
 ## 语法树和解析缓存
@@ -170,7 +205,7 @@ fn main() {
 }
 ```
 
-`header_names` 按最后一项生成列名，[实际结果的列数](../cli/output.md#让结果列数和表头一致)仍取决于值。直接引用跨行名字时保留 `@`，显式绑定使用去掉 `@` 的目标名。
+`header_names` 和 hxe 一样[按最后一项生成列名](../cli/output.md#表头怎样生成)，[实际结果的列数](../cli/output.md#让结果列数和表头一致)仍取决于值。
 `get_mutate_target` 要求末项本身是绑定，所以数组中的 `as @offset` 只提供列名。
 `format` 用于显示，可能省略分组括号和原始字面量写法。要重新执行或标出错误位置，请保留原始源码。
 
