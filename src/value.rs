@@ -1,6 +1,6 @@
-use super::{
-    EvalState, EvaluationReason, FormatError, Kind, LimitReason, NumericError,
-    NumericTarget,
+use crate::{
+    EvaluationReason, Kind, LimitReason, NumericError, NumericTarget,
+    diagnostic::{EvalState, LIMIT},
 };
 use Value::*;
 use std::cmp::Ordering;
@@ -114,7 +114,7 @@ fn scalar_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
     }
 }
 
-fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
+pub(super) fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
     if matches!(v, Null) {
         Ok("".into())
     } else {
@@ -345,121 +345,6 @@ pub(super) fn lookup(
     let Some(value) = found else { return Ok(Null) };
     budget.charge(value)?;
     Ok(value.clone())
-}
-
-// Consume a placeholder after its leading percent. None denotes a literal percent.
-pub(super) fn placeholder<'a>(
-    tail: &mut &'a str,
-) -> Result<Option<&'a str>, FormatError> {
-    let close = match tail.as_bytes().first() {
-        Some(b'%') => {
-            *tail = &tail[1..];
-            return Ok(None);
-        }
-        Some(b'(') => ')',
-        Some(b'[') => ']',
-        Some(b'{') => '}',
-        _ => return Err(FormatError::ExpectedDelimiter),
-    };
-    let (key, after) = tail[1..]
-        .split_once(close)
-        .ok_or(FormatError::MissingClose(close))?;
-    *tail = after;
-    Ok(Some(key))
-}
-
-// Explicit positions do not advance the counter for sequential fields.
-pub(super) fn format_index(
-    key: &str,
-    next: &mut usize,
-    count: usize,
-) -> Result<usize, (Kind, FormatError)> {
-    let position = if key.is_empty() {
-        *next += 1;
-        *next
-    } else {
-        if !key.bytes().all(|b| b.is_ascii_digit()) {
-            return Err((Kind::Syntax, FormatError::InvalidPosition));
-        }
-        key.parse::<usize>()
-            .map_err(|_| (Kind::Bounds, FormatError::InvalidPosition))?
-    };
-    match position {
-        0 => Err((Kind::Bounds, FormatError::InvalidPosition)),
-        p if p > count => Err((Kind::Arity, FormatError::MissingArgument(p))),
-        p => Ok(p - 1),
-    }
-}
-
-fn append(out: &mut String, text: &str, budget: &mut EvalState) -> Result<(), Kind> {
-    budget.spend(text.len())?;
-    out.push_str(text);
-    Ok(())
-}
-
-pub(super) fn format_args(
-    args: &[Value],
-    captures: &[Value],
-    budget: &mut EvalState,
-) -> Result<Value, Kind> {
-    let mut captures = captures.iter();
-    let [Text(template), values @ ..] = args else {
-        return Err(match args.first() {
-            Some(value) => budget.failure(
-                Kind::Type,
-                EvaluationReason::Format {
-                    problem: FormatError::TemplateType(value.type_name()),
-                    template_offset: None,
-                },
-            ),
-            None => Kind::Type,
-        });
-    };
-    let mut rest = template.as_str();
-    let mut next = 0;
-    let mut out = String::new();
-    while let Some((prefix, tail)) = rest.split_once('%') {
-        append(&mut out, prefix, budget)?;
-        let offset = template.len() - tail.len() - 1;
-        let fail = |budget: &mut EvalState, kind, problem| {
-            budget.failure(
-                kind,
-                EvaluationReason::Format {
-                    problem,
-                    template_offset: Some(offset),
-                },
-            )
-        };
-        rest = tail;
-        let Some(key) = placeholder(&mut rest)
-            .map_err(|problem| fail(budget, Kind::Syntax, problem))?
-        else {
-            append(&mut out, "%", budget)?;
-            continue;
-        };
-        let (key, spec) = key
-            .split_once(':')
-            .map_or((key, None), |(k, s)| (k, Some(s)));
-        let arg = if key.starts_with('@') {
-            captures
-                .next()
-                .ok_or_else(|| fail(budget, Kind::Syntax, FormatError::MissingCapture))?
-        } else {
-            let index = format_index(key, &mut next, values.len())
-                .map_err(|(kind, problem)| fail(budget, kind, problem))?;
-            &values[index]
-        };
-        let rendered = if let Some(spec) = spec {
-            super::format::field(arg, spec, offset, budget)?.into()
-        } else {
-            output_text(arg).map_err(|kind| {
-                fail(budget, kind, FormatError::ArgumentType(arg.type_name()))
-            })?
-        };
-        append(&mut out, &rendered, budget)?;
-    }
-    append(&mut out, rest, budget)?;
-    Ok(Text(out))
 }
 
 fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
@@ -929,7 +814,7 @@ pub(super) fn apply(
         ("concat", [v, ..]) if !matches!(v, List(_)) => {
             let mut out = String::new();
             for v in args {
-                append(&mut out, &output_text(v)?, budget)?;
+                budget.append_text(&mut out, &output_text(v)?)?;
             }
             return Ok(Text(out));
         }
@@ -1060,7 +945,7 @@ impl Value {
     /// Render as `str(value)` with a fresh output budget. A standalone null
     /// produces an empty string. Lists use compact expression text.
     pub fn expression_text(&self) -> Result<String, Kind> {
-        let mut budget = EvalState::new(crate::LIMIT);
+        let mut budget = EvalState::new(LIMIT);
         stringify(self, &mut budget)
     }
 
@@ -1172,7 +1057,7 @@ impl Value {
         binary("%", self, other)
     }
     pub fn concat(&self, other: &Self) -> Result<Self, Kind> {
-        let mut budget = EvalState::new(super::LIMIT);
+        let mut budget = EvalState::new(LIMIT);
         apply("concat", vec![self.clone(), other.clone()], &mut budget)
     }
 }

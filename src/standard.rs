@@ -1,5 +1,10 @@
 //! Opt-in environment functions for trusted expressions. Plain parse does not register them.
-use crate::{Kind, Value, Value::*, value};
+use crate::{
+    Kind, Value,
+    Value::*,
+    diagnostic::{EvalState, LIMIT},
+    value,
+};
 use std::io::{self, Write};
 
 function_arities! {
@@ -37,7 +42,7 @@ impl<'a> Environment<'a> {
         Self {
             version,
             write: Box::new(write),
-            remaining: crate::LIMIT,
+            remaining: LIMIT,
         }
     }
 
@@ -97,7 +102,7 @@ impl<'a> Environment<'a> {
                     Channel::Stderr
                 };
                 // Count one separator per argument, including the final newline.
-                let mut budget = crate::EvalState::new(self.remaining);
+                let mut budget = EvalState::new(self.remaining);
                 budget.spend(args.len())?;
                 let mut line = String::new();
                 for (i, v) in args.iter().enumerate() {

@@ -26,13 +26,17 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 
 | 位置 | 职责 |
 | --- | --- |
-| `src/lib.rs`、`src/diagnostic.rs` | 公开导出、错误类别、列绑定、常量折叠、求值、资源预算与可选调用路径 |
-| `src/parser.rs`、`src/ast.rs`、`src/inspect.rs` | 分词、优先级、作用域、函数签名与解析缓存，公开语法树、表头推导和引用检查 |
-| `src/value.rs`、`src/format.rs`、`src/transform.rs` | 值与运算、内置函数分派、格式化、正则、日期、编码和摘要 |
-| `src/function.rs`、`src/higher_order.rs`、`src/session.rs`、`src/standard.rs` | 闭包捕获、数组回调、连续求值和可选标准环境 |
+| `src/lib.rs`、`src/diagnostic.rs` | 公开导出、错误类型、资源额度与可选诊断 |
+| `src/parser.rs`、`src/ast.rs`、`src/inspect.rs` | 分词、优先级、作用域、调用检查与解析缓存，公开语法树和静态查询 |
+| `src/program.rs`、`src/eval.rs` | 可执行表示、输入绑定、常量折叠和求值顺序 |
+| `src/value.rs`、`src/format.rs`、`src/transform.rs` | 值与运算、模板扫描和渲染、正则、日期、编码和摘要 |
+| `src/function.rs`、`src/higher_order.rs` | 闭包捕获和调用，数组回调的签名与遍历 |
+| `src/session.rs`、`src/standard.rs` | 跨行状态、可选标准环境 |
 | `cli/src/main.rs` | Clap 参数、脚本来源、静态检查、无数据源求值和结果渲染 |
 | `cli/src/table.rs`、`cli/src/output.rs` | 输入与表头、列重排、行循环、输出路径保护与延迟写出 |
 | `examples/playground.rs`、`site/`、`tools/pages.py` | 原生和 WASI 共用的演示入口、浏览器和静态站点构建 |
+
+模块之间的调用边界和验证依据见[核心实现](docs/design/implementation.md)。
 
 ## 修改表达式与函数
 

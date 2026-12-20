@@ -1,6 +1,6 @@
 //! Owned syntax trees for expression inspection and display, adapted from tva 5cd509f.
 //! Function lookup and arity checking are deferred to the executable parser.
-use crate::{Error, Node, Value};
+use crate::{Error, Value, diagnostic::MAX_DEPTH, program::Node};
 
 /// Inspect the source before lowering bindings, methods and pipes to slots and calls.
 pub fn parse(source: &str) -> Result<Expr, Error> {
@@ -145,7 +145,7 @@ pub enum BinaryOp {
 impl Expr {
     /// Build a left-associated operator chain from alternating operands and operators.
     pub fn fold_left(exprs: Vec<Self>, ops: Vec<BinaryOp>) -> Option<Self> {
-        if exprs.len() != ops.len() + 1 || ops.len() > crate::MAX_DEPTH {
+        if exprs.len() != ops.len() + 1 || ops.len() > MAX_DEPTH {
             return None;
         }
         let mut items = exprs.into_iter();
@@ -501,7 +501,9 @@ impl Builder {
                 }
                 _ => unreachable!(),
             },
-            Node::Format(..) => unreachable!("templates are lowered after AST parsing"),
+            Node::ArrayCall(..) | Node::Format(..) => {
+                unreachable!("built-in calls are lowered after AST parsing")
+            }
             Node::Host(name, ids) => {
                 let style = std::mem::take(&mut self.call);
                 let mut items = ids.iter().map(|&id| self.take(id));

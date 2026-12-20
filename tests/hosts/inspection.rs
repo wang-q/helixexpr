@@ -174,6 +174,50 @@ fn format_warnings_exclude_captures_from_the_positional_argument_count() {
     assert_eq!(warning.template_offset, 6);
 }
 
+#[test]
+fn named_format_fields_skip_other_at_signs_in_the_source() {
+    let source = r#"fmt("中%%(@忽略)\n%[@甲:@>3] %{@乙} %(2) %()",7,8)"#;
+    let expr = parse(source).unwrap();
+    let refs = expr.references();
+    assert_eq!(refs.len(), 2);
+    for (reference, name) in refs.iter().zip(["甲", "乙"]) {
+        let spelling = format!("@{name}");
+        let start = source.find(&spelling).unwrap();
+        assert_eq!(reference.kind, Name(name));
+        assert_eq!(reference.span, start..start + spelling.len());
+    }
+    assert!(expr.format_warnings().is_empty());
+    let program = expr.bind(&["甲", "乙"]).unwrap();
+    for program in [&program, &program.optimized()] {
+        assert_eq!(
+            program.eval(&[Value::Int(1), Value::Int(2)]),
+            Ok(Value::Text("中%(@忽略)\n@@1 2 8 7".into()))
+        );
+    }
+}
+
+#[test]
+fn malformed_placeholder_stops_capture_discovery() {
+    let expr = parse(r#"fmt("中%z%(@未定义)")"#).unwrap();
+    assert!(expr.references().is_empty());
+    let warnings = expr.format_warnings();
+    let [warning] = warnings.as_slice() else {
+        panic!("Expected one warning, got {warnings:?}");
+    };
+    assert_eq!(warning.problem, FormatError::ExpectedDelimiter);
+    assert_eq!(warning.template_offset, 3);
+    let program = expr.bind(&[]).unwrap();
+    for program in [&program, &program.optimized()] {
+        assert_eq!(
+            program.eval(&[]),
+            Err(Error {
+                kind: Kind::Syntax,
+                span: 0..3,
+            })
+        );
+    }
+}
+
 #[test_case(r#""%(" | fmt(_,1)"#; "pipe placeholder supplies a dynamic template")]
 #[test_case(r#"fmt(concat("%(",""),1)"#; "computed template")]
 #[test_case(r#"fmt(@template,1)"#; "template from input")]

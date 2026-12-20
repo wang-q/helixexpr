@@ -2,7 +2,7 @@ use super::{
     errors::{Stage::*, fails_on},
     support::check,
 };
-use helixexpr::{Kind::*, Value, Value::*, parse};
+use helixexpr::{Kind::*, Value, Value::*, parse, parse_with_functions};
 use test_case::test_case;
 
 #[test_case(r#"group_by(@xs,x=>first(@x))"#; "ordinary")]
@@ -173,4 +173,26 @@ fn predicate_errors(
     token: &str,
 ) {
     fails_on(source, stage, kind, token);
+}
+
+#[test_case("any([1],2,3)"; "ordinary")]
+#[test_case("[1].any(2,3)"; "method")]
+#[test_case("[1] | any(2,3)"; "implicit pipe")]
+#[test_case("2 | any([1],_,3)"; "explicit pipe")]
+fn host_override_uses_its_own_signature_for_an_array_function(source: &str) {
+    let program = parse_with_functions(source, &[("any", 3)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&program, &program.optimized()] {
+        let mut calls = 0;
+        let result = program.eval_with(&[], &mut |name, args| {
+            calls += 1;
+            assert_eq!(name, "any");
+            assert_eq!(args, [List(vec![Int(1)]), Int(2), Int(3)]);
+            Ok(Int(73))
+        });
+        assert_eq!(result, Ok(Int(73)));
+        assert_eq!(calls, 1);
+    }
 }

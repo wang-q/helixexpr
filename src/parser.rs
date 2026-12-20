@@ -1,8 +1,14 @@
-use super::*;
+use crate::{
+    Error, Expression, Kind, Value, ast,
+    diagnostic::MAX_DEPTH,
+    format, higher_order,
+    program::{Id, Node},
+};
 use chumsky::prelude::*;
+use std::ops::{Range, RangeInclusive};
 
 /// Parse and check static calls using only built-ins. To enable the standard
-/// environment, use [parse_with_registry] with [standard::arity].
+/// environment, use [parse_with_registry] with [crate::standard::arity].
 pub fn parse(source: &str) -> Result<Expression<'_>, Error> {
     parse_with_functions(source, &[])
 }
@@ -138,14 +144,7 @@ pub(super) fn read_program<'s>(
         i: 0,
         pipe: Pipe::Outside,
         scope: Vec::new(),
-        expr: Expression {
-            terms: Arc::default(),
-            steps: vec![],
-            persistent: vec![],
-            result: 0,
-            locals: 0,
-            source,
-        },
+        expr: Expression::new(source),
     };
     loop {
         let root = p.read(0, 0)?;
@@ -226,56 +225,15 @@ impl<'s> Reader<'s, '_> {
         Ok(())
     }
     fn push(&mut self, node: Node, span: Range<usize>) -> Result<Id, Error> {
-        let depth = match &node {
-            Node::Call(_, args) | Node::Host(_, args) | Node::Format(args, _) => {
-                args.iter()
-                    .map(|&i| self.expr.terms[i].depth)
-                    .max()
-                    .unwrap_or(0)
-                    + 1
-            }
-            Node::Bind(_, i) | Node::Lambda(_, _, i) | Node::Field(i, _) => {
-                self.expr.terms[*i].depth + 1
-            }
-            _ => 0,
-        };
-        if depth > MAX_DEPTH {
-            return Err(Error {
-                kind: Kind::Limit,
-                span,
-            });
-        }
+        let id = self.expr.push(node, span)?;
         if let Some(tree) = &mut self.tree {
+            let term = &self.expr.terms[id];
             tree.add(
-                &node,
-                &self.expr.source[span.clone()],
+                &term.node,
+                &self.expr.source[term.span.clone()],
                 self.tokens[self.i - 1].0,
             );
         }
-        let id = self.expr.terms.len();
-        // Evaluation or constant folding can populate the literal pattern
-        // cache. Inspection checks the pattern separately and never fills it.
-        let pattern = match &node {
-            Node::Call(name, args)
-                if matches!(
-                    name.as_str(),
-                    "regex_match" | "regex_extract" | "regex_replace"
-                ) && matches!(
-                    self.expr.terms[args[1]].node,
-                    Node::Literal(Value::Text(_))
-                ) =>
-            {
-                Some(Box::default())
-            }
-            _ => None,
-        };
-        Arc::make_mut(&mut self.expr.terms).nodes.push(Term {
-            pattern,
-            node,
-            span,
-            depth,
-            folded: None,
-        });
         Ok(id)
     }
     fn call(
@@ -413,7 +371,7 @@ impl<'s> Reader<'s, '_> {
         if name == "[" {
             return self.push(Node::Call("list".into(), args), span);
         }
-        let arity = builtin_arity(name).ok_or_else(|| Error {
+        let (arity, operation) = lookup_builtin(name).ok_or_else(|| Error {
             kind: Kind::UnknownName,
             span: span.clone(),
         })?;
@@ -423,23 +381,19 @@ impl<'s> Reader<'s, '_> {
                 span,
             });
         }
-        // Check known callbacks before short-circuiting or null propagation.
-        let callback = match name {
-            "reduce" | "scan" => Some((args[2], 2)),
-            "map" | "filter" | "sort_by" | "partition" | "take_while"
-            | "filter_index" | "flat_map" | "group_by" | "any" | "all" => {
-                Some((args[1], 1))
+        if let Some(operation) = operation {
+            let signature = operation.signature();
+            // Check known callbacks before short-circuiting or null propagation.
+            if let Node::Lambda(_, actual, _) =
+                self.expr.terms[args[signature.callback_index]].node
+                && actual != signature.callback_arity
+            {
+                return Err(Error {
+                    kind: Kind::Arity,
+                    span,
+                });
             }
-            _ => None,
-        };
-        if let Some((id, expected)) = callback
-            && let Node::Lambda(_, actual, _) = self.expr.terms[id].node
-            && actual != expected
-        {
-            return Err(Error {
-                kind: Kind::Arity,
-                span,
-            });
+            return self.push(Node::ArrayCall(operation, args), span);
         }
         if name == "fmt"
             && let Node::Literal(Value::Text(template)) = &self.expr.terms[args[0]].node
@@ -447,23 +401,12 @@ impl<'s> Reader<'s, '_> {
         {
             let literal = self.expr.terms[args[0]].span.clone();
             let template = template.clone();
-            let mut rest = template.as_str();
             let explicit = args.len();
             // Escapes can change byte offsets but never insert or remove an @.
             let mut markers = self.expr.source[literal.clone()].match_indices('@');
             let mut scanned = 0;
-            while let Some((_, tail)) = rest.split_once('%') {
-                rest = tail;
-                let Ok(field) = value::placeholder(&mut rest) else {
-                    break;
-                };
-                let Some(field) = field else {
-                    continue;
-                };
-                let key = field.split(':').next().unwrap();
-                let Some(name) = key.strip_prefix('@') else {
-                    continue;
-                };
+            for (pos, key) in format::captures(&template) {
+                let name = &key[1..];
                 let numeric =
                     !name.is_empty() && name.bytes().all(|c| c.is_ascii_digit());
                 if !numeric
@@ -475,7 +418,6 @@ impl<'s> Reader<'s, '_> {
                         span,
                     });
                 }
-                let pos = template.len() - rest.len() - field.len() - 1;
                 let skipped = template[scanned..pos].matches('@').count();
                 let start = literal.start + markers.nth(skipped).unwrap().0;
                 scanned = pos + 1;
@@ -805,9 +747,24 @@ impl<'s> Reader<'s, '_> {
     }
 }
 
+/// Accepted argument counts for a built-in, before host overrides.
+pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
+    lookup_builtin(name).map(|(arity, _)| arity)
+}
+
+#[inline]
+fn lookup_builtin(
+    name: &str,
+) -> Option<(RangeInclusive<usize>, Option<higher_order::Operation>)> {
+    if let Some(arity) = ordinary_arity(name) {
+        return Some((arity, None));
+    }
+    let operation = higher_order::Operation::lookup(name)?;
+    Some((operation.signature().arity(), Some(operation)))
+}
+
 function_arities! {
-    /// Accepted argument counts for a built-in, before host overrides.
-    pub fn builtin_arity {
+    pub fn ordinary_arity {
         "md5" | "sha256" | "base64" | "unbase64" => 1..=1,
         "regex_match" | "strptime" | "strftime" => 2..=2,
         "regex_extract" => 2..=3,
@@ -825,15 +782,14 @@ function_arities! {
         "zip" => 2..=usize::MAX,
         "replace_nth" => 3..=3,
         "is_empty" | "flatten" => 1..=1,
-        "partition" | "take_while" | "filter_index" | "flat_map" | "nth" | "take"
-        | "drop" | "grouped" | "group_by" | "any" | "all" => 2..=2,
-        "if" | "reduce" | "scan" => 3..=3,
+        "nth" | "take" | "drop" | "grouped" => 2..=2,
+        "if" => 3..=3,
         "slice" => 2..=3,
         "sum" | "mean" => 1..=1,
         "min" | "max" => 1..=usize::MAX,
         "int" | "float" | "ceil" | "floor" | "round" | "sin" | "cos" | "tan" | "ln"
         | "log10" | "exp" => 1..=1,
-        "sort_by" | "map" | "filter" | "item" | "pow" | "default" => 2..=2,
+        "item" | "pow" | "default" => 2..=2,
         "abs" | "sqrt" | "count" | "len" | "sort" | "first" | "last" | "sin_deg"
         | "sin_rad" => 1..=1,
     }

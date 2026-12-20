@@ -1,6 +1,11 @@
 //! Escaping lambdas share immutable code and own only their captured values.
-use super::*;
-use std::fmt;
+use crate::{
+    DetailedError, Error, Host, Kind, LimitReason, Program, Value,
+    diagnostic::{EvalState, LIMIT, MAX_DEPTH},
+    eval::{no_host, run},
+    program::{Code, Id, Node, Term},
+};
+use std::{borrow::Cow, fmt, sync::Arc};
 
 /// A function value that owns its captures and shares its defining program's
 /// code. It can outlive that program and be passed to other expressions.
@@ -55,17 +60,14 @@ fn captures(
             continue;
         }
         budget.spend(1).map_err(|kind| terms[i].error(kind))?;
-        match &terms[i].node {
-            Node::Slot(i) if !parameters.contains(i) => {
-                keep.insert(*i);
-            }
-            Node::Call(_, args) | Node::Host(_, args) | Node::Format(args, _) => {
-                todo.extend(args)
-            }
-            Node::Bind(_, child) | Node::Lambda(_, _, child) | Node::Field(child, _) => {
-                todo.push(*child)
-            }
-            _ => {}
+        let node = &terms[i].node;
+        if let Node::Slot(i) = node
+            && !parameters.contains(i)
+        {
+            keep.insert(*i);
+        }
+        if let Some(children) = node.children() {
+            todo.extend(children);
         }
     }
     // Direct calls reuse slots. Bindings and nested parameters are assigned
@@ -143,6 +145,16 @@ impl Closure<'_> {
 }
 
 impl Function {
+    pub(super) fn from_argument(value: Value, arity: usize) -> Result<Self, Kind> {
+        let Value::Lambda(function) = value else {
+            return Err(Kind::Type);
+        };
+        if function.arity() != arity {
+            return Err(Kind::Arity);
+        }
+        Ok(function)
+    }
+
     pub(super) fn capture(
         terms: &Arc<Code>,
         lambda: (usize, usize, Id),
@@ -286,6 +298,7 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse;
 
     #[test]
     fn stored_closure_keeps_only_referenced_values() {

@@ -1,6 +1,79 @@
 //! Optional evaluation diagnostics. Collect frames only while returning an error.
-use crate::{Code, Error, Expression, Kind, LIMIT, Term};
+use crate::{
+    Value,
+    program::{Code, Term},
+};
 use std::{ops::Range, sync::Arc};
+
+/// Diagnostic category shared by the parser, evaluator and host callbacks.
+/// The core uses floating-point results for division by zero. Hosts may
+/// report [Self::DivisionByZero] or [Self::NonFinite] themselves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Syntax,
+    Overflow,
+    NonFinite,
+    UnknownName,
+    Arity,
+    DivisionByZero,
+    Io,
+    Type,
+    Domain,
+    Duplicate,
+    Bounds,
+    Limit,
+}
+
+/// The first failure and its location in the source that raised it.
+/// A [crate::Function] supplied by another program can report a span in its own
+/// definition. Keep that source when reporting errors across programs.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Error {
+    pub kind: Kind,
+    /// Zero-based UTF-8 byte range, excluding the end. May be empty at EOF.
+    pub span: Range<usize>,
+}
+
+pub(super) const LIMIT: usize = 1_000_000;
+pub(super) const MAX_DEPTH: usize = 96;
+
+pub(super) fn charge_value(
+    v: &Value,
+    depth: usize,
+    budget: &mut usize,
+    retained: bool,
+) -> Result<(), LimitReason> {
+    if depth > MAX_DEPTH {
+        return Err(LimitReason::Depth);
+    }
+    let cost = match v {
+        Value::List(items) => {
+            for item in items {
+                charge_value(item, depth + 1, budget, retained)?;
+            }
+            1
+        }
+        Value::Lambda(f) => {
+            if retained {
+                for v in f.captured_values() {
+                    charge_value(v, depth + 1, budget, true)?;
+                }
+            }
+            if depth + f.capture_depth() > MAX_DEPTH {
+                return Err(LimitReason::Depth);
+            }
+            1
+        }
+        Value::Text(s) => s.len() + 1,
+        _ => 1,
+    };
+    *budget = budget.checked_sub(cost).ok_or(if retained {
+        LimitReason::Retained
+    } else {
+        LimitReason::Work
+    })?;
+    Ok(())
+}
 
 /// A resource limit identified by the evaluator. A host returning [Kind::Limit]
 /// supplies no reason, so [DetailedError::limit_reason] remains empty.
@@ -99,7 +172,7 @@ pub struct Callback {
 /// A call site in the caller's source. No arguments or field values are saved.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallFrame {
-    /// Label assigned by [Expression::with_source_id], if any.
+    /// Label assigned by [crate::Expression::with_source_id], if any.
     pub source_id: Option<Arc<str>>,
     /// Zero-based UTF-8 byte range, excluding the end.
     pub span: Range<usize>,
@@ -122,16 +195,6 @@ pub struct DetailedError {
     pub truncated: bool,
     /// Present only when the evaluator knows which resource ran out.
     pub limit_reason: Option<LimitReason>,
-}
-
-impl Expression<'_> {
-    /// Label this source before binding. Escaping functions retain the label
-    /// without keeping the source text alive. Labels need only be unique
-    /// within the host's own source collection.
-    pub fn with_source_id(mut self, id: impl Into<Arc<str>>) -> Self {
-        Arc::make_mut(&mut self.terms).source_id = Some(id.into());
-        self
-    }
 }
 
 #[derive(Default)]
@@ -206,7 +269,7 @@ impl EvalState {
 
     #[inline]
     pub fn charge(&mut self, value: &crate::Value) -> Result<(), Kind> {
-        crate::charge_value(value, 0, &mut self.remaining, false)
+        charge_value(value, 0, &mut self.remaining, false)
             .map_err(|reason| self.limit(reason))
     }
 
@@ -215,6 +278,13 @@ impl EvalState {
             .remaining
             .checked_sub(cost)
             .ok_or_else(|| self.limit(LimitReason::Work))?;
+        Ok(())
+    }
+
+    #[inline(always)]
+    pub fn append_text(&mut self, output: &mut String, text: &str) -> Result<(), Kind> {
+        self.spend(text.len())?;
+        output.push_str(text);
         Ok(())
     }
 

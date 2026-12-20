@@ -1,7 +1,10 @@
 //! Optional ordered evaluation with transactional top-level bindings.
 use crate::{
-    DetailedError, Error, EvalState, EvaluationError, EvaluationReason, Expression,
-    Host, Kind, Node, Program, Value, evaluate, no_host,
+    DetailedError, Error, EvaluationError, EvaluationReason, Expression, Host, Kind,
+    Program, Value,
+    diagnostic::{EvalState, LIMIT, charge_value},
+    eval::no_host,
+    program::Node,
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -25,7 +28,7 @@ impl<'s> Session<'s> {
         source: &Expression<'s>,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
-        Self::eval_once_in(source, host, &mut EvalState::new(crate::LIMIT))
+        Self::eval_once_in(source, host, &mut EvalState::new(LIMIT))
     }
 
     /// Evaluate once and report an identified cause with the first error.
@@ -68,9 +71,9 @@ impl<'s> Session<'s> {
         initial: &[(&str, Value)],
     ) -> Result<Self, Error> {
         let mut values = BTreeMap::new();
-        let mut budget = crate::LIMIT;
+        let mut budget = LIMIT;
         for &(name, ref value) in initial {
-            crate::charge_value(value, 0, &mut budget, true).map_err(|_| Error {
+            charge_value(value, 0, &mut budget, true).map_err(|_| Error {
                 kind: Kind::Limit,
                 span: source.source_span(),
             })?;
@@ -238,7 +241,7 @@ impl<'s> Session<'s> {
             file,
             parse_field,
             host,
-            &mut EvalState::new(crate::LIMIT),
+            &mut EvalState::new(LIMIT),
         )
     }
 
@@ -275,7 +278,7 @@ impl<'s> Session<'s> {
         }
         let mut values = vec![Value::Null; fields.len()];
         let mut row = String::new();
-        for &i in &p.used {
+        for &i in p.input_indices() {
             if i > fields.len() {
                 continue;
             }
@@ -331,14 +334,7 @@ impl<'s> Session<'s> {
         file: &str,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
-        self.eval_in(
-            row,
-            fields,
-            index,
-            file,
-            host,
-            &mut EvalState::new(crate::LIMIT),
-        )
+        self.eval_in(row, fields, index, file, host, &mut EvalState::new(LIMIT))
     }
 
     /// Evaluate one typed row with error details, committing on success only.
@@ -387,7 +383,7 @@ impl<'s> Session<'s> {
             });
         }
         let text = |i, s: &str| {
-            if p.used.binary_search(&i).is_ok() {
+            if p.input_indices().binary_search(&i).is_ok() {
                 Value::Text(s.into())
             } else {
                 Value::Null
@@ -407,16 +403,16 @@ impl<'s> Session<'s> {
             host,
             budget,
         )?;
-        let result = evaluate(&e.terms, e.result, &mut slots, budget, host)?;
+        let result = p.eval_result(&mut slots, budget, host)?;
         // Exports follow state order. Include unchanged seeds in the same budget.
-        let mut retained = crate::LIMIT;
+        let mut retained = LIMIT;
         let mut pending = self.exports.iter().copied().peekable();
         for (i, old) in self.state.iter().enumerate() {
             let value = match pending.next_if(|&(_, index)| index == i) {
                 Some((slot, _)) => slots[slot].as_ref(),
                 None => old,
             };
-            crate::charge_value(value, 0, &mut retained, true)
+            charge_value(value, 0, &mut retained, true)
                 .map_err(|reason| e.terms[e.result].error(budget.limit(reason)))?;
         }
         // Move completed locals out before releasing the borrowed input state.

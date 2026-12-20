@@ -17,6 +17,16 @@ use test_case::test_case;
     "conversion precedes invalid format"
 )]
 #[test_case(
+    "fmt('%(:999996)中中%[',0)", Kind::Limit, 0..3,
+    EvaluationReason::Limit(LimitReason::Work);
+    "literal output limit precedes malformed field"
+)]
+#[test_case(
+    "fmt('%(:999996)%[',0)", Kind::Syntax, 0..3,
+    EvaluationReason::Format { problem: FormatError::MissingClose(']'), template_offset: Some(10) };
+    "malformed field after affordable output"
+)]
+#[test_case(
     "range(1000001)", Kind::Limit, 0..5, EvaluationReason::Limit(LimitReason::Work);
     "work limit"
 )]

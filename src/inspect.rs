@@ -1,7 +1,5 @@
 //! Read-only queries over resolved names and statically known calls.
-use crate::{
-    Error, Expression, FormatError, Kind, Node, Value, format, transform, value,
-};
+use crate::{Error, Expression, FormatError, Value, format, program::Node, transform};
 use std::ops::Range;
 
 /// How the parser classified an occurrence before any inputs were bound.
@@ -112,7 +110,7 @@ impl Expression<'_> {
             if let Some((&id, args)) = args.split_first()
                 && let Node::Literal(Value::Text(template)) = &self.terms[id].node
                 && let Err((kind, problem, template_offset)) =
-                    check_template(template, args.len())
+                    format::check_template(template, args.len())
             {
                 warnings.push(FormatWarning {
                     error: self.terms[id].error(kind),
@@ -124,32 +122,4 @@ impl Expression<'_> {
         warnings.sort_unstable_by_key(|warning| warning.error.span.start);
         warnings
     }
-}
-
-fn check_template(
-    template: &str,
-    count: usize,
-) -> Result<(), (Kind, FormatError, usize)> {
-    let mut rest = template;
-    let mut next = 0;
-    while let Some((_, tail)) = rest.split_once('%') {
-        let offset = template.len() - tail.len() - 1;
-        rest = tail;
-        let Some(key) = value::placeholder(&mut rest)
-            .map_err(|problem| (Kind::Syntax, problem, offset))?
-        else {
-            continue;
-        };
-        let (key, spec) = key
-            .split_once(':')
-            .map_or((key, None), |(k, s)| (k, Some(s)));
-        if !key.starts_with('@') {
-            value::format_index(key, &mut next, count)
-                .map_err(|(kind, problem)| (kind, problem, offset))?;
-        }
-        if let Some(problem) = spec.and_then(format::specifier_problem) {
-            return Err((Kind::Syntax, problem, offset));
-        }
-    }
-    Ok(())
 }

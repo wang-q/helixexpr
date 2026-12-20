@@ -1,8 +1,195 @@
 use super::{
-    EvalState, EvaluationReason, FormatError, Kind, LimitReason, Value, Value::*,
+    EvaluationReason, FormatError, Kind, LimitReason, Value, Value::*,
+    diagnostic::EvalState, value,
 };
 use std::iter::Peekable;
 use std::str::Chars;
+
+type TemplateProblem = (Kind, FormatError, usize);
+
+struct Template<'a> {
+    remaining: &'a str,
+    len: usize,
+}
+
+struct Field<'a> {
+    key: &'a str,
+    spec: Option<&'a str>,
+}
+
+impl<'a> Field<'a> {
+    fn capture(&self) -> Option<&'a str> {
+        self.key.starts_with('@').then_some(self.key)
+    }
+}
+
+impl<'a> Template<'a> {
+    fn new(source: &'a str) -> Self {
+        Self {
+            remaining: source,
+            len: source.len(),
+        }
+    }
+
+    // The renderer charges literal text before reading the next placeholder.
+    fn next_prefix(&mut self) -> (&'a str, Option<usize>) {
+        if let Some((prefix, tail)) = self.remaining.split_once('%') {
+            self.remaining = tail;
+            (prefix, Some(self.len - tail.len() - 1))
+        } else {
+            (std::mem::take(&mut self.remaining), None)
+        }
+    }
+
+    // Consume a placeholder after its leading percent. None denotes a literal percent.
+    fn read_field(&mut self) -> Result<Option<Field<'a>>, FormatError> {
+        let close = match self.remaining.as_bytes().first() {
+            Some(b'%') => {
+                self.remaining = &self.remaining[1..];
+                return Ok(None);
+            }
+            Some(b'(') => ')',
+            Some(b'[') => ']',
+            Some(b'{') => '}',
+            _ => return Err(FormatError::ExpectedDelimiter),
+        };
+        let (field, after) = self.remaining[1..]
+            .split_once(close)
+            .ok_or(FormatError::MissingClose(close))?;
+        self.remaining = after;
+        let (key, spec) = field
+            .split_once(':')
+            .map_or((field, None), |(k, s)| (k, Some(s)));
+        Ok(Some(Field { key, spec }))
+    }
+}
+
+/// Capture keys and their byte positions in the decoded literal. The parser
+/// resolves them in the caller's scope and maps positions back to source.
+pub(super) fn captures(source: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut template = Template::new(source);
+    std::iter::from_fn(move || {
+        loop {
+            let percent = template.next_prefix().1?;
+            if let Some(key) = template
+                .read_field()
+                .ok()?
+                .and_then(|field| field.capture())
+            {
+                // The percent and opening delimiter each take one byte.
+                return Some((percent + 2, key));
+            }
+        }
+    })
+    .fuse()
+}
+
+// Explicit positions do not advance the counter for sequential fields.
+fn argument_index(
+    key: &str,
+    next: &mut usize,
+    count: usize,
+) -> Result<usize, (Kind, FormatError)> {
+    let position = if key.is_empty() {
+        *next += 1;
+        *next
+    } else {
+        if !key.bytes().all(|b| b.is_ascii_digit()) {
+            return Err((Kind::Syntax, FormatError::InvalidPosition));
+        }
+        key.parse::<usize>()
+            .map_err(|_| (Kind::Bounds, FormatError::InvalidPosition))?
+    };
+    match position {
+        0 => Err((Kind::Bounds, FormatError::InvalidPosition)),
+        p if p > count => Err((Kind::Arity, FormatError::MissingArgument(p))),
+        p => Ok(p - 1),
+    }
+}
+
+pub(super) fn check_template(source: &str, count: usize) -> Result<(), TemplateProblem> {
+    let mut template = Template::new(source);
+    let mut next = 0;
+    while let Some(offset) = template.next_prefix().1 {
+        let Some(field) = template
+            .read_field()
+            .map_err(|problem| (Kind::Syntax, problem, offset))?
+        else {
+            continue;
+        };
+        if field.capture().is_none() {
+            argument_index(field.key, &mut next, count)
+                .map_err(|(kind, problem)| (kind, problem, offset))?;
+        }
+        if let Some(problem) = field.spec.and_then(specifier_problem) {
+            return Err((Kind::Syntax, problem, offset));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn render(
+    args: &[Value],
+    captures: &[Value],
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    let [Text(source), values @ ..] = args else {
+        return Err(match args.first() {
+            Some(value) => budget.failure(
+                Kind::Type,
+                EvaluationReason::Format {
+                    problem: FormatError::TemplateType(value.type_name()),
+                    template_offset: None,
+                },
+            ),
+            None => Kind::Type,
+        });
+    };
+    let mut captures = captures.iter();
+    let mut template = Template::new(source);
+    let mut next = 0;
+    let mut out = String::new();
+    loop {
+        let (prefix, offset) = template.next_prefix();
+        budget.append_text(&mut out, prefix)?;
+        let Some(offset) = offset else {
+            return Ok(Text(out));
+        };
+        let fail = |budget: &mut EvalState, kind, problem| {
+            budget.failure(
+                kind,
+                EvaluationReason::Format {
+                    problem,
+                    template_offset: Some(offset),
+                },
+            )
+        };
+        let Some(field) = template
+            .read_field()
+            .map_err(|problem| fail(budget, Kind::Syntax, problem))?
+        else {
+            budget.append_text(&mut out, "%")?;
+            continue;
+        };
+        let arg = if field.capture().is_some() {
+            captures
+                .next()
+                .ok_or_else(|| fail(budget, Kind::Syntax, FormatError::MissingCapture))?
+        } else {
+            let index = argument_index(field.key, &mut next, values.len())
+                .map_err(|(kind, problem)| fail(budget, kind, problem))?;
+            &values[index]
+        };
+        let rendered = if let Some(spec) = field.spec {
+            render_field(arg, spec, offset, budget)?.into()
+        } else {
+            value::output_text(arg).map_err(|kind| {
+                fail(budget, kind, FormatError::ArgumentType(arg.type_name()))
+            })?
+        };
+        budget.append_text(&mut out, &rendered)?;
+    }
+}
 
 enum SpecError {
     Limit,
@@ -98,7 +285,7 @@ fn digits(chars: &mut Peekable<Chars<'_>>, limit: usize) -> Result<usize, SpecEr
     Ok(n)
 }
 
-pub(super) fn specifier_problem(spec: &str) -> Option<FormatError> {
+fn specifier_problem(spec: &str) -> Option<FormatError> {
     match Specifier::parse(spec, usize::MAX) {
         Ok(spec) if spec.code == TypeCode::Unknown => Some(FormatError::UnknownTypeCode),
         Err(SpecError::Syntax(problem)) => Some(problem),
@@ -106,7 +293,7 @@ pub(super) fn specifier_problem(spec: &str) -> Option<FormatError> {
     }
 }
 
-pub(super) fn field(
+fn render_field(
     v: &Value,
     spec: &str,
     offset: usize,
@@ -227,9 +414,9 @@ struct Output<'a> {
 
 impl std::fmt::Write for Output<'_> {
     fn write_str(&mut self, part: &str) -> std::fmt::Result {
-        self.budget.spend(part.len()).map_err(|_| std::fmt::Error)?;
-        self.text.push_str(part);
-        Ok(())
+        self.budget
+            .append_text(&mut self.text, part)
+            .map_err(|_| std::fmt::Error)
     }
 }
 
