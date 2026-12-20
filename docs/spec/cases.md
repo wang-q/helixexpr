@@ -256,6 +256,10 @@
 | `((self,n)=>if(@n==0,0,@self(@self,@n-1))) as @down; @down(@down,100)` | 求值 | Limit | `14..16` |
 | `(x=>@x) as @f; count(map(range(97),i=>@f(@f)))` | 结果 | int | `97` |
 | `len(fmt("%(:999996)中中",0))` | 求值 | Limit | `4..7` |
+| `len(fmt("%(:.999996)","a"))` | 结果 | int | `1` |
+| `len(fmt("%(:.999997)","a"))` | 求值 | Limit | `4..7` |
+| `fmt("%(:999990)",0);regex_replace("a","a","$0")` | 结果 | string | `"a"` |
+| `fmt("%(:999991)",0);regex_replace("a","a","$0")` | 求值 | Limit | `20..33` |
 
 ## 10 宿主与扩展
 

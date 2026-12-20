@@ -249,7 +249,8 @@ impl Program<'_> {
         &self.used
     }
 
-    /// Fold only successful constant scalar calls. Keep failing operations lazy.
+    /// Fold successful constant scalar calls whose recorded cost is sufficient
+    /// to replay them. Keep failures and budget-dependent checks lazy.
     pub fn optimized(&self) -> Self {
         let mut copy = self.clone();
         let terms = &mut copy.expr.terms;
@@ -266,7 +267,18 @@ impl Program<'_> {
                 })
                 && let Ok(v) = evaluate(terms, i, &mut [], &mut budget, &mut no_host)
             {
-                Arc::make_mut(terms)[i].folded = Some((v, LIMIT - budget));
+                let cost = LIMIT - budget;
+                // Precision and capture expansion can require more work up
+                // front than is ultimately charged. Cache only if the call
+                // also succeeds with the smallest budget that would reuse it.
+                if matches!(name.as_str(), "fmt" | "regex_replace") {
+                    let mut remaining = cost;
+                    if evaluate(terms, i, &mut [], &mut remaining, &mut no_host).is_err()
+                    {
+                        continue;
+                    }
+                }
+                Arc::make_mut(terms)[i].folded = Some((v, cost));
             }
         }
         copy
@@ -678,6 +690,24 @@ impl Program<'_> {
             };
         }
         self.eval_with(&inputs, host)
+    }
+}
+
+#[cfg(test)]
+mod folding {
+    use super::*;
+    use test_case::test_case;
+
+    #[test_case("fmt('%(:03)',1)", true; "fixed width")]
+    #[test_case("fmt('%(:.42)','a')", false; "precision larger than output")]
+    #[test_case("regex_replace('a','a','b')", true; "literal replacement")]
+    #[test_case("regex_replace('a','a','$0')", false; "capture expansion bound")]
+    fn replayable_text_calls(call: &str, fold: bool) {
+        let source = format!("len({call})");
+        let p = parse(&source).unwrap().bind(&[]).unwrap();
+        let opt = p.optimized();
+        assert_eq!(opt.expr.terms[opt.expr.result].folded.is_some(), fold);
+        assert_eq!(p.eval(&[]), opt.eval(&[]));
     }
 }
 

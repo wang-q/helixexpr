@@ -182,6 +182,43 @@ fn invalid_input_keeps_argument_events_but_discards_pending_state(optimized: boo
 
 #[test_case(false; "ordinary")]
 #[test_case(true; "optimized")]
+fn a_format_limit_stops_output_and_commit_after_rebinding(optimized: bool) {
+    let source = r#"@值 as @__v; if(@值,len(fmt("%(:.999990)","a")),0); emit(@__v)"#;
+    let expr = parse_with_functions(source, &[("emit", 1)]).unwrap();
+    let session = Session::new(&expr, &["值"], &[]).unwrap();
+    let mut session = if optimized {
+        session.optimized()
+    } else {
+        session
+    };
+    let mut events = vec![];
+    let mut emit = |_: &str, args: &[helix_expr::Value]| {
+        events.push(args[0].clone());
+        Ok(args[0].clone())
+    };
+    assert_eq!(
+        session.eval_fields_with(&[b"0"], 1, "a", &mut emit),
+        Ok(Int(0))
+    );
+    session.rebind(&["id", "值"]).unwrap();
+    let at = source.find("fmt").unwrap();
+    assert_eq!(
+        session.eval_fields_with(&[b"", b"aa"], 2, "b", &mut emit),
+        Err(Error {
+            kind: Kind::Limit,
+            span: at..at + 3
+        })
+    );
+    assert_eq!(session.get("__v"), Some(&Int(0)));
+    assert_eq!(
+        session.eval_fields_with(&[b"", b"1"], 3, "b", &mut emit),
+        Ok(Int(1))
+    );
+    assert_eq!(events, [Int(0), Int(1)]);
+}
+
+#[test_case(false; "ordinary")]
+#[test_case(true; "optimized")]
 fn rebind_and_commit_are_independent(optimized: bool) {
     let expr = parse("default(@__n,0)+@v as @__n").unwrap();
     let session = Session::new(&expr, &["v"], &[]).unwrap();
