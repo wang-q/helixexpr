@@ -1,57 +1,20 @@
-use super::*;
-use helixexpr::Session;
+use crate::{
+    Script, VERSION,
+    args::{Rows, Table, inline_names},
+    diagnostic::{evaluation, plain as diagnostic},
+    mode::Mode,
+    output::Output,
+    render,
+};
+use helixexpr::{Session, Value, ast, standard::Environment};
 use helixtsv::TsvReader;
 use std::{
     collections::{BTreeSet, HashMap},
-    io::Read,
+    io::{self, Read, Write},
+    path::Path,
 };
 
-#[derive(Default)]
-pub struct Input {
-    pub files: Vec<String>,
-    pub rows: Vec<String>,
-    pub names: Option<String>,
-    pub text_columns: Vec<ast::ColumnRef>,
-    pub header: Option<helixtsv::HeaderMode>,
-    pub delim: Option<u8>,
-}
-
-// Reuse expression syntax, but require a single column token, with no
-// parentheses, comments or other parts of an expression.
-pub fn text_column(source: &str) -> Result<ast::ColumnRef, String> {
-    use ast::ColumnRef::{Index, Name};
-    if let Some(token) = source.strip_prefix('@')
-        && let Ok(ast::Expr::ColumnRef(column)) = ast::parse(source)
-    {
-        match &column {
-            Index(_) if token.bytes().all(|b| b.is_ascii_digit()) => return Ok(column),
-            Name(name)
-                if token == name
-                    || (token.starts_with(['\'', '"'])
-                        && token.len() == name.len() + 2) =>
-            {
-                return Ok(column);
-            }
-            _ => {}
-        }
-    }
-    Err(format!(
-        "Expected a column such as @id or @2, got {source:?}"
-    ))
-}
-
-pub fn inline_names(names: &str) -> impl Iterator<Item = &str> {
-    names.split(',').map(str::trim)
-}
-
-impl Input {
-    pub fn named_header(&self) -> bool {
-        matches!(
-            self.header,
-            Some(helixtsv::HeaderMode::FirstLine | helixtsv::HeaderMode::HashLines1)
-        )
-    }
-
+impl Table {
     // Resolve names before any header is written. Only a data record can
     // establish the actual width, including unnamed trailing columns.
     fn text_positions(&self, names: &[String]) -> Result<BTreeSet<usize>, String> {
@@ -113,22 +76,28 @@ fn raw_reader(file: &str) -> io::Result<Box<dyn Read>> {
 }
 
 pub fn execute(
-    input: &Input,
+    input: &Table,
     source: &str,
-    mode: &str,
+    mode: Mode,
     dest: &mut Output,
 ) -> Result<(), String> {
     let named_header = input.named_header();
+    let (header_mode, delimiter) = match &input.rows {
+        Rows::Files {
+            header, delimiter, ..
+        } => (*header, *delimiter),
+        Rows::Inline { .. } => (None, b'\t'),
+    };
     let Script {
         expr,
         tree,
         mutation,
     } = Script::parse(source, mode, named_header)?;
-    if mutation.is_some() && !named_header && input.header.is_some() {
+    if mutation.is_some() && !named_header && header_mode.is_some() {
         return Err("Expected named input".into());
     }
-    let keep_fields = matches!(mode, "filter" | "mutate" | "extend");
-    let append_result = !matches!(mode, "filter" | "mutate");
+    let keep_fields = matches!(mode, Mode::Filter | Mode::Mutate | Mode::Extend);
+    let append_result = !matches!(mode, Mode::Filter | Mode::Mutate);
     let mut metadata_written = false;
     let mut session: Option<Session> = None;
 
@@ -136,26 +105,27 @@ pub fn execute(
     let mut first: Vec<String> = vec![];
 
     let mut buffer = Vec::new();
-    let delimiter = input.delim.unwrap_or(b'\t');
-    let inline = !input.rows.is_empty();
     // Open all sources before the first expression can write or call print.
-    let sources = if inline {
-        vec![("<inline>", None)]
-    } else {
-        input
-            .files
-            .iter()
-            .map(|file| {
-                let reader = raw_reader(file).map_err(|e| format!("{file}: {e}"))?;
-                Ok::<_, String>((file.as_str(), Some(reader)))
-            })
-            .collect::<Result<Vec<_>, _>>()?
+    let (sources, inline, inline_labels) = match &input.rows {
+        Rows::Inline { rows, names } => {
+            (vec![("<inline>", None)], rows.as_slice(), names.as_deref())
+        }
+        Rows::Files { files, .. } => {
+            let sources = files
+                .iter()
+                .map(|file| {
+                    let reader = raw_reader(file).map_err(|e| format!("{file}: {e}"))?;
+                    Ok::<_, String>((file.as_str(), Some(reader)))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            (sources, &[][..], None)
+        }
     };
     for (file, raw) in sources {
         let mut reader = raw.map(TsvReader::new);
         let mut line = 0;
         let mut header = None;
-        if let (Some(mode), Some(r)) = (input.header, reader.as_mut()) {
+        if let (Some(mode), Some(r)) = (header_mode, reader.as_mut()) {
             let info = r
                 .read_header_mode(mode)
                 .map_err(|e| format!("{file}: {e}"))?;
@@ -179,9 +149,7 @@ pub fn execute(
         }
         let mut width = None;
         let mut order = None;
-        let mut names: Vec<String> = input
-            .names
-            .as_deref()
+        let mut names: Vec<String> = inline_labels
             .map(|s| inline_names(s).map(str::to_owned).collect())
             .unwrap_or_default();
         let mut text = if named_header {
@@ -199,8 +167,8 @@ pub fn execute(
             let names_line = header.take();
             let fields: Vec<&[u8]> = if let Some(names) = &names_line {
                 names.split(|b| *b == delimiter).collect()
-            } else if inline {
-                let Some(text) = input.rows.get(line - 1) else {
+            } else if !inline.is_empty() {
+                let Some(text) = inline.get(line - 1) else {
                     break;
                 };
                 text.split(',').map(|s| s.trim().as_bytes()).collect()
@@ -325,13 +293,13 @@ pub fn execute(
                         )
                         .map_err(evaluation)?
                 };
-                if mode == "skip-null" && value.is_null()
-                    || mode == "filter" && !value.as_bool()
+                if mode == Mode::SkipNull && value.is_null()
+                    || mode == Mode::Filter && !value.as_bool()
                 {
                     return Ok(());
                 }
                 let mut output = vec![];
-                let rendered = if mode == "filter" {
+                let rendered = if mode == Mode::Filter {
                     vec![]
                 } else {
                     render(&value)?
@@ -357,7 +325,7 @@ pub fn execute(
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
         }
     }
-    if mutation.is_some() && first.is_empty() && !inline {
+    if mutation.is_some() && first.is_empty() && inline.is_empty() {
         return Err("Missing header for mutation target".into());
     }
     dest.open()?.flush().map_err(|e| e.to_string())
