@@ -40,20 +40,33 @@ use test_case::test_case;
 #[test_case("any([emit(1),emit(2)],last([emit(3),x=>emit(@x+3)]))", Bool(true),vec![1,2,3,4]; "any evaluates all arguments before the first callback")]
 #[test_case("all(null,emit(1))", Null,vec![1]; "all with null input evaluates callback argument")]
 fn events(source: &str, expected: Value, order: Vec<i64>) {
+    check_events(source, Ok(expected), &order);
+}
+
+fn check_events(source: &str, expected: Result<Value, Error>, order: &[i64]) {
     let p = parse_with_functions(source, &[("emit", 1)])
         .unwrap()
         .bind(&[])
         .unwrap();
     for program in [&p, &p.optimized()] {
-        let mut events = vec![];
-        let result = program.eval_with(&[], &mut |name, args| {
-            assert_eq!(name, "emit");
-            let [Int(x)] = args else { panic!("{args:?}") };
-            events.push(*x);
-            Ok(Int(*x))
-        });
-        assert_eq!(result, Ok(expected.clone()), "{source}");
-        assert_eq!(events, order, "{source}");
+        for detailed in [false, true] {
+            let mut events = vec![];
+            let mut emit = |name: &str, args: &[Value]| {
+                assert_eq!(name, "emit");
+                let [Int(x)] = args else { panic!("{args:?}") };
+                events.push(*x);
+                Ok(Int(*x))
+            };
+            let result = if detailed {
+                program
+                    .eval_detailed_with(&[], &mut emit)
+                    .map_err(|d| d.error)
+            } else {
+                program.eval_with(&[], &mut emit)
+            };
+            assert_eq!(result, expected, "{source} detailed={detailed}");
+            assert_eq!(events, order, "{source} detailed={detailed}");
+        }
     }
 }
 
@@ -127,28 +140,15 @@ fn higher_order_call_stops_at_first_error(
     token: &str,
     order: Vec<i64>,
 ) {
-    let p = parse_with_functions(source, &[("emit", 1)])
-        .unwrap()
-        .bind(&[])
-        .unwrap();
     let start = source.find(token).unwrap();
-    for program in [&p, &p.optimized()] {
-        let mut events = vec![];
-        let result = program.eval_with(&[], &mut |_, args| {
-            let [Int(x)] = args else { panic!("{args:?}") };
-            events.push(*x);
-            Ok(Int(*x))
-        });
-        assert_eq!(events, order, "{source}");
-        assert_eq!(
-            result,
-            Err(Error {
-                kind,
-                span: start..start + token.len()
-            }),
-            "{source}"
-        );
-    }
+    check_events(
+        source,
+        Err(Error {
+            kind,
+            span: start..start + token.len(),
+        }),
+        &order,
+    );
 }
 
 #[test_case("1 as @f; emit(1) | @f()", Kind::Type; "noncallable implicit")]

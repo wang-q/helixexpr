@@ -1,6 +1,7 @@
 #[path = "../support/discovery.rs"]
 mod discovery;
 
+mod diagnostics;
 mod inputs;
 mod inspection;
 mod session;

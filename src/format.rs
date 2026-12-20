@@ -1,19 +1,26 @@
-use super::{Kind, Value, Value::*};
+use super::{EvalState, Kind, LimitReason, Value, Value::*};
 use std::iter::Peekable;
 use std::str::Chars;
 
-fn digits(chars: &mut Peekable<Chars<'_>>, limit: usize) -> Result<usize, Kind> {
+fn digits(
+    chars: &mut Peekable<Chars<'_>>,
+    budget: &mut EvalState,
+) -> Result<usize, Kind> {
     let mut n = 0usize;
     while let Some(c) = chars.next_if(char::is_ascii_digit) {
         n = n * 10 + c as usize - '0' as usize;
-        if n > limit {
-            return Err(Kind::Limit);
+        if n > budget.remaining {
+            return Err(budget.limit(LimitReason::Work));
         }
     }
     Ok(n)
 }
 
-pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind> {
+pub(super) fn field(
+    v: &Value,
+    spec: &str,
+    budget: &mut EvalState,
+) -> Result<String, Kind> {
     let mut chars = spec.chars().peekable();
     let mut fill = ' ';
     if matches!(chars.clone().nth(1), Some('<' | '>' | '^')) {
@@ -23,12 +30,12 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
     let plus = chars.next_if(|c| matches!(c, '+' | '-')) == Some('+');
     let alt = chars.next_if_eq(&'#').is_some();
     let zero = chars.peek() == Some(&'0') && align.is_none() && v.is_numeric();
-    let width = digits(&mut chars, limit)?;
+    let width = digits(&mut chars, budget)?;
     let precision = if chars.next_if_eq(&'.').is_some() {
         if !chars.peek().is_some_and(char::is_ascii_digit) {
             return Err(Kind::Syntax);
         }
-        Some(digits(&mut chars, limit)?)
+        Some(digits(&mut chars, budget)?)
     } else {
         None
     };
@@ -64,7 +71,7 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
             let p = precision.unwrap_or(6);
             // Rust formatting stores the precision in a u16.
             if p > u16::MAX as usize {
-                return Err(Kind::Limit);
+                return Err(budget.limit(LimitReason::Precision));
             }
             let mut val = match ty {
                 Some('e') => format!("{f:.p$e}"),
@@ -89,8 +96,8 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
         _ => return Err(Kind::Type),
     };
     let pad = width.saturating_sub(out.chars().count());
-    if out.len() + pad * fill.len_utf8() > limit {
-        return Err(Kind::Limit);
+    if out.len() + pad * fill.len_utf8() > budget.remaining {
+        return Err(budget.limit(LimitReason::Work));
     }
     if zero {
         let sign = usize::from(out.starts_with(['+', '-']));
@@ -116,18 +123,18 @@ pub(super) fn field(v: &Value, spec: &str, limit: usize) -> Result<String, Kind>
 // Charge escaped bytes and punctuation before growing the output.
 struct Output<'a> {
     text: String,
-    budget: &'a mut usize,
+    budget: &'a mut EvalState,
 }
 
 impl std::fmt::Write for Output<'_> {
     fn write_str(&mut self, part: &str) -> std::fmt::Result {
-        *self.budget = self.budget.checked_sub(part.len()).ok_or(std::fmt::Error)?;
+        self.budget.spend(part.len()).map_err(|_| std::fmt::Error)?;
         self.text.push_str(part);
         Ok(())
     }
 }
 
-pub(super) fn structured(v: &Value, budget: &mut usize) -> Result<String, Kind> {
+pub(super) fn structured(v: &Value, budget: &mut EvalState) -> Result<String, Kind> {
     let mut out = Output {
         text: String::new(),
         budget,

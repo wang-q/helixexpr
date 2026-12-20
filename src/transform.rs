@@ -1,4 +1,4 @@
-use super::{Kind, Value, Value::*};
+use super::{EvalState, Kind, LimitReason, Value, Value::*};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{
     Utc,
@@ -10,7 +10,7 @@ use std::fmt::Write;
 pub(super) fn apply(
     name: &str,
     args: &[Value],
-    budget: &mut usize,
+    budget: &mut EvalState,
 ) -> Result<Value, Kind> {
     let output = match (name, args) {
         ("md5", [Text(s)]) => format!("{:x}", md5::compute(s)),
@@ -52,7 +52,7 @@ pub(super) fn apply(
         }
         _ => return Err(Kind::Type),
     };
-    *budget = budget.checked_sub(output.len()).ok_or(Kind::Limit)?;
+    budget.spend(output.len())?;
     Ok(Text(output))
 }
 
@@ -68,7 +68,7 @@ pub(super) fn compile_pattern(pattern: &str) -> Result<regex::Regex, Kind> {
 pub(super) fn pattern(
     name: &str,
     args: &[Value],
-    budget: &mut usize,
+    budget: &mut EvalState,
     cache: Option<&Pattern>,
 ) -> Result<Value, Kind> {
     let [Text(s), Text(pattern), rest @ ..] = args else {
@@ -79,7 +79,10 @@ pub(super) fn pattern(
         .unwrap_or(&temporary)
         .get_or_init(|| compile_pattern(pattern))
         .as_ref()
-        .map_err(|k| *k)?;
+        .map_err(|kind| match kind {
+            Kind::Limit => budget.limit(LimitReason::RegexSize),
+            _ => *kind,
+        })?;
     match (name, rest) {
         ("regex_match", []) => Ok(Bool(re.is_match(s))),
         ("regex_extract", group) => {
@@ -109,18 +112,16 @@ pub(super) fn pattern(
                 let bound = template
                     .len()
                     .saturating_add(m.len().saturating_mul(references));
-                if bound > *budget {
-                    return Err(Kind::Limit);
+                if bound > budget.remaining {
+                    return Err(budget.limit(LimitReason::Work));
                 }
                 let before = result.len();
                 result.push_str(&s[end..m.start()]);
                 caps.expand(template, &mut result);
-                *budget = budget
-                    .checked_sub(result.len() - before)
-                    .ok_or(Kind::Limit)?;
+                budget.spend(result.len() - before)?;
                 end = m.end();
             }
-            *budget = budget.checked_sub(s.len() - end).ok_or(Kind::Limit)?;
+            budget.spend(s.len() - end)?;
             result.push_str(&s[end..]);
             Ok(Text(result))
         }

@@ -1,5 +1,8 @@
 //! Optional ordered evaluation with transactional top-level bindings.
-use crate::{Error, Expression, Host, Kind, Node, Program, Value, evaluate, no_host};
+use crate::{
+    DetailedError, Error, EvalState, Expression, Host, Kind, Node, Program, Value,
+    evaluate, no_host,
+};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -50,8 +53,8 @@ impl<'s> Session<'s> {
         let mut values = BTreeMap::new();
         let mut budget = crate::LIMIT;
         for &(name, ref value) in initial {
-            crate::charge_value(value, 0, &mut budget, true).map_err(|kind| Error {
-                kind,
+            crate::charge_value(value, 0, &mut budget, true).map_err(|_| Error {
+                kind: Kind::Limit,
                 span: source.source_span(),
             })?;
             if !name.starts_with("__") {
@@ -264,6 +267,52 @@ impl<'s> Session<'s> {
         file: &str,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
+        self.eval_in(
+            row,
+            fields,
+            index,
+            file,
+            host,
+            &mut EvalState::new(crate::LIMIT),
+        )
+    }
+
+    /// Evaluate one typed row with error details, committing on success only.
+    pub fn eval_detailed(
+        &mut self,
+        row: &str,
+        fields: &[Value],
+        index: i64,
+        file: &str,
+    ) -> Result<Value, DetailedError> {
+        self.eval_detailed_with(row, fields, index, file, &mut no_host)
+    }
+
+    /// Like [Self::eval_detailed], with a host callback. An error never replays
+    /// the row or rolls back completed host effects.
+    pub fn eval_detailed_with(
+        &mut self,
+        row: &str,
+        fields: &[Value],
+        index: i64,
+        file: &str,
+        host: &mut Host<'_>,
+    ) -> Result<Value, DetailedError> {
+        let terms = self.program.expr.terms.clone();
+        EvalState::detailed(&terms, |state| {
+            self.eval_in(row, fields, index, file, host, state)
+        })
+    }
+
+    fn eval_in(
+        &mut self,
+        row: &str,
+        fields: &[Value],
+        index: i64,
+        file: &str,
+        host: &mut Host<'_>,
+        budget: &mut EvalState,
+    ) -> Result<Value, Error> {
         let p = &self.program;
         let e = &p.expr;
         let base = fields.len() + 1;
@@ -283,7 +332,7 @@ impl<'s> Session<'s> {
         let raw = text(0, row);
         let index = Value::Int(index);
         let file = text(base + 1, file);
-        let (mut slots, mut budget) = p.prepare_with(
+        let mut slots = p.prepare_with(
             |i| match i {
                 0 => &raw,
                 i if i < base => &fields[i - 1],
@@ -292,8 +341,9 @@ impl<'s> Session<'s> {
                 _ => &self.state[i - base - 2],
             },
             host,
+            budget,
         )?;
-        let result = evaluate(&e.terms, e.result, &mut slots, &mut budget, host)?;
+        let result = evaluate(&e.terms, e.result, &mut slots, budget, host)?;
         // Exports follow state order. Include unchanged seeds in the same budget.
         let mut retained = crate::LIMIT;
         let mut pending = self.exports.iter().copied().peekable();
@@ -303,7 +353,7 @@ impl<'s> Session<'s> {
                 None => old,
             };
             crate::charge_value(value, 0, &mut retained, true)
-                .map_err(|kind| e.terms[e.result].error(kind))?;
+                .map_err(|reason| e.terms[e.result].error(budget.limit(reason)))?;
         }
         // Move completed locals out before releasing the borrowed input state.
         let updates = self

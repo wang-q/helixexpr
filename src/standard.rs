@@ -97,18 +97,18 @@ impl<'a> Environment<'a> {
                     Channel::Stderr
                 };
                 // Count one separator per argument, including the final newline.
-                let mut remaining =
-                    self.remaining.checked_sub(args.len()).ok_or(Kind::Limit)?;
+                let mut budget = crate::EvalState::new(self.remaining);
+                budget.spend(args.len())?;
                 let mut line = String::new();
                 for (i, v) in args.iter().enumerate() {
                     if i > 0 {
                         line.push(' ');
                     }
-                    line.push_str(&value::stringify(v, &mut remaining)?);
+                    line.push_str(&value::stringify(v, &mut budget)?);
                 }
                 line.push('\n');
                 (self.write)(channel, &line).map_err(|_| Kind::Io)?;
-                self.remaining = remaining;
+                self.remaining = budget.remaining;
                 Ok(args.last().unwrap().clone())
             }
             _ => Err(Kind::UnknownName),

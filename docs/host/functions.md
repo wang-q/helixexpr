@@ -1,6 +1,6 @@
 # 在 Rust 中扩展函数环境
 
-[接入指南](README.md) · [注册自己的函数](#宿主调用) · [可选参数](#让宿主函数接受不同数量的参数) · [调用函数值](#调用函数值) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
+[接入指南](README.md) · [注册自己的函数](#宿主调用) · [可选参数](#让宿主函数接受不同数量的参数) · [调用函数值](#调用函数值) · [详细诊断](#定位回调和定义源码) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
 
 只需要内置函数时使用 `parse`。要让表达式调用 Rust 代码，注册函数名并提供回调。
 反过来，Rust 拿到表达式返回的匿名函数后也能继续调用它。
@@ -140,7 +140,47 @@ fn main() {
 ```
 
 `Error` 只给出类别和[字节范围](../spec/diagnostics.md#位置)，不带源码标识。这里的 `7..12` 属于定义，已经超过调用方源码的总长度。
-应用需要记录函数来源，并在回调中检查允许执行的函数和实参。
+应用需要记录函数来源，并在回调中检查允许执行的函数和实参。需要自动关联定义和调用位置时，可以开启详细诊断。
+
+### 定位回调和定义源码
+
+应用同时运行多份规则时，先用 `with_source_id` 为每份源码指定标识，再绑定输入。下面的转换函数定义在 `convert` 中，由 `prices` 里的 `map` 逐项调用。第一个文本能转为整数，第二个文本转换失败。
+
+```rust
+use helixexpr::{parse, Kind};
+
+fn main() {
+    let definition = "x=>int(@x)";
+    let convert = parse(definition).unwrap().with_source_id("convert")
+        .bind(&[]).unwrap().eval(&[]).unwrap();
+    let source = r#"map(["1","bad"],@f)"#;
+    let prices = parse(source).unwrap().with_source_id("prices")
+        .bind(&["f"]).unwrap();
+    let detail = prices.eval_detailed(&[convert]).unwrap_err();
+
+    assert_eq!(detail.error.kind, Kind::Type);
+    assert_eq!(detail.source_id.as_deref(), Some("convert"));
+    assert_eq!(&definition[detail.error.span], "int");
+    let frame = &detail.frames[0];
+    assert_eq!(frame.source_id.as_deref(), Some("prices"));
+    assert_eq!(&source[frame.span.clone()], "map");
+    let step = frame.callback.as_ref().unwrap();
+    assert_eq!((step.name.as_str(), step.index), ("map", 1));
+}
+```
+
+标识随函数值保存，源码原文由应用保留。标识可以用文件名或规则编号，应用应能从它查到唯一一份原文。没有标识的定义返回 `None`，即使调用方有标识也是如此。
+
+`DetailedError.error` 是普通入口返回的首次错误。`frames` 从内向外记录函数值调用和高阶函数的处理步骤，每层都用该调用方的 UTF-8 字节范围。最多保留 16 层，省略外层时 `truncated` 为真。普通函数值调用的 `callback` 为 `None`，数组操作则给出函数名和从 0 开始的原数组下标。构造输入失败时，尚未进入的迭代不会出现在路径里。分组键或排序键返回后才被拒绝时，错误指向数组操作本身，路径仍标出出错的项。
+
+| 调用对象 | 详细诊断入口 | 传入宿主回调 |
+| --- | --- | --- |
+| 已绑定的程序和[已定型的会话输入](rows.md#连续求值环境) | `eval_detailed` | `eval_detailed_with` |
+| Rust 直接调用 `Function` 或 `Closure` | `call_detailed` | `call_detailed_with` |
+
+直接选择所需入口即可。每次调用只执行一次，不收集实参和字段内容。失败的会话行不提交，已发生的宿主输出仍会保留。
+
+发生 `Kind::Limit` 时，可查 `limit_reason`。求值器能区分深度（`Depth`）、工作量（`Work`）、会话保留量（`Retained`）、正则编译大小（`RegexSize`）和浮点格式精度（`Precision`）。宿主函数只返回 `Kind::Limit` 时原因是 `None`。具体限额见[资源限制](../spec/diagnostics.md#资源限制)。
 
 ## 注册标准环境
 

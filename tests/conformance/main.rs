@@ -114,27 +114,31 @@ fn check(index: usize) {
     }
     let p = expression.bind(&[]).expect(source);
     for program in [&p, &p.optimized()] {
-        let actual = program.eval(&[]);
-        if stage == "求值" {
-            error(actual.expect_err(source));
-            continue;
-        }
-        assert_eq!(stage, "结果", "{source}");
-        let value = actual.expect(source);
-        let matches = match (kind, &value) {
-            ("null", Value::Null) => expected == "null",
-            ("bool", Value::Bool(b)) => expected.parse::<bool>() == Ok(*b),
-            ("int", Value::Int(i)) => expected.parse::<i64>() == Ok(*i),
-            ("string", Value::Text(s)) => expected == format!("{s:?}"),
-            ("float", Value::Float(f)) if expected == "NaN" => f.is_nan(),
-            ("float", Value::Float(f)) => {
-                expected.parse::<f64>().map(f64::to_bits) == Ok(f.to_bits())
+        for actual in [
+            program.eval(&[]),
+            program.eval_detailed(&[]).map_err(|detail| detail.error),
+        ] {
+            if stage == "求值" {
+                error(actual.expect_err(source));
+                continue;
             }
-            _ => false,
-        };
-        assert!(
-            matches,
-            "{source}: expected {kind} {expected}, got {value:?}"
-        );
+            assert_eq!(stage, "结果", "{source}");
+            let value = actual.expect(source);
+            let matches = match (kind, &value) {
+                ("null", Value::Null) => expected == "null",
+                ("bool", Value::Bool(b)) => expected.parse::<bool>() == Ok(*b),
+                ("int", Value::Int(i)) => expected.parse::<i64>() == Ok(*i),
+                ("string", Value::Text(s)) => expected == format!("{s:?}"),
+                ("float", Value::Float(f)) if expected == "NaN" => f.is_nan(),
+                ("float", Value::Float(f)) => {
+                    expected.parse::<f64>().map(f64::to_bits) == Ok(f.to_bits())
+                }
+                _ => false,
+            };
+            assert!(
+                matches,
+                "{source}: expected {kind} {expected}, got {value:?}"
+            );
+        }
     }
 }

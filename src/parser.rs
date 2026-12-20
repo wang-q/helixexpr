@@ -266,7 +266,7 @@ impl<'s> Reader<'s, '_> {
             }
             _ => None,
         };
-        Arc::make_mut(&mut self.expr.terms).push(Term {
+        Arc::make_mut(&mut self.expr.terms).nodes.push(Term {
             pattern,
             node,
             span,

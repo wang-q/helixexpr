@@ -56,6 +56,8 @@ With unbounded resources, the core language is
 [recurse](docs/spec/functions.md#用匿名函数递归) indefinitely. The Rust evaluator
 reports `Limit` when evaluation exceeds its [depth or work budget](docs/spec/diagnostics.md#资源限制).
 Time limits for native callbacks are up to the host.
+Use [`with_source_id` and `eval_detailed`](docs/host/functions.md#定位回调和定义源码)
+to locate a failing callback across scripts, including its input index.
 
 The playground shows `print` and `eprint` in call order, separately from the result.
 Browser calls to `env` and `cwd` return `null`. Plain `parse` keeps environment

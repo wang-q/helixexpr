@@ -1,0 +1,500 @@
+use helixexpr::{
+    CallFrame, Callback, DetailedError, Error, Kind, LimitReason, Session, Value,
+    Value::*, parse, parse_with_functions,
+};
+use std::ops::Range;
+use test_case::test_case;
+
+fn frame(
+    source: &str,
+    span: Range<usize>,
+    callback: Option<(&str, usize)>,
+) -> CallFrame {
+    CallFrame {
+        source_id: Some(source.into()),
+        span,
+        callback: callback.map(|(name, index)| Callback {
+            name: name.into(),
+            index,
+        }),
+    }
+}
+
+#[test]
+fn a_callback_error_adds_the_zero_based_index_to_the_original_error() {
+    let source = r#"map(["1","bad"],x=>int(@x))"#;
+    let p = parse(source)
+        .unwrap()
+        .with_source_id("prices")
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let detail = program.eval_detailed(&[]).unwrap_err();
+        assert_eq!(
+            detail,
+            DetailedError {
+                error: Error {
+                    kind: Kind::Type,
+                    span: 19..22
+                },
+                source_id: Some("prices".into()),
+                frames: vec![frame("prices", 0..3, Some(("map", 1)))],
+                truncated: false,
+                limit_reason: None,
+            }
+        );
+        assert_eq!(program.eval(&[]), Err(detail.error));
+    }
+}
+
+#[test]
+fn nested_callback_frames_start_with_the_failed_item_and_omit_values() {
+    let p = parse("map(@xs,x=>scan(@x,0,(a,y)=>@a+int(@y)))")
+        .unwrap()
+        .with_source_id("invoice")
+        .bind(&["xs"])
+        .unwrap();
+    let fields = [List(vec![
+        List(vec![Int(1)]),
+        List(vec![Int(2), Int(3), Text("private-field".into())]),
+    ])];
+    for program in [&p, &p.optimized()] {
+        let detail = program.eval_detailed(&fields).unwrap_err();
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Type,
+                span: 31..34
+            }
+        );
+        assert_eq!(
+            detail.frames,
+            [
+                frame("invoice", 11..15, Some(("scan", 2))),
+                frame("invoice", 0..3, Some(("map", 1))),
+            ]
+        );
+        assert!(!format!("{detail:?}").contains("private-field"));
+    }
+}
+
+fn external_function(source: &str, id: Option<&str>, optimized: bool) -> Value {
+    let expr = parse(source).unwrap();
+    let expr = if let Some(id) = id {
+        expr.with_source_id(id)
+    } else {
+        expr
+    };
+    let p = expr.bind(&[]).unwrap();
+    if optimized {
+        p.optimized().eval(&[]).unwrap()
+    } else {
+        p.eval(&[]).unwrap()
+    }
+}
+
+#[test_case("x=>int('bad')",Some("first"); "first definition")]
+#[test_case("x=>int('zzz')",Some("second"); "same error span different definition")]
+#[test_case("x=>int('zzz')",None; "anonymous definition never borrows caller id")]
+fn function_keeps_its_origin_after_the_source_and_program_are_dropped(
+    source: &str,
+    id: Option<&str>,
+) {
+    let p = parse("@f(1)")
+        .unwrap()
+        .with_source_id("caller")
+        .bind(&["f"])
+        .unwrap();
+    for optimized in [false, true] {
+        let inputs = [external_function(&String::from(source), id, optimized)];
+        for program in [&p, &p.optimized()] {
+            let detail = program.eval_detailed(&inputs).unwrap_err();
+            assert_eq!(detail.source_id.as_deref(), id);
+            assert_eq!(
+                detail.error,
+                Error {
+                    kind: Kind::Type,
+                    span: 3..6
+                }
+            );
+            assert_eq!(detail.frames, [frame("caller", 0..2, None)]);
+            assert_eq!(program.eval(&inputs), Err(detail.error));
+        }
+    }
+}
+
+#[test]
+fn a_nested_function_can_fail_in_a_third_source() {
+    let inner = external_function("x=>int('bad')", Some("inner"), false);
+    let outer = parse("x=>@inner(@x)")
+        .unwrap()
+        .with_source_id("outer")
+        .bind(&["inner"])
+        .unwrap()
+        .eval(&[inner])
+        .unwrap();
+    let p = parse("map([1,2],@f)")
+        .unwrap()
+        .with_source_id("caller")
+        .bind(&["f"])
+        .unwrap();
+    let detail = p.eval_detailed(&[outer]).unwrap_err();
+    assert_eq!(detail.source_id.as_deref(), Some("inner"));
+    assert_eq!(
+        detail.error,
+        Error {
+            kind: Kind::Type,
+            span: 3..6
+        }
+    );
+    assert_eq!(
+        detail.frames,
+        [
+            frame("outer", 3..9, None),
+            frame("caller", 0..3, Some(("map", 0))),
+        ]
+    );
+}
+
+#[test]
+fn a_local_function_reports_the_reference_at_the_call_site() {
+    let p = parse("(x=>int(@x)) as @f; @f('bad')")
+        .unwrap()
+        .with_source_id("local")
+        .bind(&[])
+        .unwrap();
+    let detail = p.eval_detailed(&[]).unwrap_err();
+    assert_eq!(
+        detail.error,
+        Error {
+            kind: Kind::Type,
+            span: 4..7
+        }
+    );
+    assert_eq!(detail.frames, [frame("local", 20..22, None)]);
+}
+
+#[test]
+fn argument_errors_do_not_claim_a_callback_ran() {
+    let p = parse("map([int('bad')],x=>@x)").unwrap().bind(&[]).unwrap();
+    let detail = p.eval_detailed(&[]).unwrap_err();
+    assert_eq!(detail.source_id, None);
+    assert_eq!(
+        detail.error,
+        Error {
+            kind: Kind::Type,
+            span: 5..8
+        }
+    );
+    assert!(detail.frames.is_empty());
+}
+
+#[test]
+fn effects_happen_once_before_a_callback_fails() {
+    let p = parse_with_functions(
+        r#"emit(0); map([1,0,2],x=>if(emit(@x),@x,int("bad")))"#,
+        &[("emit", 1)],
+    )
+    .unwrap()
+    .with_source_id("effects")
+    .bind(&[])
+    .unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut events = Vec::new();
+        let detail = program
+            .eval_detailed_with(&[], &mut |_, args| {
+                events.push(args[0].clone());
+                Ok(args[0].clone())
+            })
+            .unwrap_err();
+        assert_eq!(events, [Int(0), Int(1), Int(0)]);
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Type,
+                span: 39..42
+            }
+        );
+        assert_eq!(detail.frames, [frame("effects", 9..12, Some(("map", 1)))]);
+    }
+}
+
+#[test_case("range(1000001)",LimitReason::Work,0..5; "range exceeds work budget")]
+#[test_case("fmt('%(:999996)中中',0)",LimitReason::Work,0..3; "formatter runs out of space")]
+#[test_case("fmt('%(:.65536)',1.0)",LimitReason::Precision,0..3; "independent float precision limit")]
+#[test_case("regex_match('x','a{1000000}')",LimitReason::RegexSize,0..11; "regex compiler size limit")]
+fn limits_keep_the_original_span_and_record_only_the_known_reason(
+    source: &str,
+    reason: LimitReason,
+    span: Range<usize>,
+) {
+    let p = parse(source)
+        .unwrap()
+        .with_source_id("limits")
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let detail = program.eval_detailed(&[]).unwrap_err();
+        assert_eq!(detail.source_id.as_deref(), Some("limits"));
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Limit,
+                span: span.clone()
+            }
+        );
+        assert_eq!(detail.limit_reason, Some(reason));
+        assert_eq!(program.eval(&[]), Err(detail.error));
+        assert!(detail.frames.is_empty());
+    }
+}
+
+#[test]
+fn recursion_keeps_a_bounded_path_of_innermost_calls() {
+    let p = parse("(f=>@f(@f)) as @loop; @loop(@loop)")
+        .unwrap()
+        .with_source_id("recursive")
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let detail = program.eval_detailed(&[]).unwrap_err();
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Limit,
+                span: 4..6
+            }
+        );
+        assert_eq!(detail.limit_reason, Some(LimitReason::Depth));
+        assert!(detail.truncated);
+        assert_eq!(detail.frames, vec![frame("recursive", 4..6, None); 16]);
+        assert_eq!(program.eval(&[]), Err(detail.error));
+    }
+}
+
+#[test]
+fn a_host_limit_has_no_inferred_reason() {
+    let p = parse_with_functions("any([1,2],x=>emit(@x))", &[("emit", 1)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let mut calls = 0;
+    let detail = p
+        .eval_detailed_with(&[], &mut |_, _| {
+            calls += 1;
+            Err(Kind::Limit)
+        })
+        .unwrap_err();
+    assert_eq!(
+        detail.error,
+        Error {
+            kind: Kind::Limit,
+            span: 13..17
+        }
+    );
+    assert_eq!(detail.limit_reason, None);
+    assert_eq!(detail.frames[0].callback.as_ref().unwrap().index, 0);
+    assert_eq!(calls, 1);
+    assert_eq!(
+        p.eval_detailed_with(&[], &mut |_, _| Ok(Bool(true))),
+        Ok(Bool(true))
+    );
+}
+
+#[test]
+fn a_failed_commit_keeps_state_and_does_not_repeat_callbacks() {
+    let expr = parse_with_functions("@1 as @__b; emit(1); 0", &[("emit", 1)])
+        .unwrap()
+        .with_source_id("row");
+    let seed = Text("x".repeat(999_997));
+    for optimized in [false, true] {
+        let session = Session::new(&expr, &["a"], &[("__a", seed.clone())]).unwrap();
+        let mut session = if optimized {
+            session.optimized()
+        } else {
+            session
+        };
+        let mut calls = 0;
+        let mut emit = |_: &str, _: &[Value]| {
+            calls += 1;
+            Ok(Null)
+        };
+        let detail = session
+            .eval_detailed_with("", &[Text("abc".into())], 1, "a", &mut emit)
+            .unwrap_err();
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Limit,
+                span: 21..22
+            }
+        );
+        assert_eq!(detail.source_id.as_deref(), Some("row"));
+        assert_eq!(detail.limit_reason, Some(LimitReason::Retained));
+        assert_eq!(session.get("__b"), Some(&Null));
+        assert_eq!(
+            session.eval_detailed_with("", &[Int(3)], 1, "a", &mut emit),
+            Ok(Int(0))
+        );
+        assert_eq!(calls, 2);
+        assert_eq!(session.get("__b"), Some(&Int(3)));
+    }
+}
+
+#[test]
+fn direct_rust_calls_preserve_their_definition_and_callback_frames() {
+    let p = parse("xs=>map(@xs,x=>int(@x))")
+        .unwrap()
+        .with_source_id("convert")
+        .bind(&[])
+        .unwrap();
+    let closure = p.capture(&[]).unwrap();
+    let Lambda(function) = p.eval_detailed(&[]).unwrap() else {
+        panic!()
+    };
+    let argument = List(vec![Int(1), Text("bad".into())]);
+    let detail = closure.call_detailed(argument.clone()).unwrap_err();
+    assert_eq!(detail.source_id.as_deref(), Some("convert"));
+    assert_eq!(
+        detail.error,
+        Error {
+            kind: Kind::Type,
+            span: 15..18
+        }
+    );
+    assert_eq!(detail.frames, [frame("convert", 4..7, Some(("map", 1)))]);
+    assert_eq!(function.call_detailed(vec![argument]), Err(detail));
+}
+
+#[test_case("group_by(['ok',1],@key)","group_by", "x=>@x",1; "group key type belongs to caller")]
+#[test_case("sort_by([1,2],@key)", "sort_by", "x=>if(@x==2,y=>@y,@x)",1; "sort key type belongs to caller")]
+fn invalid_key_from_a_foreign_function_is_rejected_at_the_operation(
+    source: &str,
+    operation: &str,
+    definition: &str,
+    index: usize,
+) {
+    let p = parse(source)
+        .unwrap()
+        .with_source_id("orders")
+        .bind(&["key"])
+        .unwrap();
+    let fields = [external_function(definition, Some("key"), true)];
+    for program in [&p, &p.optimized()] {
+        let detail = program.eval_detailed(&fields).unwrap_err();
+        let span = 0..operation.len();
+        assert_eq!(detail.source_id.as_deref(), Some("orders"));
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Type,
+                span: span.clone()
+            }
+        );
+        assert_eq!(
+            detail.frames,
+            [frame("orders", span, Some((operation, index)))]
+        );
+        assert_eq!(program.eval(&fields), Err(detail.error));
+    }
+}
+
+#[test]
+fn dynamic_reducer_error_is_located_in_its_definition() {
+    let field = external_function("(a,x)=>@a+int(@x)", Some("reducer"), false);
+    let p = parse("scan([1,'bad'],0,@f)")
+        .unwrap()
+        .with_source_id("rows")
+        .bind(&["f"])
+        .unwrap();
+    let detail = p.eval_detailed(&[field]).unwrap_err();
+    assert_eq!(detail.source_id.as_deref(), Some("reducer"));
+    assert_eq!(
+        detail.error,
+        Error {
+            kind: Kind::Type,
+            span: 10..13
+        }
+    );
+    assert_eq!(detail.frames, [frame("rows", 0..4, Some(("scan", 1)))]);
+}
+
+#[test]
+fn errors_in_earlier_steps_and_nested_host_evaluations_stay_separate() {
+    let p = parse_with_functions("all([1],x=>nested(@x)); 0", &[("nested", 1)])
+        .unwrap()
+        .with_source_id("outer")
+        .bind(&[])
+        .unwrap();
+    let inner = parse("int('bad')")
+        .unwrap()
+        .with_source_id("inner")
+        .bind(&[])
+        .unwrap();
+    let outer = p
+        .eval_detailed_with(&[], &mut |_, _| {
+            let detail = inner.eval_detailed(&[]).unwrap_err();
+            assert_eq!(detail.source_id.as_deref(), Some("inner"));
+            assert_eq!(
+                detail.error,
+                Error {
+                    kind: Kind::Type,
+                    span: 0..3
+                }
+            );
+            assert!(detail.frames.is_empty());
+            Err(Kind::Io)
+        })
+        .unwrap_err();
+    assert_eq!(outer.source_id.as_deref(), Some("outer"));
+    assert_eq!(
+        outer.error,
+        Error {
+            kind: Kind::Io,
+            span: 11..17
+        }
+    );
+    assert_eq!(outer.frames, [frame("outer", 0..3, Some(("all", 0)))]);
+}
+
+#[test]
+fn the_input_limit_precedes_callback_execution() {
+    let p = parse("map(@xs,x=>int(@x))")
+        .unwrap()
+        .with_source_id("row")
+        .bind(&["xs"])
+        .unwrap();
+    let too_deep = (0..97).fold(Null, |v, _| List(vec![v]));
+    for (value, reason) in [
+        (too_deep, LimitReason::Depth),
+        (Text("x".repeat(1_000_000)), LimitReason::Work),
+    ] {
+        let detail = p.eval_detailed(&[value]).unwrap_err();
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Limit,
+                span: 0..3
+            }
+        );
+        assert_eq!(detail.limit_reason, Some(reason));
+        assert!(detail.frames.is_empty());
+    }
+}
+
+#[test]
+fn an_overdeep_value_rejected_at_commit_reports_depth() {
+    let expr = parse("[@1] as @__v; 0").unwrap();
+    let mut session = Session::new(&expr, &["x"], &[]).unwrap();
+    let value = (0..96).fold(Null, |v, _| List(vec![v]));
+    let detail = session.eval_detailed("", &[value], 1, "a").unwrap_err();
+    assert_eq!(
+        detail.error,
+        Error {
+            kind: Kind::Limit,
+            span: 14..15
+        }
+    );
+    assert_eq!(detail.limit_reason, Some(LimitReason::Depth));
+    assert_eq!(session.get("__v"), Some(&Null));
+}

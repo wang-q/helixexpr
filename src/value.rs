@@ -1,4 +1,4 @@
-use super::Kind;
+use super::{EvalState, Kind, LimitReason};
 use Value::*;
 use std::cmp::Ordering;
 use std::fmt;
@@ -122,13 +122,13 @@ fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
     }
 }
 
-pub(super) fn stringify(v: &Value, budget: &mut usize) -> Result<String, Kind> {
+pub(super) fn stringify(v: &Value, budget: &mut EvalState) -> Result<String, Kind> {
     // Explicit display uses the same function marker at every nesting depth.
     if matches!(v, List(_) | Lambda(_)) {
         return super::format::structured(v, budget);
     }
     let s = output_text(v)?;
-    *budget = budget.checked_sub(s.len()).ok_or(Kind::Limit)?;
+    budget.spend(s.len())?;
     Ok(s.into_owned())
 }
 
@@ -251,19 +251,19 @@ impl Groups {
         &mut self,
         key: Value,
         item: Value,
-        budget: &mut usize,
+        budget: &mut EvalState,
     ) -> Result<(), Kind> {
         let Text(key) = key else {
             return Err(Kind::Type);
         };
         // Charge the text inspected on each lookup. A new key also creates
         // a text value, a key/value pair and a list of original records.
-        *budget = budget.checked_sub(key.len()).ok_or(Kind::Limit)?;
+        budget.spend(key.len())?;
         let next = self.0.len();
         let (_, items) = match self.0.entry(key) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(entry) => {
-                *budget = budget.checked_sub(3).ok_or(Kind::Limit)?;
+                budget.spend(3)?;
                 entry.insert((next, Vec::new()))
             }
         };
@@ -286,14 +286,14 @@ pub(super) fn lookup(
     row: &Value,
     key: &str,
     whole_pair: bool,
-    budget: &mut usize,
+    budget: &mut EvalState,
 ) -> Result<Value, Kind> {
     let List(entries) = row else {
         return Err(Kind::Type);
     };
     let mut found = None;
     for entry in entries {
-        *budget = budget.checked_sub(1).ok_or(Kind::Limit)?;
+        budget.spend(1)?;
         let List(pair) = entry else {
             return Err(Kind::Type);
         };
@@ -305,7 +305,7 @@ pub(super) fn lookup(
         }
     }
     let Some(value) = found else { return Ok(Null) };
-    super::charge(value, 0, budget)?;
+    budget.charge(value)?;
     Ok(value.clone())
 }
 
@@ -326,8 +326,8 @@ pub(super) fn placeholder<'a>(tail: &mut &'a str) -> Result<Option<&'a str>, Kin
     Ok(Some(key))
 }
 
-fn append(out: &mut String, text: &str, budget: &mut usize) -> Result<(), Kind> {
-    *budget = budget.checked_sub(text.len()).ok_or(Kind::Limit)?;
+fn append(out: &mut String, text: &str, budget: &mut EvalState) -> Result<(), Kind> {
+    budget.spend(text.len())?;
     out.push_str(text);
     Ok(())
 }
@@ -335,7 +335,7 @@ fn append(out: &mut String, text: &str, budget: &mut usize) -> Result<(), Kind> 
 pub(super) fn format_args(
     args: &[Value],
     captures: &[Value],
-    budget: &mut usize,
+    budget: &mut EvalState,
 ) -> Result<Value, Kind> {
     let mut captures = captures.iter();
     let [Text(template), values @ ..] = args else {
@@ -372,7 +372,7 @@ pub(super) fn format_args(
             values.get(index).ok_or(Kind::Arity)?
         };
         let rendered = if let Some(spec) = spec {
-            super::format::field(arg, spec, *budget)?.into()
+            super::format::field(arg, spec, budget)?.into()
         } else {
             output_text(arg)?
         };
@@ -461,7 +461,7 @@ fn float_range(
     start: f64,
     end: f64,
     step: f64,
-    budget: &mut usize,
+    budget: &mut EvalState,
 ) -> Result<Value, Kind> {
     if !start.is_finite() || !end.is_finite() || !step.is_finite() || step == 0. {
         return Err(Kind::Domain);
@@ -486,8 +486,8 @@ fn float_range(
         } else {
             steps.ceil().max(1.)
         };
-    if !count.is_finite() || count > *budget as f64 {
-        return Err(Kind::Limit);
+    if !count.is_finite() || count > budget.remaining as f64 {
+        return Err(budget.limit(LimitReason::Work));
     }
     let mut out = Vec::with_capacity(count as usize);
     let mut last = start;
@@ -502,11 +502,11 @@ fn float_range(
         out.push(Float(x));
         last = x;
     }
-    *budget -= out.len();
+    budget.spend(out.len())?;
     Ok(List(out))
 }
 
-fn range(args: &[Value], budget: &mut usize) -> Result<Value, Kind> {
+fn range(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
     let (start, end, step) = match args {
         [end] => (&Int(0), end, &Int(1)),
         [start, end] => (start, end, &Int(1)),
@@ -523,8 +523,8 @@ fn range(args: &[Value], budget: &mut usize) -> Result<Value, Kind> {
         return Ok(List(Vec::new()));
     }
     let count = usize::try_from(start.abs_diff(end).div_ceil(step.unsigned_abs()))
-        .map_err(|_| Kind::Limit)?;
-    *budget = budget.checked_sub(count).ok_or(Kind::Limit)?;
+        .map_err(|_| budget.limit(LimitReason::Work))?;
+    budget.spend(count)?;
     Ok(List(
         std::iter::successors(Some(start), |n| n.checked_add(step))
             .take(count)
@@ -536,7 +536,7 @@ fn range(args: &[Value], budget: &mut usize) -> Result<Value, Kind> {
 pub(super) fn apply(
     name: &str,
     mut values: Vec<Value>,
-    budget: &mut usize,
+    budget: &mut EvalState,
 ) -> Result<Value, Kind> {
     if matches!(name, "unique" | "contains") && values.iter().any(Value::has_function) {
         return Err(Kind::Type);
@@ -565,7 +565,7 @@ pub(super) fn apply(
                 "lower" => s.to_lowercase(),
                 _ => s.trim().to_owned(),
             };
-            *budget = budget.checked_sub(out.len()).ok_or(Kind::Limit)?;
+            budget.spend(out.len())?;
             return Ok(Text(out));
         }
         ("split", [Text(s), Text(sep)]) => {
@@ -574,7 +574,7 @@ pub(super) fn apply(
                 if sep.is_empty() && part.is_empty() {
                     continue;
                 }
-                *budget = budget.checked_sub(part.len() + 1).ok_or(Kind::Limit)?;
+                budget.spend(part.len() + 1)?;
                 parts.push(Text(part.to_owned()));
             }
             return Ok(List(parts));
@@ -584,9 +584,7 @@ pub(super) fn apply(
             for (i, item) in items.iter().enumerate() {
                 let part = output_text(item)?;
                 let prefix = if i == 0 { "" } else { sep.as_str() };
-                *budget = budget
-                    .checked_sub(prefix.len() + part.len())
-                    .ok_or(Kind::Limit)?;
+                budget.spend(prefix.len() + part.len())?;
                 out.push_str(prefix);
                 out.push_str(&part);
             }
@@ -743,9 +741,12 @@ pub(super) fn apply(
             // Bound the expanded result before allocating, including empty patterns.
             let n = s.matches(from).count();
             let size = (s.len() - n * from.len())
-                .checked_add(n.checked_mul(to.len()).ok_or(Kind::Limit)?)
-                .ok_or(Kind::Limit)?;
-            *budget = budget.checked_sub(size).ok_or(Kind::Limit)?;
+                .checked_add(
+                    n.checked_mul(to.len())
+                        .ok_or_else(|| budget.limit(LimitReason::Work))?,
+                )
+                .ok_or_else(|| budget.limit(LimitReason::Work))?;
+            budget.spend(size)?;
             return Ok(Text(s.replace(from, to)));
         }
         ("contains" | "starts_with" | "ends_with" | "truncate", _) => {
@@ -783,7 +784,7 @@ pub(super) fn apply(
                         return Err(Kind::Domain);
                     }
                     let chunks = items.chunks(usize::try_from(n).unwrap_or(usize::MAX));
-                    *budget = budget.checked_sub(chunks.len()).ok_or(Kind::Limit)?;
+                    budget.spend(chunks.len())?;
                     Ok(List(chunks.map(|c| List(c.to_vec())).collect()))
                 }
                 ("grouped", _) => Err(Kind::Type),
@@ -830,7 +831,7 @@ pub(super) fn apply(
                 return Ok(List(lists.into_iter().flatten().cloned().collect()));
             }
             let len = lists.iter().map(|xs| xs.len()).min().unwrap_or(0);
-            *budget = budget.checked_sub(len).ok_or(Kind::Limit)?;
+            budget.spend(len)?;
             return Ok(List(
                 (0..len)
                     .map(|i| List(lists.iter().map(|xs| xs[i].clone()).collect()))
@@ -982,7 +983,7 @@ impl Value {
     /// Render as `str(value)` with a fresh output budget. A standalone null
     /// produces an empty string. Lists use compact expression text.
     pub fn expression_text(&self) -> Result<String, Kind> {
-        let mut budget = crate::LIMIT;
+        let mut budget = EvalState::new(crate::LIMIT);
         stringify(self, &mut budget)
     }
 
@@ -1094,7 +1095,7 @@ impl Value {
         binary("%", self, other)
     }
     pub fn concat(&self, other: &Self) -> Result<Self, Kind> {
-        let mut budget = super::LIMIT;
+        let mut budget = EvalState::new(super::LIMIT);
         apply("concat", vec![self.clone(), other.clone()], &mut budget)
     }
 }
