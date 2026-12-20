@@ -422,7 +422,7 @@ impl<'s> Reader<'s, '_> {
         }
         // Check known callbacks before short-circuiting or null propagation.
         let callback = match name {
-            "reduce" => Some((args[2], 2)),
+            "reduce" | "scan" => Some((args[2], 2)),
             "map" | "filter" | "sort_by" | "partition" | "take_while"
             | "filter_index" | "flat_map" | "group_by" => Some((args[1], 1)),
             _ => None,
@@ -822,7 +822,7 @@ function_arities! {
         "is_empty" | "flatten" => 1..=1,
         "partition" | "take_while" | "filter_index" | "flat_map" | "nth" | "take"
         | "drop" | "grouped" | "group_by" => 2..=2,
-        "if" | "reduce" => 3..=3,
+        "if" | "reduce" | "scan" => 3..=3,
         "slice" => 2..=3,
         "sum" | "mean" => 1..=1,
         "min" | "max" => 1..=usize::MAX,

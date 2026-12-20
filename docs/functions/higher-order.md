@@ -4,7 +4,7 @@
 
 ## 高阶函数
 
-下面的函数按输入顺序遍历数组。`reduce` 接受二元函数，其余接受一元函数。
+下面的函数按输入顺序遍历数组。`reduce` 和 `scan` 接受二元函数，其余接受一元函数。
 输入为空或类型不符时，见[实参和回调何时执行](#实参和回调何时执行)。需要在 hxe 中筛选整个文件的记录时，请用 [`-f`](../cli/README.md#filter-保留原行)。
 
 | 希望得到 | 用法 |
@@ -13,7 +13,7 @@
 | 符合条件的原值，或它们在原数组中的位置 | [filter 和 filter_index](#filter-和-filter_index) |
 | 开头连续达标的原值，或分成两组的原值 | [take_while 和 partition](#take_while-和-partition) |
 | 每个文本键对应的全部记录 | [group_by](#group_by) |
-| 一个累计值 | [reduce](#reduce) |
+| 最终累计值，或每一步的累计值 | [reduce](#reduce)、[scan](#scan) |
 | 按指定键排列的原值 | [sort_by](#稳定排序) |
 
 ### map
@@ -98,7 +98,29 @@ $ hxe -E 'reduce([3,2],18,(a,b) => @a / @b)'
 ```
 
 `reduce` 只返回最后的累计值。累计值可以包含多个字段，例如[订单的数量和金额](../examples/grouping.md#一次汇总数量和金额)。
-要保留每一个中间结果，见[计算各段的前缀和](../examples/totals.md#查看每一步的结果)。
+要保留每一个中间结果，见 [scan](#scan)。
+
+### scan
+
+`scan(xs, initial, f)` 和 [reduce](#reduce) 按相同顺序把累计值和当前项交给二元函数。每一步返回的新值都进入结果数组，初值不单独占一项。输入非空、初值和纯回调相同且两次都成功时，最后一项与 `reduce` 的结果相同。
+
+```console
+$ hxe -E 'scan([3,2],18,(a,b)=>@a/@b) | str()'
+[6.0,3.0]
+$ hxe -E '[scan([],7,(a,b)=>@a+@b),scan(null,7,(a,b)=>@a+@b)]'
+[]	null
+```
+
+累计值可以是数组或函数。保存每一步都要按值的大小消耗[工作量](../spec/diagnostics.md#工作量和容量)。每次给数组多添一项，再保留所有中间数组，总项数会按输入长度的平方增长。
+
+使用普通加法时，每一步按[算术规则](../spec/operators.md)计算。它会在 `null` 处报 `Type`，而 [sum](numbers.md#sum-和-mean) 会跳过空值并补偿浮点误差。需要保留 `sum` 的行为时，见[按前缀求和](../examples/totals.md#查看每一步的结果)。
+
+```console
+$ hxe -E '[1e16,1,-1e16] as @xs; [sum(@xs),last(scan(@xs,0,(a,x)=>@a+@x))]'
+1	0
+$ hxe -E 'scan([1,null],0,(a,x)=>@a+@x)'
+hxe: Type at bytes 25..26
+```
 
 ## 稳定排序
 
@@ -171,7 +193,7 @@ $ hxe -E '[sort_by([3,2,1,4],x=>@x%2),sort(["a",2,null,true]),sort([[1,10],[],[1
 回调的形参数量若静态可知，[检查调用](../spec/functions.md#调用约定)时就核对，即使调用处在未选分支。
 例如 `map(null,(x,y)=>@x)` 在执行前就报 `Arity`。
 
-运行时按[实参顺序](../spec/evaluation.md#一次求值)依次求出输入、`reduce` 的初值和回调实参。
+运行时按[实参顺序](../spec/evaluation.md#一次求值)依次求出输入、初值（仅 `reduce` 和 `scan`）和回调实参。
 任一实参失败就停在该处。全部成功后，先检查输入类型。只有输入是数组时，才检查回调值是否为函数、形参数量是否匹配。
 
 | 输入 | 回调函数体 | 结果 |

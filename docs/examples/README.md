@@ -117,7 +117,7 @@
 | [按绝对值排序，保留正负号](../functions/higher-order.md#稳定排序) | [Sort by magnitude](https://wang-q.github.io/helixexpr/#abs) |
 | [按文本长度排序](../functions/higher-order.md#稳定排序) | [Sort by length](https://wang-q.github.io/helixexpr/#length) |
 | [同一个键的记录保持输入顺序](../functions/higher-order.md#同一个键对应多条记录) | [Stable row order](https://wang-q.github.io/helixexpr/#sort-rows) |
-| [用数组的前缀计算每一步累计值](totals.md#查看每一步的结果) | [Running total](https://wang-q.github.io/helixexpr/#total) |
+| [用 scan 查看每一步累计值](totals.md#查看每一步的结果) | [Running total](https://wang-q.github.io/helixexpr/#total) |
 | [取出同一切工的所有价格](grouping.md#取出所有同名项) | [Collect matching prices](https://wang-q.github.io/helixexpr/#matching-prices) |
 | [按切工分组求和](grouping.md#按键分组求和) | [Totals by cut](https://wang-q.github.io/helixexpr/#totals-by-cut) |
 | [一次汇总订单数量和金额](grouping.md#一次汇总数量和金额) | [Summarize orders](https://wang-q.github.io/helixexpr/#order-summary) |

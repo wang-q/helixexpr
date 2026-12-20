@@ -32,6 +32,9 @@ use test_case::test_case;
 #[test_case("if(is_list(1),map(1,emit(2)),null)", Null, vec![]; "guard skips invalid input")]
 #[test_case("false and map(1,emit(2))", Bool(false), vec![]; "and skips invalid input")]
 #[test_case("true or map(1,emit(2))", Bool(true), vec![]; "or skips invalid input")]
+#[test_case("scan([1,2],emit(3),last([emit(8),(a,x)=>emit(@a+@x)]))", List(vec![Int(4),Int(6)]), vec![3,8,4,6]; "scan seed callback and steps")]
+#[test_case("scan(null,emit(1),last([emit(2),(a,x)=>emit(3)]))", Null, vec![1,2]; "null scan skips body after seed and callback")]
+#[test_case("scan([],emit(1),last([emit(2),(a,x)=>emit(3)]))", List(vec![]), vec![1,2]; "empty scan evaluates seed and callback")]
 fn events(source: &str, expected: Value, order: Vec<i64>) {
     let p = parse_with_functions(source, &[("emit", 1)])
         .unwrap()
@@ -59,8 +62,9 @@ fn events(source: &str, expected: Value, order: Vec<i64>) {
 #[test_case("sort_by")]
 #[test_case("group_by")]
 #[test_case("reduce")]
+#[test_case("scan")]
 fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
-    let (initial, params, args) = if name == "reduce" {
+    let (initial, params, args) = if matches!(name, "reduce" | "scan") {
         ("0,", "(a,x)", "0,0")
     } else {
         ("", "x", "0")
@@ -104,6 +108,9 @@ fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
 #[test_case("emit(1) | reduce(emit(2),emit(3),emit(_+3))", Kind::Type, "reduce", vec![1,2,3,4]; "pipe left precedes invalid input and both later arguments")]
 #[test_case("map(emit(1),filter(emit(2),emit(3))); emit(4)", Kind::Type, "filter", vec![1,2,3]; "inner call rejects input first")]
 #[test_case("map(1,range(1000001))", Kind::Limit, "range", vec![]; "callback budget precedes input type check")]
+#[test_case("scan(emit(1),emit(2),emit(3))", Kind::Type,"scan",vec![1,2,3]; "scan input type after all arguments")]
+#[test_case("scan(null,int('bad'),emit(3))", Kind::Type,"int",vec![]; "scan seed fails before callback")]
+#[test_case("scan([1,2,3],0,(a,x)=>if(emit(@x)==2,int('bad'),@a))", Kind::Type,"int",vec![1,2]; "scan stops at first callback failure")]
 fn higher_order_call_stops_at_first_error(
     source: &str,
     kind: Kind,

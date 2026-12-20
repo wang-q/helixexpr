@@ -85,3 +85,58 @@ fn grouping_error_leaves_the_last_committed_state() {
         assert_eq!(s.get("__n"), Some(&Int(2)));
     }
 }
+
+#[test_case("scan(@xs,18,(a,x)=>@a/@x)"; "ordinary")]
+#[test_case("@xs.scan(18,(a,x)=>@a/@x)"; "method")]
+#[test_case("@xs | scan(18,(a,x)=>@a/@x)"; "implicit pipe")]
+#[test_case("@xs | scan(_,18,first([(a,x)=>@a/@x]))"; "explicit pipe and function value")]
+fn scan_keeps_each_new_accumulator(call: &str) {
+    check(
+        &format!("[3,2] as @xs; {call}"),
+        List(vec![Float(6.0), Float(3.0)]),
+    );
+}
+
+#[test_case("scan([],5,(a,x)=>int('bad'))", List(vec![]); "empty skips body and seed")]
+#[test_case("scan(null,5,1)", Null; "null evaluates seed but returns null")]
+#[test_case("scan([1,2,3],[],(a,x)=>concat(@a,[@x]))", List(vec![List(vec![Int(1)]),List(vec![Int(1),Int(2)]),List(vec![Int(1),Int(2),Int(3)])]); "array snapshots")]
+#[test_case("scan([2,3],null,(a,x)=>default(@a,1)*@x)", List(vec![Int(2),Int(6)]); "null seed")]
+#[test_case("scan([1,2,3],0,(a,x)=>null)", List(vec![Null;3]); "null results are retained")]
+#[test_case("last(scan([1e16,1,-1e16],0,(a,x)=>@a+@x))", Float(0.0); "ordinary addition")]
+#[test_case("sum([1e16,1,-1e16])", Float(1.0); "compensated sum")]
+#[test_case("map(scan([1,2],x=>@x,(a,x)=>v=>@a(@v)+@x),f=>@f(10))", List(vec![Int(11),Int(13)]); "functions capture previous step")]
+fn scan_values(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("scan([1,null],0,(a,x)=>@a+@x)", Eval, Type, "+"; "addition never skips null")]
+#[test_case("scan([],0,1)", Eval, Type, "scan"; "empty validates callback")]
+#[test_case("scan([],1,first([x=>@x]))", Eval, Arity, "scan"; "dynamic arity")]
+#[test_case("if(false,scan(null,0,x=>@x),1)", Check, Arity, "scan"; "known arity in skipped branch")]
+#[test_case("scan([1],(a,x)=>@x)", Check, Arity, "scan"; "missing seed")]
+#[test_case("scan([1,2,3],0,(a,x)=>fmt('%(:180000)',@x))", Eval, Limit, "scan"; "copies consume budget")]
+fn scan_errors(
+    source: &str,
+    stage: super::errors::Stage,
+    kind: helixexpr::Kind,
+    token: &str,
+) {
+    fails_on(source, stage, kind, token);
+}
+
+#[test]
+fn scan_and_reduce_agree_on_the_last_step() {
+    let source = "(a,x)=>@a*10+@x";
+    check(
+        &format!("({source}) as @f; last(scan([3,2,5],7,@f))==reduce([3,2,5],7,@f)"),
+        Bool(true),
+    );
+}
+
+#[test]
+fn ten_thousand_integer_prefixes_fit_the_work_budget() {
+    check(
+        "scan(range(10000),0,(a,x)=>@a+@x)",
+        List((0..10000).map(|i| Int(i * (i + 1) / 2)).collect()),
+    );
+}

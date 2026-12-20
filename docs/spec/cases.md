@@ -219,6 +219,12 @@
 | `group_by(null,x=>@x)` | 结果 | null | `null` |
 | `group_by([1],x=>null)` | 求值 | Type | `0..8` |
 | `group_by(["a"],(x,y)=>@x)` | 检查 | Arity | `0..8` |
+| `scan([10,20,30],0,(a,x)=>@a+@x)==[10,30,60]` | 结果 | bool | `true` |
+| `scan([],5,(a,x)=>int("bad"))==[]` | 结果 | bool | `true` |
+| `scan(null,5,1)` | 结果 | null | `null` |
+| `last(scan([1e16,1,-1e16],0,(a,x)=>@a+@x))` | 结果 | float | `0.0` |
+| `scan([1,null],0,(a,x)=>@a+@x)` | 求值 | Type | `25..26` |
+| `scan(null,5,x=>@x)` | 检查 | Arity | `0..4` |
 
 ## 08 错误
 

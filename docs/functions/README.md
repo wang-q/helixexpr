@@ -19,7 +19,7 @@
 
 ## 内置函数
 
-核心提供以下 87 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
+核心提供以下 88 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
 例如 `substr(s, start, length?)` 接受两个或三个参数，`zip(xs, ys, ...)` 至少需要两个。
 两张签名表和各项链接中的函数规则都是[语言规范](../spec/README.md#适用范围)的一部分。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
@@ -86,6 +86,7 @@
 | [`replace_nth(xs, index, value)`](collections.md#itemnth-和-replace_nth) | 数组 | 生成替换一项后的新数组 |
 | [`reverse(xs)`](collections.md#flatten-和-reverse) | 数组 | 翻转最外层顺序 |
 | [`round(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 舍入到最近整数，正好居中时远离零 |
+| [`scan(xs, initial, f)`](higher-order.md#scan) | 数组 | 从左向右保留每步的新累计值，结果不含初值 |
 | [`sha256(s)`](text.md#编码和摘要) | 文本 | SHA-256 摘要 |
 | [`sin(x)`](numbers.md#三角函数) | 浮点 | 正弦，输入弧度 |
 | [`sin_deg(x)`](numbers.md#三角函数) | 浮点 | 正弦，输入度数 |

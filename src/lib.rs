@@ -577,42 +577,48 @@ fn run(
             run(terms, body, slots, budget, host, depth + 1)
         }
         "map" | "filter" | "sort_by" | "partition" | "take_while" | "filter_index"
-        | "flat_map" | "group_by" | "reduce" => {
+        | "flat_map" | "group_by" | "reduce" | "scan" => {
             let input = arg(0)?;
-            let mut acc = if name == "reduce" { arg(1)? } else { Null };
+            let binary = matches!(name, "reduce" | "scan");
+            let mut acc = if binary { arg(1)? } else { Null };
+            // Only arrays need a callable value. A direct lambda has
+            // no work here, but other arguments can bind, print or fail.
+            let last = args.len() - 1;
+            let dynamic = if matches!(terms[args[last]].node, Node::Lambda(..)) {
+                None
+            } else {
+                Some(arg(last)?)
+            };
             let List(items) = input else {
-                // Only arrays need a callable value. A direct lambda has
-                // no work here, but other arguments can bind, print or fail.
-                let last = args.len() - 1;
-                if !matches!(terms[args[last]].node, Node::Lambda(..)) {
-                    arg(last)?;
-                }
                 return match input {
-                    Null => Ok(acc),
+                    Null if name == "reduce" => Ok(acc),
+                    Null => Ok(Null),
                     _ => Err(t.error(Kind::Type)),
                 };
             };
-            if name == "reduce" {
-                let Node::Lambda(slot, _, body) = terms[args[2]].node else {
-                    let f = callback(2, arg(2)?)?;
-                    for item in items {
-                        acc = f.invoke(vec![acc, item], budget, host, depth)?;
-                    }
-                    return Ok(acc);
-                };
-                for item in items {
-                    slots[slot] = Cow::Owned(acc);
-                    slots[slot + 1] = Cow::Owned(item);
-                    acc = run(terms, body, slots, budget, host, depth + 1)?;
-                }
-                return Ok(acc);
-            }
-            let dynamic = if matches!(terms[args[1]].node, Node::Lambda(..)) {
-                None
-            } else {
-                Some(callback(1, arg(1)?)?)
-            };
+            let dynamic = dynamic
+                .map(|f| callback(if binary { 2 } else { 1 }, f))
+                .transpose()?;
             let mut out = Vec::new();
+            if binary {
+                for item in items {
+                    acc = if let Some(f) = &dynamic {
+                        f.invoke(vec![acc, item], budget, host, depth)?
+                    } else {
+                        let Node::Lambda(slot, _, body) = terms[args[2]].node else {
+                            unreachable!()
+                        };
+                        slots[slot] = Cow::Owned(acc);
+                        slots[slot + 1] = Cow::Owned(item);
+                        run(terms, body, slots, budget, host, depth + 1)?
+                    };
+                    if name == "scan" {
+                        charge(&acc, 0, budget).map_err(|k| t.error(k))?;
+                        out.push(acc.clone());
+                    }
+                }
+                return Ok(if name == "scan" { List(out) } else { acc });
+            }
             let mut keyed: Vec<(Value, Value)> = Vec::new();
             let mut rejected = Vec::new();
             let mut groups = value::Groups::default();

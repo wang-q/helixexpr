@@ -123,15 +123,21 @@ total
 
 ## 查看每一步的结果
 
-手里已经有整个数组，想一次看到所有中间结果时，可以分别对长度为 1、2、3 的前缀求和，得到 `[10,30,60]`。这种写法会重复计算较短的前缀。[试算](https://wang-q.github.io/helixexpr/#total)
+手里已经有整数数组时，用 [`scan`](../functions/higher-order.md#scan) 从 0 开始，每次加一项，依次得到 10、30、60。初值 0 不出现在结果中。[试算](https://wang-q.github.io/helixexpr/#total)
 
 ```helixexpr
-[10,20,30] as @xs;
-map(range(1,len(@xs)+1), n => sum(slice(@xs,0,@n)))
+scan([10,20,30], 0, (a,x) => @a + @x)
 ```
 
 对照 [`reduce`](../functions/higher-order.md#reduce)，它只返回最后一个累计值。
-如果原始数据是一长串记录，让 hxe 逐行[保存一个总数](../spec/rows.md#跨行变量)，就不需要反复从头求和。
+读文件时，让 hxe 逐行[保存一个总数](../spec/rows.md#跨行变量)，就不需要把整个文件装进数组。
+
+如果各段都要跳过 `null` 或使用 [sum 的浮点补偿](../functions/numbers.md#sum-和-mean)，仍可逐段取出前缀求和，代价是前面的项会被反复处理。
+
+```console
+$ hxe -E '[10,null,30] as @xs; map(range(1,len(@xs)+1),n=>sum(slice(@xs,0,@n))) | str()'
+[10,10,40]
+```
 
 ## 计算相邻两行的差
 
