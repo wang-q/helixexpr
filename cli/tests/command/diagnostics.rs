@@ -76,12 +76,10 @@ fn field_inference_diagnostic_keeps_the_referencing_span() {
 
 #[test_case(r#"fmt("%(",1)"#; "unclosed template")]
 #[test_case(r#"fmt("a%z",1)"#; "invalid delimiter")]
-fn template_diagnostic_stays_at_runtime(source: &str) {
-    for flag in ["-c", "--inspect"] {
-        let checked = run(&[flag, "-E", source]);
-        assert!(checked.status.success());
-        assert!(checked.stdout.is_empty() && checked.stderr.is_empty());
-    }
+fn check_and_short_circuit_unchanged_by_template_inspection(source: &str) {
+    let checked = run(&["-c", "-E", source]);
+    assert!(checked.status.success());
+    assert!(checked.stdout.is_empty() && checked.stderr.is_empty());
     let skipped = run(&["-E", &format!("if(true,1,{source})")]);
     assert!(skipped.status.success() && skipped.stderr.is_empty());
     assert_eq!(skipped.stdout, b"1\n");

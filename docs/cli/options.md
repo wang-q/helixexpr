@@ -19,7 +19,7 @@ hxe [选项] 脚本文件 [数据源…]
 | --- | --- | --- |
 | 选择脚本 | `-E`、`--expr`，`-F`、`--expr-file` | 前者接表达式，后者接 UTF-8 文件的路径。见[脚本路径](#源码和路径) |
 | 检查源码 | `-c`、`--check` | [检查语法和静态调用](#位置脚本与静态检查)，通过时不输出内容 |
-| 查看引用 | `--inspect` | [列出引用和正则提示](#查看引用和检查列名)，加 `-n` 还会核对列名和列号 |
+| 查看引用 | `--inspect` | [列出引用、正则和格式模板提示](#查看引用和检查列名)，加 `-n` 还会核对列名和列号 |
 | 内联输入 | `-r`、`--row`，`-n`、`--colnames` | 每个 `-r` 给一行，`-n` 给列名，两者都用逗号分隔。内联行[优先于文件](input.md#选择数据源) |
 | 保留编号等文本 | `--text-column` | 每次指定一个 [`@列名` 或 `@列号`](input.md#指定文本列)，可重复。空字段仍为 `null` |
 | 读取列名 | `-H`、`--header`，`--header-hash1` | [用第一行作列名，或先跳过开头的空行和连续注释](input.md#表头和分隔符) |
@@ -90,13 +90,15 @@ $ hxe --inspect -n id -E 'fmt("%(@first)",@last)'
 hxe: UnknownName at bytes 16..21
 ```
 
-报告末尾还会提示[内置正则函数](../functions/regex.md)中无法编译的字面量模式，指向模式本身。动态模式等到执行时检查。提示随报告写到标准输出，退出码仍为 0。既无引用也无提示时标准输出为空。
+报告末尾按源码顺序提示[内置正则函数](../functions/regex.md)中无法编译的字面量模式，以及内置 `fmt` 的[字面量模板](../functions/fmt.md#格式模板)中第一个可静态发现的问题。两种提示都指向字面量，也会检查未选分支。动态模式和动态模板留到执行时检查。提示随报告写到标准输出，退出码仍为 0。既无引用也无提示时标准输出为空。
 
 ```console
 $ hxe --inspect -E 'if(true,1,regex_match("x","["))'
 warning regex literal: Domain at bytes 26..29
 $ hxe -E 'if(true,1,regex_match("x","["))'
 1
+$ hxe --inspect -E 'fmt("%(",1)'
+warning fmt literal: Syntax at bytes 4..8 (Missing ')' to close the fmt placeholder at template byte 0)
 ```
 
 `--inspect` 只接受脚本来源和可选的 `-n/--colnames`。与 `-c`、数据源、读写选项、输出模式、帮助或版本同用时返回 2。

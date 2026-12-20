@@ -49,7 +49,7 @@ pub use diagnostic::{
     LimitReason, NumericError, NumericTarget,
 };
 pub use function::{Closure, Function};
-pub use inspect::{Reference, ReferenceKind};
+pub use inspect::{FormatWarning, Reference, ReferenceKind};
 pub use parser::{
     ParseCache, builtin_arity, parse, parse_with_functions, parse_with_registry,
 };

@@ -60,7 +60,7 @@ fn main() {
 `Name` 保留名字，由绑定方式决定来源。上例中 `bind` 可将两种写法绑定到同一个输入，`Session` 将前者解释为会话变量，后者解释为物理列。
 要定位首次错误，请实际绑定。绑定顺序可能与展示顺序不同。绑定后可用 [input_indices](rows.md#保留字段类型和附加输入) 查看去重后的位置。
 
-`Expression::regex_warnings()` 单独尝试编译内置正则调用的字面量模式，按源码顺序返回提示。它跳过动态模式和同名宿主函数，无需求值，也不改变执行期的错误。两种查询在 [hxe 检查报告](../cli/options.md#查看引用和检查列名)中都有示例。
+`Expression::regex_warnings()` 尝试编译内置正则调用的字面量模式。`Expression::format_warnings()` 检查内置 `fmt` 的字面量模板，每个调用最多返回一个 `FormatWarning`。其中 `error.span` 是带定界符的字面量在源码中的字节范围，`template_offset` 是解码后的模板中出问题的 `%` 的字节位置，`problem` 提供具体原因。两种查询各自按源码顺序返回提示，跳过动态值和同名宿主函数，无需求值。参见 [hxe 检查报告](../cli/options.md#查看引用和检查列名)。
 
 ## 定位输入错误
 

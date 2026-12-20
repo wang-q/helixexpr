@@ -140,8 +140,19 @@ fn inspect(expr: &Expression<'_>, names: Option<&str>) -> Result<(), String> {
         writeln!(out, "{label} {spelling} at bytes {:?}", r.span)
             .map_err(|e| e.to_string())?;
     }
-    for warning in expr.regex_warnings() {
-        writeln!(out, "warning regex literal: {}", diagnostic(warning))
+    let mut warnings = expr
+        .regex_warnings()
+        .into_iter()
+        .map(|w| (w.span.start, "regex", diagnostic(w)))
+        .chain(
+            expr.format_warnings()
+                .into_iter()
+                .map(|w| (w.error.span.start, "fmt", diagnostic::format_warning(w))),
+        )
+        .collect::<Vec<_>>();
+    warnings.sort_by_key(|w| w.0);
+    for (_, label, message) in warnings {
+        writeln!(out, "warning {label} literal: {message}")
             .map_err(|e| e.to_string())?;
     }
     out.flush().map_err(|e| e.to_string())
@@ -192,7 +203,7 @@ See --help-headers and --help-expr."#)
  .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","headers","delimiter","dest","output-mode"]).help("Check syntax and static calls without binding inputs or running"))
  .arg(Arg::new("inspect").long("inspect").action(ArgAction::SetTrue)
     .conflicts_with_all(["check","brief","help","version","row","headers","delimiter","text-column","dest","line-buffered","output-mode"])
-    .help("List references and regex warnings without running. Use -n to check the layout"))
+    .help("List references and warnings for literal regex patterns and fmt templates without running. Use -n to check the layout"))
  .arg(Arg::new("files").num_args(0..).help("Script when -E/-F is absent, then data files (.gz supported) or stdin"))
  .group(ArgGroup::new("headers").args(["header","hash1","hash","lines"]).multiple(false))
  .arg(Arg::new("hash").long("header-hash").action(ArgAction::SetTrue).help("Keep leading # comments as metadata, skipping empty lines"))

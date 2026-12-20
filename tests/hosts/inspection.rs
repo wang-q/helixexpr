@@ -1,6 +1,8 @@
 use helixexpr::{
-    Error, Kind, ReferenceKind::*, Session, Value, parse, parse_with_registry, standard,
+    Error, FormatError, FormatWarning, Kind, ReferenceKind::*, Session, Value, parse,
+    parse_with_registry, standard,
 };
+use test_case::test_case;
 
 #[test]
 fn external_references_preserve_spelling_and_lookup_mode() {
@@ -131,4 +133,99 @@ fn inspect_only_builtin_calls_with_literal_patterns() {
     let refs = expr.references();
     assert_eq!(refs[0].kind, HostCall("regex_match"));
     assert_eq!(refs[1].kind, Name("pattern"));
+}
+
+#[test_case(r#"fmt(("%("),1)"#, 5..9; "grouped template")]
+#[test_case(r#""%(".fmt(1)"#, 0..4; "method")]
+#[test_case(r#""%(" | fmt(1)"#, 0..4; "implicit pipe")]
+#[test_case(r#"1 | fmt("%(",_)"#, 8..12; "explicit pipe with literal template")]
+fn format_warnings_follow_the_resolved_template_argument(
+    source: &str,
+    span: std::ops::Range<usize>,
+) {
+    let expr = parse(source).unwrap();
+    let warnings = expr.format_warnings();
+    let [warning] = warnings.as_slice() else {
+        panic!("Expected one warning, got {warnings:?}");
+    };
+    assert_eq!(
+        warning.error,
+        Error {
+            kind: Kind::Syntax,
+            span
+        }
+    );
+    assert_eq!(warning.problem, FormatError::MissingClose(')'));
+    assert_eq!(warning.template_offset, 0);
+    assert_eq!(&source[warning.error.span.clone()], r#""%(""#);
+}
+
+#[test]
+fn format_warnings_exclude_captures_from_the_positional_argument_count() {
+    let source = r#"fmt("中\n%%:%(@x) %()",1); fmt("%(@x) %()")"#;
+    let expr = parse(source).unwrap();
+    let warnings = expr.format_warnings();
+    let [warning] = warnings.as_slice() else {
+        panic!("Expected one warning, got {warnings:?}");
+    };
+    assert_eq!(warning.error.kind, Kind::Arity);
+    assert_eq!(&source[warning.error.span.clone()], r#""%(@x) %()""#);
+    assert_eq!(warning.problem, FormatError::MissingArgument(1));
+    assert_eq!(warning.template_offset, 6);
+}
+
+#[test_case(r#""%(" | fmt(_,1)"#; "pipe placeholder supplies a dynamic template")]
+#[test_case(r#"fmt(concat("%(",""),1)"#; "computed template")]
+#[test_case(r#"fmt(@template,1)"#; "template from input")]
+#[test_case(r#"fmt("%%z %{2} %() %[@x] %[:中^4.2]",1,2)"#; "escaped percent and all delimiters")]
+#[test_case(r#"fmt("%(:x)","text")"#; "argument type is a runtime concern")]
+#[test_case(r#"fmt("%(:999999999999999999999999999999)",1)"#; "width is a runtime concern")]
+fn format_inspection_does_not_infer_values_or_check_runtime_limits(source: &str) {
+    assert!(parse(source).unwrap().format_warnings().is_empty());
+}
+
+#[test]
+fn format_inspection_skips_overridden_calls() {
+    let expr =
+        parse_with_registry(r#"fmt("%(",1)"#, |name| (name == "fmt").then_some(2..=2))
+            .unwrap();
+    assert!(expr.format_warnings().is_empty());
+    assert_eq!(expr.references()[0].kind, HostCall("fmt"));
+}
+
+#[test]
+fn format_warning_does_not_change_first_runtime_error_or_call_order() {
+    let expr = parse_with_registry(r#"fmt("%(",print(7),int("bad"))"#, standard::arity)
+        .unwrap();
+    let warnings = expr.format_warnings();
+    let [FormatWarning { error, .. }] = warnings.as_slice() else {
+        panic!("Expected one warning, got {warnings:?}");
+    };
+    assert_eq!(
+        error,
+        &Error {
+            kind: Kind::Syntax,
+            span: 4..8
+        }
+    );
+    let program = expr.bind(&[]).unwrap();
+    for program in [&program, &program.optimized()] {
+        let mut events = Vec::new();
+        let error = program.eval_with(&[], &mut |name, args| {
+            assert_eq!(name, "print");
+            let [Value::Int(n)] = args else {
+                panic!("Unexpected arguments {args:?}")
+            };
+            events.push(*n);
+            Ok(Value::Int(*n))
+        });
+        assert_eq!(events, [7]);
+        assert_eq!(
+            error,
+            Err(Error {
+                kind: Kind::Type,
+                span: 18..21
+            })
+        );
+    }
 }

@@ -368,6 +368,29 @@ pub(super) fn placeholder<'a>(
     Ok(Some(key))
 }
 
+// Explicit positions do not advance the counter for sequential fields.
+pub(super) fn format_index(
+    key: &str,
+    next: &mut usize,
+    count: usize,
+) -> Result<usize, (Kind, FormatError)> {
+    let position = if key.is_empty() {
+        *next += 1;
+        *next
+    } else {
+        if !key.bytes().all(|b| b.is_ascii_digit()) {
+            return Err((Kind::Syntax, FormatError::InvalidPosition));
+        }
+        key.parse::<usize>()
+            .map_err(|_| (Kind::Bounds, FormatError::InvalidPosition))?
+    };
+    match position {
+        0 => Err((Kind::Bounds, FormatError::InvalidPosition)),
+        p if p > count => Err((Kind::Arity, FormatError::MissingArgument(p))),
+        p => Ok(p - 1),
+    }
+}
+
 fn append(out: &mut String, text: &str, budget: &mut EvalState) -> Result<(), Kind> {
     budget.spend(text.len())?;
     out.push_str(text);
@@ -422,29 +445,9 @@ pub(super) fn format_args(
                 .next()
                 .ok_or_else(|| fail(budget, Kind::Syntax, FormatError::MissingCapture))?
         } else {
-            let index = if key.is_empty() {
-                next += 1;
-                next - 1
-            } else {
-                if !key.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err(fail(
-                        budget,
-                        Kind::Syntax,
-                        FormatError::InvalidPosition,
-                    ));
-                }
-                key.parse::<usize>()
-                    .map_err(|_| {
-                        fail(budget, Kind::Bounds, FormatError::InvalidPosition)
-                    })?
-                    .checked_sub(1)
-                    .ok_or_else(|| {
-                        fail(budget, Kind::Bounds, FormatError::InvalidPosition)
-                    })?
-            };
-            values.get(index).ok_or_else(|| {
-                fail(budget, Kind::Arity, FormatError::MissingArgument(index + 1))
-            })?
+            let index = format_index(key, &mut next, values.len())
+                .map_err(|(kind, problem)| fail(budget, kind, problem))?;
+            &values[index]
         };
         let rendered = if let Some(spec) = spec {
             super::format::field(arg, spec, offset, budget)?.into()

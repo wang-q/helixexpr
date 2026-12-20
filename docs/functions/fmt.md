@@ -96,6 +96,8 @@ $ hxe -E 'fmt("中%z",1)'
 hxe: Syntax at bytes 0..3 (Expected '(', '[', '{', or '%' after '%' at template byte 3)
 ```
 
+[用 `hxe --inspect`](../cli/options.md#查看引用和检查列名)可以在运行前检查内置 `fmt` 的字面量模板，包括占位符定界、位置参数和格式说明符。提示中的 `bytes` 指向源码中带定界符的模板字面量，`template byte` 指向解码后的模板中出问题的 `%`。参数类型和求值额度仍在执行时检查。
+
 下列产生式沿用[词法](../spec/syntax.md#源码与分词)中的 `Digits` 和 `NamedRef`。模板内不跳过空白。
 
 ```ebnf

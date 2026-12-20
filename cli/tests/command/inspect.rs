@@ -46,6 +46,7 @@ column @\"__index\" at bytes 24..34
 
 #[test_case(&["--inspect","-n","id,price,qty","-E",REPORT],"UnknownName at bytes 75..80"; "unselected branch")]
 #[test_case(&["--inspect","-n","id","-E",r#"fmt("%(@first)",@last)"#],"UnknownName at bytes 16..21"; "explicit arguments before format captures")]
+#[test_case(&["--inspect","-n","id","-E",r#"fmt("%(",@unknown)"#],"UnknownName at bytes 9..17"; "binding error before format warning")]
 #[test_case(&["--inspect","-n","id","-E","1 as @__index"],"Duplicate at bytes 5..13"; "reserved name")]
 #[test_case(&["--inspect","-n","id","-E","@2"],"Bounds at bytes 0..2"; "declared width")]
 #[test_case(&["--inspect","-n","price,qty","-E","@price * @count"],"UnknownName at bytes 9..15"; "explicit header")]
@@ -88,6 +89,56 @@ fn warns_without_evaluating_or_rejecting_a_script() {
     assert_eq!(checked.status.code(), Some(0));
     assert!(checked.stdout.is_empty() && checked.stderr.is_empty());
     assert_eq!(run(&["-E", source]).stdout, b"1\n");
+}
+
+#[test_case(r#"fmt("%(",1)"#, "Syntax at bytes 4..8 (Missing ')' to close the fmt placeholder at template byte 0)"; "unclosed placeholder")]
+#[test_case(r#"fmt("中\n%[",1)"#, "Syntax at bytes 4..13 (Missing ']' to close the fmt placeholder at template byte 4)"; "decoded UTF-8 offset")]
+#[test_case(r#"fmt("%(0)",1)"#, "Bounds at bytes 4..10 (Invalid fmt argument position at template byte 0)"; "invalid position")]
+#[test_case(r#"fmt("%(2)",1)"#, "Arity at bytes 4..10 (Missing fmt argument 2 at template byte 0)"; "missing argument")]
+#[test_case(r#"fmt("%(:.)",1)"#, "Syntax at bytes 4..11 (Expected digits after '.' in the fmt specifier at template byte 0)"; "missing precision")]
+#[test_case(r#"fmt("%(:zz)",1)"#, "Syntax at bytes 4..12 (Unexpected characters in the fmt specifier at template byte 0)"; "trailing characters")]
+#[test_case(r#"fmt("%(:z)",1)"#, "Syntax at bytes 4..11 (Unknown fmt type code at template byte 0)"; "unknown type code")]
+#[test_case(r#"fmt("中\t%%:%{2}%(",1)"#, "Arity at bytes 4..20 (Missing fmt argument 2 at template byte 7)"; "first static problem after an escaped percent")]
+fn reports_literal_format_problems(source: &str, message: &str) {
+    let out = run(&["--inspect", "-E", source]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(
+        out.stdout,
+        format!("warning fmt literal: {message}\n").as_bytes()
+    );
+}
+
+#[test]
+fn warns_in_unselected_branch_without_calling_its_arguments() {
+    let source = r#"if(true,1,fmt("%(",print(9)))"#;
+    let out = run(&["--inspect", "-E", source]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(
+        out.stdout,
+        b"host print at bytes 19..24\nwarning fmt literal: Syntax at bytes 14..18 (Missing ')' to close the fmt placeholder at template byte 0)\n"
+    );
+    let evaluated = run(&["-E", source]);
+    assert_eq!(evaluated.status.code(), Some(0), "{evaluated:?}");
+    assert!(evaluated.stderr.is_empty());
+    assert_eq!(evaluated.stdout, b"1\n");
+}
+
+#[test]
+fn lists_format_and_regex_warnings_in_source_order() {
+    let source = r#"[fmt("%("),regex_match("","["),fmt("中%z")]"#;
+    let out = run(&["--inspect", "-E", source]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(
+        out.stdout,
+        concat!(
+            "warning fmt literal: Syntax at bytes 5..9 (Missing ')' to close the fmt placeholder at template byte 0)\n",
+            "warning regex literal: Domain at bytes 26..29\n",
+            "warning fmt literal: Syntax at bytes 35..42 (Expected '(', '[', '{', or '%' after '%' at template byte 3)\n",
+        ).as_bytes(),
+    );
 }
 
 #[test]

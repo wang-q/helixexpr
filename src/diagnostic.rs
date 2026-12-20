@@ -37,7 +37,7 @@ pub enum NumericError {
     OutOfRange,
 }
 
-/// A problem encountered while applying a format template.
+/// A problem in a format template or its arguments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FormatError {
@@ -50,6 +50,8 @@ pub enum FormatError {
     MissingCapture,
     MissingPrecision,
     TrailingSpecifier,
+    /// Inspection found a type code that no argument type accepts.
+    UnknownTypeCode,
     UnsupportedSpecifier(&'static str),
     ArgumentType(&'static str),
 }

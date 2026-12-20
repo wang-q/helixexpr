@@ -1,6 +1,6 @@
 use helixexpr::{
-    Error, EvaluationError, EvaluationReason, FormatError, Kind, LimitReason,
-    NumericError, NumericTarget,
+    Error, EvaluationError, EvaluationReason, FormatError, FormatWarning, Kind,
+    LimitReason, NumericError, NumericTarget,
 };
 use std::fmt::Write;
 
@@ -12,9 +12,23 @@ pub(super) fn plain(error: Error) -> String {
 }
 
 pub(super) fn evaluation(report: EvaluationError) -> String {
-    let kind = report.error.kind;
-    let mut message = plain(report.error);
-    if let Some(reason) = report.reason.and_then(|reason| explain(kind, reason)) {
+    describe(report.error, report.reason)
+}
+
+pub(super) fn format_warning(warning: FormatWarning) -> String {
+    describe(
+        warning.error,
+        Some(EvaluationReason::Format {
+            problem: warning.problem,
+            template_offset: Some(warning.template_offset),
+        }),
+    )
+}
+
+fn describe(error: Error, reason: Option<EvaluationReason>) -> String {
+    let kind = error.kind;
+    let mut message = plain(error);
+    if let Some(reason) = reason.and_then(|reason| explain(kind, reason)) {
         write!(message, " ({reason})").unwrap();
     }
     message
@@ -50,6 +64,7 @@ fn explain(kind: Kind, reason: EvaluationReason) -> Option<String> {
                 FormatError::TrailingSpecifier => {
                     "Unexpected characters in the fmt specifier".into()
                 }
+                FormatError::UnknownTypeCode => "Unknown fmt type code".into(),
                 FormatError::UnsupportedSpecifier(actual) => {
                     format!("Unsupported fmt specifier for {actual}")
                 }
