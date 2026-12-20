@@ -803,11 +803,15 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("truncate('hello world',8,'>>')", "hello >>"),
         ("truncate('hi',10)", "hi"),
         ("truncate('hello world',8.0)", "hello..."),
-        ("truncate('hello world',8.7)", "hello..."),
-        ("take('hello',2.5)", "he"),
-        ("take('hello',-1)", "hell"),
-        ("drop('hello',2.5)", "llo"),
-        ("drop('hello',-1)", "o"),
+    ] {
+        check(source, Ok(Text(out.into())));
+    }
+    check("truncate('hello world',8.7)", Err(Domain));
+    check("take('hello',2.5)", Err(Domain));
+    check("take('hello',-1)", Ok(Text("hell".into())));
+    check("drop('hello',2.5)", Err(Domain));
+    check("drop('hello',-1)", Ok(Text("o".into())));
+    for (source, out) in [
         ("concat(1,2,3)", "123"),
         ("concat('count: ',42)", "count: 42"),
     ] {
@@ -891,7 +895,11 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("unique([1,1,1])", vec![1]),
         ("unique([1,2,3])", vec![1, 2, 3]),
         ("slice([1,2,3],2,1)", vec![]),
-        ("slice([1,2,3,4],1.2,3.7)", vec![2, 3]),
+    ] {
+        check(source, Ok(ints(&expected)));
+    }
+    check("slice([1,2,3,4],1.2,3.7)", Err(Domain));
+    for (source, expected) in [
         ("range(10,0,-1)", vec![10, 9, 8, 7, 6, 5, 4, 3, 2, 1]),
         ("concat([1,2],[3,4])", vec![1, 2, 3, 4]),
         ("concat([1],[2],[3])", vec![1, 2, 3]),
@@ -917,8 +925,8 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         Ok(List(vec![ints(&[99, 100]), ints(&[3, 4])])),
     );
     check("replace_nth([1,2,3],5,99)", Err(Bounds));
-    check("nth([10,20,30],1.4)", Ok(Int(20)));
-    check("nth([10,20,30],1.7)", Ok(Int(20)));
+    check("nth([10,20,30],1.4)", Err(Domain));
+    check("nth([10,20,30],1.7)", Err(Domain));
     for source in ["grouped([1,2,3,4],2)", "grouped([1,2,3,4],2.0)"] {
         check(source, Ok(List(vec![ints(&[1, 2]), ints(&[3, 4])])));
     }
@@ -983,10 +991,14 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("take_while([],x=>true)", vec![]),
         ("take_while([1,2,3],x=>true)", vec![1, 2, 3]),
         ("take_while([1,2,5,2],x=>@x<3)", vec![1, 2]),
-        ("take([1,2,3],2.5)", vec![1, 2]),
-        ("take([1,2,3],-1)", vec![1, 2]),
-        ("drop([1,2,3,4],2.5)", vec![3, 4]),
-        ("drop([1,2,3],-1)", vec![3]),
+    ] {
+        check(source, Ok(ints(&expected)));
+    }
+    check("take([1,2,3],2.5)", Err(Domain));
+    check("take([1,2,3],-1)", Ok(ints(&[1, 2])));
+    check("drop([1,2,3,4],2.5)", Err(Domain));
+    check("drop([1,2,3],-1)", Ok(ints(&[3])));
+    for (source, expected) in [
         ("flatten([[1,2],[3,4]])", vec![1, 2, 3, 4]),
         ("flatten([[1,2],3,[4,5]])", vec![1, 2, 3, 4, 5]),
         ("flatten([])", vec![]),

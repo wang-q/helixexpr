@@ -47,6 +47,17 @@ fn row_diagnostic_keeps_prior_output_and_omits_field_contents() {
 }
 
 #[test]
+fn decimal_index_from_tsv_stops_on_the_fractional_row() {
+    let out = piped(
+        &["--line-buffered", "-E", "'中'; nth([10,20,30],@1)"],
+        b"1.0\n1.7\n2\n",
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"20\n");
+    assert_eq!(out.stderr, b"hxe: stdin:2: Domain at bytes 7..10\n");
+}
+
+#[test]
 fn dynamic_format_diagnostic_does_not_quote_the_template() {
     let out = piped(
         &["-E", "'中'; fmt(@1,42)"],

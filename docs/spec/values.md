@@ -108,7 +108,7 @@ $ hxe -E 'split("001,5,12.50",",") as @fields; [first(@fields),int(item(@fields,
   `float(".5")` 产生 0.5，单独把 `.5` 写在源码中则不符合数字词法。
 
 要让数字文本参与[算术](operators.md#算术)，先做转换。`"2"+1` 报 `Type`，`int("2")+1` 得到整数 3。
-[取整函数](../functions/numbers.md#absceilfloorround-和-sqrt)和[下标与数量](../functions/sequences.md#位置与数量)对小数和非有限数有各自的规则。
+[下标与数量](../functions/sequences.md#位置与数量)只接受有限的整数值。有小数部分时可以先调用[取整函数](../functions/numbers.md#absceilfloorround-和-sqrt)。
 
 ```console
 $ hxe -E '[int("-3.8"),float("1.25"),type(1+2.5)]'

@@ -246,9 +246,8 @@ fn test_truncate_with_float() {
         call(
             "truncate",
             &[Value::Text("hello world".to_string()), Value::Float(8.7)]
-        )
-        .unwrap(),
-        Value::Text("hello...".to_string())
+        ),
+        Err(Kind::Domain)
     );
 }
 
@@ -321,9 +320,8 @@ fn test_take_string_with_float() {
         call(
             "take",
             &[Value::Text("hello".to_string()), Value::Float(2.5)]
-        )
-        .unwrap(),
-        Value::Text("he".to_string())
+        ),
+        Err(Kind::Domain)
     );
 }
 
@@ -353,9 +351,8 @@ fn test_drop_string_with_float() {
         call(
             "drop",
             &[Value::Text("hello".to_string()), Value::Float(2.5)]
-        )
-        .unwrap(),
-        Value::Text("llo".to_string())
+        ),
+        Err(Kind::Domain)
     );
 }
 

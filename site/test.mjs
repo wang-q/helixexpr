@@ -89,8 +89,10 @@ assert.deepEqual(evaluate(wasm, "9007199254740993"), {type:"Int", value:"9007199
 assert.deepEqual(evaluate(wasm, "3 as @半径;\n@半径 % false"), {error:"Type", start:14, end:15});
 assert.equal(evaluate(wasm, "[1%0, 1.0%0, 0%0, 5%2, 5.0%2]").value, "[NaN, NaN, NaN, 1, 1.0]");
 assert.equal(evaluate(wasm, "[1/0,-1/0,sqrt(-1)]").value,"[Inf, -Inf, NaN]");
-assert.equal(evaluate(wasm, "[item([1,2],-1),nth([1,2],0.9),slice([1,2],-2,-1),replace_nth([1,2],-1,3)]").value, "[2, 1, [1], [1, 3]]");
-assert.equal(evaluate(wasm, "substr('a中😀b',-3.9,-1.9)").value, '"中😀"');
+assert.equal(evaluate(wasm, "[item([1,2],-1.0),nth([1,2],2/2),slice([1,2],-2,-1),replace_nth([1,2],-1,3)]").value, "[2, 2, [1], [1, 3]]");
+assert.deepEqual(evaluate(wasm, "'中'; nth([1,2],0.9)"), {error:"Domain", start:5, end:8});
+assert.deepEqual(evaluate(wasm, "substr('a中😀b',-3,-1.9)"), {error:"Domain", start:0, end:6});
+assert.equal(evaluate(wasm, "substr('a中😀b',-3.0,-1.0)").value, '"中😀"');
 assert.equal(evaluate(wasm, "substr('abc',-1)").value, '"c"');
 assert.deepEqual(evaluate(wasm, "[take(null,2),take(null,-1),drop(null,2),contains([null],null),contains('null','ul')]"), {
   type:"List", value:"[null, null, null, true, true]"

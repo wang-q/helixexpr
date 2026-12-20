@@ -271,7 +271,7 @@ pub(super) fn select_item<'a>(
         Null if !strict => None,
         _ => return Err(Kind::Type),
     };
-    let index = numeric_index(index)?;
+    let index = exact_index(index)?;
     let Some(items) = items else { return Ok(None) };
     match element_index(index, items.len()) {
         Ok(i) => Ok(Some(&items[i])),
@@ -552,19 +552,9 @@ fn extrema(values: Vec<Value>, preferred: Ordering) -> Result<Value, Kind> {
 }
 
 pub(super) fn exact_index(value: &Value) -> Result<i64, Kind> {
-    if let Float(n) = value
-        && n.is_finite()
-        && n.fract() != 0.0
-    {
-        return Err(Kind::Domain);
-    }
-    numeric_index(value)
-}
-
-fn numeric_index(value: &Value) -> Result<i64, Kind> {
     match value {
         Int(n) => Ok(*n),
-        Float(f) if !f.is_finite() => Err(Kind::Domain),
+        Float(f) if !f.is_finite() || f.fract() != 0.0 => Err(Kind::Domain),
         Float(_) => match convert("int", value).map_err(|(kind, _)| kind)? {
             Int(n) => Ok(n),
             _ => unreachable!(),
@@ -819,8 +809,8 @@ pub(super) fn apply(
         ("ends_with", [Text(s), Text(part)]) => return Ok(Bool(s.ends_with(part))),
         ("wordcount", [Text(s)]) => return Ok(Int(s.split_whitespace().count() as i64)),
         ("substr", [Text(s), start, rest @ ..]) => {
-            let start = numeric_index(start)?;
-            let len = rest.first().map(numeric_index).transpose()?;
+            let start = exact_index(start)?;
+            let len = rest.first().map(exact_index).transpose()?;
             // Resolve both endpoints before clipping a partially overlapping span.
             let size = if start < 0 || len.is_some_and(|n| n < 0) {
                 s.chars().count() as i64
@@ -843,7 +833,7 @@ pub(super) fn apply(
             ));
         }
         ("truncate", [Text(s), len, rest @ ..]) => {
-            let len = numeric_index(len)?;
+            let len = exact_index(len)?;
             let suffix = match rest {
                 [] => "...",
                 [Text(s)] => s.as_str(),
@@ -892,7 +882,7 @@ pub(super) fn apply(
                 .map(|item| item.cloned().unwrap_or(Null));
         }
         ("replace_nth", [input @ (List(_) | Null), index, new]) => {
-            let index = numeric_index(index)?;
+            let index = exact_index(index)?;
             let List(items) = input else { return Ok(Null) };
             let i = element_index(index, items.len())?;
             let mut out = items.clone();
@@ -900,7 +890,7 @@ pub(super) fn apply(
             return Ok(List(out));
         }
         ("grouped", [input @ (List(_) | Null), n]) => {
-            let n = numeric_index(n)?;
+            let n = exact_index(n)?;
             if n < 1 {
                 return Err(Kind::Domain);
             }
@@ -910,9 +900,9 @@ pub(super) fn apply(
             return Ok(List(chunks.map(|c| List(c.to_vec())).collect()));
         }
         ("take" | "drop", [v, n]) => {
-            let split = |size| numeric_index(n).map(|n| clamped_index(n, size));
+            let split = |size| exact_index(n).map(|n| clamped_index(n, size));
             return match v {
-                Null => numeric_index(n).map(|_| Null),
+                Null => exact_index(n).map(|_| Null),
                 List(items) => {
                     let (a, b) = items.split_at(split(items.len())?);
                     Ok(List(if name == "take" { a } else { b }.to_vec()))
@@ -966,8 +956,8 @@ pub(super) fn apply(
         ("first", [List(v)]) => return Ok(v.first().cloned().unwrap_or(Null)),
         ("last", [List(v)]) => return Ok(v.last().cloned().unwrap_or(Null)),
         ("slice", [input @ (List(_) | Null), start, rest @ ..]) => {
-            let start = numeric_index(start)?;
-            let end = rest.first().map(numeric_index).transpose()?;
+            let start = exact_index(start)?;
+            let end = rest.first().map(exact_index).transpose()?;
             let List(items) = input else { return Ok(Null) };
             let start = clamped_index(start, items.len());
             let end = end.map_or(items.len(), |i| clamped_index(i, items.len()));

@@ -66,8 +66,9 @@ hxe: Type at bytes 0..8
 ## 位置与数量
 
 位置从 0 开始。设 `n` 为数组元素数或文本的 Unicode 标量数，负位置 `i` 先换成 `n+i`。
-起点、终点、长度、[数组下标](collections.md#itemnth-和-replace_nth)和[组长](collections.md#grouped)只接受数值。
-小数向零截断，非有限数报 `Domain`，超出有符号 64 位整数范围报 `Overflow`，数字文本报 `Type`。
+起点、终点、切分点、长度、[数组下标](collections.md#itemnth-和-replace_nth)和[组长](collections.md#grouped)都要求整数值，例如 `1`、`1.0` 和 `2/2`。
+数值有小数部分或非有限时报 `Domain`，超出有符号 64 位整数范围报 `Overflow`，数字文本等非数值报 `Type`。
+需要取整时显式调用 [`int`、`floor`、`ceil` 或 `round`](numbers.md#absceilfloorround-和-sqrt)。
 
 把下面前两项的第三个参数从 3 改成 2，观察各自还剩几项。后两项从同一个位置切开文本。[试算](https://wang-q.github.io/helixexpr/#slice-or-length)
 
@@ -106,7 +107,7 @@ $ hxe -E '[substr("a中😀b",1,2),substr("abc",-4,2),substr("abcdef",1,-2)]'
 中😀	a	bcd
 ```
 
-起点和长度按[位置规则](#位置与数量)向零截断。例如 `substr("abc",1.9,1.9)` 得 `"b"`。
+起点和长度都按[位置规则](#位置与数量)检查。例如 `substr("abc",1.0,1.0)` 得 `"b"`，`substr("abc",1,1.9)` 报 `Domain`。
 
 - 省略长度时取到末尾。`substr("abcdef",-3)` 得 `"def"`。
 - 非负长度从换算后的起点开始算，最后才取与原文重合的区间。第二项的起点为 −1，终点为 1，与原文重合的只有第一个字符。
@@ -115,7 +116,7 @@ $ hxe -E '[substr("a中😀b",1,2),substr("abc",-4,2),substr("abcdef",1,-2)]'
 ### take 和 drop
 
 `take` 取切分点之前的部分，`drop` 取从切分点开始的部分。第二个参数给出切分点，[负位置](#位置与数量)从末尾倒数。
-切分点超出范围时移到最近的一端。首参为数组时返回数组，标量按文本截取。首参为 `null` 时返回 `null`，切分点仍须为有效数值。
+切分点超出序列范围时移到最近的一端。首参为数组时返回数组，标量按文本截取。首参为 `null` 时仍先检查切分点是否为有效的整数值，通过后返回 `null`。
 
 ```console
 $ hxe -E '[take("abcdef",-2),drop("abcdef",-2),take([1,2],8),drop([1,2],8)]'
@@ -126,7 +127,7 @@ $ hxe -E '[take(null,2),take(null,-1),drop(null,2),take("",2),drop("",2)] | str(
 
 ### truncate
 
-原文必须为文本，长度按[位置规则](#位置与数量)向零截断后为负时报 `Bounds`。
+原文必须为文本，长度须符合[位置规则](#位置与数量)，负整数长度报 `Bounds`。
 只有原文超长时才添加后缀，默认用 `...`，第三个参数可以指定其他文本。长度包含后缀，后缀放不下时只返回完整后缀，所以 `truncate("abc",2)` 仍得到三个点。
 
 ```console

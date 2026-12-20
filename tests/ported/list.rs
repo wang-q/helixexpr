@@ -387,10 +387,7 @@ fn test_reverse_single_element() {
 #[test]
 fn test_nth_with_float() {
     let list = Value::List(vec![Value::Int(10), Value::Int(20), Value::Int(30)]);
-    assert_eq!(
-        call("nth", &[list, Value::Float(1.7)]).unwrap(),
-        Value::Int(20)
-    );
+    assert_eq!(call("nth", &[list, Value::Float(1.7)]), Err(Kind::Domain));
 }
 
 #[test]
@@ -489,10 +486,9 @@ fn test_slice_with_float() {
         Value::Int(3),
         Value::Int(4),
     ]);
-    // Fractional endpoints truncate towards zero.
     assert_eq!(
-        call("slice", &[list, Value::Float(1.2), Value::Float(3.7)]).unwrap(),
-        Value::List(vec![Value::Int(2), Value::Int(3)])
+        call("slice", &[list, Value::Float(1.2), Value::Float(3.7)]),
+        Err(Kind::Domain)
     );
 }
 
@@ -554,12 +550,9 @@ fn test_is_empty_scalar_dispatch() {
 
 #[test]
 fn test_take_edge_cases() {
-    // Float
+    // Fractional cut point
     let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
-    assert_eq!(
-        call("take", &[list, Value::Float(2.5)]).unwrap(),
-        Value::List(vec![Value::Int(1), Value::Int(2)])
-    );
+    assert_eq!(call("take", &[list, Value::Float(2.5)]), Err(Kind::Domain));
 
     // Negative
     let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
@@ -582,10 +575,7 @@ fn test_drop_edge_cases() {
         Value::Int(3),
         Value::Int(4),
     ]);
-    assert_eq!(
-        call("drop", &[list, Value::Float(2.5)]).unwrap(),
-        Value::List(vec![Value::Int(3), Value::Int(4)])
-    );
+    assert_eq!(call("drop", &[list, Value::Float(2.5)]), Err(Kind::Domain));
 
     // Negative
     let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
@@ -964,11 +954,7 @@ fn test_grouped_non_numeric_error() {
 #[test]
 fn test_nth_with_float_index() {
     let list = Value::List(vec![Value::Int(10), Value::Int(20), Value::Int(30)]);
-    // 1.4 truncates to 1
-    assert_eq!(
-        call("nth", &[list, Value::Float(1.4)]).unwrap(),
-        Value::Int(20)
-    );
+    assert_eq!(call("nth", &[list, Value::Float(1.4)]), Err(Kind::Domain));
 }
 
 #[test]

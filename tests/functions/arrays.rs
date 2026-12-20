@@ -10,7 +10,7 @@ use crate::support::{both, check, values};
 #[test_case("slice([1,2],1,0)", vec![]; "slice inverted bounds")]
 #[test_case("slice([1],0,10)", vec![Int(1)]; "slice clamps end")]
 #[test_case("slice([1],-1)", vec![Int(1)]; "slice negative start")]
-#[test_case("slice([1],0.1)", vec![Int(1)]; "slice fractional start")]
+#[test_case("slice([1],-0.0)", vec![Int(1)]; "slice negative floating zero")]
 fn slices(source: &str, expected: Vec<Value>) {
     check(source, List(expected));
 }
@@ -164,26 +164,62 @@ fn invalid_format_arguments(source: &str, stage: Stage, kind: Kind) {
     fails_at(source, stage, kind, 0..3);
 }
 
-#[test]
-fn nth_truncates_a_fractional_index_and_propagates_null() {
-    let p = parse("nth(@xs,1.5)").unwrap().bind(&["xs"]).unwrap();
+#[test_case("item(@xs,@i)", 7..11; "item call")]
+#[test_case("@xs.nth(@i)", 11..14; "nth method")]
+#[test_case("@xs | nth(@i)", 13..16; "piped nth")]
+fn array_access_rejects_fractional_bound_indices(
+    expr: &str,
+    span: std::ops::Range<usize>,
+) {
+    let source = format!("'中'; {expr}");
+    let p = parse(&source).unwrap().bind(&["xs", "i"]).unwrap();
+    let xs = List(vec![Int(10), Int(20), Int(30)]);
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[List(vec![Int(1), Int(2), Int(3)])]), Ok(Int(2)));
-        assert_eq!(q.eval(&[Null]), Ok(Null));
+        assert_eq!(
+            q.eval(&[xs.clone(), Float(-0.9)]),
+            Err(Error {
+                kind: Domain,
+                span: span.clone(),
+            })
+        );
+        assert_eq!(q.eval(&[xs.clone(), Float(1.0)]), Ok(Int(20)));
     }
 }
 
+#[test_case("item(@xs,-1.9)", "item"; "item negative fraction")]
+#[test_case("nth(@xs,0.3/0.1)", "nth"; "nth division gives a noninteger float")]
+#[test_case("replace_nth(@xs,-2.8,0)", "replace_nth"; "replace nth negative fraction")]
+#[test_case("slice(@xs,-3.9)", "slice"; "slice fractional start")]
+#[test_case("slice(@xs,-3,-1.1)", "slice"; "slice fractional end")]
+#[test_case("take(@xs,0.5)", "take"; "take short fraction")]
+#[test_case("drop(@xs,-1.9)", "drop"; "drop negative fraction")]
+#[test_case("grouped(@xs,1.9)", "grouped"; "grouped fractional size")]
+fn array_positions_and_sizes_reject_fractions(expr: &str, token: &str) {
+    let xs = List(vec![Int(10), Int(20), Int(30)]);
+    check_array_sources(expr, "[10,20,30]", xs, |source| {
+        let start = source.find(token).unwrap();
+        Err(Error {
+            kind: Domain,
+            span: start..start + token.len(),
+        })
+    });
+}
+
 #[test_case("nth(@xs,null)", Type, "nth"; "nth null index")]
+#[test_case("nth(@xs,0.5)", Domain, "nth"; "nth fractional index")]
 #[test_case("@xs | nth('2')", Type, "nth"; "piped nth text index")]
 #[test_case("@xs.nth(NaN)", Domain, "nth"; "nth method nan index")]
 #[test_case("nth(@xs,9223372036854775808.0)", Overflow, "nth"; "nth index overflow")]
 #[test_case("replace_nth(@xs,'2',42)", Type, "replace_nth"; "replace nth text index")]
+#[test_case("replace_nth(@xs,1.1,42)", Domain, "replace_nth"; "replace nth fractional index")]
 #[test_case("slice(@xs,Inf)", Domain, "slice"; "slice infinite start")]
 #[test_case("slice(@xs,0,1e30)", Overflow, "slice"; "slice end overflow")]
 #[test_case("slice(@xs,'bad',1e30)", Type, "slice"; "slice invalid start before invalid end")]
+#[test_case("slice(@xs,0,1.9)", Domain, "slice"; "slice fractional end")]
+#[test_case("slice(@xs,-0.5,1e30)", Domain, "slice"; "slice fractional start before overflowing end")]
 #[test_case("grouped(@xs,'2')", Type, "grouped"; "grouped text size")]
 #[test_case("grouped(@xs,0)", Domain, "grouped"; "grouped zero size")]
-#[test_case("grouped(@xs,0.9)", Domain, "grouped"; "grouped size truncates to zero")]
+#[test_case("grouped(@xs,1.9)", Domain, "grouped"; "grouped fractional size")]
 #[test_case("@xs | join(_,1)", Type, "join"; "piped join numeric separator")]
 #[test_case("join(@xs,null)", Type, "join"; "join null separator")]
 fn validates_array_parameters_when_input_is_missing_or_empty(
@@ -205,30 +241,31 @@ fn validates_array_parameters_when_input_is_missing_or_empty(
 
 #[test_case("nth(@xs,2)"; "nth")]
 #[test_case("replace_nth(@xs,999,42)"; "replace nth without a length to check")]
-#[test_case("slice(@xs,1.9)"; "slice without end")]
+#[test_case("slice(@xs,1.0)"; "slice without end")]
 #[test_case("slice(@xs,-3,2)"; "slice with end")]
-#[test_case("grouped(@xs,1.9)"; "grouped")]
+#[test_case("grouped(@xs,1.0)"; "grouped")]
 #[test_case("join(@xs,',')"; "join")]
 fn propagates_missing_array_with_valid_parameters(expr: &str) {
     check_array_sources(expr, "null", Null, |_| Ok(Null));
 }
 
-#[test_case("item(@xs,-1.9)", Int(30); "item negative fraction")]
+#[test_case("item(@xs,-1.0)", Int(30); "item negative integer valued float")]
 #[test_case("nth(@xs,-3)", Int(10); "nth first from end")]
 #[test_case("nth(@xs,-4)", Null; "nth before start")]
-#[test_case("item(@xs,-0.9)", Int(10); "item negative fraction near zero")]
+#[test_case("item(@xs,int(-0.9))", Int(10); "item explicit truncation")]
+#[test_case("nth(@xs,2/2)", Int(20); "nth exact quotient")]
 #[test_case("nth(@xs,-9223372036854775808)", Null; "nth minimum index")]
 #[test_case(
-    "replace_nth(@xs,-2.8,0)",
+    "replace_nth(@xs,-2.0,0)",
     List(vec![Int(10), Int(0), Int(30)]);
-    "replace_nth negative fraction"
+    "replace nth negative integer valued float"
 )]
 #[test_case(
-    "slice(@xs,-3.9,-1.1)",
+    "slice(@xs,-3.0,-1.0)",
     List(vec![Int(10), Int(20)]);
-    "slice negative fractional endpoints"
+    "slice negative integer valued floats"
 )]
-#[test_case("slice(@xs,-999,1.99)", List(vec![Int(10)]); "slice clamps start")]
+#[test_case("slice(@xs,-999,1)", List(vec![Int(10)]); "slice clamps start")]
 #[test_case("slice(@xs,-1,-2)", List(vec![]); "slice inverted negative endpoints")]
 #[test_case("slice(@xs,0,-999)", List(vec![]); "slice end before start")]
 fn relative_indices_and_slice_endpoints(expr: &str, expected: Value) {
@@ -285,15 +322,15 @@ fn numeric_ordering_rejects_text() {
     fails_on("1 < '2'", Eval, Type, "<");
 }
 
-#[test_case("take('中😀文',-1.9)", Text("中😀".into()); "take negative fractional count")]
-#[test_case("drop('中😀文',-1.9)", Text("文".into()); "drop negative fractional count")]
+#[test_case("take('中😀文',-1.0)", Text("中😀".into()); "take negative integer valued float")]
+#[test_case("drop('中😀文',-1.0)", Text("文".into()); "drop negative integer valued float")]
 #[test_case("take([1,2],-5)", List(vec![]); "take before start")]
 #[test_case("drop([1,2],-5)", List(vec![Int(1), Int(2)]); "drop before start")]
-#[test_case("truncate('中文本',1.9,'')", Text("中".into()); "truncate fractional width")]
+#[test_case("truncate('中文本',1.0,'')", Text("中".into()); "truncate integer valued float")]
 #[test_case(
-    "grouped([1,2],1.9)",
+    "grouped([1,2],1.0)",
     List(vec![List(vec![Int(1)]), List(vec![Int(2)])]);
-    "grouped fractional size"
+    "grouped integer valued float"
 )]
 #[test_case("len(range(0,0.9,0.3))", Int(3); "range decimal step up")]
 #[test_case("len(range(0.9,0,-0.3))", Int(3); "range decimal step down")]
@@ -312,14 +349,12 @@ fn numeric_ordering_rejects_text() {
 #[test_case("max([null,2],1,[3.0])", Float(3.); "max multiple lists and scalar")]
 #[test_case("min([null])", Null; "min all null")]
 #[test_case("is_nan(max([null,NaN],5))", Bool(true); "max propagates nan")]
-#[test_case("item([1],0.1)", Int(1); "item fractional index")]
 #[test_case("len(range(0,3,0.4))", Int(8); "range fractional last step")]
-#[test_case("take('中文',0.5)", Text("".into()); "take less than one scalar")]
 fn sequence_boundaries(source: &str, expected: Value) {
     check(source, expected);
 }
 
-#[test_case("grouped([1],0.9)", Domain; "grouped size truncates to zero")]
+#[test_case("grouped([1],0.9)", Domain; "grouped fractional size below one")]
 #[test_case("grouped([],-1)", Domain; "grouped negative size on empty list")]
 #[test_case("truncate('abc',-1)", Bounds; "truncate negative width")]
 #[test_case("range(0,Inf)", Domain; "range infinite end")]
