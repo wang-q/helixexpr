@@ -22,12 +22,13 @@
 ```sh
 cargo test --locked -p helixexpr --test language bindings::
 cargo test --locked -p helixexpr --test functions sequences::
+cargo test --locked -p helixexpr --test functions range_missing_end
 cargo test --locked -p helixexpr --test hosts session_fields::
 cargo test --locked -p hxe --test command files::
 cargo test --locked -p hxe --test tva_cli cli_expr_headers::
 ```
 
-筛选条件没有命中时，Cargo 也会成功退出。核对输出中的测试数，或在命令末尾加 `-- --list` 查看完整名称。按来源复跑 TVA、Perl 和 JSONata 用例见[测试来源](test-sources.md)。
+上面的 `range_missing_end` 只检查 `range()` 缺少参数的情形。筛选条件没有命中时，Cargo 也会成功退出。核对输出中的测试数，或在命令末尾加 `-- --list` 查看完整名称。按来源复跑 TVA、Perl 和 JSONata 用例见[测试来源](test-sources.md)。
 
 ## 复核命令
 

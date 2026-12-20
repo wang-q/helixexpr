@@ -1,304 +1,293 @@
-use helixexpr::{Error, Kind::*, Value::*, parse};
+use helixexpr::{Error, Kind, Kind::*, Value, Value::*, parse};
+use test_case::test_case;
 
-use crate::support::{both, check};
+use crate::errors::{Stage, Stage::*, fails_at, fails_at_call, fails_on};
+use crate::support::{both, check, values};
 
-#[test]
-fn slices() {
-    for src in ["slice(1,2)", "item(1,2)", "slice(1.5,2)"] {
-        assert_eq!(both(src).unwrap_err().kind, Type);
-    }
-    for (src, expected) in [
-        ("slice([1,2,3],1,3)", vec![Int(2), Int(3)]),
-        ("[1,2,3] | slice(2)", vec![Int(3)]),
-        ("slice([1],2)", vec![]),
-        ("slice([1,2],1,0)", vec![]),
-        ("slice([1],0,10)", vec![Int(1)]),
-    ] {
-        assert_eq!(both(src), Ok(List(expected)));
-    }
-    assert_eq!(both("slice([1],-1)"), Ok(List(vec![Int(1)])));
-    assert_eq!(both("slice([1],0.1)"), Ok(List(vec![Int(1)])));
+#[test_case("slice([1,2,3],1,3)", vec![Int(2), Int(3)]; "slice half open interval")]
+#[test_case("[1,2,3] | slice(2)", vec![Int(3)]; "slice piped start")]
+#[test_case("slice([1],2)", vec![]; "slice past end")]
+#[test_case("slice([1,2],1,0)", vec![]; "slice inverted bounds")]
+#[test_case("slice([1],0,10)", vec![Int(1)]; "slice clamps end")]
+#[test_case("slice([1],-1)", vec![Int(1)]; "slice negative start")]
+#[test_case("slice([1],0.1)", vec![Int(1)]; "slice fractional start")]
+fn slices(source: &str, expected: Vec<Value>) {
+    check(source, List(expected));
+}
+
+#[test_case("slice(1,2)"; "slice integer")]
+#[test_case("item(1,2)"; "item integer")]
+#[test_case("slice(1.5,2)"; "slice float")]
+fn indexing_requires_a_list(source: &str) {
+    fails_at_call(source, Eval, Type);
+}
+
+#[test_case("reduce([1,2,3],0,(acc,x)=>@acc+@x)", 6; "reduce sum")]
+#[test_case(
+    "((a,b)=>@a+@b) as @add; [1,2] | reduce(10,@add)",
+    13;
+    "reduce piped callback with seed"
+)]
+#[test_case("((a,b)=>@a-@b) as @sub; @sub(8,3)", 5; "call binary function by name")]
+#[test_case("reduce([],7,(a,b)=>1/0)", 7; "reduce empty list skips callback")]
+#[test_case(
+    "10 as @x; reduce([[['v',3]],[['v',4]]],@x,(x,r)=>@x+@r:v)+@x",
+    27;
+    "reduce shadows outer binding"
+)]
+#[test_case("reduce([[1,2],[3]],0,(a,x)=>reduce(@x,@a,(s,x)=>@s+@x))", 6; "reduce nested lists")]
+fn reductions(source: &str, expected: i64) {
+    check(source, Int(expected));
+}
+
+#[test_case("reduce([],0,(a,a)=>@a)", Grammar, Duplicate, 15..16; "reduce duplicate parameter")]
+#[test_case("reduce([],0,x=>@x)", Check, Arity, 0..6; "reduce unary callback")]
+#[test_case("map([],(a,b)=>@a)", Check, Arity, 0..3; "map binary callback")]
+fn invalid_callbacks(
+    source: &str,
+    stage: Stage,
+    kind: Kind,
+    span: std::ops::Range<usize>,
+) {
+    fails_at(source, stage, kind, span);
+}
+
+#[test_case("sum([])", Int(0); "sum empty list")]
+#[test_case("mean([])", Null; "mean empty list")]
+#[test_case("sum([1,2,3])", Int(6); "sum integers")]
+#[test_case("mean([1,2,3])", Float(2.); "mean integers")]
+#[test_case(
+    "mean([9007199254740993,-9007199254740992])",
+    Float(0.5);
+    "mean preserves large integer difference"
+)]
+#[test_case("sum([1,2.5])", Float(3.5); "sum mixed numbers")]
+#[test_case("mean([1,2.5])", Float(1.75); "mean mixed numbers")]
+#[test_case("[['xs',[3,2,1]]] as @r; min(@r:xs)", Int(1); "min association field")]
+#[test_case("max([1,2.5])", Float(2.5); "max mixed numbers")]
+#[test_case("min([])", Null; "min empty list")]
+#[test_case(
+    "max([9007199254740993,9007199254740992.0])",
+    Int(9007199254740993);
+    "max distinguishes large integer and float"
+)]
+fn statistics(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("sum(['1'])", Type; "sum text")]
+#[test_case("max(['1'])", Type; "max text")]
+#[test_case("sum([9223372036854775807,1])", Overflow; "sum integer overflow")]
+fn invalid_statistics(source: &str, kind: Kind) {
+    fails_at_call(source, Eval, kind);
 }
 
 #[test]
-fn reductions() {
-    for (src, n) in [
-        ("reduce([1,2,3],0,(acc,x)=>@acc+@x)", 6),
-        ("((a,b)=>@a+@b) as @add; [1,2] | reduce(10,@add)", 13),
-        ("((a,b)=>@a-@b) as @sub; @sub(8,3)", 5),
-        ("reduce([],7,(a,b)=>1/0)", 7),
-        (
-            "10 as @x; reduce([[['v',3]],[['v',4]]],@x,(x,r)=>@x+@r:v)+@x",
-            27,
-        ),
-        ("reduce([[1,2],[3]],0,(a,x)=>reduce(@x,@a,(s,x)=>@s+@x))", 6),
-    ] {
-        assert_eq!(both(src), Ok(Int(n)), "{src}");
-    }
-    assert_eq!(both("reduce([],0,(a,a)=>@a)").unwrap_err().kind, Duplicate);
-    assert_eq!(both("reduce([],0,x=>@x)").unwrap_err().kind, Arity);
-    assert_eq!(both("map([],(a,b)=>@a)").unwrap_err().kind, Arity);
-}
-
-#[test]
-fn statistics() {
-    for (src, v) in [
-        ("sum([])", Int(0)),
-        ("mean([])", Null),
-        ("sum([1,2,3])", Int(6)),
-        ("mean([1,2,3])", Float(2.)),
-        ("mean([9007199254740993,-9007199254740992])", Float(0.5)),
-        ("sum([1,2.5])", Float(3.5)),
-        ("mean([1,2.5])", Float(1.75)),
-        ("[['xs',[3,2,1]]] as @r; min(@r:xs)", Int(1)),
-        ("max([1,2.5])", Float(2.5)),
-        ("min([])", Null),
-        (
-            "max([9007199254740993,9007199254740992.0])",
-            Int(9007199254740993),
-        ),
-    ] {
-        check(src, v);
-    }
-    for src in ["sum(['1'])", "max(['1'])"] {
-        assert_eq!(both(src).unwrap_err().kind, Type);
-    }
-    assert_eq!(
-        both("sum([9223372036854775807,1])").unwrap_err().kind,
-        Overflow
-    );
+fn sum_bound_list() {
     let p = parse("sum(@xs)").unwrap().bind(&["xs"]).unwrap();
-    assert_eq!(p.eval(&[List(vec![Int(1), Int(2)])]), Ok(Int(3)));
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.eval(&[List(vec![Int(1), Int(2)])]), Ok(Int(3)));
+    }
 }
 
-#[test]
-fn array_operations_share_input_rules() {
-    for (expr, want) in [
-        ("slice(@xs,1)", List(vec![Int(3)])),
-        ("sum(@xs)", Int(5)),
-        ("mean(@xs)", Float(2.5)),
-        ("min(@xs)", Int(2)),
-        ("max(@xs)", Int(3)),
-        ("reduce(@xs,1,(a,x)=>@a*@x)", Int(6)),
-        (
-            "fmt('%(2) %() %%',first(@xs),last(@xs))",
-            Text("3 2 %".into()),
-        ),
-    ] {
-        for src in [
-            expr.to_owned(),
-            expr.replace("@xs", "@row:xs"),
-            expr.replace("@xs", "[2,3]"),
-        ] {
-            let xs = List(vec![Int(2), Int(3)]);
-            let args = [xs.clone(), List(vec![List(vec![Text("xs".into()), xs])])];
-            let p = parse(&src).unwrap().bind(&["xs", "row"]).unwrap();
-            for program in [&p, &p.optimized()] {
-                assert_eq!(program.eval(&args), Ok(want.clone()), "{src}");
-            }
+fn check_array_sources(
+    expr: &str,
+    literal: &str,
+    xs: Value,
+    expected: impl Fn(&str) -> Result<Value, Error>,
+) {
+    let args = [xs.clone(), List(vec![List(vec![Text("xs".into()), xs])])];
+    for input in ["@xs", "@row:xs", literal] {
+        let source = expr.replace("@xs", input);
+        let p = parse(&source).unwrap().bind(&["xs", "row"]).unwrap();
+        let want = expected(&source);
+        for q in [&p, &p.optimized()] {
+            values::same(&q.eval(&args), &want, &source);
         }
     }
+}
+
+#[test_case("slice(@xs,1)", List(vec![Int(3)]); "slice")]
+#[test_case("sum(@xs)", Int(5); "sum")]
+#[test_case("mean(@xs)", Float(2.5); "mean")]
+#[test_case("min(@xs)", Int(2); "min")]
+#[test_case("max(@xs)", Int(3); "max")]
+#[test_case("reduce(@xs,1,(a,x)=>@a*@x)", Int(6); "reduce")]
+#[test_case("fmt('%(2) %() %%',first(@xs),last(@xs))", Text("3 2 %".into()); "fmt first and last")]
+fn array_operations_share_input_rules(expr: &str, expected: Value) {
+    check_array_sources(expr, "[2,3]", List(vec![Int(2), Int(3)]), |_| {
+        Ok(expected.clone())
+    });
+}
+
+#[test_case("slice(@xs,NaN)", Domain, "slice"; "slice nan start")]
+#[test_case("item(@xs,-3)", Bounds, "item"; "item outside list")]
+#[test_case("nth(@xs,Inf)", Domain, "nth"; "nth infinite index")]
+#[test_case("replace_nth(@xs,-3,1)", Bounds, "replace_nth"; "replace_nth outside list")]
+#[test_case("sum(@xs)", Type, "sum"; "sum text element")]
+#[test_case("mean(@xs)", Type, "mean"; "mean text element")]
+#[test_case("min(@xs)", Type, "min"; "min text element")]
+#[test_case("max(@xs)", Type, "max"; "max text element")]
+#[test_case("reduce(@xs,0,(a,x)=>@a+@x)", Type, "+"; "reduce addition")]
+#[test_case("fmt('%(2)',first(@xs))", Arity, "fmt"; "fmt absent second argument")]
+fn failures_keep_the_operator_location_across_input_sources(
+    expr: &str,
+    kind: Kind,
+    token: &str,
+) {
+    let xs = List(vec![Int(1), Text("bad".into())]);
+    check_array_sources(expr, "[1,'bad']", xs, |source| {
+        let at = source.find(token).unwrap();
+        Err(Error {
+            kind,
+            span: at..at + token.len(),
+        })
+    });
 }
 
 #[test]
 fn explicit_format_arguments() {
-    assert_eq!(
-        both("fmt('%[2] %{1} %()', '001', '中文')"),
-        Ok(Text("中文 001 001".into()))
+    check(
+        "fmt('%[2] %{1} %()', '001', '中文')",
+        Text("中文 001 001".into()),
     );
-    for (expr, kind) in [
-        ("fmt()", Arity),
-        ("fmt('%()')", Arity),
-        ("fmt('%(0)',2)", Bounds),
-        ("fmt('%(x)',1)", Syntax),
-        ("fmt('%(@x+1)',1)", Syntax),
-        ("fmt('%')", Syntax),
-        ("fmt('%()',[])", Type),
-    ] {
-        assert_eq!(
-            both(expr).unwrap_err(),
-            Error { kind, span: 0..3 },
-            "{expr}"
-        );
-    }
+}
+
+#[test_case("fmt()", Check, Arity; "fmt missing template")]
+#[test_case("fmt('%()')", Eval, Arity; "fmt missing data")]
+#[test_case("fmt('%(0)',2)", Eval, Bounds; "fmt zero index")]
+#[test_case("fmt('%(x)',1)", Eval, Syntax; "fmt invalid index")]
+#[test_case("fmt('%(@x+1)',1)", Check, Syntax; "fmt expression in name")]
+#[test_case("fmt('%')", Eval, Syntax; "fmt dangling percent")]
+#[test_case("fmt('%()',[])", Eval, Type; "fmt list argument")]
+fn invalid_format_arguments(source: &str, stage: Stage, kind: Kind) {
+    fails_at(source, stage, kind, 0..3);
 }
 
 #[test]
-fn failures_keep_the_operator_location_across_input_sources() {
-    for (expr, kind, token) in [
-        ("slice(@xs,NaN)", Domain, "slice"),
-        ("item(@xs,-3)", Bounds, "item"),
-        ("nth(@xs,Inf)", Domain, "nth"),
-        ("replace_nth(@xs,-3,1)", Bounds, "replace_nth"),
-        ("sum(@xs)", Type, "sum"),
-        ("mean(@xs)", Type, "mean"),
-        ("min(@xs)", Type, "min"),
-        ("max(@xs)", Type, "max"),
-        ("reduce(@xs,0,(a,x)=>@a+@x)", Type, "+"),
-        ("fmt('%(2)',first(@xs))", Arity, "fmt"),
-    ] {
-        for input in ["@xs", "@row:xs", "[1,'bad']"] {
-            let src = expr.replace("@xs", input);
-            let xs = List(vec![Int(1), Text("bad".into())]);
-            let args = [xs.clone(), List(vec![List(vec![Text("xs".into()), xs])])];
-            let p = parse(&src).unwrap().bind(&["xs", "row"]).unwrap();
-            let at = src.find(token).unwrap();
-            let loc = at..at + token.len();
-            for program in [&p, &p.optimized()] {
-                assert_eq!(
-                    program.eval(&args).unwrap_err(),
-                    Error {
-                        kind,
-                        span: loc.clone()
-                    },
-                    "{src}"
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn borrowed_and_literal_indices_match() {
+fn nth_truncates_a_fractional_index_and_propagates_null() {
     let p = parse("nth(@xs,1.5)").unwrap().bind(&["xs"]).unwrap();
     for q in [&p, &p.optimized()] {
         assert_eq!(q.eval(&[List(vec![Int(1), Int(2), Int(3)])]), Ok(Int(2)));
         assert_eq!(q.eval(&[Null]), Ok(Null));
     }
-    assert_eq!(both("item([1],0.1)"), Ok(Int(1)));
-    assert_eq!(both("range(1e30)").unwrap_err().kind, Limit);
-    assert_eq!(both("len(range(0,3,0.4))"), Ok(Int(8)));
-    assert_eq!(both("take('中文',0.5)"), Ok(Text("".into())));
 }
 
-#[test]
-fn relative_indices_and_slice_endpoints() {
-    for (expr, result) in [
-        ("item(@xs,-1.9)", Int(30)),
-        ("nth(@xs,-3)", Int(10)),
-        ("nth(@xs,-4)", Null),
-        ("item(@xs,-0.9)", Int(10)),
-        ("nth(@xs,-9223372036854775808)", Null),
-        (
-            "replace_nth(@xs,-2.8,0)",
-            List(vec![Int(10), Int(0), Int(30)]),
-        ),
-        ("slice(@xs,-3.9,-1.1)", List(vec![Int(10), Int(20)])),
-        ("slice(@xs,-999,1.99)", List(vec![Int(10)])),
-        ("slice(@xs,-1,-2)", List(vec![])),
-        ("slice(@xs,0,-999)", List(vec![])),
-    ] {
-        let xs = List(vec![Int(10), Int(20), Int(30)]);
-        let p = parse(expr).unwrap().bind(&["xs"]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(
-                q.eval(std::slice::from_ref(&xs)),
-                Ok(result.clone()),
-                "{expr}"
-            );
-        }
-        assert_eq!(
-            both(&expr.replace("@xs", "[10,20,30]")),
-            Ok(result),
-            "{expr}"
+#[test_case("item(@xs,-1.9)", Int(30); "item negative fraction")]
+#[test_case("nth(@xs,-3)", Int(10); "nth first from end")]
+#[test_case("nth(@xs,-4)", Null; "nth before start")]
+#[test_case("item(@xs,-0.9)", Int(10); "item negative fraction near zero")]
+#[test_case("nth(@xs,-9223372036854775808)", Null; "nth minimum index")]
+#[test_case(
+    "replace_nth(@xs,-2.8,0)",
+    List(vec![Int(10), Int(0), Int(30)]);
+    "replace_nth negative fraction"
+)]
+#[test_case(
+    "slice(@xs,-3.9,-1.1)",
+    List(vec![Int(10), Int(20)]);
+    "slice negative fractional endpoints"
+)]
+#[test_case("slice(@xs,-999,1.99)", List(vec![Int(10)]); "slice clamps start")]
+#[test_case("slice(@xs,-1,-2)", List(vec![]); "slice inverted negative endpoints")]
+#[test_case("slice(@xs,0,-999)", List(vec![]); "slice end before start")]
+fn relative_indices_and_slice_endpoints(expr: &str, expected: Value) {
+    let xs = List(vec![Int(10), Int(20), Int(30)]);
+    let p = parse(expr).unwrap().bind(&["xs"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        values::same(
+            &q.eval(std::slice::from_ref(&xs)),
+            &Ok(expected.clone()),
+            expr,
         );
     }
+    check(&expr.replace("@xs", "[10,20,30]"), expected);
+}
+
+#[test_case("['10',2,'1',null,true,false,[]]", "[null,false,true,2,'1','10',[]]"; "mixed types")]
+#[test_case("[2,10,'11']", "[2,10,'11']"; "text last")]
+#[test_case("[10,'11',2]", "[2,10,'11']"; "text in middle")]
+#[test_case("['11',2,10]", "[2,10,'11']"; "text first")]
+#[test_case("[[1,10],[],[1,2],[1],[1,null]]", "[[],[1],[1,null],[1,2],[1,10]]"; "nested lists")]
+#[test_case("[1.0,1,1.0]", "[1.0,1,1.0]"; "stable numeric ties")]
+#[test_case(
+    "[9007199254740993,9007199254740992.0]",
+    "[9007199254740992.0,9007199254740993]";
+    "large integer and float"
+)]
+#[test_case("[null,null]", "[null,null]"; "two nulls")]
+#[test_case("[[['x',1]]]", "[[['x',1]]]"; "single association")]
+#[test_case("[1,[[[['x',2]]]]]", "[1,[[[['x',2]]]]]"; "nested association")]
+fn direct_and_identity_sorts_agree(xs: &str, expected: &str) {
+    let want = both(expected).unwrap();
+    for source in [format!("sort({xs})"), format!("sort_by({xs},x=>@x)")] {
+        check(&source, want.clone());
+    }
+}
+
+#[test_case("[[['x',x=>1]]]"; "association")]
+#[test_case("[1,[[[['x',x=>2]]]]]"; "nested association")]
+fn sorts_reject_function_values(xs: &str) {
+    for (name, tail) in [("sort", ""), ("sort_by", ",x=>@x")] {
+        let source = format!("{name}({xs}{tail})");
+        fails_at(&source, Eval, Type, 0..name.len());
+    }
 }
 
 #[test]
-fn direct_and_identity_sorts_agree() {
-    for (xs, expected) in [
-        (
-            "['10',2,'1',null,true,false,[]]",
-            "[null,false,true,2,'1','10',[]]",
-        ),
-        ("[2,10,'11']", "[2,10,'11']"),
-        ("[10,'11',2]", "[2,10,'11']"),
-        ("['11',2,10]", "[2,10,'11']"),
-        (
-            "[[1,10],[],[1,2],[1],[1,null]]",
-            "[[],[1],[1,null],[1,2],[1,10]]",
-        ),
-        ("[1.0,1,1.0]", "[1.0,1,1.0]"),
-        (
-            "[9007199254740993,9007199254740992.0]",
-            "[9007199254740992.0,9007199254740993]",
-        ),
-        ("[null,null]", "[null,null]"),
-    ] {
-        let want = both(expected).unwrap();
-        for src in [format!("sort({xs})"), format!("sort_by({xs},x=>@x)")] {
-            assert_eq!(both(&src), Ok(want.clone()), "{src}");
-        }
-    }
-    for xs in ["[[['x',1]]]", "[1,[[[['x',2]]]]]"] {
-        let expected = both(xs).unwrap();
-        for src in [format!("sort({xs})"), format!("sort_by({xs},x=>@x)")] {
-            assert_eq!(both(&src), Ok(expected.clone()), "{src}");
-        }
-    }
-    for xs in ["[[['x',x=>1]]]", "[1,[[[['x',x=>2]]]]]"] {
-        for (name, tail) in [("sort", ""), ("sort_by", ",x=>@x")] {
-            let src = format!("{name}({xs}{tail})");
-            assert_eq!(
-                both(&src),
-                Err(Error {
-                    kind: Type,
-                    span: 0..name.len()
-                }),
-                "{src}"
-            );
-        }
-    }
-    assert_eq!(
-        both("sort_by([[['x',2]],[['x',1]]],r=>@r:x)"),
-        both("[[['x',1]],[['x',2]]]")
-    );
-    assert_eq!(both("1 < '2'").unwrap_err().kind, Type);
+fn sort_by_association_key() {
+    let expected = both("[[['x',1]],[['x',2]]]").unwrap();
+    check("sort_by([[['x',2]],[['x',1]]],r=>@r:x)", expected);
 }
 
 #[test]
-fn sequence_boundaries() {
-    for (src, expected) in [
-        ("take('中😀文',-1.9)", Text("中😀".into())),
-        ("drop('中😀文',-1.9)", Text("文".into())),
-        ("take([1,2],-5)", List(vec![])),
-        ("drop([1,2],-5)", List(vec![Int(1), Int(2)])),
-        ("truncate('中文本',1.9,'')", Text("中".into())),
-        (
-            "grouped([1,2],1.9)",
-            List(vec![List(vec![Int(1)]), List(vec![Int(2)])]),
-        ),
-        ("len(range(0,0.9,0.3))", Int(3)),
-        ("len(range(0.9,0,-0.3))", Int(3)),
-        ("range(1,0,-0.5)", List(vec![Float(1.), Float(0.5)])),
-        (
-            "range(-1e308,1e308,1e308)",
-            List(vec![Float(-1e308), Float(0.)]),
-        ),
-        ("range(0,1e-20,1.0)", List(vec![Float(0.)])),
-        ("sum([null,null])", Int(0)),
-        ("mean([1,null,3])", Float(2.)),
-        ("mean([null])", Null),
-        ("sum([null,1.5,2])", Float(3.5)),
-        ("min([1,2],5)", Int(1)),
-        ("max([null,2],1,[3.0])", Float(3.)),
-        ("min([null])", Null),
-        ("is_nan(max([null,NaN],5))", Bool(true)),
-    ] {
-        assert_eq!(both(src), Ok(expected), "{src}");
-    }
-    for (src, kind) in [
-        ("grouped([1],0.9)", Domain),
-        ("grouped([],-1)", Domain),
-        ("truncate('abc',-1)", Bounds),
-        ("range(0,Inf)", Domain),
-        ("range(0,1,1e-30)", Limit),
-        ("range(1e20,2e20,1)", Domain),
-        ("min([[1]],2)", Type),
-        ("max(1,['2'])", Type),
-    ] {
-        let e = both(src).unwrap_err();
-        assert_eq!((e.kind, e.span), (kind, 0..src.find('(').unwrap()), "{src}");
-    }
+fn numeric_ordering_rejects_text() {
+    fails_on("1 < '2'", Eval, Type, "<");
+}
+
+#[test_case("take('中😀文',-1.9)", Text("中😀".into()); "take negative fractional count")]
+#[test_case("drop('中😀文',-1.9)", Text("文".into()); "drop negative fractional count")]
+#[test_case("take([1,2],-5)", List(vec![]); "take before start")]
+#[test_case("drop([1,2],-5)", List(vec![Int(1), Int(2)]); "drop before start")]
+#[test_case("truncate('中文本',1.9,'')", Text("中".into()); "truncate fractional width")]
+#[test_case(
+    "grouped([1,2],1.9)",
+    List(vec![List(vec![Int(1)]), List(vec![Int(2)])]);
+    "grouped fractional size"
+)]
+#[test_case("len(range(0,0.9,0.3))", Int(3); "range decimal step up")]
+#[test_case("len(range(0.9,0,-0.3))", Int(3); "range decimal step down")]
+#[test_case("range(1,0,-0.5)", List(vec![Float(1.), Float(0.5)]); "range floating values")]
+#[test_case(
+    "range(-1e308,1e308,1e308)",
+    List(vec![Float(-1e308), Float(0.)]);
+    "range large opposite endpoints"
+)]
+#[test_case("range(0,1e-20,1.0)", List(vec![Float(0.)]); "range tiny positive end")]
+#[test_case("sum([null,null])", Int(0); "sum all null")]
+#[test_case("mean([1,null,3])", Float(2.); "mean skips null")]
+#[test_case("mean([null])", Null; "mean all null")]
+#[test_case("sum([null,1.5,2])", Float(3.5); "sum mixed numbers and null")]
+#[test_case("min([1,2],5)", Int(1); "min list and scalar")]
+#[test_case("max([null,2],1,[3.0])", Float(3.); "max multiple lists and scalar")]
+#[test_case("min([null])", Null; "min all null")]
+#[test_case("is_nan(max([null,NaN],5))", Bool(true); "max propagates nan")]
+#[test_case("item([1],0.1)", Int(1); "item fractional index")]
+#[test_case("len(range(0,3,0.4))", Int(8); "range fractional last step")]
+#[test_case("take('中文',0.5)", Text("".into()); "take less than one scalar")]
+fn sequence_boundaries(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("grouped([1],0.9)", Domain; "grouped size truncates to zero")]
+#[test_case("grouped([],-1)", Domain; "grouped negative size on empty list")]
+#[test_case("truncate('abc',-1)", Bounds; "truncate negative width")]
+#[test_case("range(0,Inf)", Domain; "range infinite end")]
+#[test_case("range(0,1,1e-30)", Limit; "range too many fractional steps")]
+#[test_case("range(1e20,2e20,1)", Domain; "range step too small to advance")]
+#[test_case("min([[1]],2)", Type; "min nested list")]
+#[test_case("max(1,['2'])", Type; "max list containing text")]
+#[test_case("range(1e30)", Limit; "range oversized float")]
+fn invalid_sequence_boundaries(source: &str, kind: Kind) {
+    fails_at_call(source, Eval, kind);
 }

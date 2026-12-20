@@ -6,34 +6,37 @@ use helixexpr::{
 };
 use test_case::test_case;
 
+use crate::errors::{Stage::*, fails_at};
 use crate::support::{both, check};
 
+#[test_case("x", 0..1; "bare name")]
+#[test_case("let @x=1; @x", 0..3; "let declaration")]
+#[test_case("@", 1..1; "missing name")]
+#[test_case("@@x", 1..2; "repeated at sign")]
+#[test_case("@ x", 1..2; "space before name")]
+#[test_case("$x", 0..1; "dollar prefix")]
+#[test_case("map([1], @x=>@x)", 11..13; "at sign on parameter")]
+#[test_case("1 as @x; x", 9..10; "bare name after binding")]
+fn invalid_references_and_declarations(source: &str, span: std::ops::Range<usize>) {
+    fails_at(source, Grammar, Syntax, span);
+}
+
 #[test]
-fn references_and_declarations() {
-    for bad in [
-        "x",
-        "let @x=1; @x",
-        "@",
-        "@@x",
-        "@ x",
-        "$x",
-        "map([1], @x=>@x)",
-        "1 as @x; x",
-    ] {
-        assert_eq!(both(bad).unwrap_err().kind, Syntax, "{bad}");
-    }
-    assert_eq!(
-        both("1 as @中文; 2 as @notice; map([3], 中文=>@中文+@notice)"),
-        Ok(List(vec![Int(5)]))
+fn unicode_parameter_shadows_the_outer_binding() {
+    check(
+        "1 as @中文; 2 as @notice; map([3], 中文=>@中文+@notice)",
+        List(vec![Int(5)]),
     );
-    assert_eq!(
-        both("1 as @x; @x + @missing"),
-        Err(Error {
-            kind: UnknownName,
-            span: 14..22
-        })
-    );
-    assert_eq!(both("1 as @x; '@x'"), Ok(Text("@x".into())));
+}
+
+#[test]
+fn missing_reference_after_binding() {
+    fails_at("1 as @x; @x + @missing", Bind, UnknownName, 14..22);
+}
+
+#[test]
+fn quoted_at_sign_is_text() {
+    check("1 as @x; '@x'", Text("@x".into()));
 }
 
 #[test_case(r#"[["unit price",3]] as @r; @r:"unit price""#, Int(3); "spaces")]
@@ -151,35 +154,20 @@ fn errors(source: &str, kind: helixexpr::Kind, span: std::ops::Range<usize>) {
     assert_eq!(both(source), Err(Error { kind, span }));
 }
 
+#[test_case("{}"; "empty")]
+#[test_case("{x:1}"; "single key")]
+#[test_case("{x:1,x:2}"; "duplicate keys")]
+#[test_case(r#"{a:1,"a":2}"#; "quoted duplicate")]
+#[test_case("{x:}"; "missing value")]
+#[test_case("{x 1}"; "missing colon")]
+#[test_case("{x:1,}"; "trailing comma")]
+fn braces_no_longer_construct_values(source: &str) {
+    fails_at(source, Grammar, Syntax, 0..1);
+}
+
 #[test]
-fn braces_no_longer_construct_values() {
-    for source in [
-        "{}",
-        "{x:1}",
-        "{x:1,x:2}",
-        r#"{a:1,"a":2}"#,
-        "{x:}",
-        "{x 1}",
-        "{x:1,}",
-    ] {
-        let expected = Error {
-            kind: Syntax,
-            span: 0..1,
-        };
-        assert_eq!(
-            helixexpr::ast::parse(source).unwrap_err(),
-            expected,
-            "{source}"
-        );
-        assert_eq!(both(source), Err(expected), "{source}");
-    }
-    assert_eq!(
-        both("@r:"),
-        Err(Error {
-            kind: Syntax,
-            span: 3..3
-        })
-    );
+fn missing_key_after_colon() {
+    fails_at("@r:", Grammar, Syntax, 3..3);
 }
 
 #[test]

@@ -1,300 +1,279 @@
-use helixexpr::{Kind::*, Value::*, parse};
+use helixexpr::{Kind, Kind::*, Value, Value::*, parse};
+use test_case::test_case;
 
-#[test]
-fn sequences_and_text() {
-    for (source, expected) in [
-        ("range(3)", List(vec![Int(0), Int(1), Int(2)])),
-        ("range(3,1)", List(vec![])),
-        ("range(4,-1,-2)", List(vec![Int(4), Int(2), Int(0)])),
-        (
-            "range(9223372036854775806,9223372036854775807,2)",
-            List(vec![Int(i64::MAX - 1)]),
-        ),
-        ("range(1,5) | reverse() | join(',')", Text("4,3,2,1".into())),
-        (
-            "' aß中 ' | trim() | upper() | lower()",
-            Text("ass中".into()),
-        ),
-        (
-            "split('中😀','') | reverse() | join('')",
-            Text("😀中".into()),
-        ),
-        (
-            "split('a,,b,',',')",
-            List(vec![
-                Text("a".into()),
-                Text("".into()),
-                Text("b".into()),
-                Text("".into()),
-            ]),
-        ),
-        (
-            "split('中😀','')",
-            List(vec![Text("中".into()), Text("😀".into())]),
-        ),
-        ("split('','')", List(vec![])),
-        (
-            "map(range(1,4),n=>@n**2)",
-            List(vec![Int(1), Int(4), Int(9)]),
-        ),
-    ] {
-        let p = parse(source).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(expected.clone()), "{source}");
-        }
+use crate::errors::{Stage, Stage::*, fails_at, fails_at_call};
+use crate::support::check;
+
+#[test_case("range(3)", List(vec![Int(0), Int(1), Int(2)]); "range from zero")]
+#[test_case("range(3,1)", List(vec![]); "range empty ascending")]
+#[test_case("range(4,-1,-2)", List(vec![Int(4), Int(2), Int(0)]); "range descending by two")]
+#[test_case(
+    "range(9223372036854775806,9223372036854775807,2)",
+    List(vec![Int(i64::MAX - 1)]);
+    "range final step beyond i64"
+)]
+#[test_case(
+    "range(1,5) | reverse() | join(',')",
+    Text("4,3,2,1".into());
+    "reverse and join range"
+)]
+#[test_case(
+    "' aß中 ' | trim() | upper() | lower()",
+    Text("ass中".into());
+    "trim and change unicode case"
+)]
+#[test_case("split('中😀','') | reverse() | join('')", Text("😀中".into()); "reverse unicode scalars")]
+#[test_case(
+    "split('a,,b,',',')",
+    List(vec![
+        Text("a".into()),
+        Text("".into()),
+        Text("b".into()),
+        Text("".into()),
+    ]);
+    "split keeps empty fields"
+)]
+#[test_case(
+    "split('中😀','')",
+    List(vec![Text("中".into()), Text("😀".into())]);
+    "split unicode scalars"
+)]
+#[test_case("split('','')", List(vec![]); "split empty text")]
+#[test_case(
+    "map(range(1,4),n=>@n**2)",
+    List(vec![Int(1), Int(4), Int(9)]);
+    "map squares over range"
+)]
+fn sequences_and_text(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("range()", Check, Arity; "range missing end")]
+#[test_case("zip([])", Check, Arity; "zip missing second list")]
+#[test_case("type()", Check, Arity; "type missing value")]
+#[test_case("is_numeric(1,2)", Check, Arity; "is_numeric extra value")]
+#[test_case("starts_with(1,2)", Eval, Type; "starts_with numbers")]
+#[test_case("ends_with(1,2)", Eval, Type; "ends_with numbers")]
+#[test_case("wordcount([])", Eval, Type; "wordcount list")]
+#[test_case("char_len([])", Eval, Type; "char_len list")]
+#[test_case("substr('abc')", Check, Arity; "substr missing start")]
+#[test_case("substr('abc',1,2,3)", Check, Arity; "substr extra argument")]
+#[test_case("substr('abc',NaN)", Eval, Domain; "substr nan start")]
+#[test_case("substr('abc',1,-Inf)", Eval, Domain; "substr infinite length")]
+#[test_case("substr('abc',1e30)", Eval, Overflow; "substr start overflow")]
+#[test_case("substr('abc','1')", Eval, Type; "substr text start")]
+#[test_case("substr('abc',1,false)", Eval, Type; "substr boolean length")]
+#[test_case("truncate('中',-1)", Eval, Bounds; "truncate negative width")]
+#[test_case("truncate(1,2)", Eval, Type; "truncate numeric input")]
+#[test_case("truncate('a',2,1)", Eval, Type; "truncate numeric suffix")]
+#[test_case("truncate('a',2,'',1)", Check, Arity; "truncate extra argument")]
+#[test_case("replace(1,2,3)", Eval, Type; "replace numeric arguments")]
+#[test_case(
+    "replace(join(range(1000),''),'',join(range(1000),''))",
+    Eval, Limit;
+    "replace output budget"
+)]
+#[test_case("concat()", Check, Arity; "concat missing arguments")]
+#[test_case("zip([],1)", Eval, Type; "zip scalar after empty list")]
+#[test_case("concat([],1)", Eval, Type; "concat mixed list and scalar")]
+#[test_case("nth(1,2)", Eval, Type; "nth scalar")]
+#[test_case("replace_nth([],0,1)", Eval, Bounds; "replace_nth empty list")]
+#[test_case("filter_index([], (x,y)=>true)", Check, Arity; "filter_index binary callback")]
+#[test_case("flat_map([],1)", Eval, Type; "flat_map scalar callback")]
+#[test_case("range(1,2,3,4)", Check, Arity; "range extra argument")]
+#[test_case("range(1,2,0)", Eval, Domain; "range zero step")]
+#[test_case("range(9223372036854775807)", Eval, Limit; "range element limit")]
+#[test_case("join(range(100000),'0123456789')", Eval, Limit; "join output budget")]
+#[test_case("join([null,[]],',')", Eval, Type; "join nested list after null")]
+#[test_case("split(1,'')", Eval, Type; "split number on empty text")]
+#[test_case("split(1,2)", Eval, Type; "split numeric arguments")]
+#[test_case("join(1,2)", Eval, Type; "join numeric arguments")]
+#[test_case("reverse('ab')", Eval, Type; "reverse text")]
+fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
+    fails_at_call(source, stage, kind);
+}
+
+#[test_case("nth([3],0)", Int(3); "nth first element")]
+#[test_case("nth([],0)", Null; "nth empty list")]
+#[test_case("[1] as @a; nth(@a,1)", Null; "nth past bound list")]
+#[test_case("nth([1],-1)", Int(1); "nth last element")]
+#[test_case(
+    "[1] as @a; [replace_nth(@a,0,2),@a]",
+    List(vec![List(vec![Int(2)]), List(vec![Int(1)])]);
+    "replace_nth preserves input"
+)]
+#[test_case("take([1],-1)", List(vec![]); "take negative count")]
+#[test_case("drop([1],9223372036854775807)", List(vec![]); "drop maximum count")]
+#[test_case("take('中😀a',2)", Text("中😀".into()); "take unicode scalars")]
+#[test_case("drop('中😀a',2)", Text("a".into()); "drop unicode scalars")]
+#[test_case("is_empty([])", Bool(true); "is_empty list")]
+#[test_case("is_empty(' ')", Bool(false); "is_empty space")]
+#[test_case("concat('中','a')", Text("中a".into()); "concat unicode text")]
+#[test_case("concat([1],[],[2])", List(vec![Int(1), Int(2)]); "concat lists")]
+#[test_case("flatten([1,[],[[2]]])", List(vec![Int(1), List(vec![Int(2)])]); "flatten one level")]
+#[test_case(
+    "zip([1,2],[3],[4])",
+    List(vec![List(vec![Int(1), Int(3), Int(4)])]);
+    "zip stops at shortest"
+)]
+#[test_case("zip([], [1])", List(vec![]); "zip empty input")]
+#[test_case(
+    "grouped([1,2,3],2)",
+    List(vec![List(vec![Int(1), Int(2)]), List(vec![Int(3)])]);
+    "grouped partial tail"
+)]
+#[test_case("grouped([1],1)", List(vec![List(vec![Int(1)])]); "grouped single element")]
+#[test_case(
+    "partition([2,1,3],x=>@x>1)",
+    List(vec![List(vec![Int(2), Int(3)]), List(vec![Int(1)])]);
+    "partition preserves order"
+)]
+#[test_case(
+    "partition([],x=>true)",
+    List(vec![List(vec![]), List(vec![])]);
+    "partition empty list"
+)]
+#[test_case(
+    "[1,0,2] | take_while(x=>if(@x==2,1/0,true) and @x>0)",
+    List(vec![Int(1)]);
+    "take_while stops before error"
+)]
+#[test_case(
+    "1 as @n; filter_index([2,1,3],x=>@x>@n)",
+    List(vec![Int(0), Int(2)]);
+    "filter_index captures threshold"
+)]
+#[test_case(
+    "flat_map([1,2],x=>if(@x==1,@x,[@x,@x]))",
+    List(vec![Int(1), Int(2), Int(2)]);
+    "flat_map scalar and list results"
+)]
+fn sequence_transforms(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case(
+    "unique([1,1.0,'1',true,null,null,1])",
+    List(vec![Int(1), Text("1".into()), Bool(true), Null]);
+    "unique mixed types"
+)]
+#[test_case("unique([0.0,-0.0,0])", List(vec![Float(0.0)]); "unique retains first zero sign")]
+#[test_case(
+    "unique([9007199254740993,9007199254740992.0]) | len()",
+    Int(2);
+    "unique distinguishes large integers"
+)]
+#[test_case(
+    "unique([[['x',[1]]],[['x',[1.0]]]]) | len()",
+    Int(1);
+    "unique compares nested numbers"
+)]
+#[test_case("contains([1],'1')", Bool(false); "contains distinguishes number and text")]
+#[test_case("contains([[1]],[1.0])", Bool(true); "contains compares nested numbers")]
+#[test_case("contains([],null)", Bool(false); "contains empty list")]
+#[test_case("contains('中文','文')", Bool(true); "contains unicode text")]
+#[test_case("starts_with('中文','中')", Bool(true); "starts_with unicode prefix")]
+#[test_case("ends_with('中文','中')", Bool(false); "ends_with mismatched suffix")]
+#[test_case("char_len('中😀')", Int(2); "char_len counts unicode scalars")]
+#[test_case("wordcount(' a　中  b ')", Int(3); "wordcount unicode whitespace")]
+#[test_case("substr('中',-1,1)", Text("中".into()); "substr negative unicode start")]
+#[test_case("substr('a',0,-1)", Text("".into()); "substr excludes last scalar")]
+#[test_case("substr('abc',1.9,1.9)", Text("b".into()); "substr truncates fractional indices")]
+#[test_case("substr('abc',-4,2)", Text("a".into()); "substr partially before start")]
+#[test_case("substr('abc',-5,2)", Text("".into()); "substr entirely before start")]
+#[test_case("substr('abc',1,0)", Text("".into()); "substr zero length")]
+#[test_case("substr('abc',2,-2)", Text("".into()); "substr end before start")]
+#[test_case("substr('abc',0,-9223372036854775808)", Text("".into()); "substr minimum length")]
+#[test_case("substr('abc',-9223372036854775808,1)", Text("".into()); "substr minimum start")]
+#[test_case("substr('abc',9223372036854775807,1)", Text("".into()); "substr maximum start")]
+#[test_case("substr('a中😀b',-3.9,-1.9)", Text("中😀".into()); "substr negative fractional indices")]
+#[test_case("'abcdef'.substr(-3)", Text("def".into()); "substr method")]
+#[test_case("'abcdef' | substr(_,1,-2)", Text("bcd".into()); "substr piped placeholder")]
+#[test_case("substr('a中😀b',1,2)", Text("中😀".into()); "substr unicode scalars")]
+#[test_case("substr('abc',1,9223372036854775807)", Text("bc".into()); "substr maximum length")]
+#[test_case("substr('abc',5,2)", Text("".into()); "substr past end")]
+#[test_case("truncate('hello world',5)", Text("he...".into()); "truncate default ellipsis")]
+#[test_case("truncate('中文😀',2,'…')", Text("中…".into()); "truncate unicode suffix")]
+#[test_case("truncate('abc',2)", Text("...".into()); "truncate suffix exceeds width")]
+#[test_case("truncate('abc',3)", Text("abc".into()); "truncate exact fit")]
+#[test_case("replace('中😀','','-')", Text("-中-😀-".into()); "replace empty pattern between scalars")]
+#[test_case("replace('aaa','aa','x')", Text("xa".into()); "replace nonoverlapping matches")]
+fn membership_and_text(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case(
+    "map([null,true,1,1.0,'1',[],[['x',1]]],x=>type(@x))",
+    List(
+        ["null", "bool", "int", "float", "string", "list", "list"]
+            .map(|s| Text(s.into()))
+            .to_vec(),
+    );
+    "type names"
+)]
+#[test_case(
+    "[is_list([['x',1]]),is_null(null),is_bool(true),is_int(1),is_float(1.0),is_string('001'),is_list([]),is_numeric(1),is_numeric(1.0)]",
+    List(vec![Bool(true); 9]);
+    "predicates accept matching types"
+)]
+#[test_case(
+    "[is_null(''),is_bool(1),is_int(1.0),is_float(1),is_string(1),is_list(null),is_numeric('001'),is_numeric(false)]",
+    List(vec![Bool(false); 8]);
+    "predicates reject other types"
+)]
+fn inspect_types_without_coercion(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("<", "lt", true; "less than")]
+#[test_case("<=", "le", true; "less or equal")]
+#[test_case(">", "gt", false; "greater than")]
+#[test_case(">=", "ge", false; "greater or equal")]
+fn text_ordering_requires_word_operators(op: &str, word: &str, expected: bool) {
+    let source = format!("'10' {op} '2'");
+    fails_at(&source, Eval, Type, 5..5 + op.len());
+    let source = format!("@左 {word} @右");
+    let p = parse(&source).unwrap().bind(&["左", "右"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        assert_eq!(
+            q.eval(&[Text("10".into()), Text("2".into())]),
+            Ok(Bool(expected))
+        );
+        assert_eq!(
+            q.eval(&[Text("中".into()), Text("中".into())]),
+            Ok(Bool(op.ends_with('=')))
+        );
     }
 }
 
-#[test]
-fn invalid_sequences() {
-    for (s, kind) in [
-        ("range()", Arity),
-        ("zip([])", Arity),
-        ("type()", Arity),
-        ("is_numeric(1,2)", Arity),
-        ("starts_with(1,2)", Type),
-        ("ends_with(1,2)", Type),
-        ("wordcount([])", Type),
-        ("char_len([])", Type),
-        ("substr('abc')", Arity),
-        ("substr('abc',1,2,3)", Arity),
-        ("substr('abc',NaN)", Domain),
-        ("substr('abc',1,-Inf)", Domain),
-        ("substr('abc',1e30)", Overflow),
-        ("substr('abc','1')", Type),
-        ("substr('abc',1,false)", Type),
-        ("truncate('中',-1)", Bounds),
-        ("truncate(1,2)", Type),
-        ("truncate('a',2,1)", Type),
-        ("truncate('a',2,'',1)", Arity),
-        ("replace(1,2,3)", Type),
-        (
-            "replace(join(range(1000),''),'',join(range(1000),''))",
-            Limit,
-        ),
-        ("concat()", Arity),
-        ("zip([],1)", Type),
-        ("concat([],1)", Type),
-        ("nth(1,2)", Type),
-        ("replace_nth([],0,1)", Bounds),
-        ("filter_index([], (x,y)=>true)", Arity),
-        ("flat_map([],1)", Type),
-        ("range(1,2,3,4)", Arity),
-        ("range(1,2,0)", Domain),
-        ("range(9223372036854775807)", Limit),
-        ("join(range(100000),'0123456789')", Limit),
-        ("join([null,[]],',')", Type),
-        ("split(1,'')", Type),
-        ("split(1,2)", Type),
-        ("join(1,2)", Type),
-        ("reverse('ab')", Type),
-    ] {
-        let e = parse(s)
-            .and_then(|t| t.bind(&[]))
-            .and_then(|p| {
-                let result = p.eval(&[]);
-                assert_eq!(result, p.optimized().eval(&[]));
-                result
-            })
-            .unwrap_err();
-        assert_eq!(e.kind, kind, "{s}");
-        assert_eq!(e.span, 0..s.find('(').unwrap());
-    }
+#[test_case("concat('a',null)", "a"; "concat trailing null")]
+#[test_case("concat(null,null)", ""; "concat two nulls")]
+#[test_case("concat('a','null')", "anull"; "concat literal null text")]
+#[test_case("concat('a',null,'b')", "ab"; "concat middle null")]
+#[test_case("concat(null,'x')", "x"; "concat leading null")]
+#[test_case("join([1,null,3],',')", "1,,3"; "join middle null")]
+#[test_case("join([1,'null',3],',')", "1,null,3"; "join literal null text")]
+#[test_case("join([null,null],',')", ","; "join two nulls")]
+#[test_case("join([null],',')", ""; "join one null")]
+#[test_case("join([null,0,false,null],'|')", "|0|false|"; "join preserves zero and false")]
+#[test_case("fmt('%()',null)", ""; "fmt empty field")]
+#[test_case("fmt('[%(:>3)]',null)", "[   ]"; "fmt padded field")]
+#[test_case("fmt('%(2)%[1]%{2}',null,'a')", "aa"; "fmt indexed fields")]
+#[test_case("type(null)", "null"; "type of null")]
+#[test_case("type('null')", "string"; "type of literal null text")]
+fn null_in_text_output(source: &str, expected: &str) {
+    check(source, Text(expected.into()));
 }
 
 #[test]
-fn sequence_transforms() {
-    for (source, expected) in [
-        ("nth([3],0)", Int(3)),
-        ("nth([],0)", Null),
-        ("[1] as @a; nth(@a,1)", Null),
-        ("nth([1],-1)", Int(1)),
-        (
-            "[1] as @a; [replace_nth(@a,0,2),@a]",
-            List(vec![List(vec![Int(2)]), List(vec![Int(1)])]),
-        ),
-        ("take([1],-1)", List(vec![])),
-        ("drop([1],9223372036854775807)", List(vec![])),
-        ("take('中😀a',2)", Text("中😀".into())),
-        ("drop('中😀a',2)", Text("a".into())),
-        ("is_empty([])", Bool(true)),
-        ("is_empty(' ')", Bool(false)),
-        ("concat('中','a')", Text("中a".into())),
-        ("concat([1],[],[2])", List(vec![Int(1), Int(2)])),
-        (
-            "flatten([1,[],[[2]]])",
-            List(vec![Int(1), List(vec![Int(2)])]),
-        ),
-        (
-            "zip([1,2],[3],[4])",
-            List(vec![List(vec![Int(1), Int(3), Int(4)])]),
-        ),
-        ("zip([], [1])", List(vec![])),
-        (
-            "grouped([1,2,3],2)",
-            List(vec![List(vec![Int(1), Int(2)]), List(vec![Int(3)])]),
-        ),
-        ("grouped([1],1)", List(vec![List(vec![Int(1)])])),
-        (
-            "partition([2,1,3],x=>@x>1)",
-            List(vec![List(vec![Int(2), Int(3)]), List(vec![Int(1)])]),
-        ),
-        (
-            "partition([],x=>true)",
-            List(vec![List(vec![]), List(vec![])]),
-        ),
-        (
-            "[1,0,2] | take_while(x=>if(@x==2,1/0,true) and @x>0)",
-            List(vec![Int(1)]),
-        ),
-        (
-            "1 as @n; filter_index([2,1,3],x=>@x>@n)",
-            List(vec![Int(0), Int(2)]),
-        ),
-        (
-            "flat_map([1,2],x=>if(@x==1,@x,[@x,@x]))",
-            List(vec![Int(1), Int(2), Int(2)]),
-        ),
-    ] {
-        let p = parse(source).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(expected.clone()), "{source}");
-        }
-    }
-}
-
-#[test]
-fn membership_and_text() {
-    for (source, expected) in [
-        (
-            "unique([1,1.0,'1',true,null,null,1])",
-            List(vec![Int(1), Text("1".into()), Bool(true), Null]),
-        ),
-        ("unique([0.0,-0.0,0])", List(vec![Float(0.0)])),
-        (
-            "unique([9007199254740993,9007199254740992.0]) | len()",
-            Int(2),
-        ),
-        ("unique([[['x',[1]]],[['x',[1.0]]]]) | len()", Int(1)),
-        ("contains([1],'1')", Bool(false)),
-        ("contains([[1]],[1.0])", Bool(true)),
-        ("contains([],null)", Bool(false)),
-        ("contains('中文','文')", Bool(true)),
-        ("starts_with('中文','中')", Bool(true)),
-        ("ends_with('中文','中')", Bool(false)),
-        ("char_len('中😀')", Int(2)),
-        ("wordcount(' a　中  b ')", Int(3)),
-        ("substr('中',-1,1)", Text("中".into())),
-        ("substr('a',0,-1)", Text("".into())),
-        ("substr('abc',1.9,1.9)", Text("b".into())),
-        ("substr('abc',-4,2)", Text("a".into())),
-        ("substr('abc',-5,2)", Text("".into())),
-        ("substr('abc',1,0)", Text("".into())),
-        ("substr('abc',2,-2)", Text("".into())),
-        ("substr('abc',0,-9223372036854775808)", Text("".into())),
-        ("substr('abc',-9223372036854775808,1)", Text("".into())),
-        ("substr('abc',9223372036854775807,1)", Text("".into())),
-        ("substr('a中😀b',-3.9,-1.9)", Text("中😀".into())),
-        ("'abcdef'.substr(-3)", Text("def".into())),
-        ("'abcdef' | substr(_,1,-2)", Text("bcd".into())),
-        ("substr('a中😀b',1,2)", Text("中😀".into())),
-        ("substr('abc',1,9223372036854775807)", Text("bc".into())),
-        ("substr('abc',5,2)", Text("".into())),
-        ("truncate('hello world',5)", Text("he...".into())),
-        ("truncate('中文😀',2,'…')", Text("中…".into())),
-        ("truncate('abc',2)", Text("...".into())),
-        ("truncate('abc',3)", Text("abc".into())),
-        ("replace('中😀','','-')", Text("-中-😀-".into())),
-        ("replace('aaa','aa','x')", Text("xa".into())),
-    ] {
-        let p = parse(source).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(expected.clone()), "{source}");
-        }
-    }
-}
-
-#[test]
-fn inspect_types_without_coercion() {
-    for (source, expected) in [
-        (
-            "map([null,true,1,1.0,'1',[],[['x',1]]],x=>type(@x))",
-            List(
-                ["null", "bool", "int", "float", "string", "list", "list"]
-                    .map(|s| Text(s.into()))
-                    .to_vec(),
-            ),
-        ),
-        (
-            "[is_list([['x',1]]),is_null(null),is_bool(true),is_int(1),is_float(1.0),is_string('001'),is_list([]),is_numeric(1),is_numeric(1.0)]",
-            List(vec![Bool(true); 9]),
-        ),
-        (
-            "[is_null(''),is_bool(1),is_int(1.0),is_float(1),is_string(1),is_list(null),is_numeric('001'),is_numeric(false)]",
-            List(vec![Bool(false); 8]),
-        ),
-    ] {
-        let p = parse(source).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(expected.clone()), "{source}");
-        }
-    }
-}
-
-#[test]
-fn text_ordering_requires_word_operators() {
-    for (op, word, expected) in [
-        ("<", "lt", true),
-        ("<=", "le", true),
-        (">", "gt", false),
-        (">=", "ge", false),
-    ] {
-        let source = format!("'10' {op} '2'");
-        let p = parse(&source).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            let error = q.eval(&[]).unwrap_err();
-            assert_eq!((error.kind, error.span), (Type, 5..5 + op.len()));
-        }
-        let source = format!("@左 {word} @右");
-        let p = parse(&source).unwrap().bind(&["左", "右"]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(
-                q.eval(&[Text("10".into()), Text("2".into())]),
-                Ok(Bool(expected))
-            );
-            assert_eq!(
-                q.eval(&[Text("中".into()), Text("中".into())]),
-                Ok(Bool(op.ends_with('=')))
-            );
-        }
-    }
-}
-
-#[test]
-fn null_in_text_output() {
-    for (src, want) in [
-        ("concat('a',null)", "a"),
-        ("concat(null,null)", ""),
-        ("concat('a','null')", "anull"),
-        ("concat('a',null,'b')", "ab"),
-        ("concat(null,'x')", "x"),
-        ("join([1,null,3],',')", "1,,3"),
-        ("join([1,'null',3],',')", "1,null,3"),
-        ("join([null,null],',')", ","),
-        ("join([null],',')", ""),
-        ("join([null,0,false,null],'|')", "|0|false|"),
-        ("fmt('%()',null)", ""),
-        ("fmt('[%(:>3)]',null)", "[   ]"),
-        ("fmt('%(2)%[1]%{2}',null,'a')", "aa"),
-        ("type(null)", "null"),
-        ("type('null')", "string"),
-    ] {
-        let p = parse(src).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(Text(want.into())), "{src}");
-        }
-    }
-    let p=parse("[@x,type(@x),@x=='',@x=='null',is_null(@x),concat('a',@x),join([1,@x,3],','),fmt('%()',@x),concat(@x,'b'),join(@x,',')]").unwrap().bind(&["x"]).unwrap();
+fn null_bound_as_an_input() {
+    let p = parse(concat!(
+        "[@x,type(@x),@x=='',@x=='null',is_null(@x),concat('a',@x),",
+        "join([1,@x,3],','),fmt('%()',@x),concat(@x,'b'),join(@x,',')]",
+    ))
+    .unwrap()
+    .bind(&["x"])
+    .unwrap();
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval(&[Null]),

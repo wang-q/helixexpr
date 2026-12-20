@@ -1,5 +1,7 @@
 #[path = "../support/discovery.rs"]
 mod discovery;
+#[path = "../support/errors.rs"]
+mod errors;
 #[path = "../support/mod.rs"]
 mod support;
 

@@ -1,50 +1,50 @@
 use helixexpr::{Error, Kind, Kind::*, Value, Value::*, parse};
 use test_case::test_case;
 
-#[test]
-fn pass_return_select_and_store_functions() {
-    for (src, want) in [
-        ("map([1,2],first([x=>@x*2]))", List(vec![Int(2), Int(4)])),
-        (
-            "map([1,2],if(true,x=>@x*2,x=>@x+1))",
-            List(vec![Int(2), Int(4)]),
-        ),
-        ("((f,x)=>@f(@x)) as @apply; @apply((n=>@n+1),3)", Int(4)),
-        ("(a=>(x=>@a+@x)) as @make; @make(10) as @f; @f(5)", Int(15)),
-        (
-            "map([10,20],a=>(x=>@x+@a)) as @fs; [['add',first(@fs)]] as @ops; @ops:add as @f; [@f(1),map([1,2],last(@fs))]",
-            List(vec![Int(11), List(vec![Int(21), Int(22)])]),
-        ),
-        (
-            "(f=>(x=>@f(@f(@x)))) as @twice; @twice(x=>@x*2) as @quad; @quad(3)",
-            Int(12),
-        ),
-        ("reduce([2,3],1,first([(a,b)=>@a*@b]))", Int(6)),
-        ("type(first([x=>int('bad')]))", Text("lambda".into())),
-        ("filter([1,2],first([x=>@x>1]))", List(vec![Int(2)])),
-    ] {
-        let p = parse(src).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(want.clone()), "{src}");
-        }
-    }
+use crate::errors::{Stage, Stage::*, fails_at, fails_on};
+use crate::support::check;
+
+#[test_case("map([1,2],first([x=>@x*2]))", List(vec![Int(2), Int(4)]); "map function from list")]
+#[test_case(
+    "map([1,2],if(true,x=>@x*2,x=>@x+1))",
+    List(vec![Int(2), Int(4)]);
+    "map conditional callback"
+)]
+#[test_case("((f,x)=>@f(@x)) as @apply; @apply((n=>@n+1),3)", Int(4); "apply function argument")]
+#[test_case(
+    "(a=>(x=>@a+@x)) as @make; @make(10) as @f; @f(5)",
+    Int(15);
+    "return closure from factory"
+)]
+#[test_case(
+    "map([10,20],a=>(x=>@x+@a)) as @fs; [['add',first(@fs)]] as @ops; @ops:add as @f; [@f(1),map([1,2],last(@fs))]",
+    List(vec![Int(11), List(vec![Int(21), Int(22)])]);
+    "store closures in list and association"
+)]
+#[test_case(
+    "(f=>(x=>@f(@f(@x)))) as @twice; @twice(x=>@x*2) as @quad; @quad(3)",
+    Int(12);
+    "twice captures callable"
+)]
+#[test_case("reduce([2,3],1,first([(a,b)=>@a*@b]))", Int(6); "reduce function from list")]
+#[test_case(
+    "type(first([x=>int('bad')]))",
+    Text("lambda".into());
+    "type leaves function body unevaluated"
+)]
+#[test_case("filter([1,2],first([x=>@x>1]))", List(vec![Int(2)]); "filter function from list")]
+fn pass_return_select_and_store_functions(source: &str, expected: Value) {
+    check(source, expected);
 }
 
-#[test]
-fn dynamic_errors() {
-    for (src, kind) in [
-        ("map([],first([(x,y)=>@x]))", Arity),
-        ("first([x=>@x]) as @f; @f()", Arity),
-        ("first([1]) as @f; @f(2)", Type),
-        ("[x=>@x]==[x=>@x]", Type),
-        ("sort([x=>@x])", Type),
-        ("unique([x=>@x])", Type),
-    ] {
-        let p = parse(src).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]).unwrap_err().kind, kind, "{src}");
-        }
-    }
+#[test_case("map([],first([(x,y)=>@x]))", Arity, 0..3; "map binary function from list")]
+#[test_case("first([x=>@x]) as @f; @f()", Arity, 22..24; "bound function missing argument")]
+#[test_case("first([1]) as @f; @f(2)", Type, 18..20; "call bound integer")]
+#[test_case("[x=>@x]==[x=>@x]", Type, 7..9; "equality of function lists")]
+#[test_case("sort([x=>@x])", Type, 0..4; "sort functions")]
+#[test_case("unique([x=>@x])", Type, 0..6; "unique functions")]
+fn dynamic_errors(source: &str, kind: Kind, span: std::ops::Range<usize>) {
+    fails_at(source, Eval, kind, span);
 }
 
 #[test]
@@ -63,11 +63,7 @@ fn function_outlives_source_and_can_be_passed_to_another_program() {
 
 #[test]
 fn self_application_is_bounded() {
-    let p = parse("(f=>@f(@f)) as @loop; @loop(@loop)")
-        .unwrap()
-        .bind(&[])
-        .unwrap();
-    assert_eq!(p.eval(&[]).unwrap_err().kind, Limit);
+    fails_at("(f=>@f(@f)) as @loop; @loop(@loop)", Eval, Limit, 4..6);
 }
 
 #[test_case("(x=>[@x as @y,@y]) as @f", "@f"; "local binding")]
@@ -189,78 +185,62 @@ fn argument_limits_precede_host_effects() {
     assert_eq!(calls, 2);
 }
 
+#[test_case("(x=>@x*2)(5)", 10; "direct lambda")]
+#[test_case("(a=>(x=>@a+@x)) as @make; @make(10)(5)", 15; "returned lambda")]
+#[test_case("first([x=>@x+1])(5)**2", 36; "first then power")]
+#[test_case("[['forward',x=>@x*2+100]] as @scale; @scale:forward(10)", 120; "function field")]
+#[test_case("if(true,x=>@x+1,x=>@x-1)(5)", 6; "selected lambda")]
+#[test_case("[()=>3].first()()", 3; "zero argument result of method")]
+fn postfix_calls(source: &str, expected: i64) {
+    helixexpr::ast::parse(source).expect(source);
+    check(source, Int(expected));
+}
+
+#[test_case("123(3)", Eval, Type; "integer")]
+#[test_case("null(3)", Eval, Type; "null")]
+#[test_case("'中'(3)", Eval, Type; "unicode text")]
+#[test_case("first([x=>@x])()", Eval, Arity; "arity of returned function")]
+#[test_case("(x=>@x)()", Check, Arity; "arity of literal lambda")]
+fn invalid_postfix_calls(source: &str, stage: Stage, kind: Kind) {
+    let at = source.rfind('(').unwrap();
+    fails_at(source, stage, kind, at..at + 1);
+}
+
 #[test]
-fn postfix_calls() {
-    for (s, v) in [
-        ("(x=>@x*2)(5)", 10),
-        ("(a=>(x=>@a+@x)) as @make; @make(10)(5)", 15),
-        ("first([x=>@x+1])(5)**2", 36),
-        (
-            "[['forward',x=>@x*2+100]] as @scale; @scale:forward(10)",
-            120,
-        ),
-        ("if(true,x=>@x+1,x=>@x-1)(5)", 6),
-        ("[()=>3].first()()", 3),
-    ] {
-        let p = parse(s).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(Int(v)), "{s}");
-        }
-        assert!(helixexpr::ast::parse(s).is_ok());
-    }
-    for (s, k) in [
-        ("123(3)", Type),
-        ("null(3)", Type),
-        ("'中'(3)", Type),
-        ("first([x=>@x])()", Arity),
-        ("(x=>@x)()", Arity),
-    ] {
-        let start = s.rfind('(').unwrap();
-        let err = parse(s)
-            .and_then(|e| e.bind(&[]))
-            .and_then(|p| p.eval(&[]))
-            .unwrap_err();
-        assert_eq!((err.kind, err.span), (k, start..start + 1));
-    }
+fn postfix_call_evaluates_the_condition_once() {
     let p = helixexpr::parse_with_functions("if(tick(),x=>@x,x=>0)(7)", &[("tick", 0)])
         .unwrap()
         .bind(&[])
         .unwrap();
-    let mut calls = 0;
-    assert_eq!(
-        p.eval_with(&[], &mut |_, _| {
-            calls += 1;
-            Ok(Bool(true))
-        }),
-        Ok(Int(7))
-    );
-    assert_eq!(calls, 1);
+    for q in [&p, &p.optimized()] {
+        let mut calls = 0;
+        assert_eq!(
+            q.eval_with(&[], &mut |_, _| {
+                calls += 1;
+                Ok(Bool(true))
+            }),
+            Ok(Int(7))
+        );
+        assert_eq!(calls, 1);
+    }
 }
 
-#[test]
-fn function_data_operations() {
-    let prefix = "(x=>int('坏')) as @f; ";
-    for (expr, want) in [
-        ("if(@f,1,int('bad'))", Int(1)),
-        ("@f or int('bad')", Bool(true)),
-        ("@f and @f", Bool(true)),
-        ("not @f", Bool(false)),
-        ("type(default(@f,0))", Text("lambda".into())),
-        ("filter([1],x=>@f)", List(vec![Int(1)])),
-        ("str(@f)", Text("<lambda>".into())),
-        (
-            "first(sort_by([[['k',2],['f',@f]],[['k',1],['f',@f]]],r=>@r:k)):k",
-            Int(1),
-        ),
-        ("min([@f,2])", Int(2)),
-        ("max([@f,2])", Int(2)),
-    ] {
-        let src = format!("{prefix}{expr}");
-        let p = parse(&src).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(want.clone()), "{expr}");
-        }
-    }
+#[test_case("if(@f,1,int('bad'))", Int(1); "if condition")]
+#[test_case("@f or int('bad')", Bool(true); "or short circuit")]
+#[test_case("@f and @f", Bool(true); "and")]
+#[test_case("not @f", Bool(false); "not")]
+#[test_case("type(default(@f,0))", Text("lambda".into()); "default keeps function")]
+#[test_case("filter([1],x=>@f)", List(vec![Int(1)]); "filter predicate")]
+#[test_case("str(@f)", Text("<lambda>".into()); "str rendering")]
+#[test_case(
+    "first(sort_by([[['k',2],['f',@f]],[['k',1],['f',@f]]],r=>@r:k)):k",
+    Int(1);
+    "sort_by independent key"
+)]
+#[test_case("min([@f,2])", Int(2); "min skips function")]
+#[test_case("max([@f,2])", Int(2); "max skips function")]
+fn function_data_operations(expr: &str, expected: Value) {
+    check(&format!("(x=>int('坏')) as @f; {expr}"), expected);
 }
 
 #[test_case("@f", "<lambda>"; "function")]
@@ -281,36 +261,22 @@ fn explicit_function_text(expr: &str, expected: &str) {
     }
 }
 
-#[test]
-fn function_conversion_and_comparison_errors() {
-    let prefix = "(x=>'坏') as @f; ";
-    for expr in [
-        "@f == @f",
-        "@f < @f",
-        "@f lt @f",
-        "int(@f)",
-        "upper(@f)",
-        "concat('x=',@f)",
-        "join([@f],',')",
-        "fmt('%()',@f)",
-        "fmt('%(@f)')",
-        "fmt('%(:?)',@f)",
-        "contains([@f],1)",
-        "unique([[['f',@f]]])",
-        "sort_by([1],x=>@f)",
-    ] {
-        let src = format!("{prefix}{expr}");
-        let p = parse(&src).unwrap().bind(&[]).unwrap();
-        for q in [&p, &p.optimized()] {
-            let e = q.eval(&[]).unwrap_err();
-            assert_eq!(e.kind, Type, "{expr}");
-            let token = expr.split_once('(').map_or_else(
-                || expr.split_whitespace().nth(1).unwrap(),
-                |(name, _)| name,
-            );
-            assert_eq!(&src[e.span], token, "{expr}");
-        }
-    }
+#[test_case("@f == @f", "=="; "equality")]
+#[test_case("@f < @f", "<"; "numeric comparison")]
+#[test_case("@f lt @f", "lt"; "text comparison")]
+#[test_case("int(@f)", "int"; "int")]
+#[test_case("upper(@f)", "upper"; "upper")]
+#[test_case("concat('x=',@f)", "concat"; "concat")]
+#[test_case("join([@f],',')", "join"; "join")]
+#[test_case("fmt('%()',@f)", "fmt"; "fmt argument")]
+#[test_case("fmt('%(@f)')", "fmt"; "fmt reference")]
+#[test_case("fmt('%(:?)',@f)", "fmt"; "fmt debug")]
+#[test_case("contains([@f],1)", "contains"; "contains")]
+#[test_case("unique([[['f',@f]]])", "unique"; "unique nested list")]
+#[test_case("sort_by([1],x=>@f)", "sort_by"; "sort_by key")]
+fn function_conversion_and_comparison_errors(expr: &str, token: &str) {
+    let source = format!("(x=>'坏') as @f; {expr}");
+    fails_on(&source, Eval, Type, token);
 }
 
 #[test]
