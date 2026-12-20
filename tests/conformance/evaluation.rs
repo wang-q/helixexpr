@@ -1,4 +1,4 @@
-use helix_expr::{Error, Kind, Value, Value::*, parse, parse_with_functions};
+use helixexpr::{Error, Kind, Value, Value::*, parse, parse_with_functions};
 use test_case::test_case;
 
 #[test_case("emit(1) | max(_,_,emit(2))", Int(2), vec![1,2]; "one left value")]

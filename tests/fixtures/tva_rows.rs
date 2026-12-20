@@ -1,7 +1,7 @@
 // Public equivalents of parser, runtime, registry and metadata cases in tva 5cd509f.
 // Each row starts with the raw line followed by the inferred field values.
 #![allow(clippy::approx_constant)]
-use helix_expr::{
+use helixexpr::{
     Kind::{self, *},
     Value::{self, *},
 };

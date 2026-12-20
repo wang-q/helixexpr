@@ -1,5 +1,5 @@
 use super::*;
-use helix_expr::Session;
+use helixexpr::Session;
 use helixtsv::TsvReader;
 use std::{collections::HashMap, io::Read};
 

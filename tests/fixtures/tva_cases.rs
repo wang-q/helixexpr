@@ -1,7 +1,7 @@
 // Adapted from tva 5cd509f, src/libs/expr. Trailing comments preserve
 // differing expectations from the original unit tests.
 #![allow(clippy::approx_constant)]
-use helix_expr::{
+use helixexpr::{
     Kind::{self, *},
     Value::{self, *},
 };

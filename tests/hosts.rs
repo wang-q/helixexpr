@@ -1,4 +1,4 @@
-use helix_expr::{Value::*, parse};
+use helixexpr::{Value::*, parse};
 
 #[test]
 fn drawing_inputs() {
@@ -89,7 +89,7 @@ fn row_positions_are_independent_of_shadowing_and_headers() {
 
 #[test]
 fn invalid_column_references() {
-    use helix_expr::Kind::*;
+    use helixexpr::Kind::*;
     for s in ["1 as @1", "1 as @'name'", "@1abc", "@-1"] {
         assert_eq!(parse(s).unwrap_err().kind, Syntax, "{s}");
     }
@@ -109,7 +109,7 @@ fn invalid_column_references() {
 
 #[test]
 fn host_arity_ranges_and_lazy_output() {
-    use helix_expr::{Kind, parse_with_registry};
+    use helixexpr::{Kind, parse_with_registry};
     let registry = |name: &str| match name {
         "print" | "eprint" => Some(1..=usize::MAX),
         "pair" => Some(1..=2),
@@ -186,7 +186,7 @@ fn row_projection_follows_each_header_order() {
 
 #[test]
 fn canonical_column_numbers_and_name_boundaries() {
-    use helix_expr::{Kind::*, ast};
+    use helixexpr::{Kind::*, ast};
     for source in [
         "@00",
         "@01",
@@ -241,7 +241,7 @@ fn canonical_column_numbers_and_name_boundaries() {
 fn default_requires_a_bound_input_even_for_accumulators() {
     let expr = parse("default(@__sum,0)+@1 as @__sum").unwrap();
     let err = expr.bind_row(&["value"], &[]).err().unwrap();
-    assert_eq!(err.kind, helix_expr::Kind::UnknownName);
+    assert_eq!(err.kind, helixexpr::Kind::UnknownName);
     assert_eq!(err.span, 8..14);
     let p = expr.bind_row(&["value"], &["__sum"]).unwrap();
     for q in [&p, &p.optimized()] {

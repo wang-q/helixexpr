@@ -22,9 +22,9 @@
 两端共用 Rust 实现，其他实现也可以读取[同一份核验表](../spec/cases.md)独立检查预期。
 
 ```sh
-cargo test --locked -p helix-expr --test syntax --test conformance
+cargo test --locked -p helixexpr --test syntax --test conformance
 cargo test --locked -p hxe --test command --test handbook
-cargo test --locked -p helix-expr --doc
+cargo test --locked -p helixexpr --doc
 cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo check --workspace --locked --examples

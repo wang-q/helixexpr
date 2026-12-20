@@ -1,4 +1,4 @@
-use helix_expr::{Kind, Session, Value::*, parse, parse_with_functions};
+use helixexpr::{Kind, Session, Value::*, parse, parse_with_functions};
 
 #[test]
 fn commit_last_bindings_only_after_success() {
@@ -68,7 +68,7 @@ fn outputs_do_not_control_commit() {
         .unwrap();
     let mut s = Session::new(&e, &["v"], &[]).unwrap();
     let mut calls = 0;
-    let mut host = |_: &str, args: &[helix_expr::Value]| {
+    let mut host = |_: &str, args: &[helixexpr::Value]| {
         calls += 1;
         if args[0] == Int(0) {
             Err(Kind::Io)
@@ -176,11 +176,11 @@ fn quoted_columns_rebind_without_capturing_stream_state() {
 
 #[test]
 fn empty_name_requires_a_label() {
-    let e = helix_expr::eval_row("@''", &["42"], None).unwrap_err();
+    let e = helixexpr::eval_row("@''", &["42"], None).unwrap_err();
     assert_eq!(e.kind, Kind::UnknownName);
     assert_eq!(e.span, 0..3);
     assert_eq!(
-        helix_expr::eval_row("@''", &["42"], Some(&[""])),
+        helixexpr::eval_row("@''", &["42"], Some(&[""])),
         Ok(Int(42))
     );
 }

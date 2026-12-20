@@ -5,7 +5,7 @@
 ## 维护核验用例
 
 [核验用例附录](../spec/cases.md)按主题分组，二级标题以连续的两位组号和空格开头。每组先链接相关规则，在组末表格逐行写出源码、阶段、类型或错误、值或范围。表后不要再接正文。
-[一致性测试](../../tests/conformance.rs)编译时直接读入附录，测试名中的 `ch05` 对应求值组。例如只核对[求值用例](../spec/cases.md#05-求值)，运行 `cargo test --locked -p helix-expr --test conformance ch05`。
+[一致性测试](../../tests/conformance.rs)编译时直接读入附录，测试名中的 `ch05` 对应求值组。例如只核对[求值用例](../spec/cases.md#05-求值)，运行 `cargo test --locked -p helixexpr --test conformance ch05`。
 
 按[一致性判据](../spec/README.md#如何判定一致)独立写出预期。附录使用无额外函数、无输入的核心环境。
 例如 `2 | pow(3,_)` 在 hxe 中显示为 `9`，核验表要写出 `float` 和 `9.0`。表中的管道符写成 `\|`。

@@ -1,4 +1,4 @@
-use helix_expr::{
+use helixexpr::{
     Error,
     Kind::*,
     Number::{self, *},

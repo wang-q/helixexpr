@@ -4,7 +4,7 @@
 //! without the prefix to [Expression::bind] in the order used by [Program::eval].
 //!
 //! ```
-//! use helix_expr::{parse, Value::Int};
+//! use helixexpr::{parse, Value::Int};
 //! let tree = parse("[['x',@start]] as @row; reduce([2,3],@row:x,(s,x)=>@s+@x)").unwrap();
 //! let program = tree.bind(&["start"]).unwrap();
 //! assert_eq!(program.eval(&[Int(10)]), Ok(Int(15)));

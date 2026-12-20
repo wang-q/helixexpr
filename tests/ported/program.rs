@@ -1,5 +1,5 @@
 use super::*;
-use helix_expr::{ParseCache, Value::*};
+use helixexpr::{ParseCache, Value::*};
 #[test]
 fn test_cache_size_empty() {
     let mut cache = ParseCache::default();
@@ -255,7 +255,7 @@ fn invalid_placeholders() {
 fn session_accumulation() {
     let source =
         parse("default(@__sum,0)+@1 as @__sum; fmt('count: %(@__sum)')").unwrap();
-    let mut session = helix_expr::Session::new(&source, &["value"], &[]).unwrap();
+    let mut session = helixexpr::Session::new(&source, &["value"], &[]).unwrap();
     for (i, total) in [(1, 10), (2, 30), (3, 60)] {
         assert_eq!(
             session.eval("", &[Int(i * 10)], i, "file.tsv"),
@@ -459,17 +459,17 @@ fn raw_fields_only_infer_referenced_columns() {
     let fields = ["9007199254740993", "9223372036854775808", ""];
     let names = ["id", "bad", "missing"];
     assert_eq!(
-        helix_expr::eval_row("[@id,@3]", &fields, Some(&names)),
+        helixexpr::eval_row("[@id,@3]", &fields, Some(&names)),
         Ok(List(vec![Int(9007199254740993), Null]))
     );
     assert_eq!(
-        helix_expr::eval_row("@0", &fields, None),
+        helixexpr::eval_row("@0", &fields, None),
         Ok(Text(fields.join("\t")))
     );
-    let err = helix_expr::eval_row("1 + @bad", &fields, Some(&names)).unwrap_err();
+    let err = helixexpr::eval_row("1 + @bad", &fields, Some(&names)).unwrap_err();
     assert_eq!((err.kind, err.span), (Kind::Overflow, 4..8));
     assert_eq!(
-        helix_expr::eval_row("@1", &fields, Some(&["id"]))
+        helixexpr::eval_row("@1", &fields, Some(&["id"]))
             .unwrap_err()
             .kind,
         Kind::Arity
@@ -638,7 +638,7 @@ fn test_eval_expr_cached_basic() {
 
 #[test]
 fn lambda_syntax_and_clone() {
-    let tree = helix_expr::ast::parse("x=>@x+1").unwrap();
+    let tree = helixexpr::ast::parse("x=>@x+1").unwrap();
     assert_eq!(tree.clone(), tree);
     assert_eq!(tree.format(), "x => @x + 1");
     let v = parse("x=>@x+1")
@@ -782,7 +782,7 @@ fn extrema_skip_non_numeric_values() {
 }
 #[test]
 fn parser_name_resolution() {
-    use helix_expr::ast::{self, ColumnRef, Expr};
+    use helixexpr::ast::{self, ColumnRef, Expr};
     assert_eq!(ast::parse("a").unwrap_err().kind, Kind::Syntax);
     assert_eq!(
         ast::parse("@a").unwrap(),
@@ -802,7 +802,7 @@ fn test_type_errors() {
 #[test]
 fn test_eval_expr_parse_error() {
     assert_eq!(
-        helix_expr::eval_row("1 + * 2", &[], None).unwrap_err().kind,
+        helixexpr::eval_row("1 + * 2", &[], None).unwrap_err().kind,
         Kind::Syntax
     );
 }

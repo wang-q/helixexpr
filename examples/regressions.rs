@@ -3,7 +3,7 @@
 mod cases;
 #[path = "../tests/fixtures/tva_rows.rs"]
 mod rows;
-use helix_expr::parse;
+use helixexpr::parse;
 
 fn main() {
     cases::run(|source, _| {

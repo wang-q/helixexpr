@@ -1,9 +1,9 @@
 #[path = "fixtures/tva_cases.rs"]
 mod cases;
 mod support;
-use helix_expr::{Value::Float, parse};
+use helixexpr::{Value::Float, parse};
 
-use helix_expr::{Kind, Value};
+use helixexpr::{Kind, Value};
 use std::sync::LazyLock;
 use test_case::test_case;
 #[path = "support/entries.rs"]

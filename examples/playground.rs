@@ -1,6 +1,6 @@
 //! A single expression on stdin, with a typed result or byte range on stdout.
 #![forbid(unsafe_code)]
-use helix_expr::{Value, parse_with_registry, standard, standard::Environment};
+use helixexpr::{Value, parse_with_registry, standard, standard::Environment};
 use std::io::{self, Read};
 
 fn display(value: &Value) -> String {
@@ -49,12 +49,12 @@ fn main() -> io::Result<()> {
         else {
             return tree.bind(&[])?.eval_with(&[], &mut |n, a| env.call(n, a));
         };
-        let mut session = helix_expr::Session::new(&tree, &["value"], &[])?;
+        let mut session = helixexpr::Session::new(&tree, &["value"], &[])?;
         let mut out = Vec::new();
         for (i, field) in rows.split_whitespace().enumerate() {
             if i >= 1000 {
-                return Err(helix_expr::Error {
-                    kind: helix_expr::Kind::Limit,
+                return Err(helixexpr::Error {
+                    kind: helixexpr::Kind::Limit,
                     span: 0..source.lines().next().unwrap().len(),
                 });
             }

@@ -1,5 +1,5 @@
 //! Run with cargo run --release --example expr_eval.
-use helix_expr::{ParseCache, Value::*, builtin_arity, parse, parse_with_functions};
+use helixexpr::{ParseCache, Value::*, builtin_arity, parse, parse_with_functions};
 use std::{hint::black_box, time::Instant};
 
 fn measure<T>(name: &str, mut work: impl FnMut() -> T) {

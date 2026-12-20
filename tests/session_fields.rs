@@ -1,4 +1,4 @@
-use helix_expr::{Kind, Session, Value, parse};
+use helixexpr::{Kind, Session, Value, parse};
 
 #[test]
 fn conversion_is_selective_and_atomic() {

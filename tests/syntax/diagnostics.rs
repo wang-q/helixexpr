@@ -31,7 +31,7 @@ fn incomplete(prefix: &str, suffix: &str) {
     reject(prefix, Kind::Syntax, prefix.len()..prefix.len());
     let complete = format!("{prefix}{suffix}");
     parse(&complete).unwrap();
-    helix_expr::parse(&complete).unwrap();
+    helixexpr::parse(&complete).unwrap();
 }
 
 // JSONata errors 007-024, blocks, token-conversion and Perl t/base/num.t.
@@ -83,7 +83,7 @@ fn duplicate_points_to_the_second_declaration(source: &str, span: Range<usize>) 
 #[test_case("map([], (x,y)=>@x)", Kind::Arity, 0..3; "callback on empty list")]
 fn well_formed_call(source: &str, kind: Kind, span: Range<usize>) {
     parse(source).unwrap();
-    assert_eq!(helix_expr::parse(source).unwrap_err(), Error { kind, span });
+    assert_eq!(helixexpr::parse(source).unwrap_err(), Error { kind, span });
 }
 
 // JSONata test/implementation-tests.js checks an error in the second
@@ -95,7 +95,7 @@ fn second_template_reference(source: &str, text: &str) {
     let tree = parse(source).unwrap();
     assert!(matches!(tree, Expr::Call { name, args }
         if name == "fmt" && matches!(args.as_slice(), [Expr::String(_)])));
-    let expression = helix_expr::parse(source).unwrap();
+    let expression = helixexpr::parse(source).unwrap();
     let start = source.rfind("@缺").unwrap();
     assert_eq!(
         expression.bind(&["有"]).unwrap_err(),

@@ -40,12 +40,12 @@ fn md5(src: &str, want: Value) {
 fn decode(src: &str, want: Value) {
     check(src, want);
 }
-use helix_expr::Kind::*;
+use helixexpr::Kind::*;
 #[test_case("unbase64('Zg')",Domain,0,8; "missing padding")]
 #[test_case("unbase64('Zg===')",Domain,0,8; "surplus padding")]
 #[test_case("unbase64('/w==')",Domain,0,8; "invalid utf8")]
 #[test_case("unbase64('Z g==')",Domain,0,8; "whitespace")]
 #[test_case("unbase64('Zh==')",Domain,0,8; "bad trailing bits")]
-fn errors(src: &str, kind: helix_expr::Kind, start: usize, end: usize) {
+fn errors(src: &str, kind: helixexpr::Kind, start: usize, end: usize) {
     check_error(src, kind, start..end);
 }

@@ -38,12 +38,11 @@ Use the [documentation index](docs/README.md) or read the [online manual](https:
 
 ## Embed in Rust
 
-The `hxe` CLI uses the `helix-expr` crate in this workspace. The crate is
-currently unpublished. See the [integration guide](docs/host/README.md) for a local
-path dependency and runnable Rust examples.
+The `helixexpr` crate powers the `hxe` CLI. The crate is currently unpublished,
+so add it as a [local path dependency](docs/host/README.md#从本地源码引入).
 
 ```rust
-use helix_expr::{parse, Value::{Int, List}};
+use helixexpr::{parse, Value::{Int, List}};
 
 let tree = parse("map(@positions, p => @p - @start)").unwrap();
 let program = tree.bind(&["positions", "start"]).unwrap();
@@ -64,7 +63,7 @@ functions disabled. For trusted native expressions, enable the standard environm
 to read process variables and write to stdout and stderr.
 
 ```rust
-use helix_expr::{parse_with_registry, standard};
+use helixexpr::{parse_with_registry, standard};
 
 let p = parse_with_registry("print(version())", standard::arity).unwrap().bind(&[]).unwrap();
 let mut env = standard::Environment::native(env!("CARGO_PKG_VERSION"));

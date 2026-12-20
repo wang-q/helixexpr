@@ -1,4 +1,4 @@
-use helix_expr::{
+use helixexpr::{
     Error,
     Kind::*,
     Value::{self, *},
@@ -118,7 +118,7 @@ fn unused_columns_are_not_captured() {
 #[test]
 fn sort_once_per_row_and_borrow_columns() {
     let n = 4096;
-    let p = helix_expr::parse_with_functions(
+    let p = helixexpr::parse_with_functions(
         "sort_by(@rows,i=>key(item(@keys,@i)))",
         &[("key", 1)],
     )
@@ -144,7 +144,7 @@ fn sort_once_per_row_and_borrow_columns() {
 
 #[test]
 fn host_failure_points_to_call() {
-    let p = helix_expr::parse_with_functions("local(1) + 2", &[("local", 1)])
+    let p = helixexpr::parse_with_functions("local(1) + 2", &[("local", 1)])
         .unwrap()
         .bind(&[])
         .unwrap();
@@ -214,7 +214,7 @@ fn diagnostic_spans_in_original_utf8_source() {
     for (source, span) in [("!", 0..1), ("!true", 0..1), (r#""中"; !true"#, 7..8)] {
         let expected = Error { kind: Syntax, span };
         assert_eq!(both(source).unwrap_err(), expected);
-        assert_eq!(helix_expr::ast::parse(source).unwrap_err(), expected);
+        assert_eq!(helixexpr::ast::parse(source).unwrap_err(), expected);
     }
     assert_eq!(both(r#""!" != "中" // !"#), Ok(Bool(true)));
 }

@@ -27,7 +27,7 @@ fn invalid_sequence(src: &str, end: usize) {
     let p = parse(src).unwrap().bind(&[]).unwrap();
     for q in [&p, &p.optimized()] {
         let e = q.eval(&[]).unwrap_err();
-        assert_eq!((e.kind, e.span), (helix_expr::Kind::Type, 0..end));
+        assert_eq!((e.kind, e.span), (helixexpr::Kind::Type, 0..end));
     }
 }
 

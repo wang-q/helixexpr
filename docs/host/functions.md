@@ -13,7 +13,7 @@
 解析时用 `parse_with_functions` 声明 `shift` 需要一个实参。求值时 `eval_with` 把函数名和已经求出的值交给 Rust 回调。
 
 ```rust
-use helix_expr::{parse_with_functions, Kind, Value::Int};
+use helixexpr::{parse_with_functions, Kind, Value::Int};
 
 fn main() {
     let source = "shift(@position)";
@@ -21,7 +21,7 @@ fn main() {
     let program = tree.bind(&["position"]).unwrap();
     let offset = 3;
     assert_eq!(program.eval(&[Int(10)]).unwrap_err().kind, Kind::UnknownName);
-    let mut shift = |name: &str, args: &[helix_expr::Value]| match (name, args) {
+    let mut shift = |name: &str, args: &[helixexpr::Value]| match (name, args) {
         ("shift", [Int(n)]) => n.checked_add(offset).map(Int).ok_or(Kind::Overflow),
         ("shift", _) => Err(Kind::Type),
         _ => Err(Kind::UnknownName),
@@ -44,7 +44,7 @@ fn main() {
 注册表只回答参数数量，回调负责处理实参的值和类型。去掉第二个调用中的 `,5`，并把下面断言里的 `Int(15)` 改为 `Int(13)`，再运行一次。
 
 ```rust
-use helix_expr::{parse_with_registry, Kind, Value, Value::{Int, List}};
+use helixexpr::{parse_with_registry, Kind, Value, Value::{Int, List}};
 
 fn main() {
     let registry = |name: &str| (name == "shift").then_some(1..=2);
@@ -75,7 +75,7 @@ fn main() {
 从 `Value::Lambda` 取出的 `Function` 持有共享代码和[捕获的值](../spec/functions.md#闭包)。先用 `arity()` 查询参数个数，再用 `call` 传入参数。
 
 ```rust
-use helix_expr::{parse, Value::{Int, Lambda}};
+use helixexpr::{parse, Value::{Int, Lambda}};
 
 fn main() {
     let tree = parse("x => @x + @offset").unwrap();
@@ -94,7 +94,7 @@ fn main() {
 `Closure::call` 直接接受一个值。下例用同一个程序创建两个闭包，各自保留自己的偏移量。
 
 ```rust
-use helix_expr::{parse, Value::Int};
+use helixexpr::{parse, Value::Int};
 
 fn main() {
     let program = parse("x => @x + @offset").unwrap().bind(&["offset"]).unwrap();
@@ -119,7 +119,7 @@ fn main() {
 传入的函数仍会请求 `shift`。使用 `eval` 时找不到实现，改用 `eval_with` 就能传入偏移量。
 
 ```rust
-use helix_expr::{parse, parse_with_functions, Kind, Value::Int};
+use helixexpr::{parse, parse_with_functions, Kind, Value::Int};
 
 fn main() {
     let definition = "值 => shift(@值)";
@@ -147,7 +147,7 @@ fn main() {
 普通 `parse` 在检查源码里的环境函数调用时会报 `UnknownName`。需要[标准环境函数](../functions/README.md#标准环境)时，用 `parse_with_registry(source, standard::arity)` 注册名字和参数数量，用 `eval_with` 传入 `standard::Environment` 的 `call`。原生环境可以读取进程变量，只应向可信表达式开放。宿主也可以只注册部分函数，或在求值回调中替换时钟和输出。
 
 ```rust
-use helix_expr::{parse_with_registry, standard, Value};
+use helixexpr::{parse_with_registry, standard, Value};
 
 fn main() {
     let expr = parse_with_registry("version()", standard::arity).unwrap();
@@ -164,7 +164,7 @@ fn main() {
 求值时用 `Environment::new` 把消息交给应用。回调按顺序收到输出通道和完整的一行文本，包括行尾换行符。
 
 ```rust
-use helix_expr::{parse_with_registry, standard, Kind, Value::Int};
+use helixexpr::{parse_with_registry, standard, Kind, Value::Int};
 use standard::Channel::{Stderr, Stdout};
 
 fn main() {

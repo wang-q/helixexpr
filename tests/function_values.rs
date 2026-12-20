@@ -1,4 +1,4 @@
-use helix_expr::{Error, Kind, Kind::*, Value, Value::*, parse};
+use helixexpr::{Error, Kind, Kind::*, Value, Value::*, parse};
 use test_case::test_case;
 
 #[test]
@@ -163,7 +163,7 @@ fn borrowed_and_owned_calls_charge_the_whole_argument(
 
 #[test]
 fn argument_limits_precede_host_effects() {
-    let p = helix_expr::parse_with_functions("x=>ping()", &[("ping", 0)])
+    let p = helixexpr::parse_with_functions("x=>ping()", &[("ping", 0)])
         .unwrap()
         .bind(&[])
         .unwrap();
@@ -206,7 +206,7 @@ fn postfix_calls() {
         for q in [&p, &p.optimized()] {
             assert_eq!(q.eval(&[]), Ok(Int(v)), "{s}");
         }
-        assert!(helix_expr::ast::parse(s).is_ok());
+        assert!(helixexpr::ast::parse(s).is_ok());
     }
     for (s, k) in [
         ("123(3)", Type),
@@ -222,7 +222,7 @@ fn postfix_calls() {
             .unwrap_err();
         assert_eq!((err.kind, err.span), (k, start..start + 1));
     }
-    let p = helix_expr::parse_with_functions("if(tick(),x=>@x,x=>0)(7)", &[("tick", 0)])
+    let p = helixexpr::parse_with_functions("if(tick(),x=>@x,x=>0)(7)", &[("tick", 0)])
         .unwrap()
         .bind(&[])
         .unwrap();
@@ -316,7 +316,7 @@ fn function_conversion_and_comparison_errors() {
 #[test]
 fn session_keeps_definition_row() {
     let e=parse("if(@__index==1,[[['f',x=>[@x-@a,@__index,@__file]]]],@__fs) as @__fs; first(@__fs):f(@a)").unwrap();
-    let new = || helix_expr::Session::new(&e, &["a"], &[]).unwrap();
+    let new = || helixexpr::Session::new(&e, &["a"], &[]).unwrap();
     for mut s in [new(), new().optimized()] {
         s.eval("", &[Int(100)], 1, "a").unwrap();
         s.rebind(&["b", "a"]).unwrap();
@@ -338,7 +338,7 @@ fn session_capture_limits_are_atomic() {
         .eval(&[])
         .unwrap();
     let e = parse("@__index as @__n; (x=>@__f(@x)+1) as @__f; 0").unwrap();
-    let mut s = helix_expr::Session::new(&e, &[], &[("__f", seed.clone())]).unwrap();
+    let mut s = helixexpr::Session::new(&e, &[], &[("__f", seed.clone())]).unwrap();
     for i in 1..96 {
         s.eval("", &[], i, "").unwrap();
     }
@@ -347,7 +347,7 @@ fn session_capture_limits_are_atomic() {
     s.reset();
     assert_eq!(s.get("__f"), Some(&seed));
     let e = parse("@__index as @__n; (x=>[@1,@__f]) as @__f; 0").unwrap();
-    let mut s = helix_expr::Session::new(&e, &["a"], &[]).unwrap();
+    let mut s = helixexpr::Session::new(&e, &["a"], &[]).unwrap();
     let fields = [Text("a".repeat(150000))];
     for i in 1..=6 {
         s.eval("", &fields, i, "").unwrap();

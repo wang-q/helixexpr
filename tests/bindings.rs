@@ -1,4 +1,4 @@
-use helix_expr::{Kind::*, Value::*, parse, parse_with_functions};
+use helixexpr::{Kind::*, Value::*, parse, parse_with_functions};
 
 #[test]
 fn binding_is_an_expression() {
@@ -130,10 +130,10 @@ fn lambda_variables_never_replace_named_functions() {
         Ok(List(vec![Int(10), Int(6)]))
     );
     for source in ["@01(3)", "3 | @01()"] {
-        assert_eq!(helix_expr::ast::parse(source).unwrap_err().kind, Syntax);
+        assert_eq!(helixexpr::ast::parse(source).unwrap_err().kind, Syntax);
         assert_eq!(parse(source).unwrap_err().kind, Syntax);
     }
-    assert_eq!(helix_expr::ast::parse("@f(3)").unwrap().format(), "@f(3)");
+    assert_eq!(helixexpr::ast::parse("@f(3)").unwrap().format(), "@f(3)");
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn single_binding_per_pipe_expression() {
         let error = parse(source).unwrap_err();
         assert_eq!(error.kind, Syntax);
         assert_eq!(error.span.start, source.rfind("as").unwrap());
-        assert_eq!(helix_expr::ast::parse(source).unwrap_err(), error);
+        assert_eq!(helixexpr::ast::parse(source).unwrap_err(), error);
     }
     for source in ["(3 as @a) as @b", "3 as @a | abs()", "3 as @a; @a as @b"] {
         assert_eq!(
@@ -194,7 +194,7 @@ fn pipe_and_binding_need_grouping(source: &str, start: usize) {
     let err = parse(source).unwrap_err();
     assert_eq!(err.kind, Syntax);
     assert_eq!(err.span.start, start);
-    assert_eq!(helix_expr::ast::parse(source).unwrap_err(), err);
+    assert_eq!(helixexpr::ast::parse(source).unwrap_err(), err);
 }
 
 #[test]

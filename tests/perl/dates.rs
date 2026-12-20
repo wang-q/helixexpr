@@ -10,12 +10,12 @@ use test_case::test_case;
 fn calendar(src: &str, want: Value) {
     check(src, want);
 }
-use helix_expr::Kind::*;
+use helixexpr::Kind::*;
 #[test_case("strptime('1900-02-29 00:00:00','%F %T')",Domain,0,8; "century")]
 #[test_case("strptime('2100-02-29 00:00:00','%F %T')",Domain,0,8; "future century")]
 #[test_case("strptime('2024-04-31 00:00:00','%F %T')",Domain,0,8; "april")]
 #[test_case("strptime('2024-00-01 00:00:00','%F %T')",Domain,0,8; "month zero")]
 #[test_case("strptime('2024-01-00 00:00:00','%F %T')",Domain,0,8; "day zero")]
-fn errors(src: &str, kind: helix_expr::Kind, start: usize, end: usize) {
+fn errors(src: &str, kind: helixexpr::Kind, start: usize, end: usize) {
     check_error(src, kind, start..end);
 }

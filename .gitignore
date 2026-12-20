@@ -1,5 +1,5 @@
 # Cargo workspace, including the WASI build and the generated Pages site.
-# Keep the root Cargo.lock for both helix-expr and hxe.
+# Keep the root Cargo.lock for both helixexpr and hxe.
 /target/
 *.rs.bk
 

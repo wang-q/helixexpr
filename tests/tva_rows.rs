@@ -2,7 +2,7 @@
 mod cases;
 mod support;
 
-use helix_expr::{Kind, Value};
+use helixexpr::{Kind, Value};
 use std::sync::LazyLock;
 use test_case::test_case;
 #[path = "support/entries.rs"]
@@ -38,7 +38,7 @@ fn check(index: usize) {
     let blank = vec![""; inputs.len() - 1];
     let names = if headers.is_empty() { &blank } else { &headers };
     assert_eq!(names.len() + 1, inputs.len());
-    let actual = helix_expr::parse(source)
+    let actual = helixexpr::parse(source)
         .and_then(|e| e.bind_row(names, &[]))
         .and_then(|p| {
             let result = p.eval(inputs);

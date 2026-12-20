@@ -1,4 +1,4 @@
-use helix_expr::{
+use helixexpr::{
     Error,
     Kind::*,
     Value::{self, *},
@@ -152,7 +152,7 @@ fn malformed_associations_fail_at_the_access(row: &str) {
 #[test_case("if(false,[].lookup(),2)",Arity,12..18)]
 #[test_case("[] | assoc()",Arity,5..10)]
 #[test_case("@r:x",UnknownName,0..2)]
-fn errors(source: &str, kind: helix_expr::Kind, span: std::ops::Range<usize>) {
+fn errors(source: &str, kind: helixexpr::Kind, span: std::ops::Range<usize>) {
     assert_eq!(both(source), Err(Error { kind, span }));
 }
 
@@ -172,7 +172,7 @@ fn braces_no_longer_construct_values() {
             span: 0..1,
         };
         assert_eq!(
-            helix_expr::ast::parse(source).unwrap_err(),
+            helixexpr::ast::parse(source).unwrap_err(),
             expected,
             "{source}"
         );
@@ -214,7 +214,7 @@ fn capture_row_inputs() {
 #[test]
 fn host_can_override_calls_but_not_the_colon() {
     let source = "[['x',1]] as @r; [lookup(@r),@r.assoc(),@r:x]";
-    let p = helix_expr::parse_with_functions(source, &[("lookup", 1), ("assoc", 1)])
+    let p = helixexpr::parse_with_functions(source, &[("lookup", 1), ("assoc", 1)])
         .unwrap()
         .bind(&[])
         .unwrap();
@@ -325,7 +325,7 @@ fn sort_rows_once_and_read_only_the_selected_field(access: &str) {
             .collect(),
     )];
     let source = format!("@rows | sort_by(r=>key({access})) | map(r=>{access})");
-    let p = helix_expr::parse_with_functions(&source, &[("key", 1)])
+    let p = helixexpr::parse_with_functions(&source, &[("key", 1)])
         .unwrap()
         .bind(&["rows"])
         .unwrap();

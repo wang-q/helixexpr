@@ -23,7 +23,7 @@ def transcript(target):
 
 # WASI aborts on panic. Show the failing assertion before the runtime exits.
 subprocess.run(
-    ["cargo", "test", "--locked", "--release", "-p", "helix-expr",
+    ["cargo", "test", "--locked", "--release", "-p", "helixexpr",
      "--target", "wasm32-wasip1", "--tests", "--no-fail-fast",
      "--", "--test-threads=1", "--no-capture", "--quiet"],
     cwd=root, check=True,

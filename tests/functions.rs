@@ -1,4 +1,4 @@
-use helix_expr::{Kind, Kind::*, Value, Value::*, parse};
+use helixexpr::{Kind, Kind::*, Value, Value::*, parse};
 
 fn check(source: &str, expected: Value) {
     let p = parse(source).unwrap().bind(&[]).unwrap();
@@ -224,7 +224,7 @@ fn pipe_positions() {
     check(r"q(a\(b\)\\)", Text("a(b)\\".into()));
     fails("_", Syntax, "_");
     let expr =
-        helix_expr::parse_with_functions("tick(1) | max(tick(2),_+_)", &[("tick", 1)])
+        helixexpr::parse_with_functions("tick(1) | max(tick(2),_+_)", &[("tick", 1)])
             .unwrap();
     let p = expr.bind(&[]).unwrap();
     for q in [&p, &p.optimized()] {
@@ -241,7 +241,7 @@ fn pipe_positions() {
 #[test]
 fn host_can_supply_degree_functions() {
     check("sin(90)", Float(90f64.sin()));
-    let p = helix_expr::parse_with_functions("sin(90)", &[("sin", 1)])
+    let p = helixexpr::parse_with_functions("sin(90)", &[("sin", 1)])
         .unwrap()
         .bind(&[])
         .unwrap();
@@ -307,7 +307,7 @@ fn process_state_and_output_are_host_calls() {
     ] {
         let name = source.split_once('(').unwrap().0;
         fails(source, UnknownName, name);
-        let p = helix_expr::parse_with_functions(source, &signatures)
+        let p = helixexpr::parse_with_functions(source, &signatures)
             .unwrap()
             .bind(&[])
             .unwrap();

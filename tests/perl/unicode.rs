@@ -20,10 +20,10 @@ fn counts(src: &str, want: Value) {
 fn patterns(src: &str, want: Value) {
     check(src, want);
 }
-use helix_expr::Kind::*;
+use helixexpr::Kind::*;
 #[test_case("regex_match('a','(?=a)')",Domain,0,11; "lookahead")]
 #[test_case("regex_match('a','(?<=a)')",Domain,0,11; "lookbehind")]
 #[test_case("regex_match('a','[')",Domain,0,11; "unclosed class")]
-fn errors(src: &str, kind: helix_expr::Kind, start: usize, end: usize) {
+fn errors(src: &str, kind: helixexpr::Kind, start: usize, end: usize) {
     check_error(src, kind, start..end);
 }

@@ -1,4 +1,4 @@
-use helix_expr::{Kind, Session, Value::*, parse, parse_with_functions};
+use helixexpr::{Kind, Session, Value::*, parse, parse_with_functions};
 use test_case::test_case;
 mod support;
 
@@ -151,8 +151,8 @@ fn formatting(src: &str, want: &str) {
 #[test_case("(x=>@x+1)(2)";"lambda call")]
 #[test_case("first(@fs)(2)";"returned function")]
 fn syntax_round_trip(src: &str) {
-    let tree = helix_expr::ast::parse(src).unwrap();
-    assert_eq!(helix_expr::ast::parse(&tree.format()).unwrap(), tree);
+    let tree = helixexpr::ast::parse(src).unwrap();
+    assert_eq!(helixexpr::ast::parse(&tree.format()).unwrap(), tree);
 }
 
 #[test]

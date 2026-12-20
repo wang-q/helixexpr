@@ -1,6 +1,6 @@
 // Perl op/cond.t and op/bool.t: compare constant conditions with bound inputs.
 use super::*;
-use helix_expr::Kind;
+use helixexpr::Kind;
 use test_case::test_case;
 
 #[test_case("false and int('bad')",false; "and skips conversion")]

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 mod output;
 mod table;
-use helix_expr::{
+use helixexpr::{
     Error, Expression, Value, ast, parse_with_registry,
     standard::{self, Environment},
 };
@@ -80,7 +80,7 @@ impl<'s> Script<'s> {
 fn evaluate(source: &str, mode: &str, output: &mut Output<'_>) -> Result<(), String> {
     let expr = Script::parse(source, mode, false)?.expr;
     let mut env = Environment::native(VERSION);
-    let result = helix_expr::Session::eval_once_with(&expr, &mut |name, args| {
+    let result = helixexpr::Session::eval_once_with(&expr, &mut |name, args| {
         env.call(name, args)
     })
     .map_err(diagnostic)?;

@@ -1,6 +1,6 @@
 // Adapt op/range.t to half-open intervals and explicit signed steps.
 use super::*;
-use helix_expr::Kind;
+use helixexpr::Kind;
 use test_case::test_case;
 
 #[test_case("range(5,0,-2)", &[5,3,1]; "descending past end")]

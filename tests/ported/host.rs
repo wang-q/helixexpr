@@ -1,7 +1,7 @@
 // Deterministic host implementations. No environment, clock or terminal access.
 use super::*;
-use helix_expr::parse_with_registry;
-pub(super) use helix_expr::standard::arity as signature;
+use helixexpr::parse_with_registry;
+pub(super) use helixexpr::standard::arity as signature;
 fn invoke(name: &str, args: &[Value]) -> Result<Value, Kind> {
     let vars = (1..=args.len())
         .map(|i| format!("@{i}"))
@@ -12,7 +12,7 @@ fn invoke(name: &str, args: &[Value]) -> Result<Value, Kind> {
         .map_err(|e| e.kind)?;
     let mut row = vec![Value::Null];
     row.extend_from_slice(args);
-    let run = |program: &helix_expr::Program<'_>| {
+    let run = |program: &helixexpr::Program<'_>| {
         let mut calls = vec![];
         let result = program.eval_with(&row, &mut |f, vs| {
             calls.push((f.to_owned(), vs.to_vec()));

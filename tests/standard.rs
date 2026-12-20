@@ -1,4 +1,4 @@
-use helix_expr::{
+use helixexpr::{
     Kind,
     Value::*,
     parse_with_registry,
@@ -91,7 +91,7 @@ fn printing_returns_the_callable_and_preserves_event_order() {
 
 #[test]
 fn function_display_charges_all_bytes_before_printing() {
-    let f = helix_expr::parse("x=>1")
+    let f = helixexpr::parse("x=>1")
         .unwrap()
         .bind(&[])
         .unwrap()

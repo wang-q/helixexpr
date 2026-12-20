@@ -21,7 +21,7 @@
 传入 `Some(headers)` 时先按表头长度绑定，绑定成功后再核对字段数。即使只读第一列，多传或少传字段也会报 `Arity`。
 
 ```rust
-use helix_expr::{eval_row, Kind, Value::Int};
+use helixexpr::{eval_row, Kind, Value::Int};
 
 fn main() {
     let fields = ["010", "2"];
@@ -39,7 +39,7 @@ fn main() {
 有标准环境或其他宿主函数时，使用 `Program::eval_row_with` 传入同一个回调。
 
 ```rust
-use helix_expr::{parse, Value::{Int, List, Text}};
+use helixexpr::{parse, Value::{Int, List, Text}};
 
 fn main() {
     let tree = parse("[@0,@price * 2]").unwrap();
@@ -61,7 +61,7 @@ fn main() {
 就用 `bind_row(headers, extra)` 和 `eval`。输入第 0 项留给整行原文，接着按表头顺序放各列，最后依次放附加值。
 
 ```rust
-use helix_expr::{parse, Kind, Value::{Int, List, Null, Text}};
+use helixexpr::{parse, Kind, Value::{Int, List, Null, Text}};
 
 fn main() {
     let source = "[@1, @value - @start]";
@@ -85,7 +85,7 @@ fn main() {
 例如输入两次位置时，按键取到第一个，按下标仍能取到第二个。
 
 ```rust
-use helix_expr::{parse, Value::{Int, List, Text}};
+use helixexpr::{parse, Value::{Int, List, Text}};
 
 fn main() {
     let row = List(vec![
@@ -105,7 +105,7 @@ fn main() {
 第一条记录把累计值变成 10。换表头后，一条坏记录计算失败，下一条记录从 10 继续累加。
 
 ```rust
-use helix_expr::{parse, Kind, Session, Value::{Bool, Int, Null}};
+use helixexpr::{parse, Kind, Session, Value::{Bool, Int, Null}};
 
 fn main() {
     let tree = parse("default(@__sum,0)+@value as @__sum; @__sum >= 30").unwrap();
@@ -147,7 +147,7 @@ fn main() {
 例如只有第一列有名字，第二列按位置读取。下一条记录只有一列时，`@2` 超出行宽。这里只检查重绑是否成功，失败后仍可以用旧布局处理下一条完整记录。
 
 ```rust
-use helix_expr::{parse, Kind, Session, Value::Int};
+use helixexpr::{parse, Kind, Session, Value::Int};
 
 fn main() {
     let tree = parse("default(@__sum,0) + @2 as @__sum").unwrap();
@@ -170,7 +170,7 @@ fn main() {
 下面两次都传入相同的非法字节。只取第二列时，求值器可以跳过第一列。改为读取整行时，错误指向 `@0`。
 
 ```rust
-use helix_expr::{parse, Kind, Session, Value::Int};
+use helixexpr::{parse, Kind, Session, Value::Int};
 
 fn main() {
     let fields: &[&[u8]] = &[b"\xff", b"42"];

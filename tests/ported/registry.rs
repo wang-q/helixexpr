@@ -1,5 +1,5 @@
 use super::*;
-use helix_expr::{builtin_arity, parse_with_registry};
+use helixexpr::{builtin_arity, parse_with_registry};
 fn registered(name: &str) -> bool {
     builtin_arity(name)
         .or_else(|| super::host::signature(name))

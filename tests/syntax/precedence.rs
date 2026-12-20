@@ -58,8 +58,8 @@ fn binary_pair(first: BinaryOp, second: BinaryOp) {
         let start = plain.rfind(b).unwrap();
         reject(&plain, Kind::Syntax, start..start + b.len());
         // The grouped forms are grammatical even if the types cannot be compared.
-        helix_expr::parse(&left).unwrap();
-        helix_expr::parse(&right).unwrap();
+        helixexpr::parse(&left).unwrap();
+        helixexpr::parse(&right).unwrap();
         return;
     }
     let (grouped, tree) = if left_level < right_level || (first == Pow && second == Pow)
@@ -69,7 +69,7 @@ fn binary_pair(first: BinaryOp, second: BinaryOp) {
         (left, left_tree)
     };
     assert_eq!(parse(&plain).unwrap(), tree, "{plain}");
-    let expected = helix_expr::parse(&grouped).unwrap().bind(&[]).unwrap();
+    let expected = helixexpr::parse(&grouped).unwrap().bind(&[]).unwrap();
     value(&plain, expected.eval(&[]).unwrap());
 }
 

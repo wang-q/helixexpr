@@ -1,6 +1,6 @@
 //! The four columns in each example give independent expectations for the
 //! public APIs. Never derive a result from hxe output or an optimized program.
-use helix_expr::{Error, Value, ast, parse};
+use helixexpr::{Error, Value, ast, parse};
 use std::sync::LazyLock;
 use test_case::test_case;
 

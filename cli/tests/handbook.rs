@@ -246,9 +246,9 @@ fn function_signatures_match_the_registry() {
                 .unwrap();
             let range = if section.starts_with("标准环境\n") {
                 environment += 1;
-                helix_expr::standard::arity(name)
+                helixexpr::standard::arity(name)
             } else {
-                helix_expr::builtin_arity(name)
+                helixexpr::builtin_arity(name)
             }
             .unwrap_or_else(|| panic!("Unknown function in this section: {signature}"));
             assert!(name > previous, "Out of order: {previous}, {name}");

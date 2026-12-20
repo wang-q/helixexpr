@@ -270,7 +270,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "helix-expr"
+name = "helixexpr"
 version = "0.0.0"
 dependencies = [
  "base64",
@@ -298,7 +298,7 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "flate2",
- "helix-expr",
+ "helixexpr",
  "helixtsv",
  "test-case",
 ]

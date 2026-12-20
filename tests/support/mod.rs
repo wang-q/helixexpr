@@ -1,4 +1,4 @@
-use helix_expr::Value;
+use helixexpr::Value;
 
 pub fn same<E: std::fmt::Debug + PartialEq>(
     actual: &Result<Value, E>,

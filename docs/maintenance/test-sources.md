@@ -111,8 +111,8 @@ JSONata 的相应用例没有结果，HelixExpr 报 `Type`。
 
 JSONata 的两个 JavaScript 文件在前述 2030 条 JSON 用例之外。HelixExpr 遇错即停止，借鉴其中的输入和定位方法，不生成带错误节点的语法树。
 例如 `@订单:` 报 `Syntax`，范围为 `8..8`，补成 `@订单:价格` 后两个入口都能解析。
-`ast::parse` 允许尚未注册的函数，`helix_expr::parse` 还检查函数名和参数数量。模板中的名字到绑定时才检查是否有对应输入。
-运行 `cargo test --locked -p helix-expr --test syntax` 即可复核，无需两个上游的源码或运行时。
+`ast::parse` 允许尚未注册的函数，`helixexpr::parse` 还检查函数名和参数数量。模板中的名字到绑定时才检查是否有对应输入。
+运行 `cargo test --locked -p helixexpr --test syntax` 即可复核，无需两个上游的源码或运行时。
 
 ### 用临时改动检验测试
 

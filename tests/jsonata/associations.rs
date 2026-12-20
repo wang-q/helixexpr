@@ -1,5 +1,5 @@
 use super::*;
-use helix_expr::Kind::{self, *};
+use helixexpr::Kind::{self, *};
 use test_case::test_case;
 
 // function-lookup cases 000, 001 and 003. Project rows explicitly with map.

@@ -2,7 +2,7 @@
 // formatting literals preserves their original types and the UTF-8 bytes.
 #![allow(clippy::approx_constant)]
 mod support;
-use helix_expr::{Kind, Value, parse};
+use helixexpr::{Kind, Value, parse};
 
 fn call(name: &str, args: &[Value]) -> Result<Value, Kind> {
     let vars = (1..=args.len())

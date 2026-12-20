@@ -1,4 +1,4 @@
-use helix_expr::{
+use helixexpr::{
     Error, Kind, Session, Value::*, parse, parse_with_functions, parse_with_registry,
     standard,
 };
@@ -30,7 +30,7 @@ fn typed_and_table_inputs_agree_after_field_inference() {
 #[test_case("9223372036854775808x", Text("9223372036854775808x".into()); "unit after long digits")]
 #[test_case("-9223372036854775809元", Text("-9223372036854775809元".into()); "signed with unicode suffix")]
 #[test_case("+9223372036854775808 ", Text("+9223372036854775808 ".into()); "trailing whitespace")]
-fn a_non_numeric_field_is_not_an_overflow(input: &str, expected: helix_expr::Value) {
+fn a_non_numeric_field_is_not_an_overflow(input: &str, expected: helixexpr::Value) {
     let expr = parse("@1").unwrap();
     let field = expr.bind_row(&["value"], &[]).unwrap();
     for p in [&field, &field.optimized()] {
@@ -183,7 +183,7 @@ fn invalid_input_keeps_argument_events_but_discards_pending_state(optimized: boo
         session = session.optimized();
     }
     let mut events = vec![];
-    let mut emit = |_: &str, args: &[helix_expr::Value]| {
+    let mut emit = |_: &str, args: &[helixexpr::Value]| {
         events.push(args[0].clone());
         Ok(args[0].clone())
     };
@@ -219,7 +219,7 @@ fn a_format_limit_stops_output_and_commit_after_rebinding(optimized: bool) {
         session
     };
     let mut events = vec![];
-    let mut emit = |_: &str, args: &[helix_expr::Value]| {
+    let mut emit = |_: &str, args: &[helixexpr::Value]| {
         events.push(args[0].clone());
         Ok(args[0].clone())
     };

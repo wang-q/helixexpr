@@ -1,5 +1,5 @@
 // Boundary cases inspired by Perl 5.42.0 and its bundled modules, evaluated under HelixExpr rules.
-use helix_expr::{
+use helixexpr::{
     Value::{self, *},
     parse,
 };
@@ -46,7 +46,7 @@ mod unicode;
 #[path = "perl/zero.rs"]
 mod zero;
 
-fn check_error(src: &str, kind: helix_expr::Kind, span: std::ops::Range<usize>) {
+fn check_error(src: &str, kind: helixexpr::Kind, span: std::ops::Range<usize>) {
     let run = |optimized: bool| {
         parse(src).and_then(|e| e.bind(&[])).and_then(|p| {
             if optimized {

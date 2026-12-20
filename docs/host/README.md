@@ -7,12 +7,13 @@
 
 ## 从本地源码引入
 
-`helix-expr` 尚未发布。假设应用和 `helixexpr` 目录同级。还没有应用时，在这两个目录的父目录中运行 `cargo new --bin offsets`，然后进入 `offsets`。
+HelixExpr 的 Cargo 包名和 Rust 引用名都是 `helixexpr`。库尚未发布，下面通过本地路径引入。
+假设应用和 `helixexpr` 目录同级。还没有应用时，在这两个目录的父目录中运行 `cargo new --bin offsets`，然后进入 `offsets`。
 在应用的 `Cargo.toml` 中加入下列依赖。已有 `[dependencies]` 时只添加第二行。
 
 ```toml
 [dependencies]
-helix-expr = { path = "../helixexpr" }
+helixexpr = { path = "../helixexpr" }
 ```
 
 ## 一次绑定，多次求值
@@ -20,7 +21,7 @@ helix-expr = { path = "../helixexpr" }
 把下面的代码放入应用的 `src/main.rs`，运行 `cargo run`。表达式从位置中减去起点，两个断言分别核对两次输入。
 
 ```rust
-use helix_expr::{parse, Value::Int};
+use helixexpr::{parse, Value::Int};
 
 fn main() {
     let source = "@position - @start";
@@ -44,7 +45,7 @@ fn main() {
 先漏掉一个输入名，再传入类型不对的值，看看两次报错指向哪里。
 
 ```rust
-use helix_expr::{parse, Error, Kind, Value, Value::{Int, Text}};
+use helixexpr::{parse, Error, Kind, Value, Value::{Int, Text}};
 
 fn compute(source: &str, names: &[&str], values: &[Value]) -> Result<Value, Error> {
     parse(source)?.bind(names)?.eval(values)
@@ -84,7 +85,7 @@ Rust 的 `==` 区分 `Value` 变体，`compare` 使用[排序键的顺序](../fu
 需要表达式的[相等规则](../spec/operators.md#比较)时，直接对两个输入求值。
 
 ```rust
-use helix_expr::{parse, Value::{Bool, Float, Int, Text}};
+use helixexpr::{parse, Value::{Bool, Float, Int, Text}};
 use std::cmp::Ordering;
 
 fn main() {
@@ -107,7 +108,7 @@ fn main() {
 例如返回数组的场合，下例保留了文本的引号，也保留了数值的类型。
 
 ```rust
-use helix_expr::parse;
+use helixexpr::parse;
 
 fn main() {
     let program = parse(r#"["001", 1, 1.0, null]"#).unwrap().bind(&[]).unwrap();
@@ -139,7 +140,7 @@ Rust 的 `Display` 把空值写成 `null`，对数组使用调试格式。`expre
 下面故意对两个程序传入同一组值，以便看出输入顺序的影响。
 
 ```rust
-use helix_expr::{Kind, ParseCache, Value::Int};
+use helixexpr::{Kind, ParseCache, Value::Int};
 
 fn main() {
     let source = "@position - @start";
@@ -168,7 +169,7 @@ fn main() {
 例如关闭换算时，未选分支中的错误不应提前出现。打开换算后，两种程序都应在 `int` 报错。
 
 ```rust
-use helix_expr::{parse, Kind, Value::{Bool, Int}};
+use helixexpr::{parse, Kind, Value::{Bool, Int}};
 
 fn main() {
     let source = r#"if(@convert, int("bad"), 2 * 3)"#;
@@ -190,7 +191,7 @@ fn main() {
 例如下面的应用能先预览输出的两列，再指出 `shift` 还没有注册。
 
 ```rust
-use helix_expr::{ast, parse, Kind};
+use helixexpr::{ast, parse, Kind};
 
 fn main() {
     let source = "[@1, shift(@position) as @offset]";
@@ -210,4 +211,4 @@ fn main() {
 `format` 用于显示，可能省略分组括号和原始字面量写法。要重新执行或标出错误位置，请保留原始源码。
 
 要让刚才的 `shift` 真正参与计算，继续[注册自己的函数](functions.md#宿主调用)。需要按表头读取位置时，见[表格输入](rows.md#表格输入)。
-要查完整的类型和方法签名，在 HelixExpr 仓库根目录运行 `cargo doc --locked -p helix-expr --no-deps --open`。
+要查完整的类型和方法签名，在 HelixExpr 仓库根目录运行 `cargo doc --locked -p helixexpr --no-deps --open`。

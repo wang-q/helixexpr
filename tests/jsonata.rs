@@ -1,5 +1,5 @@
 // Adapted scenarios from jsonata-js/jsonata 8be5a9b. See docs/maintenance/test-sources.md.
-use helix_expr::{
+use helixexpr::{
     Value::{self, *},
     parse,
 };

@@ -46,7 +46,7 @@ fn quoted_text(source: &str, text: &str) {
 #[test_case(r"q(1+\(2\))", "1+(2)"; "escaped group")]
 fn quoted_expression_does_not_call_a_host_function(source: &str, text: &str) {
     assert_eq!(parse(source).unwrap(), Expr::string(text));
-    let p = helix_expr::parse_with_functions(source, &[("q", 1)])
+    let p = helixexpr::parse_with_functions(source, &[("q", 1)])
         .unwrap()
         .bind(&[])
         .unwrap();
@@ -93,7 +93,7 @@ fn reserved_word_by_context(word: &str) {
 fn quoted_names(name: &str) {
     let source = format!("@'{name}'");
     assert_eq!(parse(&source).unwrap(), Expr::col_name(name));
-    let program = helix_expr::parse(&source).unwrap().bind(&[name]).unwrap();
+    let program = helixexpr::parse(&source).unwrap().bind(&[name]).unwrap();
     for p in [&program, &program.optimized()] {
         assert_eq!(p.eval(&[Value::Int(33)]), Ok(Value::Int(33)));
     }

@@ -1,4 +1,4 @@
-use helix_expr::{Kind::*, Value::*, parse};
+use helixexpr::{Kind::*, Value::*, parse};
 
 #[test]
 fn floating_results() {

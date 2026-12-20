@@ -14,7 +14,7 @@
 ## 项目边界
 
 HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保留通用函数和语言能力。
-仓库根包是 `helix-expr`，Rust 引用名为 `helix_expr`。`cli/` 是命令行包 `hxe`。两个包都是工作区默认成员。
+根包的 Cargo 包名和 Rust 引用名都是 `helixexpr`。`cli/` 是命令行包 `hxe`。两个包都是工作区默认成员。
 
 - 核心负责解析、绑定、求值和诊断。通用运算即使只有一个宿主在用，也可进入核心。`Session` 提供跨行状态机制，宿主决定会话何时创建、重绑和重置。
 - hxe 按顺序执行用户脚本，管理文件、解压、表头、记录和输出。共用的 TSV 读取交给 HelixTSV，专用原生算法由 TVA 维护。参见[项目分工](docs/design/hosts.md#项目分工)。
@@ -41,7 +41,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 1. 保持表达式语义。`as @x` 绑定结果，`@x` 读取名字，再次绑定遮蔽旧值。检查先前创建的闭包是否仍读原值。
    数值精度按表格计算的需求确定，避免为绘图方便提前把整数转为浮点数。
 2. 改语法时用 `ast::parse` 直接检查语法树。用显式分组、去掉括号和截断输入对照。`Expr::format()` 用于显示，可能省略分组括号。
-   `helix_expr::parse` 还检查函数名和参数数量。区分解析、绑定和求值阶段的错误。
+   `helixexpr::parse` 还检查函数名和参数数量。区分解析、绑定和求值阶段的错误。
 3. 改函数时核对 `builtin_arity` 或 `standard::arity`、实际分派和手册签名。按适用范围测试普通调用、方法、管道和函数值。
    短路分支也要检查语法和静态调用，未选分支不得提前产生副作用。
 4. 对照普通程序和 `optimized()` 的类型、值、首次错误和输出顺序。错误断言同时检查 `Kind` 与原始源码中的 UTF-8 字节范围，起点从零计，终点不包含在内。
@@ -75,10 +75,10 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 - 改 `tests/fixtures/tva_cases.rs` 或 `tva_rows.rs` 后，用下列命令刷新并复测入口。`*_entries.rs` 随源码提交，由 `tests/support/entries.rs` 生成，禁止手改。输入条数变化时核对 `tools/regressions.py` 的计数及迁移记录。
 
 ```sh
-UPDATE_SPEC_ENTRIES=1 cargo test --locked -p helix-expr --test conformance entry_list_matches_fixtures
-cargo test --locked -p helix-expr --test conformance
-UPDATE_TVA_ENTRIES=1 cargo test --locked -p helix-expr --test tva_cases --test tva_rows entry_list_matches_fixtures
-cargo test --locked -p helix-expr --test tva_cases --test tva_rows
+UPDATE_SPEC_ENTRIES=1 cargo test --locked -p helixexpr --test conformance entry_list_matches_fixtures
+cargo test --locked -p helixexpr --test conformance
+UPDATE_TVA_ENTRIES=1 cargo test --locked -p helixexpr --test tva_cases --test tva_rows entry_list_matches_fixtures
+cargo test --locked -p helixexpr --test tva_cases --test tva_rows
 ```
 
 ## 手册与在线演示
@@ -94,7 +94,7 @@ cargo test --locked -p helix-expr --test tva_cases --test tva_rows
 ```sh
 cargo run --locked -p hxe -- -E 'map([1,2,3], x => @x * 2)'
 printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- -fE '@2 > 5' stdin
-cargo test --locked -p helix-expr --test syntax --test conformance
+cargo test --locked -p helixexpr --test syntax --test conformance
 cargo test --locked -p hxe --test command --test handbook
 ```
 
