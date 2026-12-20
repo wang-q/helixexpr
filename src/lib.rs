@@ -13,7 +13,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 mod function;
-pub use function::Function;
+pub use function::{Closure, Function};
 use std::ops::Range;
 pub mod ast;
 mod format;
@@ -242,30 +242,6 @@ fn no_host(_: &str, _: &[Value]) -> Result<Value, Kind> {
 const LIMIT: usize = 1_000_000;
 const MAX_DEPTH: usize = 96;
 
-/// A stored one-argument lambda with an immutable snapshot of the defining row.
-pub struct Closure<'a> {
-    terms: &'a Arc<Vec<Term>>,
-    slot: usize,
-    body: Id,
-    slot_count: usize,
-    slots: Vec<(usize, Value)>,
-}
-impl Closure<'_> {
-    pub fn call(&self, arg: Value) -> Result<Value, Error> {
-        self.call_with(arg, &mut no_host)
-    }
-
-    pub fn call_with(&self, arg: Value, host: &mut Host<'_>) -> Result<Value, Error> {
-        let mut slots = vec![Cow::Borrowed(&Value::Null); self.slot_count];
-        for (index, value) in &self.slots {
-            slots[*index] = Cow::Borrowed(value);
-        }
-        slots[self.slot] = Cow::Owned(arg);
-        let mut budget = LIMIT;
-        evaluate(self.terms, self.body, &mut slots, &mut budget, host)
-    }
-}
-
 impl Program<'_> {
     /// Sorted, distinct input slots referenced by any branch of the program.
     /// Keep the full input length and pass Null for unused slots.
@@ -313,22 +289,6 @@ impl Program<'_> {
             &mut budget,
             host,
         )
-    }
-
-    pub fn capture(&self, inputs: &[Value]) -> Result<Closure<'_>, Error> {
-        let (slots, mut budget) = self.prepare(inputs, &mut no_host)?;
-        let t = &self.expr.terms[self.expr.result];
-        let Node::Lambda(slot, 1, body) = t.node else {
-            return Err(t.error(Kind::Type));
-        };
-        let captures = function::captures(&self.expr.terms, body, &slots, &mut budget)?;
-        Ok(Closure {
-            terms: &self.expr.terms,
-            slot,
-            body,
-            slot_count: slots.len(),
-            slots: captures,
-        })
     }
 
     fn prepare<'a>(
@@ -714,26 +674,6 @@ impl Program<'_> {
             };
         }
         self.eval_with(&inputs, host)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stored_closure_keeps_only_referenced_values() {
-        let p = parse("@1 as @unused; x=>if(@x,@1000,null)")
-            .unwrap()
-            .bind_row(&vec![""; 1000], &[])
-            .unwrap();
-        let mut inputs = vec![Value::Null; 1001];
-        inputs[1] = Value::Text("unused".into());
-        inputs[1000] = Value::Int(7);
-        let c = p.capture(&inputs).unwrap();
-        assert_eq!(c.slots.len(), 1);
-        assert_eq!(c.call(Value::Bool(true)), Ok(Value::Int(7)));
-        assert_eq!(c.call(Value::Bool(false)), Ok(Value::Null));
     }
 }
 

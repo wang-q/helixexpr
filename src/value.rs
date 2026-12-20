@@ -285,6 +285,12 @@ pub(super) fn placeholder<'a>(tail: &mut &'a str) -> Result<Option<&'a str>, Kin
     Ok(Some(key))
 }
 
+fn append(out: &mut String, text: &str, budget: &mut usize) -> Result<(), Kind> {
+    *budget = budget.checked_sub(text.len()).ok_or(Kind::Limit)?;
+    out.push_str(text);
+    Ok(())
+}
+
 pub(super) fn format_args(
     args: &[Value],
     captures: &[Value],
@@ -298,10 +304,10 @@ pub(super) fn format_args(
     let mut next = 0;
     let mut out = String::new();
     while let Some((prefix, tail)) = rest.split_once('%') {
-        out.push_str(prefix);
+        append(&mut out, prefix, budget)?;
         rest = tail;
         let Some(key) = placeholder(&mut rest)? else {
-            out.push('%');
+            append(&mut out, "%", budget)?;
             continue;
         };
         let (key, spec) = key
@@ -325,14 +331,13 @@ pub(super) fn format_args(
             values.get(index).ok_or(Kind::Arity)?
         };
         let rendered = if let Some(spec) = spec {
-            super::format::field(arg, spec, *budget)?
+            super::format::field(arg, spec, *budget)?.into()
         } else {
-            output_text(arg)?.into_owned()
+            output_text(arg)?
         };
-        *budget = budget.checked_sub(rendered.len()).ok_or(Kind::Limit)?;
-        out.push_str(&rendered);
+        append(&mut out, &rendered, budget)?;
     }
-    out.push_str(rest);
+    append(&mut out, rest, budget)?;
     Ok(Text(out))
 }
 
@@ -769,9 +774,7 @@ pub(super) fn apply(
         ("concat", [v, ..]) if !matches!(v, List(_)) => {
             let mut out = String::new();
             for v in args {
-                let part = output_text(v)?;
-                *budget = budget.checked_sub(part.len()).ok_or(Kind::Limit)?;
-                out.push_str(&part);
+                append(&mut out, &output_text(v)?, budget)?;
             }
             return Ok(Text(out));
         }

@@ -1,4 +1,4 @@
-use helix_expr::{Kind::*, Value::*, parse};
+use helix_expr::{Error, Kind, Kind::*, Value, Value::*, parse};
 use test_case::test_case;
 
 #[test]
@@ -68,6 +68,125 @@ fn self_application_is_bounded() {
         .bind(&[])
         .unwrap();
     assert_eq!(p.eval(&[]).unwrap_err().kind, Limit);
+}
+
+#[test_case("(x=>[@x as @y,@y]) as @f", "@f"; "local binding")]
+#[test_case("(x=>@x) as @f; (y=>@f(@y)) as @g", "@g"; "nested parameter")]
+#[test_case("(x=>@x | first([_])) as @f", "@f"; "pipe placeholder")]
+fn successive_calls_do_not_capture_previous_arguments(definition: &str, value: &str) {
+    let source = format!("{definition}; count(map(range(100),i=>@f({value})))");
+    let p = parse(&source).unwrap().bind(&[]).unwrap();
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.eval(&[]), Ok(Int(100)));
+    }
+}
+
+#[test]
+fn capturing_a_used_function_keeps_external_values_only() {
+    let source = "(x=>nth(@x,0)+@offset) as @f; @f(@large); @f";
+    let p = parse(source).unwrap().bind(&["offset", "large"]).unwrap();
+    let inputs = [Int(3), List(vec![Int(1), Text("x".repeat(400_000))])];
+    for q in [&p, &p.optimized()] {
+        let arg = List(vec![Int(7)]);
+        let borrowed = q.capture(&inputs).unwrap();
+        assert_eq!(borrowed.call(arg.clone()), Ok(Int(10)));
+        let Lambda(owned) = q.eval(&inputs).unwrap() else {
+            panic!()
+        };
+        assert_eq!(owned.call(vec![arg]), Ok(Int(10)));
+    }
+}
+
+#[test]
+fn borrowed_and_owned_captures_charge_the_same_nodes() {
+    let p = parse("x=>len(@a)").unwrap().bind(&["a"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        // Charge the input and its copy, the lambda and both body nodes.
+        let fits = [Text("x".repeat(499_997))];
+        let borrowed = q.capture(&fits).unwrap();
+        let Lambda(owned) = q.eval(&fits).unwrap() else {
+            panic!()
+        };
+        assert_eq!(borrowed.call(Null), Ok(Int(499_997)));
+        assert_eq!(owned.call(vec![Null]), Ok(Int(499_997)));
+
+        let large = [Text("x".repeat(499_998))];
+        let expected = Err(Error {
+            kind: Limit,
+            span: 3..6,
+        });
+        assert_eq!(q.eval(&large).map(|_| ()), expected);
+        assert_eq!(q.capture(&large).map(|_| ()), expected);
+    }
+}
+
+#[test]
+fn borrowed_and_owned_captures_limit_the_same_chain() {
+    let p = parse("x=>@f").unwrap().bind(&["f"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        let mut f = Null;
+        for _ in 0..96 {
+            let input = std::slice::from_ref(&f);
+            assert_eq!(q.capture(input).unwrap().call(Null), Ok(f.clone()));
+            f = q.eval(input).unwrap();
+        }
+        let expected = Err(Error {
+            kind: Limit,
+            span: 3..5,
+        });
+        let input = [f];
+        assert_eq!(q.eval(&input).map(|_| ()), expected);
+        assert_eq!(q.capture(&input).map(|_| ()), expected);
+    }
+}
+
+// Three value units plus one slot, three nodes and the selected value.
+#[test_case(999_992, Ok(Int(42)); "exact fit")]
+#[test_case(999_993, Err(Limit); "selected value exceeds remaining budget")]
+#[test_case(1_000_000, Err(Limit); "argument alone exceeds budget")]
+fn borrowed_and_owned_calls_charge_the_whole_argument(
+    bytes: usize,
+    result: Result<Value, Kind>,
+) {
+    let p = parse("x=>nth(@x,1)").unwrap().bind(&[]).unwrap();
+    let expected = result.map_err(|kind| Error { kind, span: 3..6 });
+    for q in [&p, &p.optimized()] {
+        let borrowed = q.capture(&[]).unwrap();
+        let Lambda(owned) = q.eval(&[]).unwrap() else {
+            panic!()
+        };
+        let arg = List(vec![Text("x".repeat(bytes)), Int(42)]);
+        assert_eq!(owned.call(vec![arg.clone()]), expected);
+        assert_eq!(borrowed.call(arg), expected);
+    }
+}
+
+#[test]
+fn argument_limits_precede_host_effects() {
+    let p = helix_expr::parse_with_functions("x=>ping()", &[("ping", 0)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let borrowed = p.capture(&[]).unwrap();
+    let Lambda(owned) = p.eval(&[]).unwrap() else {
+        panic!()
+    };
+    let mut calls = 0;
+    let mut host = |_: &str, _: &[Value]| {
+        calls += 1;
+        Ok(Int(1))
+    };
+    let fits = (0..96).fold(Null, |v, _| List(vec![v]));
+    let arg = List(vec![fits.clone()]);
+    let expected = Err(Error {
+        kind: Limit,
+        span: 3..7,
+    });
+    assert_eq!(owned.call_with(vec![arg.clone()], &mut host), expected);
+    assert_eq!(borrowed.call_with(arg, &mut host), expected);
+    assert_eq!(owned.call_with(vec![fits.clone()], &mut host), Ok(Int(1)));
+    assert_eq!(borrowed.call_with(fits, &mut host), Ok(Int(1)));
+    assert_eq!(calls, 2);
 }
 
 #[test]

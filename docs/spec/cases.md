@@ -249,6 +249,8 @@
 | `(f=>@f(@f)) as @loop; @loop(@loop)` | 求值 | Limit | `4..6` |
 | `((self,n)=>if(@n==0,0,@self(@self,@n-1))) as @down; @down(@down,5)` | 结果 | int | `0` |
 | `((self,n)=>if(@n==0,0,@self(@self,@n-1))) as @down; @down(@down,100)` | 求值 | Limit | `14..16` |
+| `(x=>@x) as @f; count(map(range(97),i=>@f(@f)))` | 结果 | int | `97` |
+| `len(fmt("%(:999996)中中",0))` | 求值 | Limit | `4..7` |
 
 ## 10 宿主与扩展
 

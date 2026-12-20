@@ -49,6 +49,13 @@
 静态检查时函数体和调用处分别符合限制，进入函数体后两部分共用运行深度。
 具体断言见[求值测试](../../tests/conformance/evaluation.rs)的 `folded_calls_obey_runtime_depth`。
 
+### 格式化与闭包额度
+
+以 HelixExpr `778a3ad` 为改动前的基线，已确认[统一两处额度检查](migration.md#接近求值上限的调用)。
+
+- [格式化用例](../spec/cases.md#09-资源限制)中的 `len(fmt("%(:999996)中中",0))` 在 TVA `5cd509f` 触发 panic，原 hxe 返回 999998。现在按完整结果的字节数检查，在 `4..7` 报 `Limit`。
+- 从 Rust 调用 `x=>nth(@x,1)`，数组中依次放入 100 万字节的文本和整数 42。原 `Closure` 返回 42，`Function` 报 `Limit`。现在两者都在 `3..6` 报 `Limit`。[函数值测试](../../tests/function_values.rs)另查捕获、调用和宿主回调顺序。
+
 ### 高阶函数与会话
 
 [回调实参](../functions/higher-order.md#实参和回调何时执行)的求值和回调函数体的执行分开检查。下列两项已确认恢复 TVA 的实参求值顺序。

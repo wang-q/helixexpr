@@ -205,6 +205,17 @@ fn formatting() {
 }
 
 #[test]
+fn format_counts_literal_bytes_and_each_escaped_percent_once() {
+    // Four nodes leave 999996 output bytes, including one three-byte scalar.
+    check("len(fmt('中%(:999992)%%',0))", Int(999_994));
+    check("len(fmt('%(:999992)%%中',0))", Int(999_994));
+    fails("len(fmt('中%(:999994)',0))", Limit, "fmt");
+    fails("len(fmt('%(:999996)%%',0))", Limit, "fmt");
+    fails("0 as @n; len(fmt('%(@n:999994)中'))", Limit, "fmt");
+    check("if(false,fmt('%(:999996)中中',0),1)", Int(1));
+}
+
+#[test]
 fn pipe_positions() {
     check("2 | pow(3,_)", Float(9.0));
     check("2 | max(_+1, _*3)", Int(6));
