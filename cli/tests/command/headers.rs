@@ -34,6 +34,34 @@ fn reordered_files_share_session() {
     std::fs::remove_dir(dir).unwrap();
 }
 
+#[test_case::test_case("@__index == 1", 0, b""; "discard short row")]
+#[test_case::test_case("true", 1, b"hxe: b:2: Row width differs from reordered header\n"; "keep short row")]
+fn reordered_width_is_checked_after_filtering(condition: &str, code: i32, error: &[u8]) {
+    use std::{fs, process::Command};
+    let dir = std::env::temp_dir()
+        .join(format!("hxe-filter-width-{}-{code}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let first = b"id\tprice\n001\t2\n";
+    let second = b"price\tid\n3\n";
+    fs::write(dir.join("a"), first).unwrap();
+    fs::write(dir.join("b"), second).unwrap();
+    fs::write(dir.join("out"), b"keep\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .current_dir(&dir)
+        .arg("-HfE")
+        .arg(format!("print(@__index); {condition}"))
+        .args(["a", "b", "-o", "out"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+    assert_eq!(out.stdout, b"1\n2\n");
+    assert_eq!(out.stderr, error);
+    assert_eq!(fs::read(dir.join("out")).unwrap(), first);
+    assert_eq!(fs::read(dir.join("a")).unwrap(), first);
+    assert_eq!(fs::read(dir.join("b")).unwrap(), second);
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn header_checks() {
     for (args, data, expected) in [

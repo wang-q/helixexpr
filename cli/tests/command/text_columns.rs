@@ -153,6 +153,35 @@ fn short_row_fails_before_print_even_if_selector_is_unused(selector: &str) {
     assert_eq!(out.stderr, b"hxe: <inline>:2: Missing text column @2\n");
 }
 
+#[test_case("-uE", "print(7); @2 as @x", "Missing mutation field"; "target before binding")]
+#[test_case("-E", "print(7); @2", "Bounds at bytes 10..12"; "binding before position")]
+#[test_case("-E", "print(7)", "Missing text column @3"; "position before print")]
+fn short_row_validation_order(flag: &str, source: &str, error: &str) {
+    let output = std::env::temp_dir().join(format!(
+        "hxe-short-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    fs::write(&output, b"keep\n").unwrap();
+    let out = run(&[
+        "-n",
+        "a,x",
+        "-r",
+        "1",
+        "--text-column",
+        "@3",
+        flag,
+        source,
+        "-o",
+        output.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, format!("hxe: <inline>:1: {error}\n").as_bytes());
+    assert_eq!(fs::read(&output).unwrap(), b"keep\n");
+    fs::remove_file(output).unwrap();
+}
+
 #[test]
 fn only_referenced_numeric_fields_can_overflow() {
     let args = ["-r", "01,9223372036854775808", "--text-column", "@1", "-E"];

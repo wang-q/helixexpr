@@ -247,6 +247,24 @@ fn ignored_paths_do_not_block_existing_output() {
     std::fs::remove_file(dest).unwrap();
 }
 
+#[test_case::test_case(&["-F"]; "script superseded by expression")]
+#[test_case::test_case(&["-r", "1"]; "file superseded by inline row")]
+fn protected_path_conflict_precedes_syntax_error(flags: &[&str]) {
+    let file = std::env::temp_dir().join(format!(
+        "hxe-conflict-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::write(&file, b"keep\n").unwrap();
+    let path = file.to_str().unwrap();
+    let out = run(&[&["-E", "("], flags, &[path, "-o", path]].concat());
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"hxe: Output conflicts with input\n");
+    assert_eq!(std::fs::read(&file).unwrap(), b"keep\n");
+    std::fs::remove_file(file).unwrap();
+}
+
 #[test]
 fn missing_later_input_prevents_earlier_effects() {
     let dir = std::env::temp_dir().join(format!("hxe-late-{}", std::process::id()));
