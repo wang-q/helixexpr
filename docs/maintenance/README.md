@@ -2,6 +2,25 @@
 
 [文档目录](../README.md) · [编写手册](handbook.md) · [规范核验](conformance.md) · [测试来源](test-sources.md) · [改写旧脚本](migration.md) · [兼容性决定](tva.md)
 
+## 核心实现
+
+`ast::parse` 和 `parse` 共用[解析器](../../src/parser.rs)。前者保留源码中的方法、管道等写法，后者检查调用并生成 `Expression`。
+命名调用先查宿主声明。宿主覆盖 `if` 或 `fmt` 时，按普通宿主函数求值。运算符、数组字面量、管道和函数值调用各有自己的表示。
+[绑定输入](../../src/program.rs)后得到可重复求值的 `Program`。深度检查和[闭包捕获](../../src/function.rs)共用 `Node::children` 遍历子项。[会话](../../src/session.rs)负责跨行初值、重绑和成功后的状态提交。
+
+新增普通内置函数时，在 [`builtin/mod.rs`](../../src/builtin/mod.rs) 的 `builtins!` 中登记名字和参数数量，在 `Builtin::apply` 中指定实现。漏写分派时编译器会指出缺少的分支。
+算法按职责放在[数值](../../src/builtin/numeric.rs)、[序列](../../src/builtin/sequences.rs)、[文本](../../src/builtin/text.rs)或[正则、日期、编码和摘要](../../src/transform.rs)模块。同步更新[函数索引](../functions/README.md)、规则和用例。
+
+| 要核对的问题 | 从哪里查 |
+| --- | --- |
+| `replace` 如何限制扩展后的输出？ | `text::replace` 在分配前计算 UTF-8 字节数，空模式也要计入替换次数。 |
+| `take` 怎样处理负数？ | `sequences::cut` 对文本按字符、对数组按元素计数，共用 `clamped_index`。文本、数组和正则的整数下标检查都在 [`value::exact_index`](../../src/value.rs)。 |
+| 内置 `if` 为何跳过一个分支？ | [求值器](../../src/eval.rs)的 `Call::If` 先算条件，再求选中的一支。`and` 和 `or` 也各按条件短路。普通实参由 `eval_args` 依次求值，遇到首个错误即停止。 |
+| `fmt` 的位置参数能否读到捕获值？ | 不能。`format_call` 先记录模板和显式参数的总数，再按调用前的作用域追加捕获。[静态检查](../../src/inspect.rs)和[渲染](../../src/format.rs)都按 `Node::Format` 保存的分界确定可用的位置参数。 |
+| `map` 何时调用回调？ | [`higher_order.rs`](../../src/higher_order.rs) 的 `Signature` 指明回调的位置和形参数量。`Call::eval` 先求实参，再检查输入。`Call::apply` 按数组顺序逐项调用回调，`any` 等操作的提前结束条件也在这里。 |
+
+静态查询不执行函数。字面量正则的缓存只在求值或常量折叠时填充。比较普通程序与 `optimized()` 时，同时核对类型、首次错误的源码范围、输出顺序和[资源额度](../../src/diagnostic.rs)。剩余额度或深度不足以复用折叠结果时，求值器会按原表达式执行，保留实际失败的位置。
+
 ## 修改后怎样验证
 
 先为改动选一组能独立判断结果的输入。规则有变化时，一起更新[相应正文和例子](handbook.md#怎样划分文档)及[核验用例](conformance.md#维护核验用例)。

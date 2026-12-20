@@ -29,14 +29,16 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 | `src/lib.rs`、`src/diagnostic.rs` | 公开导出、错误类型、资源额度与可选诊断 |
 | `src/parser.rs`、`src/ast.rs`、`src/inspect.rs` | 分词、优先级、作用域、调用检查与解析缓存，公开语法树和静态查询 |
 | `src/program.rs`、`src/eval.rs` | 可执行表示、输入绑定、常量折叠和求值顺序 |
-| `src/value.rs`、`src/format.rs`、`src/transform.rs` | 值与运算、模板扫描和渲染、正则、日期、编码和摘要 |
+| `src/value.rs` | 值表示、运算符、转换、比较和整数下标检查 |
+| `src/builtin/` | 内置函数的签名与分派，数值、序列和文本操作 |
+| `src/format.rs`、`src/transform.rs` | 模板扫描和渲染、正则、日期、编码和摘要 |
 | `src/function.rs`、`src/higher_order.rs` | 闭包捕获和调用，数组回调的签名与遍历 |
 | `src/session.rs`、`src/standard.rs` | 跨行状态、可选标准环境 |
 | `cli/src/main.rs` | Clap 参数、脚本来源、静态检查、无数据源求值和结果渲染 |
 | `cli/src/table.rs`、`cli/src/output.rs` | 输入与表头、列重排、行循环、输出路径保护与延迟写出 |
 | `examples/playground.rs`、`site/`、`tools/pages.py` | 原生和 WASI 共用的演示入口、浏览器和静态站点构建 |
 
-模块之间的调用边界和验证依据见[核心实现](docs/design/implementation.md)。
+模块之间的调用边界和验证依据见[核心实现](docs/maintenance/README.md#核心实现)。
 
 ## 修改表达式与函数
 
