@@ -690,6 +690,19 @@ fn check_only() {
 }
 
 #[test]
+fn check_only_validates_static_calls() {
+    let out = run(&["-cE", "(x=>@x) as @f; if(true,1,@f())"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"hxe: Arity at bytes 25..27\n");
+    for source in ["(x=>@x) as @__f; @__f()", "regex_match('x','[')"] {
+        let out = run(&["-cE", source]);
+        assert!(out.status.success(), "{out:?}");
+        assert!(out.stdout.is_empty() && out.stderr.is_empty());
+    }
+}
+
+#[test]
 fn explicit_stream_and_script() {
     let d = std::env::temp_dir().join(format!("hxe-source-{}", std::process::id()));
     std::fs::create_dir(&d).unwrap();

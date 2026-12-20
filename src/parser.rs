@@ -1,6 +1,8 @@
 use super::*;
 use chumsky::prelude::*;
 
+/// Parse and check static calls using only built-ins. To enable the standard
+/// environment, use [parse_with_registry] with [standard::arity].
 pub fn parse(source: &str) -> Result<Expression<'_>, Error> {
     parse_with_functions(source, &[])
 }
@@ -247,7 +249,8 @@ impl<'s> Reader<'s, '_> {
             tree.add(&node, &self.source[span.clone()], self.tokens[self.i - 1].0);
         }
         let id = self.expr.terms.len();
-        // Cache a literal pattern at its call site. Dead branches never compile it.
+        // Evaluation or constant folding can populate the literal pattern
+        // cache. Only evaluating the call can surface a compilation error.
         let pattern = match &node {
             Node::Call(name, args)
                 if matches!(

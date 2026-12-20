@@ -43,7 +43,8 @@ hxe -H unit.hxe docs/data/diamonds.tsv
 hxe -H -F unit.hxe docs/data/diamonds.tsv
 ```
 
-`-c/--check` 检查语法、函数名和参数数量，包括标准环境函数。成功时静默退出。检查期间不执行函数，不读数据，也不绑定列名。要[检查列名和值](../examples/troubleshooting.md#检查通过后仍然报错)，可以另外提供一行数据试算。
+`-c/--check` 检查语法和[静态调用](../spec/functions.md#调用约定)，包括标准环境的函数名和参数数量。成功时静默退出。
+检查期间不执行函数，不读数据，也不绑定列名。动态取得的函数值要到调用时才核对参数数量。要[检查列名和值](../examples/troubleshooting.md#检查通过后仍然报错)，可以另外提供一行数据试算。
 
 ```console
 $ hxe -n price,carat -r 2880,1.2 -E '@price / @carat as @unit'

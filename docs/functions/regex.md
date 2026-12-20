@@ -51,7 +51,16 @@ $ hxe -E '[regex_extract("b","(a*)b",1),regex_extract("b","(a)?b",1)] | str()'
 ```
 
 无效模式报 `Domain`，例如正则不支持环视，`regex_match("a","(?=a)")` 会报错。
-编译或展开超过限制报 `Limit`。字面模式在第一次执行到调用处时编译，后续各行复用。
+编译或展开超过限制报 `Limit`。同一份绑定程序会在各次求值间复用该调用处的字面模式编译结果。模式来自输入时，每次调用按实际文本编译。
+
+普通求值在需要匹配时才编译模式。Rust 的[常量折叠](../host/README.md#预先计算常量)可能提前尝试编译，但只有实际执行该调用才会报告模式错误。
+
+```console
+$ hxe -E 'if(true,1,regex_match("x","["))'
+1
+$ hxe -E 'if(false,1,regex_match("x","["))'
+hxe: Domain at bytes 11..22
+```
 
 ## 替换模板
 

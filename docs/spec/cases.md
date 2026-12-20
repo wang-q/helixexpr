@@ -234,6 +234,11 @@
 | `fmt("%(0)",1)` | 求值 | Bounds | `0..3` |
 | `map([1],x=>int("bad"))` | 求值 | Type | `11..14` |
 | `1 / 0` | 结果 | float | `Inf` |
+| `(x=>@x) as @f; if(true,1,@f())` | 检查 | Arity | `25..27` |
+| `(x=>@x) as @__f; if(true,1,@__f())` | 结果 | int | `1` |
+| `(x=>@x) as @__f; if(false,1,@__f())` | 求值 | Arity | `28..32` |
+| `if(true,1,regex_match("x","["))` | 结果 | int | `1` |
+| `if(false,1,regex_match("x","["))` | 求值 | Domain | `11..22` |
 
 ## 09 资源限制
 
