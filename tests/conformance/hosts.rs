@@ -72,6 +72,33 @@ fn every_referenced_column_is_prepared_before_the_first_event() {
     }
 }
 
+#[test_case(r#"fmt("中%(@值)",@值)"#; "written argument before template reference")]
+#[test_case(r#"fmt("中%(@值)")"#; "template reference alone")]
+fn first_input_reference_in_a_format_call(source: &str) {
+    let at = source.rfind("@值").unwrap();
+    let span = at..at + "@值".len();
+    let expr = parse(source).unwrap();
+    let missing = expr.bind(&[]).unwrap_err();
+    assert_eq!(
+        (missing.kind, missing.span),
+        (Kind::UnknownName, span.clone())
+    );
+
+    let row = expr.bind_row(&["值"], &[]).unwrap();
+    let overflow = "9223372036854775808";
+    let expected = Err(Error {
+        kind: Kind::Overflow,
+        span,
+    });
+    let session = || Session::new(&expr, &["值"], &[]).unwrap();
+    for p in [&row, &row.optimized()] {
+        assert_eq!(p.eval_row(&[overflow]), expected);
+    }
+    for mut s in [session(), session().optimized()] {
+        assert_eq!(s.eval_fields(&[overflow.as_bytes()], 1, "a"), expected);
+    }
+}
+
 #[test]
 fn explicit_if_is_an_ordinary_host_call() {
     let source = "if(true,1,int('bad'))";

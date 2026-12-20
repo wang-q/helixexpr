@@ -654,6 +654,17 @@ pub fn eval_row(
 }
 
 impl Program<'_> {
+    // Both row APIs blame the first recorded reference to the failing input.
+    fn input_error(&self, index: usize, kind: Kind) -> Error {
+        let slot = self.expr.locals + index;
+        self.expr
+            .terms
+            .iter()
+            .find(|t| matches!(t.node, Node::Slot(i) if i == slot))
+            .expect("referenced input")
+            .error(kind)
+    }
+
     /// Supply exactly one field per header to a program bound with
     /// [Expression::bind_row] without extra inputs. Slot zero contains
     /// the tab-joined row. Other layouts or field counts return [Kind::Arity].
@@ -678,15 +689,8 @@ impl Program<'_> {
             inputs[index] = if index == 0 {
                 Value::Text(fields.join("\t"))
             } else {
-                Value::parse_field(fields[index - 1]).map_err(|kind| {
-                    let slot = self.expr.locals + index;
-                    self.expr
-                        .terms
-                        .iter()
-                        .find(|t| matches!(t.node, Node::Slot(i) if i == slot))
-                        .expect("referenced input")
-                        .error(kind)
-                })?
+                Value::parse_field(fields[index - 1])
+                    .map_err(|kind| self.input_error(index, kind))?
             };
         }
         self.eval_with(&inputs, host)

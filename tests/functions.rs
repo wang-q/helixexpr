@@ -385,6 +385,21 @@ fn structured_text_escapes_and_limits() {
     }
 }
 
+#[test_case::test_case("fmt(('%(@x)'))", "1"; "grouped literal")]
+#[test_case::test_case("'%(@x)'.fmt()", "1"; "method")]
+#[test_case::test_case("'%(@x)' | fmt()", "1"; "implicit pipe")]
+#[test_case::test_case("2 | fmt('%(@x) %()',_)", "1 2"; "piped data")]
+#[test_case::test_case("fmt('ok',x=>1)", "ok"; "unused function argument")]
+fn literal_templates(call: &str, result: &str) {
+    check(&format!("1 as @x; {call}"), Text(result.into()));
+}
+
+#[test]
+fn a_placeholder_passes_a_template_as_a_value() {
+    fails("1 as @x; '%(@x)' | fmt(_)", Syntax, "fmt");
+    check("'%()' | fmt(_,2)", Text("2".into()));
+}
+
 #[test]
 fn template_scope_and_alignment() {
     for (source, result) in [

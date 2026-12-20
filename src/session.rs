@@ -200,14 +200,7 @@ impl<'s> Session<'s> {
             if i > fields.len() {
                 continue;
             }
-            let error = |kind| {
-                p.expr
-                    .terms
-                    .iter()
-                    .find(|t| matches!(t.node,Node::Slot(slot) if slot==p.expr.locals+i))
-                    .expect("referenced input")
-                    .error(kind)
-            };
+            let error = |kind| p.input_error(i, kind);
             let decode =
                 |field| std::str::from_utf8(field).map_err(|_| error(Kind::Type));
             if i == 0 {

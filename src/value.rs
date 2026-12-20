@@ -500,9 +500,7 @@ pub(super) fn apply(
     mut values: Vec<Value>,
     budget: &mut usize,
 ) -> Result<Value, Kind> {
-    if matches!(name, "unique" | "contains" | "fmt")
-        && values.iter().any(Value::has_function)
-    {
+    if matches!(name, "unique" | "contains") && values.iter().any(Value::has_function) {
         return Err(Kind::Type);
     }
     let args = values.as_slice();

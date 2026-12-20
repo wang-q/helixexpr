@@ -65,7 +65,19 @@ $ hxe -E '2 as @x; fmt("%(@x) %()",3 as @x)'
 2 3
 ```
 
-只有字面量模板能使用 `@` 引用，引用仍受[列号规则](../spec/syntax.md#名字和引用)约束。动态模板用 `@` 引用报 `Syntax`。
+只有字面量模板能使用 `@` 引用，引用仍受[列号规则](../spec/syntax.md#名字和引用)约束。
+给字面量加括号、写成方法的接收者或由[管道](../spec/functions.md#管道)自动传入首参都可以。
+用变量或 `_` 传入的模板是动态文本，其中的 `@` 引用会在执行时报 `Syntax`。可以把模板写在调用里，用 `_` 传入要显示的值。
+
+```console
+$ hxe -E '1 as @x; "%(@x)" | fmt()'
+1
+$ hxe -E '1 as @x; "%(@x)" | fmt(_)'
+hxe: Syntax at bytes 19..22
+$ hxe -E '1 as @x; 2 | fmt("%(@x) %()",_)'
+1 2
+```
+
 检查字面量模板中的引用和应用格式发生在不同[阶段](../spec/diagnostics.md#失败阶段)。
 例如 `if(true,1,fmt("%(@missing)"))` 在没有 `missing` 输入时绑定失败，报 `UnknownName`。
 换成 `if(true,1,fmt("%(0)",2))` 可返回 1。位置编号 0 只有在真正执行 `fmt` 时才会引发 `Bounds`。
