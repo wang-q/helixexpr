@@ -1,50 +1,17 @@
 use crate::{
     Script, VERSION,
     args::{Rows, Table, inline_names},
-    diagnostic::{evaluation, plain as diagnostic},
+    diagnostic::evaluation,
+    layout::Layout,
     mode::Record,
     output::Output,
 };
-use helixexpr::{Session, Value, ast, standard::Environment};
+use helixexpr::{Session, standard::Environment};
 use helixtsv::TsvReader;
 use std::{
-    collections::{BTreeSet, HashMap},
     io::{self, Read},
     path::Path,
 };
-
-impl Table {
-    // Resolve names before any header is written. Only a data record can
-    // establish the actual width, including unnamed trailing columns.
-    fn text_positions(&self, names: &[String]) -> Result<BTreeSet<usize>, String> {
-        self.text_columns
-            .iter()
-            .map(|selector| match selector {
-                ast::ColumnRef::Index(i) => Ok(*i),
-                ast::ColumnRef::Name(name) => names
-                    .iter()
-                    .position(|n| n == name)
-                    .map(|pos| pos + 1)
-                    .ok_or_else(|| format!("Unknown text column {name:?}")),
-                ast::ColumnRef::WholeRow => unreachable!("validated column selector"),
-            })
-            .collect()
-    }
-}
-
-// Match each occurrence once, including duplicate labels (TVA expr).
-fn reorder(first: &[String], names: &[String]) -> Result<Vec<usize>, String> {
-    let mut positions = HashMap::new();
-    for (i, key) in names.iter().enumerate().rev() {
-        positions.entry(key).or_insert_with(Vec::new).push(i);
-    }
-    first
-        .iter()
-        .map(|key| positions.get_mut(key)?.pop())
-        .collect::<Option<Vec<_>>>()
-        .filter(|v| v.len() == names.len())
-        .ok_or_else(|| "Incompatible header".into())
-}
 
 fn raw_reader(file: &str) -> io::Result<Box<dyn Read>> {
     if file == "stdin" {
@@ -83,7 +50,7 @@ pub fn execute(
     let mut session: Option<Session> = None;
 
     let mut index = 0;
-    let mut first: Vec<String> = vec![];
+    let mut first: Option<Vec<String>> = None;
 
     let mut buffer = Vec::new();
     // Open all sources before the first expression can write or call print.
@@ -128,19 +95,19 @@ pub fn execute(
                 metadata_written = !info.lines().is_empty();
             }
         }
-        let mut width = None;
-        let mut order = None;
-        let mut names: Vec<String> = inline_labels
-            .map(|s| inline_names(s).map(str::to_owned).collect())
-            .unwrap_or_default();
-        let mut text = if named_header {
-            BTreeSet::new()
+        let mut layout = if named_header {
+            None
         } else {
-            input
-                .text_positions(&names)
-                .map_err(|e| format!("{file}: {e}"))?
+            let names = inline_labels
+                .into_iter()
+                .flat_map(inline_names)
+                .map(str::to_owned)
+                .collect();
+            Some(
+                Layout::new(names, &input.text_columns, None)
+                    .map_err(|e| format!("{file}: {e}"))?,
+            )
         };
-        let mut target = None;
         let mut raw_record = Vec::new();
         loop {
             line += 1;
@@ -183,63 +150,32 @@ pub fn execute(
             };
             let mut process = || -> Result<(), String> {
                 if names_line.is_some() {
-                    names = fields
+                    let names = fields
                         .iter()
                         .map(|f| String::from_utf8_lossy(f).into_owned())
                         .collect();
-                    text = input.text_positions(&names)?;
-                    if mode.keeps_input() && !first.is_empty() && first != names {
-                        order = Some(reorder(&first, &names)?);
-                    }
+                    let order = first.as_deref().filter(|_| mode.keeps_input());
+                    layout = Some(Layout::new(names, &input.text_columns, order)?);
                 }
-                // Resolve once per source, before writing its header or running a row.
+                let layout = layout.as_mut().expect("input layout");
                 if let Some(name) = &mutation
-                    && target.is_none()
+                    && layout.target.is_none()
                 {
-                    target = Some(
-                        names
-                            .iter()
-                            .position(|v| v == name)
-                            .ok_or("Unknown mutation target")?,
-                    );
+                    layout.resolve_target(name)?;
                 }
                 if names_line.is_some() {
-                    if first.is_empty() {
+                    if first.is_none() {
                         mode.write_header(
-                            &names,
+                            &layout.names,
                             tree.as_ref().expect("named header"),
                             &mut buffer,
                             dest,
                         )?;
-                        first = names.clone();
+                        first = Some(layout.names.clone());
                     }
                     return Ok(());
                 }
-                if width != Some(fields.len()) {
-                    if target.is_some_and(|i| i >= fields.len()) {
-                        return Err("Missing mutation field".into());
-                    }
-                    let refs: Vec<_> = names
-                        .iter()
-                        .take(fields.len())
-                        .map(String::as_str)
-                        .collect();
-                    if let Some(s) = &mut session {
-                        s.rebind_with_width(&refs, fields.len())
-                            .map_err(diagnostic)?;
-                    } else {
-                        session = Some(
-                            Session::new_with_width(&expr, &refs, fields.len(), &[])
-                                .map_err(diagnostic)?,
-                        );
-                    }
-                    if let Some(&i) = text.last()
-                        && i > fields.len()
-                    {
-                        return Err(format!("Missing text column @{i}"));
-                    }
-                    width = Some(fields.len());
-                }
+                let bound = layout.bind(fields.len(), &expr, &mut session)?;
                 index += 1;
 
                 // TVA expr decodes once for both evaluation and retained columns.
@@ -248,35 +184,26 @@ pub fn execute(
                 let fields: Vec<_> = decoded.iter().map(|s| s.as_bytes()).collect();
                 let value = {
                     let mut env = Environment::native(VERSION);
-                    session
-                        .as_mut()
-                        .unwrap()
+                    bound
                         .eval_fields_with_reason(
                             &fields,
                             index,
                             file,
-                            |i, field| {
-                                if !field.is_empty() && text.contains(&i) {
-                                    Ok(Value::Text(field.into()))
-                                } else {
-                                    Value::parse_field(field)
-                                }
-                            },
+                            |i, field| layout.parse_field(i, field),
                             &mut |name, args| env.call(name, args),
                         )
                         .map_err(evaluation)?
                 };
                 let row = Record {
                     fields: &fields,
-                    order: order.as_deref(),
-                    target,
+                    layout,
                 };
                 mode.write_result(&value, Some(row), &mut buffer, dest)
             };
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
         }
     }
-    if mutation.is_some() && first.is_empty() && inline.is_empty() {
+    if mutation.is_some() && first.is_none() && inline.is_empty() {
         return Err("Missing header for mutation target".into());
     }
     Ok(())

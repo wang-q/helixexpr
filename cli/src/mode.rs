@@ -1,5 +1,5 @@
 //! Choose result fields independently of the output file and its buffering.
-use crate::output::Output;
+use crate::{layout::Layout, output::Output};
 use helixexpr::{Value, ast};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -13,8 +13,7 @@ pub enum Mode {
 
 pub struct Record<'a> {
     pub fields: &'a [&'a [u8]],
-    pub order: Option<&'a [usize]>,
-    pub target: Option<usize>,
+    pub layout: &'a Layout,
 }
 
 impl Mode {
@@ -64,15 +63,8 @@ impl Mode {
         if self.keeps_input()
             && let Some(row) = &record
         {
-            if row
-                .order
-                .is_some_and(|order| order.len() != row.fields.len())
-            {
-                return Err("Row width differs from reordered header".into());
-            }
-            for j in 0..row.fields.len() {
-                let i = row.order.map_or(j, |order| order[j]);
-                if row.target == Some(i) {
+            for i in row.layout.output_indices(row.fields.len())? {
+                if row.layout.target == Some(i) {
                     fields.extend(rendered.iter().map(String::as_bytes));
                 } else {
                     fields.push(row.fields[i]);

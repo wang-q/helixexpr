@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod args;
 mod diagnostic;
+mod layout;
 mod mode;
 mod output;
 mod table;
