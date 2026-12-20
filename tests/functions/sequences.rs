@@ -178,6 +178,23 @@ fn fractional_cut_points_report_the_call_name(
     fails_at(source, Eval, Domain, span);
 }
 
+#[test_case(Text("甲".into()), Null, Ok(Text("甲".into())); "missing text")]
+#[test_case(List(vec![Int(1)]), Null, Ok(List(vec![Int(1)])); "missing list")]
+#[test_case(List(vec![Int(1)]), Text("甲".into()), Err(Type); "mixed inputs")]
+fn value_concat_agrees_with_the_builtin(
+    left: Value,
+    right: Value,
+    expected: Result<Value, Kind>,
+) {
+    assert_eq!(left.concat(&right), expected);
+    let p = parse("concat(@a,@b)").unwrap().bind(&["a", "b"]).unwrap();
+    let args = [left, right];
+    let expected = expected.map_err(|kind| helixexpr::Error { kind, span: 0..6 });
+    for p in [&p, &p.optimized()] {
+        assert_eq!(p.eval(&args), expected);
+    }
+}
+
 #[test_case("take(null,2)"; "take at a positive position")]
 #[test_case("take(null,-1)"; "take at a negative position")]
 #[test_case("drop(null,2)"; "drop at a positive position")]

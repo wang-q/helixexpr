@@ -43,7 +43,7 @@ pub(super) fn number(x: &Value) -> Result<f64, Kind> {
 
 // Compare the integral parts before looking at the fraction. Casting i to f64
 // first would collapse adjacent genomic identifiers above 2^53.
-fn mixed(i: i64, f: f64) -> Ordering {
+pub(super) fn compare_int_float(i: i64, f: f64) -> Ordering {
     if f.is_nan() || f >= -(i64::MIN as f64) {
         return Ordering::Less;
     }
@@ -57,8 +57,8 @@ fn mixed(i: i64, f: f64) -> Ordering {
 pub(super) fn compare(a: &Value, b: &Value) -> Result<Ordering, Kind> {
     Ok(match (a, b) {
         (Int(x), Int(y)) => x.cmp(y),
-        (Int(i), Float(f)) => mixed(*i, *f),
-        (Float(f), Int(i)) => mixed(*i, *f).reverse(),
+        (Int(i), Float(f)) => compare_int_float(*i, *f),
+        (Float(f), Int(i)) => compare_int_float(*i, *f).reverse(),
         (Float(x), Float(y)) => x
             .partial_cmp(y)
             .unwrap_or_else(|| x.is_nan().cmp(&y.is_nan())),
@@ -68,61 +68,10 @@ pub(super) fn compare(a: &Value, b: &Value) -> Result<Ordering, Kind> {
     })
 }
 
-// Equality, membership and deduplication share numeric equality, including nested values.
-#[derive(Eq, PartialEq, Ord, PartialOrd)]
-enum Key<'a> {
-    Integer(i64),
-    FloatBits(u64),
-    NaN,
-    Boolean(bool),
-    DateTime(chrono::DateTime<chrono::Utc>),
-    String(&'a str),
-    Array(Vec<Key<'a>>),
-    Null,
-}
-
-// Collection keys group all NaN signs and payloads, including nested values.
-fn key(v: &Value) -> Key<'_> {
-    match v {
-        Float(f) if f.is_nan() => Key::NaN,
-        Int(n) => Key::Integer(*n),
-        Float(f) if mixed(*f as i64, *f).is_eq() => Key::Integer(*f as i64),
-        Float(f) => Key::FloatBits(f.to_bits()),
-        DateTime(dt) => Key::DateTime(*dt),
-        Bool(b) => Key::Boolean(*b),
-        Text(s) => Key::String(s),
-        List(xs) => Key::Array(xs.iter().map(key).collect()),
-        Null => Key::Null,
-        Lambda(_) => unreachable!("function keys rejected before comparison"),
-    }
-}
-
-pub(super) fn unique(items: &[Value]) -> Result<Value, Kind> {
-    if items.iter().any(Value::has_function) {
-        return Err(Kind::Type);
-    }
-    let mut seen = std::collections::BTreeSet::new();
-    Ok(List(
-        items
-            .iter()
-            .filter(|v| seen.insert(key(v)))
-            .cloned()
-            .collect(),
-    ))
-}
-
-pub(super) fn contains(items: &[Value], target: &Value) -> Result<bool, Kind> {
-    if items.iter().any(Value::has_function) || target.has_function() {
-        return Err(Kind::Type);
-    }
-    let target = key(target);
-    Ok(items.iter().any(|item| key(item) == target))
-}
-
 // Ordinary equality keeps IEEE NaN semantics at every nesting level.
 fn equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Int(i), Float(f)) | (Float(f), Int(i)) => mixed(*i, *f).is_eq(),
+        (Int(i), Float(f)) | (Float(f), Int(i)) => compare_int_float(*i, *f).is_eq(),
         (List(xs), List(ys)) => {
             xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| equal(x, y))
         }
@@ -155,7 +104,7 @@ pub(super) fn stringify(v: &Value, budget: &mut EvalState) -> Result<String, Kin
     Ok(s.into_owned())
 }
 
-pub(super) fn text(v: &Value) -> Result<String, Kind> {
+fn text(v: &Value) -> Result<String, Kind> {
     Ok(match v {
         DateTime(dt) => dt.to_rfc3339(),
         Text(s) => s.clone(),
@@ -274,83 +223,6 @@ fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
         }));
     }
     Ok(Float(x.powf(y)))
-}
-
-fn relative_index(index: i64, size: usize) -> i64 {
-    if index < 0 {
-        size as i64 + index
-    } else {
-        index
-    }
-}
-
-pub(super) fn clamped_index(index: i64, size: usize) -> usize {
-    relative_index(index, size).clamp(0, size as i64) as usize
-}
-
-pub(super) fn element_index(index: i64, size: usize) -> Result<usize, Kind> {
-    let i = relative_index(index, size);
-    if i < 0 || i >= size as i64 {
-        return Err(Kind::Bounds);
-    }
-    Ok(i as usize)
-}
-
-pub(super) fn select_item<'a>(
-    input: &'a Value,
-    index: &Value,
-    strict: bool,
-) -> Result<Option<&'a Value>, Kind> {
-    let items = match input {
-        List(items) => Some(items),
-        Null if !strict => None,
-        _ => return Err(Kind::Type),
-    };
-    let index = exact_index(index)?;
-    let Some(items) = items else { return Ok(None) };
-    match element_index(index, items.len()) {
-        Ok(i) => Ok(Some(&items[i])),
-        Err(Kind::Bounds) if !strict => Ok(None),
-        Err(kind) => Err(kind),
-    }
-}
-
-/// Keep one copy of each key and restore first-seen order when emitting pairs.
-#[derive(Default)]
-pub(super) struct Groups(std::collections::BTreeMap<String, (usize, Vec<Value>)>);
-
-impl Groups {
-    pub(super) fn push(
-        &mut self,
-        key: Value,
-        item: Value,
-        budget: &mut EvalState,
-    ) -> Result<(), Kind> {
-        let Text(key) = key else {
-            return Err(Kind::Type);
-        };
-        // Charge the text inspected on each lookup. A new key also creates
-        // a text value, a key/value pair and a list of original records.
-        budget.spend(key.len())?;
-        let next = self.0.len();
-        let (_, items) = match self.0.entry(key) {
-            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::btree_map::Entry::Vacant(entry) => {
-                budget.spend(3)?;
-                entry.insert((next, Vec::new()))
-            }
-        };
-        items.push(item);
-        Ok(())
-    }
-
-    pub(super) fn finish(self) -> Value {
-        let mut out = vec![Null; self.0.len()];
-        for (key, (index, items)) in self.0 {
-            out[index] = List(vec![Text(key), List(items)]);
-        }
-        List(out)
-    }
 }
 
 // The first match wins, but every entry must be a text-keyed pair.
@@ -501,7 +373,7 @@ impl Value {
         stringify(self, &mut budget)
     }
 
-    pub(crate) fn has_function(&self) -> bool {
+    fn has_function(&self) -> bool {
         match self {
             Lambda(_) => true,
             List(xs) => xs.iter().any(Self::has_function),

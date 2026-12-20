@@ -1,14 +1,14 @@
 //! Signatures and application of named built-ins.
 mod numeric;
+mod sequences;
 
 use crate::{
     Kind, LimitReason, Value,
     Value::{Bool, DateTime, Float, Int, List, Null, Text},
-    diagnostic::{EvalState, LIMIT},
+    diagnostic::EvalState,
     format, higher_order, transform,
     value::{
-        Conversion, clamped_index, element_index, exact_index, lookup, output_text,
-        scalar_text, select_item, stringify, text, truthy,
+        Conversion, exact_index, lookup, output_text, scalar_text, stringify, truthy,
     },
 };
 use std::{cmp::Ordering, ops::RangeInclusive};
@@ -206,15 +206,12 @@ impl Builtin {
                 };
                 lookup(input, key, self == Self::Assoc, budget)
             }
-            Self::Item | Self::Nth => {
-                let Some(item) = select_item(input, index, self == Self::Item)? else {
-                    return Ok(Null);
-                };
-                if borrowed {
-                    budget.charge(item)?;
-                }
-                Ok(item.clone())
-            }
+            Self::Item | Self::Nth => sequences::item(
+                input,
+                index,
+                self == Self::Item,
+                borrowed.then_some(budget),
+            ),
             _ => unreachable!("not a selection operation"),
         }
     }
@@ -222,7 +219,7 @@ impl Builtin {
     // Arity is checked before a built-in call enters the executable tree.
     pub fn apply(
         self,
-        mut values: Vec<Value>,
+        values: Vec<Value>,
         budget: &mut EvalState,
         pattern: Option<&transform::Pattern>,
     ) -> Result<Value, Kind> {
@@ -272,124 +269,25 @@ impl Builtin {
             Self::Min => numeric::extrema(values, Ordering::Less),
             Self::Max => numeric::extrema(values, Ordering::Greater),
             Self::Range => numeric::range(args, budget),
-            Self::Count | Self::Len => match &args[0] {
-                List(v) => Ok(Int(v.len() as i64)),
-                _ if self == Self::Count => Err(Kind::Type),
-                Null => Ok(Int(0)),
-                Text(v) => Ok(Int(v.chars().count() as i64)),
-                v => Ok(Int(text(v)?.chars().count() as i64)),
-            },
-            Self::First | Self::Last => match &args[0] {
-                Null => Ok(Null),
-                List(v) if self == Self::First => Ok(v.first().cloned().unwrap_or(Null)),
-                List(v) => Ok(v.last().cloned().unwrap_or(Null)),
-                _ => Err(Kind::Type),
-            },
+            Self::Count | Self::Len => sequences::length(&args[0], self == Self::Count),
+            Self::First | Self::Last => {
+                sequences::endpoint(&args[0], self == Self::First)
+            }
             Self::Lookup | Self::Assoc | Self::Item | Self::Nth => {
                 self.select(&args[0], &args[1], budget, false)
             }
-            Self::ReplaceNth => {
-                let [input @ (List(_) | Null), index, new] = args else {
-                    return Err(Kind::Type);
-                };
-                let index = exact_index(index)?;
-                let List(items) = input else { return Ok(Null) };
-                let i = element_index(index, items.len())?;
-                let mut out = items.clone();
-                out[i] = new.clone();
-                Ok(List(out))
-            }
-            Self::Grouped => {
-                let [input @ (List(_) | Null), n] = args else {
-                    return Err(Kind::Type);
-                };
-                let n = exact_index(n)?;
-                if n < 1 {
-                    return Err(Kind::Domain);
-                }
-                let List(items) = input else { return Ok(Null) };
-                let chunks = items.chunks(usize::try_from(n).unwrap_or(usize::MAX));
-                budget.spend(chunks.len())?;
-                Ok(List(chunks.map(|c| List(c.to_vec())).collect()))
-            }
-            Self::Slice => {
-                let [input @ (List(_) | Null), start, rest @ ..] = args else {
-                    return Err(Kind::Type);
-                };
-                let start = exact_index(start)?;
-                let end = rest.first().map(exact_index).transpose()?;
-                let List(items) = input else { return Ok(Null) };
-                let start = clamped_index(start, items.len());
-                let end = end.map_or(items.len(), |i| clamped_index(i, items.len()));
-                Ok(List(items[start..end.max(start)].to_vec()))
-            }
+            Self::ReplaceNth => sequences::replace_nth(args),
+            Self::Grouped => sequences::grouped(&args[0], &args[1], budget),
+            Self::Slice => sequences::slice(args),
             Self::Take | Self::Drop => {
-                let n = &args[1];
-                let split = |size| exact_index(n).map(|n| clamped_index(n, size));
-                match &args[0] {
-                    Null => exact_index(n).map(|_| Null),
-                    List(items) => {
-                        let (a, b) = items.split_at(split(items.len())?);
-                        Ok(List(if self == Self::Take { a } else { b }.to_vec()))
-                    }
-                    v => {
-                        let s = scalar_text(v)?;
-                        let n = split(s.chars().count())?;
-                        let (a, b) =
-                            s.split_at(s.char_indices().nth(n).map_or(s.len(), |x| x.0));
-                        Ok(Text(if self == Self::Take { a } else { b }.to_owned()))
-                    }
-                }
+                sequences::cut(&args[0], &args[1], self == Self::Take)
             }
-            Self::Unique => match &args[0] {
-                Null => Ok(Null),
-                List(items) => crate::value::unique(items),
-                _ => Err(Kind::Type),
-            },
-            Self::Contains => match (&args[0], &args[1]) {
-                (List(items), target) => crate::value::contains(items, target).map(Bool),
-                (s, part) => {
-                    Ok(Bool(scalar_text(s)?.contains(scalar_text(part)?.as_ref())))
-                }
-            },
-            Self::Flatten => match &args[0] {
-                Null => Ok(Null),
-                List(items) => {
-                    let mut out = Vec::new();
-                    for v in items {
-                        match v {
-                            List(xs) => out.extend_from_slice(xs),
-                            other => out.push(other.clone()),
-                        }
-                    }
-                    Ok(List(out))
-                }
-                _ => Err(Kind::Type),
-            },
-            Self::Reverse | Self::Sort => match values.pop() {
-                Some(Null) => Ok(Null),
-                Some(List(mut items)) => {
-                    if self == Self::Sort {
-                        items.iter().try_for_each(Value::check_key)?;
-                        items.sort_by(Value::key_order);
-                    } else {
-                        items.reverse();
-                    }
-                    Ok(List(items))
-                }
-                _ => Err(Kind::Type),
-            },
-            Self::Concat => concat(args, budget),
-            Self::Zip => {
-                let lists = list_arguments(args)?;
-                let len = lists.iter().map(|xs| xs.len()).min().unwrap_or(0);
-                budget.spend(len)?;
-                Ok(List(
-                    (0..len)
-                        .map(|i| List(lists.iter().map(|xs| xs[i].clone()).collect()))
-                        .collect(),
-                ))
-            }
+            Self::Unique => sequences::unique(&args[0]),
+            Self::Contains => sequences::contains(&args[0], &args[1]),
+            Self::Flatten => sequences::flatten(&args[0]),
+            Self::Reverse | Self::Sort => sequences::reorder(values, self == Self::Sort),
+            Self::Concat => sequences::concat(args, budget),
+            Self::Zip => sequences::zip(args, budget),
             Self::Str => stringify(&args[0], budget).map(Text),
             Self::Upper | Self::Lower | Self::Trim => {
                 if matches!(args[0], Null) {
@@ -526,39 +424,5 @@ impl Builtin {
             | Self::Md5
             | Self::Sha256 => transform::apply(self, args, budget),
         }
-    }
-}
-
-fn list_arguments(args: &[Value]) -> Result<Vec<&[Value]>, Kind> {
-    args.iter()
-        .map(|v| match v {
-            List(xs) => Ok(xs.as_slice()),
-            Null => Ok(&[][..]),
-            _ => Err(Kind::Type),
-        })
-        .collect()
-}
-
-fn concat(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
-    if !matches!(args[0], List(_)) {
-        let mut out = String::new();
-        for v in args {
-            budget.append_text(&mut out, &output_text(v)?)?;
-        }
-        return Ok(Text(out));
-    }
-    Ok(List(
-        list_arguments(args)?
-            .into_iter()
-            .flatten()
-            .cloned()
-            .collect(),
-    ))
-}
-
-impl Value {
-    pub fn concat(&self, other: &Self) -> Result<Self, Kind> {
-        let mut budget = EvalState::new(LIMIT);
-        concat(&[self.clone(), other.clone()], &mut budget)
     }
 }

@@ -187,7 +187,7 @@ impl Call<'_> {
         let short_circuit = matches!(operation, Any | All);
         let mut keyed: Vec<(Value, Value)> = Vec::new();
         let mut rejected = Vec::new();
-        let mut groups = value::Groups::default();
+        let mut groups = Groups::default();
         for (index, v) in items.into_iter().enumerate() {
             let step = Some((name, index));
             let (result, original) = match function {
@@ -263,5 +263,43 @@ impl Call<'_> {
             out.extend(keyed.into_iter().map(|(_, v)| v));
         }
         Ok(List(out))
+    }
+}
+
+/// Keep one copy of each key and restore first-seen order when emitting pairs.
+#[derive(Default)]
+struct Groups(std::collections::BTreeMap<String, (usize, Vec<Value>)>);
+
+impl Groups {
+    fn push(
+        &mut self,
+        key: Value,
+        item: Value,
+        budget: &mut EvalState,
+    ) -> Result<(), Kind> {
+        let Text(key) = key else {
+            return Err(Kind::Type);
+        };
+        // Charge the text inspected on each lookup. A new key also creates
+        // a text value, a key/value pair and a list of original records.
+        budget.spend(key.len())?;
+        let next = self.0.len();
+        let (_, items) = match self.0.entry(key) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                budget.spend(3)?;
+                entry.insert((next, Vec::new()))
+            }
+        };
+        items.push(item);
+        Ok(())
+    }
+
+    fn finish(self) -> Value {
+        let mut out = vec![Null; self.0.len()];
+        for (key, (index, items)) in self.0 {
+            out[index] = List(vec![Text(key), List(items)]);
+        }
+        List(out)
     }
 }

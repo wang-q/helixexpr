@@ -43,6 +43,8 @@ fn pass_return_select_and_store_functions(source: &str, expected: Value) {
 #[test_case("[x=>@x]==[x=>@x]", Type, 7..9; "equality of function lists")]
 #[test_case("sort([x=>@x])", Type, 0..4; "sort functions")]
 #[test_case("unique([x=>@x])", Type, 0..6; "unique functions")]
+#[test_case("contains([1,x=>@x],1)", Type, 0..8; "contains validates members after a match")]
+#[test_case("take(x=>@x,1.5)", Type, 0..4; "invalid receiver precedes fractional cut")]
 fn dynamic_errors(source: &str, kind: Kind, span: std::ops::Range<usize>) {
     fails_at(source, Eval, kind, span);
 }
