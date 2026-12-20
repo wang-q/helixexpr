@@ -13,6 +13,19 @@ use std::{
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+const HEADERS: &str = r#"Choose one header mode per command:
+  -H, --header      Use the first line as column names, even if empty.
+  --header-hash1    Skip leading empty lines, then consecutive # comments.
+                    Use the next line as names, even if empty.
+  --header-hash     Keep leading # comments as metadata. Skip empty lines
+                    before, after and between comments until data starts.
+  --header-lines N  Keep up to N lines as metadata, including empty lines.
+                    N must be positive.
+
+Both hash modes recognize # only at the start of a line. After the header,
+all lines are data. Metadata provides no names and cannot be used with mutate.
+Read headers per file and output once. Duplicate names resolve to the first
+occurrence. Filter, extend and mutate restore the order of the first header."#;
 const SYNTAX: &str = r#"HelixExpr syntax
 Values: null, true, false, 42, 3.14, "text", [1,2]
 Association lists: [["x",1]] as @r; [@r:x, lookup(@r,"x"), assoc(@r,"x")]
@@ -107,9 +120,9 @@ See --help-headers and --help-expr."#)
  .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","headers","delimiter","dest","output-mode"]).help("Check syntax and static calls without running"))
  .arg(Arg::new("files").num_args(0..).help("Script when -E/-F is absent, then data files (.gz supported) or stdin"))
  .group(ArgGroup::new("headers").args(["header","hash1","hash","lines"]).multiple(false))
- .arg(Arg::new("hash").long("header-hash").action(ArgAction::SetTrue).help("Treat leading # lines as metadata"))
- .arg(Arg::new("lines").long("header-lines").value_name("N").value_parser(clap::value_parser!(usize)).help("Treat the first N lines as metadata"))
- .arg(Arg::new("hash1").long("header-hash1").action(ArgAction::SetTrue).help("Skip leading # comments and use the next line as column names"))
+ .arg(Arg::new("hash").long("header-hash").action(ArgAction::SetTrue).help("Keep leading # comments as metadata, skipping empty lines"))
+ .arg(Arg::new("lines").long("header-lines").value_name("N").value_parser(clap::value_parser!(usize)).help("Keep up to N lines as metadata (N must be positive)"))
+ .arg(Arg::new("hash1").long("header-hash1").action(ArgAction::SetTrue).help("Skip initial empty lines, then # comments, then read column names"))
  .arg(Arg::new("header").short('H').long("header").action(ArgAction::SetTrue).help("Read column names from each file"))
  .arg(Arg::new("delimiter").short('d').long("delimiter").help("ASCII field separator (default TAB, also accepts \\t)"))
  .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).help("Comma-separated inline row (repeatable)"))
@@ -143,7 +156,8 @@ See --help-headers and --help-expr."#)
             .map_err(|e| (1, e.to_string()));
     }
     if m.get_flag("help-headers") {
-        return writeln!(io::stdout().lock(),"Choose one header mode per command:\n  -H, --header      First line names the columns.\n  --header-hash1    Skip leading # comments, then read names.\n  --header-hash     Preserve leading # metadata.\n  --header-lines N  Preserve N metadata lines.\nRead headers per file and output once. Duplicate names resolve to the first occurrence. Filter, extend and mutate restore the first file’s column order.").map_err(|e|(1,e.to_string()));
+        return writeln!(io::stdout().lock(), "{HEADERS}")
+            .map_err(|e| (1, e.to_string()));
     }
     if m.get_flag("syntax") {
         return writeln!(io::stdout().lock(), "{SYNTAX}")

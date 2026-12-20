@@ -787,6 +787,29 @@ fn hash_header_and_delimiter() {
     );
 }
 
+#[test_case::test_case("\n"; "LF")]
+#[test_case::test_case("\r\n"; "CRLF")]
+fn blank_lines_between_header_comments(ending: &str) {
+    let data = "\n#one\n\n#two\nx\n7\n".replace('\n', ending);
+    for (flag, source, expected) in [
+        ("--header-hash", "[@0,@__index]", "#one\n#two\nx\t1\n7\t2\n"),
+        ("--header-hash1", "@\"\"", "\n#two\nx\n7\n"),
+    ] {
+        let out = piped(&[flag, "-E", source], data.as_bytes());
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, expected.as_bytes());
+        assert!(out.stderr.is_empty());
+    }
+    let out = piped(&["--header-hash1", "-E", "@x"], data.as_bytes());
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"x\n");
+    assert_eq!(out.stderr, b"hxe: stdin:4: UnknownName at bytes 0..2\n");
+    let out = piped(&["--header-hash", "-E", "@2"], data.as_bytes());
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"#one\n#two\n");
+    assert_eq!(out.stderr, b"hxe: stdin:5: Bounds at bytes 0..2\n");
+}
+
 #[test]
 fn metadata_headers() {
     for args in [&["--header-hash"][..], &["--header-lines", "1"]] {
@@ -843,6 +866,8 @@ fn header_help() {
     for flag in ["--header-lines", "--header-hash", "--header-hash1", "-H"] {
         assert!(help.contains(flag));
     }
+    assert!(help.contains("even if empty"));
+    assert!(help.contains("between comments"));
 }
 
 #[test_case::test_case("@0 as @copy","1\t2\n"; "bound row")]

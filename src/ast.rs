@@ -67,8 +67,8 @@ pub enum Expr {
         name: String,
         args: Vec<Expr>,
     },
-    /// Pipe expression: expr | func() or expr | func(_, arg)
-    /// The first argument is implicitly the left side of the pipe
+    /// A pipe passes the left value as the first argument when there is
+    /// no `_`. Explicit placeholders can use that value in any position.
     Pipe {
         left: Box<Expr>,
         right: Box<PipeRight>,
@@ -229,12 +229,11 @@ impl Expr {
         }
     }
 
-    /// Generate a header name for the expression.
-    /// Priority:
-    /// 1. as @name -> use name
-    /// 2. @column_name -> use column_name
-    /// 3. @1 with headers -> use `headers[0]`
-    /// 4. others -> use format()
+    /// Derive a label from the last expression, without evaluating it.
+    /// A binding uses its target name. A direct `@__file` keeps the `@`,
+    /// while `@"__file"` uses the physical column name `__file`.
+    /// Positive column numbers use the corresponding header when available.
+    /// `@0`, unnamed positions and other expressions use [Self::format].
     pub fn header_name(&self, headers: &[String]) -> String {
         match self.last_expr() {
             Expr::Bind { name, .. } => name.clone(),
@@ -250,9 +249,9 @@ impl Expr {
         }
     }
 
-    /// Generate header names for the expression, supporting list expansion.
-    /// Returns a vector of header names. For list expressions like `[@a, @b]`,
-    /// returns `["a", "b"]`. For other expressions, returns a single-element vector.
+    /// Return one [Self::header_name] per item of a final list literal
+    /// (none for `[]`), or one label for any other final expression.
+    /// A computed list can therefore have more elements than labels.
     pub fn header_names(&self, headers: &[String]) -> Vec<String> {
         match self.last_expr() {
             Expr::List(items) => {
