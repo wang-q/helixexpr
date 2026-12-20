@@ -214,6 +214,11 @@
 | `regex_extract("b","(a)?b",1)` | 结果 | null | `null` |
 | `strptime("2000-01-01","%F")` | 求值 | Domain | `0..8` |
 | `strftime("2024-01-01T00:00:00+08:00","%F")` | 结果 | string | `"2023-12-31"` |
+| `group_by(["b","a","b"],x=>@x)==[["b",["b","b"]],["a",["a"]]]` | 结果 | bool | `true` |
+| `group_by([],x=>1)==[]` | 结果 | bool | `true` |
+| `group_by(null,x=>@x)` | 结果 | null | `null` |
+| `group_by([1],x=>null)` | 求值 | Type | `0..8` |
+| `group_by(["a"],(x,y)=>@x)` | 检查 | Arity | `0..8` |
 
 ## 08 错误
 

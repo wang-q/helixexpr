@@ -25,24 +25,21 @@
 
 ## 按键分组求和
 
-把刚才的筛选写成接收切工名的函数，末尾加上 `sum()`。对每个不同的名字调用一次，就能得到一张汇总表。[试算](https://wang-q.github.io/helixexpr/#totals-by-cut)
+要一次算出每种切工的总价，用 [`group_by`](../functions/higher-order.md#group_by) 把切工相同的记录放在一起。然后取出每组的价格，分别求和。[试算](https://wang-q.github.io/helixexpr/#totals-by-cut)
 
 ```helixexpr
 [["Premium",2880], ["Ideal",2000], ["Premium",3600]] as @sales;
-@sales | map(pair => first(@pair)) | unique() as @cuts;
-(cut => @sales
-  | filter(pair => first(@pair) == @cut)
-  | map(pair => last(@pair))
-  | sum()) as @total;
-map(@cuts, cut => [@cut, @total(@cut)])
+@sales
+  | group_by(pair => first(@pair))
+  | map(g => [first(@g), last(@g) | map(pair => last(@pair)) | sum()])
 ```
 
-[去重](../functions/collections.md#去重和查找)只作用于切工名，得到 `["Premium","Ideal"]`。函数仍从原来的三笔记录中取数。
+第一组的 `first(@g)` 是 `"Premium"`，`last(@g)` 是 `[["Premium",2880],["Premium",3600]]`。内层 `map` 取出 `[2880,3600]`，`sum` 得到 6480。
 结果为 `[["Premium",6480],["Ideal",2000]]`，顺序取决于每种切工第一次出现的位置。
 现在每种切工只有一项，可以对结果[按键取值](../spec/values.md#关联列表)。
 
 如果两颗 Premium 价格相同，两笔都要计入。把 3600 改成 2880，第一组应得到 5760。
-这段写法每组都会扫描一遍原数组，适合已经放在内存里的小数组。
+分组只需为每笔订单取一次键，所有组的记录都保留在内存中。
 
 ## 在文件中逐行累计
 

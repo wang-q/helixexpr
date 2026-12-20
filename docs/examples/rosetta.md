@@ -112,24 +112,22 @@ true
 
 ### [Word frequency](https://wang-q.github.io/helixexpr/#words)
 
-排序后仅取每个词第一次出现的位置。按频数降序稳定排序，同频时保留字母顺序。
+把相同的单词放在一组，数出每组的单词数。按频数降序排列，同频时按字母顺序排列。
 
 ```helixexpr
 "the quick brown fox jumps over the lazy dog the quick brown fox" as @text;
-@text | lower() | split(" ") | sort() as @ws;
-range(len(@ws)) | filter(i =>
-  @i == 0 or item(@ws,@i) ne item(@ws,@i - 1)) as @starts;
-map(@starts, i => item(@ws,@i)) as @words;
-map(@words,w => [@w,count(filter(@ws,x => @x eq @w))])
-  | sort_by(pair => -last(@pair))
+@text | lower() | split(" ")
+  | group_by(word => @word)
+  | map(g => [first(@g), count(last(@g))])
+  | sort_by(pair => [-last(@pair), first(@pair)])
 ```
 
-示例输入用单个空格分词。排序后，每组相同单词的起点都满足“下标为 0 或与前一项不同”。计数后用负数作为排序键，频数大的排在前面。结果为 `[["the",3],["brown",2],["fox",2],["quick",2],["dog",1],["jumps",1],["lazy",1],["over",1]]`。
+示例输入用单个空格分词。`group_by` 保留每次出现的词，`count` 得到频数。排序键的第一项是频数的相反数，第二项是单词。结果为 `[["the",3],["brown",2],["fox",2],["quick",2],["dog",1],["jumps",1],["lazy",1],["over",1]]`。
 
-另一种写法用 `unique` 得到候选词，用复合键指定同频时的顺序，最后取前三项并逐行输出。
+只取前三项并逐行输出时，也可以先按字母排序，再利用 `sort_by` 的稳定性保留同频词的顺序。
 
 ```console
-$ hxe -E '"the quick brown fox jumps over the lazy dog the quick brown fox" | split(" ") as @ws; unique(@ws) | map(w => [@w,count(filter(@ws,x => @x eq @w))]) | sort_by(p => [-last(@p),first(@p)]) | take(3) | map(p => join(@p,": ")) | join("\n")'
+$ hxe -E '"the quick brown fox jumps over the lazy dog the quick brown fox" | split(" ") | sort() | group_by(w=>@w) | map(g=>[first(@g),count(last(@g))]) | sort_by(p=>-last(@p)) | take(3) | map(p => join(@p,": ")) | join("\n")'
 the: 3
 brown: 2
 fox: 2

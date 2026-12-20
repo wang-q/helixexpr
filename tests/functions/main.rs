@@ -9,4 +9,5 @@ mod arrays;
 mod associations;
 mod builtins;
 mod function_values;
+mod higher_order;
 mod sequences;

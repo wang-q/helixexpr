@@ -15,6 +15,8 @@ use test_case::test_case;
 #[test_case("first([(a,b)=>[@a,@b]]) as @f; emit(1) | @f(emit(2))", List(vec![Int(1),Int(2)]), vec![1,2]; "dynamic implicit pipe")]
 #[test_case("first([(a,b)=>[@a,@b]]) as @f; emit(1) | @f(emit(2),_)", List(vec![Int(2),Int(1)]), vec![1,2]; "dynamic explicit pipe")]
 #[test_case("sort_by([3,1,2],x=>emit(@x))", List(vec![Int(1),Int(2),Int(3)]), vec![3,1,2]; "keys in original order")]
+#[test_case("group_by([2,1,2],x=>str(emit(@x))) | map(g=>last(@g))", List(vec![List(vec![Int(2),Int(2)]),List(vec![Int(1)])]), vec![2,1,2]; "one key per original item")]
+#[test_case("group_by(null,emit(1))", Null, vec![1]; "null still evaluates key expression")]
 #[test_case("take_while([1,0,2],x=>emit(@x))", List(vec![Int(1)]), vec![1,0]; "stop on first false")]
 #[test_case("map(null,emit(8) as @x); @x", Int(8), vec![8]; "bind callback argument even on null")]
 #[test_case("null.filter(emit(2))", Null, vec![2]; "method on null")]
@@ -55,6 +57,7 @@ fn events(source: &str, expected: Value, order: Vec<i64>) {
 #[test_case("partition")]
 #[test_case("take_while")]
 #[test_case("sort_by")]
+#[test_case("group_by")]
 #[test_case("reduce")]
 fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
     let (initial, params, args) = if name == "reduce" {
@@ -83,6 +86,8 @@ fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
 #[test_case("'中'; null | reduce(emit(1),int('bad')); emit(2)", Kind::Type, "int", vec![1]; "callback failure after initial value")]
 #[test_case("map(null,range(1000001))", Kind::Limit, "range", vec![]; "callback construction exceeds budget")]
 #[test_case("null.map(emit(1)+int('坏')); emit(2)", Kind::Type, "int", vec![1]; "method reports failure inside callback argument")]
+#[test_case("group_by([1,2,3],x=>if(emit(@x)==2,null,'key'))", Kind::Type,"group_by",vec![1,2]; "stop at a nontext key")]
+#[test_case("group_by([1,2,3],first([x=>if(emit(@x)==2,int('bad'),'key')]))", Kind::Type,"int",vec![1,2]; "preserve dynamic callback error")]
 #[test_case("map([],emit(1))", Kind::Type, "map", vec![1]; "empty array validates callback after evaluating it")]
 #[test_case("reduce([],emit(1),last([emit(2),x=>@x]))", Kind::Arity, "reduce", vec![1,2]; "empty array validates reducer arity")]
 #[test_case("map(emit(1),emit(2))", Kind::Type, "map", vec![1,2]; "evaluate callback before input type check")]

@@ -242,6 +242,44 @@ pub(super) fn item<'a>(values: &'a [Value], index: &Value) -> Result<&'a Value, 
     Ok(&values[element_index(index, values.len())?])
 }
 
+/// Keep one copy of each key and restore first-seen order when emitting pairs.
+#[derive(Default)]
+pub(super) struct Groups(std::collections::BTreeMap<String, (usize, Vec<Value>)>);
+
+impl Groups {
+    pub(super) fn push(
+        &mut self,
+        key: Value,
+        item: Value,
+        budget: &mut usize,
+    ) -> Result<(), Kind> {
+        let Text(key) = key else {
+            return Err(Kind::Type);
+        };
+        // Charge the text inspected on each lookup. A new key also creates
+        // a text value, a key/value pair and a list of original records.
+        *budget = budget.checked_sub(key.len()).ok_or(Kind::Limit)?;
+        let next = self.0.len();
+        let (_, items) = match self.0.entry(key) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                *budget = budget.checked_sub(3).ok_or(Kind::Limit)?;
+                entry.insert((next, Vec::new()))
+            }
+        };
+        items.push(item);
+        Ok(())
+    }
+
+    pub(super) fn finish(self) -> Value {
+        let mut out = vec![Null; self.0.len()];
+        for (key, (index, items)) in self.0 {
+            out[index] = List(vec![Text(key), List(items)]);
+        }
+        List(out)
+    }
+}
+
 // The first match wins, but every entry must be a text-keyed pair.
 // A row can be borrowed from an input or a lambda parameter.
 pub(super) fn lookup(

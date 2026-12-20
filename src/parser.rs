@@ -423,7 +423,7 @@ impl<'s> Reader<'s, '_> {
         let callback = match name {
             "reduce" => Some((args[2], 2)),
             "map" | "filter" | "sort_by" | "partition" | "take_while"
-            | "filter_index" | "flat_map" => Some((args[1], 1)),
+            | "filter_index" | "flat_map" | "group_by" => Some((args[1], 1)),
             _ => None,
         };
         if let Some((id, expected)) = callback
@@ -820,7 +820,7 @@ function_arities! {
         "replace_nth" => 3..=3,
         "is_empty" | "flatten" => 1..=1,
         "partition" | "take_while" | "filter_index" | "flat_map" | "nth" | "take"
-        | "drop" | "grouped" => 2..=2,
+        | "drop" | "grouped" | "group_by" => 2..=2,
         "if" | "reduce" => 3..=3,
         "slice" => 2..=3,
         "sum" | "mean" => 1..=1,

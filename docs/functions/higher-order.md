@@ -4,7 +4,7 @@
 
 ## 高阶函数
 
-下面八个函数按输入顺序遍历数组。`reduce` 接受二元函数，其余七个接受一元函数。
+下面的函数按输入顺序遍历数组。`reduce` 接受二元函数，其余接受一元函数。
 输入为空或类型不符时，见[实参和回调何时执行](#实参和回调何时执行)。需要在 hxe 中筛选整个文件的记录时，请用 [`-f`](../cli/README.md#filter-保留原行)。
 
 | 希望得到 | 用法 |
@@ -12,6 +12,7 @@
 | 每项对应的结果，或把结果展开一层 | [map](#map)、[flat_map](#flat_map) |
 | 符合条件的原值，或它们在原数组中的位置 | [filter 和 filter_index](#filter-和-filter_index) |
 | 开头连续达标的原值，或分成两组的原值 | [take_while 和 partition](#take_while-和-partition) |
+| 每个文本键对应的全部记录 | [group_by](#group_by) |
 | 一个累计值 | [reduce](#reduce) |
 | 按指定键排列的原值 | [sort_by](#稳定排序) |
 
@@ -61,6 +62,22 @@ $ hxe -E '[take_while([1,2,1],x=>@x<2),partition([1,2,1],x=>@x<2)]'
 $ hxe -E '[filter([true,1,false],x=>@x),partition([true,1,false],x=>@x)]'
 [true,1]	[[true],[1,false]]
 ```
+
+### group_by
+
+`group_by` 按输入顺序为每一项调用一次取键函数。结果是[关联列表](../spec/values.md#关联列表)，每对的第一项是键，第二项是该键对应的原记录数组。组按键首次出现的顺序排列，组内保留输入顺序和重复项。只有一条记录的组仍是数组。
+
+```console
+$ hxe -E '["B","A","B"] | group_by(x=>@x) | str()'
+[["B",["B","B"]],["A",["A"]]]
+$ hxe -E 'group_by([["B",1],["A",2],["B",3]],p=>first(@p)) as @g; lookup(@g,"B") | str()'
+[["B",1],["B",3]]
+$ hxe -E 'group_by(["01",1],x=>@x)'
+hxe: Type at bytes 0..8
+```
+
+键必须是文本，可以是空串。遇到其他类型的键（包括 `null`）在 `group_by` 处报 `Type`，后面的记录不再取键。需要合并数字 1 和文本 `"1"` 时可显式使用 `x=>str(@x)`，注意这也会把 `null` 和空串分到同一组。
+输入为 `[]` 时结果是 `[]`，输入为 `null` 时结果是 `null`。按组内字段求和见[按切工汇总](../examples/grouping.md#按键分组求和)。按固定长度切块用 [`grouped`](collections.md#grouped)。
 
 ### reduce
 

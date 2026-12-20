@@ -19,7 +19,7 @@
 
 ## 内置函数
 
-核心提供以下 86 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
+核心提供以下 87 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
 例如 `substr(s, start, length?)` 接受两个或三个参数，`zip(xs, ys, ...)` 至少需要两个。
 两张签名表和各项链接中的函数规则都是[语言规范](../spec/README.md#适用范围)的一部分。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
@@ -46,6 +46,7 @@
 | [`float(x)`](numbers.md#int-和-float) | 浮点 | 转为双精度数 |
 | [`floor(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向下取整 |
 | [`fmt(template, ...)`](fmt.md#格式化) | 文本 | 把参数或绑定值填入模板 |
+| [`group_by(xs, key)`](higher-order.md#group_by) | 数组 | 按文本键分组，返回按键首次出现顺序排列的关联列表 |
 | [`grouped(xs, size)`](collections.md#grouped) | 数组 | 按组长切分，保留最后不足一组的部分 |
 | [`if(condition, yes, no)`](../spec/operators.md#条件选择与短路) | 值 | 只求选中一支，三个实参都要写 |
 | [`int(x)`](numbers.md#int-和-float) | 整数 | 向零截断，整数文本保留全部有效位 |

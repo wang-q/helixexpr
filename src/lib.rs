@@ -562,7 +562,7 @@ fn run(
             run(terms, body, slots, budget, host, depth + 1)
         }
         "map" | "filter" | "sort_by" | "partition" | "take_while" | "filter_index"
-        | "flat_map" | "reduce" => {
+        | "flat_map" | "group_by" | "reduce" => {
             let input = arg(0)?;
             let mut acc = if name == "reduce" { arg(1)? } else { Null };
             let List(items) = input else {
@@ -600,6 +600,7 @@ fn run(
             let mut out = Vec::new();
             let mut keyed: Vec<(Value, Value)> = Vec::new();
             let mut rejected = Vec::new();
+            let mut groups = value::Groups::default();
             for (index, v) in items.into_iter().enumerate() {
                 let (result, original) = if let Some(f) = &dynamic {
                     charge(&v, 0, budget).map_err(|k| t.error(k))?;
@@ -622,6 +623,9 @@ fn run(
                         keyed.push((result, original));
                     }
                     "map" => out.push(result),
+                    "group_by" => groups
+                        .push(result, original, budget)
+                        .map_err(|k| t.error(k))?,
                     "flat_map" => match result {
                         List(items) => out.extend(items),
                         other => out.push(other),
@@ -637,6 +641,9 @@ fn run(
                     "take_while" => break,
                     _ => {}
                 }
+            }
+            if name == "group_by" {
+                return Ok(groups.finish());
             }
             if name == "partition" {
                 return Ok(List(vec![List(out), List(rejected)]));

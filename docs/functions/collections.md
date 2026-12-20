@@ -102,7 +102,7 @@ $ hxe -E '[zip(["x","x","y"],[1,2]),zip([1,2],null),zip([1,2],[3])]'
 ### grouped
 
 `grouped` 用第二个参数指定每组的长度，从头开始分组，不足一组的尾部单独保留。首参为 `null` 时[直接返回空值](#数组与空值)。
-组长按[数量规则](sequences.md#位置与数量)向零截断，截断后小于 1 报 `Domain`。按相同字段的值分组，见[按切工汇总](../examples/grouping.md#按键分组求和)。
+组长按[数量规则](sequences.md#位置与数量)向零截断，截断后小于 1 报 `Domain`。按相同文本键分组用 [`group_by`](higher-order.md#group_by)。
 
 ```console
 $ hxe -E '[grouped([1,2,3,4,5],2),grouped([1,2,3],2),grouped([1,2,3],2.9)]'
@@ -119,7 +119,7 @@ $ hxe -E '[unique([1,1.0,"1",1]),unique([null,NaN,null,NaN]),unique([[NaN],[NaN]
 [1,"1"]	[null,NaN]	[[NaN]]
 ```
 
-要按类别求和，可以[只对类别名去重](../examples/grouping.md#按键分组求和)，再从原数组中取出每类的全部记录。
+要按类别求和，需要保留每一笔记录。可以先[按键分组](../examples/grouping.md#按键分组求和)，再分别求和。
 
 `unique` 和数组上的 [`contains`](sequences.md#contains) 使用相同的[集合比较规则](../spec/operators.md#集合比较)。
 `unique([9007199254740992.0,9007199254740992,9007199254740993])` 保留第一个浮点数和最后一个整数。

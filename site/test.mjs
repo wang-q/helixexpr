@@ -356,7 +356,7 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 93);
+assert.equal(functions.length, 94);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
   .map(f => [f.signature, f.result]), [["substr(s, start, length?)", "文本"]]);
