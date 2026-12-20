@@ -1,11 +1,13 @@
 use crate::{
-    Error, Expression, Kind, Value, ast,
+    Error, Expression, Kind, Value,
+    ast::{self, BinaryOp, UnaryOp},
+    builtin::{Builtin, Resolved},
     diagnostic::MAX_DEPTH,
-    format, higher_order,
-    program::{Id, Node},
+    format,
+    program::{Call, Id, Node},
 };
 use chumsky::prelude::*;
-use std::ops::{Range, RangeInclusive};
+use std::ops::Range;
 
 /// Parse and check static calls using only built-ins. To enable the standard
 /// environment, use [parse_with_registry] with [crate::standard::arity].
@@ -262,7 +264,9 @@ impl<'s> Reader<'s, '_> {
             self.expect("(")?;
             ")"
         };
-        let conditional = name == "if" && (self.host_arity)("if").is_none();
+        // Only the built-in conditional scopes the two branches separately.
+        let conditional =
+            name == Builtin::If.name() && (self.host_arity)(name).is_none();
         // In a piped if, two written arguments are branches. With three, the
         // first is the condition even when the placeholder occurs later.
         let written_condition = conditional && pipeline && {
@@ -305,7 +309,7 @@ impl<'s> Reader<'s, '_> {
             let binding = self.push(Node::Bind(slot, left), span.clone())?;
             let call =
                 self.finish_call(name, span.clone(), args, callee, scope, false)?;
-            return self.push(Node::Call("pipe".into(), vec![binding, call]), span);
+            return self.push(Node::Call(Call::Pipe, vec![binding, call]), span);
         }
         self.finish_call(name, span, args, callee, scope, pipeline)
     }
@@ -354,8 +358,12 @@ impl<'s> Reader<'s, '_> {
                 });
             }
             args.insert(0, id);
-            let op = if implicit_pipe { "pipe_apply" } else { "apply" };
-            return self.push(Node::Call(op.into(), args), span);
+            let op = if implicit_pipe {
+                Call::PipeApply
+            } else {
+                Call::Apply
+            };
+            return self.push(Node::Call(op, args), span);
         }
         if name != "["
             && let Some(arity) = (self.host_arity)(name)
@@ -369,33 +377,36 @@ impl<'s> Reader<'s, '_> {
             return self.push(Node::Host(name.into(), args), span);
         }
         if name == "[" {
-            return self.push(Node::Call("list".into(), args), span);
+            return self.push(Node::Call(Call::List, args), span);
         }
-        let (arity, operation) = lookup_builtin(name).ok_or_else(|| Error {
+        let call = Resolved::lookup(name).ok_or_else(|| Error {
             kind: Kind::UnknownName,
             span: span.clone(),
         })?;
-        if !arity.contains(&args.len()) {
+        if !call.arity().contains(&args.len()) {
             return Err(Error {
                 kind: Kind::Arity,
                 span,
             });
         }
-        if let Some(operation) = operation {
-            let signature = operation.signature();
-            // Check known callbacks before short-circuiting or null propagation.
-            if let Node::Lambda(_, actual, _) =
-                self.expr.terms[args[signature.callback_index]].node
-                && actual != signature.callback_arity
-            {
-                return Err(Error {
-                    kind: Kind::Arity,
-                    span,
-                });
+        let builtin = match call {
+            Resolved::Ordinary(builtin) => builtin,
+            Resolved::Array(operation) => {
+                let signature = operation.signature();
+                // Check known callbacks before short-circuiting or null propagation.
+                if let Node::Lambda(_, actual, _) =
+                    self.expr.terms[args[signature.callback_index]].node
+                    && actual != signature.callback_arity
+                {
+                    return Err(Error {
+                        kind: Kind::Arity,
+                        span,
+                    });
+                }
+                return self.push(Node::ArrayCall(operation, args), span);
             }
-            return self.push(Node::ArrayCall(operation, args), span);
-        }
-        if name == "fmt"
+        };
+        if builtin == Builtin::Fmt
             && let Node::Literal(Value::Text(template)) = &self.expr.terms[args[0]].node
             && template.contains('@')
         {
@@ -428,7 +439,7 @@ impl<'s> Reader<'s, '_> {
                 return self.push(Node::Format(args, explicit), span);
             }
         }
-        self.push(Node::Call(name.into(), args), span)
+        self.push(Node::Call(Call::Builtin(builtin), args), span)
     }
 
     fn reference(
@@ -576,7 +587,10 @@ impl<'s> Reader<'s, '_> {
             }
             "-" | "+" | "not" => {
                 let x = self.read(if word == "not" { 4 } else { 8 }, depth + 1)?;
-                self.push(Node::Call(word.into(), vec![x]), span)?
+                self.push(
+                    Node::Call(Call::Unary(UnaryOp::from_symbol(word)), vec![x]),
+                    span,
+                )?
             }
             "Inf" => self.push(Node::Literal(Value::Float(f64::INFINITY)), span)?,
             "NaN" => self.push(Node::Literal(Value::Float(f64::NAN)), span)?,
@@ -740,58 +754,13 @@ impl<'s> Reader<'s, '_> {
                 if matches!(op, "and" | "or") {
                     self.scope.truncate(before);
                 }
-                left = self.push(Node::Call(op.into(), vec![left, rhs]), at)?;
+                left = self.push(
+                    Node::Call(Call::Binary(BinaryOp::from_symbol(op)), vec![left, rhs]),
+                    at,
+                )?;
             }
         }
         Ok(left)
-    }
-}
-
-/// Accepted argument counts for a built-in, before host overrides.
-pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
-    lookup_builtin(name).map(|(arity, _)| arity)
-}
-
-#[inline]
-fn lookup_builtin(
-    name: &str,
-) -> Option<(RangeInclusive<usize>, Option<higher_order::Operation>)> {
-    if let Some(arity) = ordinary_arity(name) {
-        return Some((arity, None));
-    }
-    let operation = higher_order::Operation::lookup(name)?;
-    Some((operation.signature().arity(), Some(operation)))
-}
-
-function_arities! {
-    pub fn ordinary_arity {
-        "md5" | "sha256" | "base64" | "unbase64" => 1..=1,
-        "regex_match" | "strptime" | "strftime" => 2..=2,
-        "regex_extract" => 2..=3,
-        "regex_replace" => 3..=3,
-        "range" => 1..=3,
-        "assoc" | "lookup" => 2..=2,
-        "split" | "join" | "contains" | "starts_with" | "ends_with" => 2..=2,
-        "truncate" | "substr" => 2..=3,
-        "replace" => 3..=3,
-        "type" | "is_inf" | "is_nan" | "is_finite" | "is_null" | "is_int"
-        | "is_float" | "is_numeric" | "is_bool" | "is_string" | "is_list" => 1..=1,
-        "str" | "unique" | "char_len" | "wordcount" => 1..=1,
-        "trim" | "lower" | "upper" | "reverse" => 1..=1,
-        "fmt" | "concat" => 1..=usize::MAX,
-        "zip" => 2..=usize::MAX,
-        "replace_nth" => 3..=3,
-        "is_empty" | "flatten" => 1..=1,
-        "nth" | "take" | "drop" | "grouped" => 2..=2,
-        "if" => 3..=3,
-        "slice" => 2..=3,
-        "sum" | "mean" => 1..=1,
-        "min" | "max" => 1..=usize::MAX,
-        "int" | "float" | "ceil" | "floor" | "round" | "sin" | "cos" | "tan" | "ln"
-        | "log10" | "exp" => 1..=1,
-        "item" | "pow" | "default" => 2..=2,
-        "abs" | "sqrt" | "count" | "len" | "sort" | "first" | "last" | "sin_deg"
-        | "sin_rad" => 1..=1,
     }
 }
 

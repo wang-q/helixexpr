@@ -11,25 +11,8 @@
 //! ```
 #![forbid(unsafe_code)]
 
-// Keep the lookup as a match and enumerate the same names in tests only.
-macro_rules! function_arities {
-    ($(#[$doc:meta])* pub fn $lookup:ident {
-        $($($name:literal)|+ => $range:expr,)+
-    }) => {
-        $(#[$doc])*
-        pub fn $lookup(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
-            match name {
-                $($($name)|+ => Some($range),)+
-                _ => None,
-            }
-        }
-
-        #[cfg(test)]
-        pub(super) const FUNCTION_NAMES: &[&str] = &[$($($name,)+)+];
-    };
-}
-
 pub mod ast;
+mod builtin;
 mod diagnostic;
 mod eval;
 mod format;
@@ -42,6 +25,7 @@ mod session;
 pub mod standard;
 mod transform;
 mod value;
+pub use builtin::builtin_arity;
 pub use diagnostic::{
     CallFrame, Callback, DetailedError, Error, EvaluationError, EvaluationReason,
     FormatError, Kind, LimitReason, NumericError, NumericTarget,
@@ -49,9 +33,7 @@ pub use diagnostic::{
 pub use eval::{Host, eval_row};
 pub use function::{Closure, Function};
 pub use inspect::{FormatWarning, Reference, ReferenceKind};
-pub use parser::{
-    ParseCache, builtin_arity, parse, parse_with_functions, parse_with_registry,
-};
+pub use parser::{ParseCache, parse, parse_with_functions, parse_with_registry};
 pub use program::{Expression, Program};
 pub use session::Session;
 pub use value::Value;

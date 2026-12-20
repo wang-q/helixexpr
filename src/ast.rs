@@ -1,6 +1,10 @@
 //! Owned syntax trees for expression inspection and display, adapted from tva 5cd509f.
 //! Function lookup and arity checking are deferred to the executable parser.
-use crate::{Error, Value, diagnostic::MAX_DEPTH, program::Node};
+use crate::{
+    Error, Value,
+    diagnostic::MAX_DEPTH,
+    program::{Call, Node},
+};
 
 /// Inspect the source before lowering bindings, methods and pipes to slots and calls.
 pub fn parse(source: &str) -> Result<Expr, Error> {
@@ -112,6 +116,25 @@ pub enum UnaryOp {
     Pos,
     Neg, // -
     Not, // not
+}
+
+impl UnaryOp {
+    pub(super) fn symbol(self) -> &'static str {
+        match self {
+            Self::Pos => "+",
+            Self::Neg => "-",
+            Self::Not => "not",
+        }
+    }
+
+    pub(super) fn from_symbol(symbol: &str) -> Self {
+        match symbol {
+            "+" => Self::Pos,
+            "-" => Self::Neg,
+            "not" => Self::Not,
+            _ => unreachable!(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -315,14 +338,13 @@ impl Expr {
             }
             Expr::Unary { op, expr } => {
                 let operand = expr.format();
-                let op_str = match op {
-                    UnaryOp::Pos if operand.starts_with('+') => "+ ",
-                    UnaryOp::Pos => "+",
-                    UnaryOp::Neg if operand.starts_with('-') => "- ",
-                    UnaryOp::Neg => "-",
-                    UnaryOp::Not => "not ",
+                let symbol = op.symbol();
+                let space = if *op == UnaryOp::Not || operand.starts_with(symbol) {
+                    " "
+                } else {
+                    ""
                 };
-                format!("{op_str}{operand}")
+                format!("{symbol}{space}{operand}")
             }
             Expr::Binary { op, left, right } => {
                 format!("{} {} {}", left.format(), op.symbol(), right.format())
@@ -374,7 +396,7 @@ impl Expr {
 }
 
 impl BinaryOp {
-    fn symbol(self) -> &'static str {
+    pub(super) fn symbol(self) -> &'static str {
         match self {
             Self::Add => "+",
             Self::Sub => "-",
@@ -399,7 +421,7 @@ impl BinaryOp {
         }
     }
 
-    fn from_symbol(symbol: &str) -> Self {
+    pub(super) fn from_symbol(symbol: &str) -> Self {
         match symbol {
             "+" => Self::Add,
             "-" => Self::Sub,
@@ -482,27 +504,16 @@ impl Builder {
                 body: Box::new(self.take(*body)),
             },
             Node::Field(id, key) => Expr::Field(Box::new(self.take(*id)), key.clone()),
-            Node::Call(op, ids) if op == "apply" => Expr::Apply {
+            Node::Call(Call::Apply, ids) => Expr::Apply {
                 callee: Box::new(self.take(ids[0])),
                 args: ids[1..].iter().map(|&id| self.take(id)).collect(),
             },
-            Node::Call(op, ids) => match ids.as_slice() {
-                [id] => Expr::unary(
-                    match op.as_str() {
-                        "+" => UnaryOp::Pos,
-                        "-" => UnaryOp::Neg,
-                        "not" => UnaryOp::Not,
-                        _ => unreachable!(),
-                    },
-                    self.take(*id),
-                ),
-                [a, b] => {
-                    Expr::binary(BinaryOp::from_symbol(op), self.take(*a), self.take(*b))
-                }
-                _ => unreachable!(),
-            },
-            Node::ArrayCall(..) | Node::Format(..) => {
-                unreachable!("built-in calls are lowered after AST parsing")
+            Node::Call(Call::Unary(op), ids) => Expr::unary(*op, self.take(ids[0])),
+            Node::Call(Call::Binary(op), ids) => {
+                Expr::binary(*op, self.take(ids[0]), self.take(ids[1]))
+            }
+            Node::Call(..) | Node::ArrayCall(..) | Node::Format(..) => {
+                unreachable!("named calls and pipes are lowered after AST parsing")
             }
             Node::Host(name, ids) => {
                 let style = std::mem::take(&mut self.call);

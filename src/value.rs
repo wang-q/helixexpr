@@ -1,5 +1,6 @@
 use crate::{
-    EvaluationReason, Kind, LimitReason, NumericError, NumericTarget,
+    Kind, NumericError,
+    ast::{BinaryOp, UnaryOp},
     diagnostic::{EvalState, LIMIT},
 };
 use Value::*;
@@ -31,7 +32,7 @@ pub(super) fn truthy(value: &Value) -> bool {
     }
 }
 
-fn number(x: &Value) -> Result<f64, Kind> {
+pub(super) fn number(x: &Value) -> Result<f64, Kind> {
     match x {
         Int(i) => Ok(*i as f64),
 
@@ -96,6 +97,28 @@ fn key(v: &Value) -> Key<'_> {
     }
 }
 
+pub(super) fn unique(items: &[Value]) -> Result<Value, Kind> {
+    if items.iter().any(Value::has_function) {
+        return Err(Kind::Type);
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    Ok(List(
+        items
+            .iter()
+            .filter(|v| seen.insert(key(v)))
+            .cloned()
+            .collect(),
+    ))
+}
+
+pub(super) fn contains(items: &[Value], target: &Value) -> Result<bool, Kind> {
+    if items.iter().any(Value::has_function) || target.has_function() {
+        return Err(Kind::Type);
+    }
+    let target = key(target);
+    Ok(items.iter().any(|item| key(item) == target))
+}
+
 // Ordinary equality keeps IEEE NaN semantics at every nesting level.
 fn equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
@@ -107,7 +130,7 @@ fn equal(a: &Value, b: &Value) -> bool {
     }
 }
 
-fn scalar_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
+pub(super) fn scalar_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
     match v {
         Text(s) => Ok(s.as_str().into()),
         _ => Ok(text(v)?.into()),
@@ -132,7 +155,7 @@ pub(super) fn stringify(v: &Value, budget: &mut EvalState) -> Result<String, Kin
     Ok(s.into_owned())
 }
 
-fn text(v: &Value) -> Result<String, Kind> {
+pub(super) fn text(v: &Value) -> Result<String, Kind> {
     Ok(match v {
         DateTime(dt) => dt.to_rfc3339(),
         Text(s) => s.clone(),
@@ -165,7 +188,7 @@ fn numeric_text(s: &str) -> Result<Option<Value>, Kind> {
     }
 }
 
-fn scalar(v: &Value) -> Result<Value, Kind> {
+pub(super) fn scalar(v: &Value) -> Result<Value, Kind> {
     match v {
         Null | Int(_) => Ok(v.clone()),
         Bool(b) => Ok(Int(i64::from(*b))),
@@ -175,8 +198,20 @@ fn scalar(v: &Value) -> Result<Value, Kind> {
     }
 }
 
-fn convert(name: &str, v: &Value) -> Result<Value, (Kind, NumericError)> {
-    if name == "float"
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Conversion {
+    Integer,
+    Float,
+    Ceil,
+    Floor,
+    Round,
+}
+
+pub(super) fn convert(
+    conversion: Conversion,
+    v: &Value,
+) -> Result<Value, (Kind, NumericError)> {
+    if conversion == Conversion::Float
         && let Text(s) = v
     {
         return Ok(Float(
@@ -193,16 +228,16 @@ fn convert(name: &str, v: &Value) -> Result<Value, (Kind, NumericError)> {
         (kind, problem)
     })? {
         Null => return Ok(Null),
-        Int(i) if name != "float" => return Ok(Int(i)),
+        Int(i) if conversion != Conversion::Float => return Ok(Int(i)),
         value => number(&value)
             .map_err(|kind| (kind, NumericError::UnsupportedType(v.type_name())))?,
     };
-    let rounded = match name {
-        "float" => return Ok(Float(x)),
-        "ceil" => x.ceil(),
-        "floor" => x.floor(),
-        "round" => x.round(),
-        _ => x.trunc(),
+    let rounded = match conversion {
+        Conversion::Float => return Ok(Float(x)),
+        Conversion::Ceil => x.ceil(),
+        Conversion::Floor => x.floor(),
+        Conversion::Round => x.round(),
+        Conversion::Integer => x.trunc(),
     };
     if rounded.is_nan() {
         return Err((Kind::Domain, NumericError::NaN));
@@ -218,7 +253,7 @@ fn convert(name: &str, v: &Value) -> Result<Value, (Kind, NumericError)> {
     Ok(Int(rounded as i64))
 }
 
-fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
+pub(super) fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
     if let (Int(x), Int(y)) = (a, b)
         && *y >= 0
     {
@@ -249,11 +284,11 @@ fn relative_index(index: i64, size: usize) -> i64 {
     }
 }
 
-fn clamped_index(index: i64, size: usize) -> usize {
+pub(super) fn clamped_index(index: i64, size: usize) -> usize {
     relative_index(index, size).clamp(0, size as i64) as usize
 }
 
-fn element_index(index: i64, size: usize) -> Result<usize, Kind> {
+pub(super) fn element_index(index: i64, size: usize) -> Result<usize, Kind> {
     let i = relative_index(index, size);
     if i < 0 || i >= size as i64 {
         return Err(Kind::Bounds);
@@ -347,580 +382,97 @@ pub(super) fn lookup(
     Ok(value.clone())
 }
 
-fn aggregate(name: &str, items: &[Value]) -> Result<Value, Kind> {
-    if items.is_empty() {
-        return Ok(if name == "sum" { Int(0) } else { Null });
-    }
-    if items.iter().all(|x| matches!(x, Int(_))) {
-        let sum: i128 = items
-            .iter()
-            .map(|x| match x {
-                Int(n) => i128::from(*n),
-                _ => unreachable!(),
-            })
-            .sum();
-        return if name == "mean" {
-            Ok(Float(sum as f64 / items.len() as f64))
-        } else {
-            i64::try_from(sum).map(Int).map_err(|_| Kind::Overflow)
-        };
-    }
-    let mut sum = compensated_sum(items, 1.0)?;
-    let count = items.len() as f64;
-    if !sum.is_finite() && items.len() > 1 {
-        // A finite subtotal can overflow before cancellation or division.
-        // Scale by a power of two to preserve binary significands.
-        let scale = items.len().next_power_of_two() as f64;
-        sum = compensated_sum(items, scale)?;
-        return Ok(Float(
-            sum * if name == "mean" { scale / count } else { scale },
-        ));
-    }
-    Ok(Float(if name == "mean" { sum / count } else { sum }))
-}
-
-fn compensated_sum(items: &[Value], scale: f64) -> Result<f64, Kind> {
-    // Neumaier summation also retains the low bits lost by the i64 to f64 cast.
-    let mut sum = 0.0_f64;
-    let mut correction = 0.0;
-    for item in items {
-        let raw = number(item)?;
-        let x = raw / scale;
-        if let Int(n) = item {
-            correction += (i128::from(*n) - raw as i128) as f64 / scale;
-        }
-        let next = sum + x;
-        // Compensation would subtract infinity from itself.
-        if !next.is_finite() {
-            sum = next;
-            correction = 0.;
-            continue;
-        }
-        correction += if sum.abs() >= x.abs() {
-            (sum - next) + x
-        } else {
-            (x - next) + sum
-        };
-        sum = next;
-    }
-    Ok(sum + correction)
-}
-
-fn extrema(values: Vec<Value>, preferred: Ordering) -> Result<Value, Kind> {
-    let mut best = Null;
-    let mut consider = |candidate: Value| -> Result<(), Kind> {
-        match candidate {
-            Null => return Ok(()),
-            Int(_) | Float(_) | DateTime(_) => {}
-            _ => return Err(Kind::Type),
-        }
-        let replace = if matches!(best, Null) {
-            true
-        } else {
-            // Reject a mix of datetimes and numbers even when one is NaN.
-            let order = compare(&candidate, &best)?;
-            candidate.is_nan() || (!best.is_nan() && order == preferred)
-        };
-        if replace {
-            best = candidate;
-        }
-        Ok(())
-    };
-    for item in values {
-        match item {
-            List(items) => items.into_iter().try_for_each(&mut consider)?,
-            Bool(_) | Text(_) => consider(scalar(&item)?)?,
-            item => consider(item)?,
-        }
-    }
-    Ok(best)
-}
-
 pub(super) fn exact_index(value: &Value) -> Result<i64, Kind> {
     match value {
         Int(n) => Ok(*n),
         Float(f) if !f.is_finite() || f.fract() != 0.0 => Err(Kind::Domain),
-        Float(_) => match convert("int", value).map_err(|(kind, _)| kind)? {
-            Int(n) => Ok(n),
-            _ => unreachable!(),
-        },
+        Float(_) => {
+            match convert(Conversion::Integer, value).map_err(|(kind, _)| kind)? {
+                Int(n) => Ok(n),
+                _ => unreachable!(),
+            }
+        }
         _ => Err(Kind::Type),
     }
 }
 
-fn float_range(
-    start: f64,
-    end: f64,
-    step: f64,
-    budget: &mut EvalState,
-) -> Result<Value, Kind> {
-    if !start.is_finite() || !end.is_finite() || !step.is_finite() || step == 0. {
-        return Err(Kind::Domain);
+pub(super) fn unary(op: UnaryOp, value: &Value) -> Result<Value, Kind> {
+    match (op, value) {
+        (UnaryOp::Not, v) => Ok(Bool(!truthy(v))),
+        (UnaryOp::Pos, v @ (Int(_) | Float(_))) => Ok(v.clone()),
+        (UnaryOp::Neg, Int(n)) => n.checked_neg().map(Int).ok_or(Kind::Overflow),
+        (UnaryOp::Neg, Float(n)) => Ok(Float(-n)),
+        _ => Err(Kind::Type),
     }
-    if start == end || (step > 0.) != (start < end) {
-        return Ok(List(Vec::new()));
-    }
-    if start + step == start {
-        return Err(Kind::Domain);
-    }
-    let distance = end - start;
-    let steps = if distance.is_finite() {
-        distance / step
-    } else {
-        end / step - start / step
-    };
-    // A decimal step may put the exclusive endpoint just beyond an integer.
-    let nearest = steps.round();
-    let count =
-        if nearest >= 1. && (steps - nearest).abs() <= 4. * f64::EPSILON * nearest {
-            nearest
-        } else {
-            steps.ceil().max(1.)
-        };
-    if !count.is_finite() || count > budget.remaining as f64 {
-        return Err(budget.limit(LimitReason::Work));
-    }
-    let mut out = Vec::with_capacity(count as usize);
-    let mut last = start;
-    for i in 0..count as usize {
-        let x = step.mul_add(i as f64, start);
-        if (step > 0. && x >= end) || (step < 0. && x <= end) {
-            break;
-        }
-        if i > 0 && x == last {
-            return Err(Kind::Domain);
-        }
-        out.push(Float(x));
-        last = x;
-    }
-    budget.spend(out.len())?;
-    Ok(List(out))
 }
 
-fn range(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
-    let (start, end, step) = match args {
-        [end] => (&Int(0), end, &Int(1)),
-        [start, end] => (start, end, &Int(1)),
-        [start, end, step] => (start, end, step),
-        _ => return Err(Kind::Type),
-    };
-    let (&Int(start), &Int(end), &Int(step)) = (start, end, step) else {
-        return float_range(number(start)?, number(end)?, number(step)?, budget);
-    };
-    if step == 0 {
-        return Err(Kind::Domain);
-    }
-    if (step > 0) != (start < end) {
-        return Ok(List(Vec::new()));
-    }
-    let count = usize::try_from(start.abs_diff(end).div_ceil(step.unsigned_abs()))
-        .map_err(|_| budget.limit(LimitReason::Work))?;
-    budget.spend(count)?;
-    Ok(List(
-        std::iter::successors(Some(start), |n| n.checked_add(step))
-            .take(count)
-            .map(Int)
-            .collect(),
-    ))
-}
-
-pub(super) fn apply(
-    name: &str,
-    mut values: Vec<Value>,
-    budget: &mut EvalState,
-) -> Result<Value, Kind> {
-    if matches!(name, "unique" | "contains") && values.iter().any(Value::has_function) {
-        return Err(Kind::Type);
-    }
-    let args = values.as_slice();
-    match (name, args) {
-        ("md5" | "sha256" | "base64" | "unbase64" | "strptime" | "strftime", _) => {
-            return super::transform::apply(name, args, budget);
-        }
-        ("range", _) => return range(args, budget),
-        ("lookup" | "assoc", [row, Text(key)]) => {
-            return lookup(row, key, name == "assoc", budget);
-        }
-        ("lookup" | "assoc", _) => return Err(Kind::Type),
-        ("str", [v]) => return stringify(v, budget).map(Text),
-        (
-            "upper" | "lower" | "trim" | "first" | "last" | "sort" | "reverse"
-            | "unique" | "flatten",
-            [Null, ..],
-        ) => return Ok(Null),
-        ("upper" | "lower" | "trim", [v]) => {
-            let s = scalar_text(v)?;
-            let out = match name {
-                "upper" => s.to_uppercase(),
-                "lower" => s.to_lowercase(),
-                _ => s.trim().to_owned(),
-            };
-            budget.spend(out.len())?;
-            return Ok(Text(out));
-        }
-        ("split", [Text(s), Text(sep)]) => {
-            let mut parts = Vec::new();
-            for part in s.split(sep) {
-                if sep.is_empty() && part.is_empty() {
-                    continue;
-                }
-                budget.spend(part.len() + 1)?;
-                parts.push(Text(part.to_owned()));
+pub(super) fn binary(op: BinaryOp, a: &Value, b: &Value) -> Result<Value, Kind> {
+    use BinaryOp::*;
+    match op {
+        Pow => power(a, b),
+        Eq | Ne => {
+            if a.has_function() || b.has_function() {
+                return Err(Kind::Type);
             }
-            return Ok(List(parts));
+            Ok(Bool(equal(a, b) == (op == Eq)))
         }
-        ("join", [List(items), Text(sep)]) => {
-            let mut out = String::new();
-            for (i, item) in items.iter().enumerate() {
-                let part = output_text(item)?;
-                let prefix = if i == 0 { "" } else { sep.as_str() };
-                budget.spend(prefix.len() + part.len())?;
-                out.push_str(prefix);
-                out.push_str(&part);
+        Lt | Le | Gt | Ge => {
+            if a.is_numeric() && b.is_numeric() && (a.is_nan() || b.is_nan()) {
+                return Ok(Bool(false));
             }
-            return Ok(Text(out));
+            // Text ordering uses lt/le/gt/ge. Sorting still compares text keys.
+            if matches!((a, b), (Text(_), Text(_))) {
+                return Err(Kind::Type);
+            }
+            let order = compare(a, b)?;
+            Ok(Bool(match op {
+                Lt => order.is_lt(),
+                Le => order.is_le(),
+                Gt => order.is_gt(),
+                Ge => order.is_ge(),
+                _ => unreachable!(),
+            }))
         }
-        ("join", [Null, Text(_)]) => return Ok(Null),
-        ("reverse", [List(_)]) => {
-            let List(mut items) = values.pop().unwrap() else {
-                unreachable!()
-            };
-            items.reverse();
-            return Ok(List(items));
-        }
-        ("eq" | "ne" | "lt" | "le" | "gt" | "ge", [a, b]) => {
+        StrEq | StrNe | StrLt | StrLe | StrGt | StrGe => {
             let order = text(a)?.cmp(&text(b)?);
-            return Ok(Bool(match name {
-                "eq" => order.is_eq(),
-                "ne" => order.is_ne(),
-                "lt" => order.is_lt(),
-                "le" => order.is_le(),
-                "gt" => order.is_gt(),
-                _ => order.is_ge(),
-            }));
-        }
-        ("list", _) => return Ok(List(values)),
-        ("not", [v]) => return Ok(Bool(!truthy(v))),
-        ("+", [v @ (Int(_) | Float(_))]) => return Ok(v.clone()),
-        ("abs", [v]) => {
-            return match scalar(v)? {
-                Null => Ok(Null),
-                Int(n) => n.checked_abs().map(Int).ok_or(Kind::Overflow),
-                Float(n) => Ok(Float(n.abs())),
+            Ok(Bool(match op {
+                StrEq => order.is_eq(),
+                StrNe => order.is_ne(),
+                StrLt => order.is_lt(),
+                StrLe => order.is_le(),
+                StrGt => order.is_gt(),
+                StrGe => order.is_ge(),
                 _ => unreachable!(),
-            };
+            }))
         }
-        ("-", [Int(n)]) => return n.checked_neg().map(Int).ok_or(Kind::Overflow),
-        ("-", [Float(n)]) => return Ok(Float(-n)),
-        (
-            "sqrt" | "sin" | "sin_rad" | "sin_deg" | "cos" | "tan" | "exp" | "ln"
-            | "log10",
-            [v],
-        ) => {
-            if *v == Null {
-                return Ok(Null);
+        Add | Sub | Mul | Div | Mod => {
+            if let (Int(x), Int(y)) = (a, b)
+                && op != Div
+            {
+                return match op {
+                    Add => x.checked_add(*y),
+                    Sub => x.checked_sub(*y),
+                    Mul => x.checked_mul(*y),
+                    Mod if *y == 0 => return Ok(Float(f64::NAN)),
+                    Mod if *y == -1 => Some(0),
+                    Mod => x.checked_rem(*y),
+                    _ => unreachable!(),
+                }
+                .map(Int)
+                .ok_or(Kind::Overflow);
             }
-            let x = number(&scalar(v)?)?;
-            return Ok(Float(match name {
-                "sqrt" => x.sqrt(),
-                "sin" | "sin_rad" => x.sin(),
-                "sin_deg" => x.to_radians().sin(),
-                "cos" => x.cos(),
-                "tan" => x.tan(),
-                "exp" => x.exp(),
-                "ln" => x.ln(),
-                "log10" => x.log10(),
+            let (x, y) = (number(a)?, number(b)?);
+            Ok(Float(match op {
+                Add => x + y,
+                Sub => x - y,
+                Mul => x * y,
+                Mod => x % y,
+                Div => x / y,
                 _ => unreachable!(),
-            }));
+            }))
         }
-        ("int" | "float" | "ceil" | "floor" | "round", [v]) => {
-            return convert(name, v).map_err(|(kind, problem)| {
-                let target = if name == "float" {
-                    NumericTarget::Float
-                } else {
-                    NumericTarget::Integer
-                };
-                budget.failure(
-                    kind,
-                    EvaluationReason::NumericConversion { target, problem },
-                )
-            });
-        }
-        ("default", [v, fallback]) => {
-            return Ok(if truthy(v) { v } else { fallback }.clone());
-        }
-        ("pow", [Null, _]) => return Ok(Null),
-        ("pow", [a, b]) => {
-            let base = number(&scalar(a)?)?;
-            if *b == Null {
-                return Ok(Null);
-            }
-            return power(&Float(base), &scalar(b)?);
-        }
-        ("count" | "len", [List(v)]) => return Ok(Int(v.len() as i64)),
-        ("type", [v]) => return Ok(Text(v.type_name().into())),
-        ("is_inf", [v]) => return Ok(Bool(matches!(v, Float(n) if n.is_infinite()))),
-        ("is_nan", [v]) => return Ok(Bool(v.is_nan())),
-        ("is_finite", [v]) => {
-            return Ok(Bool(
-                matches!(v, Int(_)) || matches!(v, Float(n) if n.is_finite()),
-            ));
-        }
-        ("is_null", [v]) => return Ok(Bool(matches!(v, Null))),
-        ("is_bool", [v]) => return Ok(Bool(matches!(v, Bool(_)))),
-        ("is_int", [v]) => return Ok(Bool(matches!(v, Int(_)))),
-        ("is_float", [v]) => return Ok(Bool(matches!(v, Float(_)))),
-        ("is_numeric", [v]) => return Ok(Bool(matches!(v, Int(_) | Float(_)))),
-        ("is_string", [v]) => return Ok(Bool(matches!(v, Text(_)))),
-        ("is_list", [v]) => return Ok(Bool(matches!(v, List(_)))),
-        ("unique", [List(items)]) => {
-            let mut seen = std::collections::BTreeSet::new();
-            return Ok(List(
-                items
-                    .iter()
-                    .filter(|v| seen.insert(key(v)))
-                    .cloned()
-                    .collect(),
-            ));
-        }
-        ("contains", [List(items), v]) => {
-            let target = key(v);
-            return Ok(Bool(items.iter().any(|item| key(item) == target)));
-        }
-        ("contains", [s, part]) => {
-            return Ok(Bool(scalar_text(s)?.contains(scalar_text(part)?.as_ref())));
-        }
-        ("starts_with", [Text(s), Text(part)]) => return Ok(Bool(s.starts_with(part))),
-        ("ends_with", [Text(s), Text(part)]) => return Ok(Bool(s.ends_with(part))),
-        ("wordcount", [Text(s)]) => return Ok(Int(s.split_whitespace().count() as i64)),
-        ("substr", [Text(s), start, rest @ ..]) => {
-            let start = exact_index(start)?;
-            let len = rest.first().map(exact_index).transpose()?;
-            // Resolve both endpoints before clipping a partially overlapping span.
-            let size = if start < 0 || len.is_some_and(|n| n < 0) {
-                s.chars().count() as i64
-            } else {
-                i64::MAX
-            };
-            let start = if start < 0 { size + start } else { start };
-            let end = match len {
-                None => size,
-                Some(n) if n < 0 => size + n,
-                Some(n) => start.saturating_add(n),
-            };
-            let offset = start.max(0);
-            let count = end.saturating_sub(offset).max(0);
-            return Ok(Text(
-                s.chars()
-                    .skip(usize::try_from(offset).unwrap_or(usize::MAX))
-                    .take(usize::try_from(count).unwrap_or(usize::MAX))
-                    .collect(),
-            ));
-        }
-        ("truncate", [Text(s), len, rest @ ..]) => {
-            let len = exact_index(len)?;
-            let suffix = match rest {
-                [] => "...",
-                [Text(s)] => s.as_str(),
-                _ => return Err(Kind::Type),
-            };
-            if len < 0 {
-                return Err(Kind::Bounds);
-            }
-            let len = usize::try_from(len).unwrap_or(usize::MAX);
-            if s.chars().count() <= len {
-                return Ok(Text(s.clone()));
-            }
-            let mut out: String = s
-                .chars()
-                .take(len.saturating_sub(suffix.chars().count()))
-                .collect();
-            out.push_str(suffix);
-            return Ok(Text(out));
-        }
-        ("replace", [Text(s), Text(from), Text(to)]) => {
-            // Bound the expanded result before allocating, including empty patterns.
-            let n = s.matches(from).count();
-            let size = (s.len() - n * from.len())
-                .checked_add(
-                    n.checked_mul(to.len())
-                        .ok_or_else(|| budget.limit(LimitReason::Work))?,
-                )
-                .ok_or_else(|| budget.limit(LimitReason::Work))?;
-            budget.spend(size)?;
-            return Ok(Text(s.replace(from, to)));
-        }
-        ("contains" | "starts_with" | "ends_with" | "truncate", _) => {
-            return Err(Kind::Type);
-        }
-        ("len", [Null]) => return Ok(Int(0)),
-        ("len" | "char_len", [Text(v)]) => return Ok(Int(v.chars().count() as i64)),
-        ("len", [v]) => return Ok(Int(text(v)?.chars().count() as i64)),
-        ("is_empty", [List(v)]) => return Ok(Bool(v.is_empty())),
-        ("is_empty", [Text(v)]) => return Ok(Bool(v.is_empty())),
-        ("is_empty", [Null]) => return Ok(Bool(true)),
-        ("is_empty", [Int(_) | Float(_) | Bool(_) | DateTime(_)]) => {
-            return Ok(Bool(false));
-        }
-        ("item" | "nth", [input, index]) => {
-            return select_item(input, index, name == "item")
-                .map(|item| item.cloned().unwrap_or(Null));
-        }
-        ("replace_nth", [input @ (List(_) | Null), index, new]) => {
-            let index = exact_index(index)?;
-            let List(items) = input else { return Ok(Null) };
-            let i = element_index(index, items.len())?;
-            let mut out = items.clone();
-            out[i] = new.clone();
-            return Ok(List(out));
-        }
-        ("grouped", [input @ (List(_) | Null), n]) => {
-            let n = exact_index(n)?;
-            if n < 1 {
-                return Err(Kind::Domain);
-            }
-            let List(items) = input else { return Ok(Null) };
-            let chunks = items.chunks(usize::try_from(n).unwrap_or(usize::MAX));
-            budget.spend(chunks.len())?;
-            return Ok(List(chunks.map(|c| List(c.to_vec())).collect()));
-        }
-        ("take" | "drop", [v, n]) => {
-            let split = |size| exact_index(n).map(|n| clamped_index(n, size));
-            return match v {
-                Null => exact_index(n).map(|_| Null),
-                List(items) => {
-                    let (a, b) = items.split_at(split(items.len())?);
-                    Ok(List(if name == "take" { a } else { b }.to_vec()))
-                }
-                v => {
-                    let s = scalar_text(v)?;
-                    let n = split(s.chars().count())?;
-                    let (a, b) =
-                        s.split_at(s.char_indices().nth(n).map_or(s.len(), |x| x.0));
-                    Ok(Text(if name == "take" { a } else { b }.to_owned()))
-                }
-            };
-        }
-        ("flatten", [List(items)]) => {
-            let mut out = Vec::new();
-            for v in items {
-                match v {
-                    List(xs) => out.extend_from_slice(xs),
-                    other => out.push(other.clone()),
-                }
-            }
-            return Ok(List(out));
-        }
-        ("concat", [v, ..]) if !matches!(v, List(_)) => {
-            let mut out = String::new();
-            for v in args {
-                budget.append_text(&mut out, &output_text(v)?)?;
-            }
-            return Ok(Text(out));
-        }
-        ("concat" | "zip", _) => {
-            let lists = args
-                .iter()
-                .map(|v| match v {
-                    List(xs) => Ok(xs.as_slice()),
-                    Null => Ok(&[][..]),
-                    _ => Err(Kind::Type),
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            if name == "concat" {
-                return Ok(List(lists.into_iter().flatten().cloned().collect()));
-            }
-            let len = lists.iter().map(|xs| xs.len()).min().unwrap_or(0);
-            budget.spend(len)?;
-            return Ok(List(
-                (0..len)
-                    .map(|i| List(lists.iter().map(|xs| xs[i].clone()).collect()))
-                    .collect(),
-            ));
-        }
-        ("first", [List(v)]) => return Ok(v.first().cloned().unwrap_or(Null)),
-        ("last", [List(v)]) => return Ok(v.last().cloned().unwrap_or(Null)),
-        ("slice", [input @ (List(_) | Null), start, rest @ ..]) => {
-            let start = exact_index(start)?;
-            let end = rest.first().map(exact_index).transpose()?;
-            let List(items) = input else { return Ok(Null) };
-            let start = clamped_index(start, items.len());
-            let end = end.map_or(items.len(), |i| clamped_index(i, items.len()));
-            return Ok(List(items[start..end.max(start)].to_vec()));
-        }
-        ("sum" | "mean", [List(_)]) => {
-            let List(mut items) = values.pop().unwrap() else {
-                unreachable!()
-            };
-            items.retain(|v| !matches!(v, Null));
-            return aggregate(name, &items);
-        }
-        ("min", _) => return extrema(values, Ordering::Less),
-        ("max", _) => return extrema(values, Ordering::Greater),
-        ("sort", [List(_)]) => {
-            let List(mut list) = values.pop().unwrap() else {
-                unreachable!()
-            };
-            list.iter().try_for_each(Value::check_key)?;
-            list.sort_by(Value::key_order);
-            return Ok(List(list));
-        }
-        _ => {}
+        And | Or => unreachable!("logical operands are evaluated on demand"),
     }
-    Err(Kind::Type)
-}
-
-pub(super) fn binary(name: &str, a: &Value, b: &Value) -> Result<Value, Kind> {
-    if name == "**" {
-        return power(a, b);
-    }
-    if matches!(name, "==" | "!=") {
-        if a.has_function() || b.has_function() {
-            return Err(Kind::Type);
-        }
-        let eq = equal(a, b);
-        return Ok(Bool(eq == (name == "==")));
-    }
-    match name {
-        "<" | "<=" | ">" | ">="
-            if a.is_numeric() && b.is_numeric() && (a.is_nan() || b.is_nan()) =>
-        {
-            return Ok(Bool(false));
-        }
-        // Text ordering uses lt/le/gt/ge. Sorting still compares text keys.
-        "<" | "<=" | ">" | ">=" if matches!((a, b), (Text(_), Text(_))) => {
-            return Err(Kind::Type);
-        }
-        "<" => return Ok(Bool(compare(a, b)?.is_lt())),
-        ">" => return Ok(Bool(compare(a, b)?.is_gt())),
-        "<=" => return Ok(Bool(compare(a, b)?.is_le())),
-        ">=" => return Ok(Bool(compare(a, b)?.is_ge())),
-        _ => {}
-    }
-    if let (Int(x), Int(y)) = (a, b)
-        && name != "/"
-    {
-        return match name {
-            "+" => x.checked_add(*y),
-            "-" => x.checked_sub(*y),
-            "*" => x.checked_mul(*y),
-            "%" if *y == 0 => return Ok(Float(f64::NAN)),
-            "%" if *y == -1 => Some(0),
-            "%" => x.checked_rem(*y),
-            _ => unreachable!(),
-        }
-        .map(Int)
-        .ok_or(Kind::Overflow);
-    }
-    let (x, y) = (number(a)?, number(b)?);
-    Ok(Float(match name {
-        "+" => x + y,
-        "-" => x - y,
-        "*" => x * y,
-        "%" => x % y,
-        "/" => x / y,
-        _ => unreachable!(),
-    }))
 }
 
 impl fmt::Display for Value {
@@ -981,7 +533,7 @@ impl Value {
     /// Convert as `int(value)`, including numeric text and booleans.
     /// Null, invalid input and overflow all yield `None`.
     pub fn as_int(&self) -> Option<i64> {
-        if let Ok(Int(i)) = convert("int", self) {
+        if let Ok(Int(i)) = convert(Conversion::Integer, self) {
             Some(i)
         } else {
             None
@@ -1054,26 +606,22 @@ impl Value {
         power(self, other)
     }
     pub fn modulo(&self, other: &Self) -> Result<Self, Kind> {
-        binary("%", self, other)
-    }
-    pub fn concat(&self, other: &Self) -> Result<Self, Kind> {
-        let mut budget = EvalState::new(LIMIT);
-        apply("concat", vec![self.clone(), other.clone()], &mut budget)
+        binary(BinaryOp::Mod, self, other)
     }
 }
 
 macro_rules! arithmetic {
-    ($trait:ident,$method:ident,$op:literal) => {
+    ($trait:ident,$method:ident,$op:ident) => {
         impl std::ops::$trait for Value {
             type Output = Result<Self, Kind>;
             fn $method(self, other: Self) -> Self::Output {
-                binary($op, &self, &other)
+                binary(BinaryOp::$op, &self, &other)
             }
         }
     };
 }
-arithmetic!(Add, add, "+");
-arithmetic!(Sub, sub, "-");
-arithmetic!(Mul, mul, "*");
-arithmetic!(Div, div, "/");
-arithmetic!(Rem, rem, "%");
+arithmetic!(Add, add, Add);
+arithmetic!(Sub, sub, Sub);
+arithmetic!(Mul, mul, Mul);
+arithmetic!(Div, div, Div);
+arithmetic!(Rem, rem, Mod);

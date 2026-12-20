@@ -1,5 +1,11 @@
 //! Read-only queries over resolved names and statically known calls.
-use crate::{Error, Expression, FormatError, Value, format, program::Node, transform};
+use crate::{
+    Error, Expression, FormatError, Value,
+    builtin::Builtin,
+    format,
+    program::{Call, Node},
+    transform,
+};
 use std::ops::Range;
 
 /// How the parser classified an occurrence before any inputs were bound.
@@ -103,7 +109,7 @@ impl Expression<'_> {
         let mut warnings = Vec::new();
         for term in self.terms.iter() {
             let args = match &term.node {
-                Node::Call(name, args) if name == "fmt" => args.as_slice(),
+                Node::Call(Call::Builtin(Builtin::Fmt), args) => args.as_slice(),
                 Node::Format(args, explicit) => &args[..*explicit],
                 _ => continue,
             };

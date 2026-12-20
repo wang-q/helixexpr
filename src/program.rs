@@ -1,8 +1,41 @@
 //! Executable terms and bindings from input names to slots.
-use crate::{Error, Kind, Value, diagnostic::MAX_DEPTH, higher_order, transform};
-use std::{ops::Range, sync::Arc};
+use crate::{
+    Error, Kind, Value,
+    ast::{BinaryOp, UnaryOp},
+    builtin::Builtin,
+    diagnostic::MAX_DEPTH,
+    higher_order, transform,
+};
+use std::{fmt, ops::Range, sync::Arc};
 
 pub(super) type Id = usize;
+
+#[derive(Clone, Copy)]
+pub(super) enum Call {
+    Builtin(Builtin),
+    Unary(UnaryOp),
+    Binary(BinaryOp),
+    List,
+    Pipe,
+    Apply,
+    PipeApply,
+}
+
+impl fmt::Debug for Call {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = match self {
+            Self::Builtin(op) => op.name(),
+            Self::Unary(op) => op.symbol(),
+            Self::Binary(op) => op.symbol(),
+            Self::List => "list",
+            Self::Pipe => "pipe",
+            Self::Apply => "apply",
+            Self::PipeApply => "pipe_apply",
+        };
+        name.fmt(f)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) enum Node {
     Literal(Value),
@@ -12,7 +45,7 @@ pub(super) enum Node {
     Slot(usize),
     Bind(usize, Id),
     Field(Id, String),
-    Call(String, Vec<Id>),
+    Call(Call, Vec<Id>),
     ArrayCall(higher_order::Operation, Vec<Id>),
     Host(String, Vec<Id>),
     Format(Vec<Id>, usize),
@@ -128,14 +161,12 @@ impl<'s> Expression<'s> {
         }
         // Only evaluation or constant folding populates the literal pattern cache.
         let pattern = match &node {
-            Node::Call(name, args)
-                if matches!(
-                    name.as_str(),
-                    "regex_match" | "regex_extract" | "regex_replace"
-                ) && matches!(
-                    self.terms[args[1]].node,
-                    Node::Literal(Value::Text(_))
-                ) =>
+            Node::Call(Call::Builtin(op), args)
+                if op.is_regex()
+                    && matches!(
+                        self.terms[args[1]].node,
+                        Node::Literal(Value::Text(_))
+                    ) =>
             {
                 Some(Box::default())
             }

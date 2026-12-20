@@ -7,13 +7,26 @@ use crate::{
 };
 use std::io::{self, Write};
 
-function_arities! {
-    /// Accepted argument counts for the optional standard environment.
-    pub fn arity {
-        "print" | "eprint" => 1..=usize::MAX,
-        "env" => 1..=1,
-        "now" | "version" | "cwd" | "platform" => 0..=0,
-    }
+// Keep the lookup and handbook test names in one place.
+macro_rules! environment_arities {
+    ($($($name:literal)|+ => $range:expr,)+) => {
+        /// Accepted argument counts for the optional standard environment.
+        pub fn arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
+            match name {
+                $($($name)|+ => Some($range),)+
+                _ => None,
+            }
+        }
+
+        #[cfg(test)]
+        pub(super) const FUNCTION_NAMES: &[&str] = &[$($($name,)+)+];
+    };
+}
+
+environment_arities! {
+    "print" | "eprint" => 1..=usize::MAX,
+    "env" => 1..=1,
+    "now" | "version" | "cwd" | "platform" => 0..=0,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

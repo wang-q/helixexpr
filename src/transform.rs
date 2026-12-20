@@ -1,4 +1,6 @@
-use crate::{Kind, LimitReason, Value, Value::*, diagnostic::EvalState};
+use crate::{
+    Kind, LimitReason, Value, Value::*, builtin::Builtin, diagnostic::EvalState,
+};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{
     Utc,
@@ -8,19 +10,19 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
 pub(super) fn apply(
-    name: &str,
+    op: Builtin,
     args: &[Value],
     budget: &mut EvalState,
 ) -> Result<Value, Kind> {
-    let output = match (name, args) {
-        ("md5", [Text(s)]) => format!("{:x}", md5::compute(s)),
-        ("sha256", [Text(s)]) => format!("{:x}", Sha256::digest(s)),
-        ("base64", [Text(s)]) => STANDARD.encode(s),
-        ("unbase64", [Text(s)]) => {
+    let output = match (op, args) {
+        (Builtin::Md5, [Text(s)]) => format!("{:x}", md5::compute(s)),
+        (Builtin::Sha256, [Text(s)]) => format!("{:x}", Sha256::digest(s)),
+        (Builtin::Base64, [Text(s)]) => STANDARD.encode(s),
+        (Builtin::Unbase64, [Text(s)]) => {
             let bytes = STANDARD.decode(s).map_err(|_| Kind::Domain)?;
             String::from_utf8(bytes).map_err(|_| Kind::Domain)?
         }
-        ("strptime", [Text(s), Text(fmt)]) => {
+        (Builtin::Strptime, [Text(s), Text(fmt)]) => {
             // Chrono consumes %Z without resolving the zone name.
             let fields = StrftimeItems::new(fmt).map(|item| match item {
                 Item::Fixed(Fixed::TimezoneName) => Item::Error,
@@ -38,7 +40,7 @@ pub(super) fn apply(
                 .with_timezone(&Utc);
             return Ok(DateTime(date));
         }
-        ("strftime", [v, Text(fmt)]) => {
+        (Builtin::Strftime, [v, Text(fmt)]) => {
             let dt = match v {
                 DateTime(dt) => *dt,
                 Text(s) => chrono::DateTime::parse_from_rfc3339(s)
@@ -66,7 +68,7 @@ pub(super) fn compile_pattern(pattern: &str) -> Result<regex::Regex, Kind> {
 }
 
 pub(super) fn pattern(
-    name: &str,
+    op: Builtin,
     args: &[Value],
     budget: &mut EvalState,
     cache: Option<&Pattern>,
@@ -83,9 +85,9 @@ pub(super) fn pattern(
             Kind::Limit => budget.limit(LimitReason::RegexSize),
             _ => *kind,
         })?;
-    match (name, rest) {
-        ("regex_match", []) => Ok(Bool(re.is_match(s))),
-        ("regex_extract", group) => {
+    match (op, rest) {
+        (Builtin::RegexMatch, []) => Ok(Bool(re.is_match(s))),
+        (Builtin::RegexExtract, group) => {
             let i = match group {
                 [] => 0,
                 [v] => {
@@ -102,7 +104,7 @@ pub(super) fn pattern(
                 .and_then(|caps| caps.get(i))
                 .map_or(Null, |m| Text(m.as_str().to_owned())))
         }
-        ("regex_replace", [Text(template)]) => {
+        (Builtin::RegexReplace, [Text(template)]) => {
             let mut result = String::new();
             let mut end = 0;
             let references = template.matches('$').count();

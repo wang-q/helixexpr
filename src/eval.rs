@@ -1,10 +1,12 @@
 //! Execution, call order and replay of folded values.
 use crate::{
     DetailedError, Error, Function, Kind, LimitReason, Program, Value,
+    ast::BinaryOp,
+    builtin::Builtin,
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
-    program::{Code, Id, Node, Term},
-    transform, value,
+    program::{Call, Code, Id, Node, Term},
+    value,
 };
 use std::{borrow::Cow, sync::Arc};
 
@@ -39,11 +41,17 @@ impl Program<'_> {
         for i in 0..terms.len() {
             let mut budget = EvalState::new(LIMIT);
             let (args, recheck) = match &terms[i].node {
-                Node::Call(name, args)
-                    if !matches!(name.as_str(), "list" | "range" | "split") =>
-                {
-                    (args, matches!(name.as_str(), "fmt" | "regex_replace"))
+                Node::Call(
+                    Call::List | Call::Builtin(Builtin::Range | Builtin::Split),
+                    _,
+                ) => {
+                    continue;
                 }
+                Node::Call(
+                    Call::Builtin(Builtin::Fmt | Builtin::RegexReplace),
+                    args,
+                ) => (args, true),
+                Node::Call(_, args) => (args, false),
                 Node::ArrayCall(operation, args) if operation.can_fold() => {
                     (args, false)
                 }
@@ -222,7 +230,7 @@ fn run_composite(
     depth: usize,
 ) -> Result<Value, Error> {
     use Value::*;
-    let (name, args) = match &t.node {
+    let (op, args) = match &t.node {
         Node::Literal(_) | Node::Slot(_) => unreachable!(),
         Node::Bind(slot, child) => {
             let value = run(terms, *child, slots, budget, host, depth + 1)?;
@@ -272,70 +280,57 @@ fn run_composite(
             return Ok(result);
         }
         Node::Name(_) | Node::QuotedColumn(_) | Node::Column(_) => unreachable!(),
-        Node::Call(name, args) => (name.as_str(), args),
+        Node::Call(op, args) => (*op, args),
     };
-    if let [arg] = args.as_slice()
-        && matches!(terms[*arg].node, Node::Lambda(..))
-    {
-        match name {
-            "type" => return Ok(Text("lambda".into())),
-            "is_finite" | "is_nan" | "is_inf" | "is_null" | "is_int" | "is_float"
-            | "is_numeric" | "is_string" | "is_list" | "is_bool" => {
-                return Ok(Bool(false));
-            }
-            _ => {}
+    if let Call::Builtin(builtin) = op {
+        if let [arg] = args.as_slice()
+            && matches!(terms[*arg].node, Node::Lambda(..))
+            && let Some(result) = builtin.on_known_lambda()
+        {
+            return Ok(result);
         }
-    }
-    // Borrow a bound array and copy just the requested item or pair.
-    if matches!(name, "item" | "nth" | "assoc" | "lookup")
-        && let Node::Slot(slot) = terms[args[0]].node
-    {
-        terms[args[0]].enter(depth + 1, budget)?;
-        let i = run(terms, args[1], slots, budget, host, depth + 1)?;
-        let row = slots[slot].as_ref();
-        if matches!(name, "assoc" | "lookup") {
-            let Text(key) = i else {
-                return Err(t.error(Kind::Type));
-            };
-            return value::lookup(row, &key, name == "assoc", budget)
+        // Borrow a bound array and copy just the requested item or pair.
+        if builtin.can_borrow_receiver()
+            && let Node::Slot(slot) = terms[args[0]].node
+        {
+            terms[args[0]].enter(depth + 1, budget)?;
+            let index = run(terms, args[1], slots, budget, host, depth + 1)?;
+            return builtin
+                .select(slots[slot].as_ref(), &index, budget, true)
                 .map_err(|k| t.error(k));
         }
-        let Some(selected) =
-            value::select_item(row, &i, name == "item").map_err(|kind| t.error(kind))?
-        else {
-            return Ok(Null);
-        };
-        budget.charge(selected).map_err(|kind| t.error(kind))?;
-        return Ok(selected.clone());
     }
     let mut arg = |i: usize| run(terms, args[i], slots, budget, host, depth + 1);
-    match name {
-        "+" | "-" | "*" | "/" | "%" | "**" | "==" | "!=" | "<" | ">" | "<=" | ">="
-            if args.len() == 2 =>
-        {
-            value::binary(name, &arg(0)?, &arg(1)?).map_err(|k| t.error(k))
-        }
-        "pipe" => {
-            arg(0)?;
-            arg(1)
-        }
-        "if" | "and" | "or" => {
-            let first = arg(0)?;
-            let b = value::truthy(&first);
-            if name == "if" {
-                return arg(if b { 1 } else { 2 });
-            }
-            if b == (name == "or") {
+    match op {
+        Call::Unary(op) => value::unary(op, &arg(0)?).map_err(|k| t.error(k)),
+        Call::Binary(op @ (BinaryOp::And | BinaryOp::Or)) => {
+            let b = value::truthy(&arg(0)?);
+            if b == (op == BinaryOp::Or) {
                 return Ok(Bool(b));
             }
             Ok(Bool(value::truthy(&arg(1)?)))
         }
-        "apply" | "pipe_apply" => {
+        Call::Binary(op) => {
+            value::binary(op, &arg(0)?, &arg(1)?).map_err(|k| t.error(k))
+        }
+        Call::List => (0..args.len())
+            .map(&mut arg)
+            .collect::<Result<Vec<_>, _>>()
+            .map(List),
+        Call::Pipe => {
+            arg(0)?;
+            arg(1)
+        }
+        Call::Builtin(Builtin::If) => {
+            let condition = arg(0)?;
+            arg(if value::truthy(&condition) { 1 } else { 2 })
+        }
+        Call::Apply | Call::PipeApply => {
             let Node::Lambda(slot, _, body) = terms[args[0]].node else {
                 // In a pipe the first argument precedes even the callee.
                 // Explicit placeholders already use a separate left binding.
                 let mut values = Vec::with_capacity(args.len() - 1);
-                if name == "pipe_apply" {
+                if matches!(op, Call::PipeApply) {
                     values.push(arg(1)?);
                 }
                 let f = Function::from_argument(arg(0)?, args.len() - 1)
@@ -356,18 +351,13 @@ fn run_composite(
             run(terms, body, slots, budget, host, depth + 1)
                 .inspect_err(|_| budget.frame(terms, t, terms, None))
         }
-        _ => {
+        Call::Builtin(builtin) => {
             let values = (0..args.len())
                 .map(&mut arg)
                 .collect::<Result<Vec<_>, _>>()?;
-            if matches!(name, "regex_match" | "regex_extract" | "regex_replace") {
-                return transform::pattern(name, &values, budget, t.pattern.as_deref())
-                    .map_err(|k| t.error(k));
-            }
-            if name == "fmt" {
-                return format::render(&values, &[], budget).map_err(|k| t.error(k));
-            }
-            value::apply(name, values, budget).map_err(|k| t.error(k))
+            builtin
+                .apply(values, budget, t.pattern.as_deref())
+                .map_err(|k| t.error(k))
         }
     }
 }
