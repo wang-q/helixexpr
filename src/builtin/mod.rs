@@ -7,7 +7,8 @@ use crate::{
     Kind, Value,
     Value::{Bool, DateTime, Float, Int, List, Null, Text},
     diagnostic::EvalState,
-    format, higher_order, transform,
+    format, higher_order,
+    transform::{self, RegexOp},
     value::{Conversion, lookup, stringify, truthy},
 };
 use std::{cmp::Ordering, ops::RangeInclusive};
@@ -302,15 +303,21 @@ impl Builtin {
             Self::Truncate => text::truncate(args),
             Self::Replace => text::replace(args, budget),
             Self::Fmt => format::render(args, &[], budget),
-            Self::RegexMatch | Self::RegexExtract | Self::RegexReplace => {
-                transform::pattern(self, args, budget, pattern)
+            Self::RegexMatch => {
+                transform::pattern(RegexOp::Match, args, budget, pattern)
             }
-            Self::Strptime
-            | Self::Strftime
-            | Self::Base64
-            | Self::Unbase64
-            | Self::Md5
-            | Self::Sha256 => transform::apply(self, args, budget),
+            Self::RegexExtract => {
+                transform::pattern(RegexOp::Extract, args, budget, pattern)
+            }
+            Self::RegexReplace => {
+                transform::pattern(RegexOp::Replace, args, budget, pattern)
+            }
+            Self::Strptime => transform::strptime(args),
+            Self::Strftime => transform::strftime(args, budget),
+            Self::Base64 => transform::base64(&args[0], budget),
+            Self::Unbase64 => transform::unbase64(&args[0], budget),
+            Self::Md5 => transform::md5(&args[0], budget),
+            Self::Sha256 => transform::sha256(&args[0], budget),
         }
     }
 }

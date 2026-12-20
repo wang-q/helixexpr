@@ -209,6 +209,9 @@ fn regex_results(source: &str, expected: Value) {
 #[test_case("unbase64('/w==')", Domain, "unbase64"; "unbase64 invalid utf8")]
 #[test_case("md5(1)", Type, "md5"; "md5 number")]
 #[test_case("base64(null)", Type, "base64"; "base64 null")]
+#[test_case("regex_extract('x','[',-1)", Domain, "regex_extract"; "invalid pattern precedes negative group")]
+#[test_case("regex_replace('x','[',7)", Domain, "regex_replace"; "invalid pattern precedes template type")]
+#[test_case("regex_replace('x','x',7)", Type, "regex_replace"; "nontext template after valid pattern")]
 fn codec_and_pattern_errors(source: &str, kind: Kind, token: &str) {
     fails_on(source, Eval, kind, token);
 }
