@@ -1,5 +1,5 @@
 use super::*;
-use helix_expr::{Session, ast};
+use helix_expr::Session;
 use helixtsv::TsvReader;
 use std::{collections::HashMap, io::Read};
 
@@ -60,28 +60,19 @@ pub fn execute(
     mode: &str,
     dest: &mut Output,
 ) -> Result<(), String> {
-    let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
     let named_header = matches!(
         input.header,
         Some(helixtsv::HeaderMode::FirstLine | helixtsv::HeaderMode::HashLines1)
     );
+    let Script {
+        expr,
+        tree,
+        mutation,
+    } = Script::parse(source, mode, named_header)?;
+    if mutation.is_some() && !named_header && input.header.is_some() {
+        return Err("Expected named input".into());
+    }
     let mut metadata_written = false;
-    let tree = (named_header || mode == "mutate")
-        .then(|| ast::parse(source))
-        .transpose()
-        .map_err(diagnostic)?;
-    let mutation = if mode == "mutate" {
-        let name = tree
-            .as_ref()
-            .and_then(ast::Expr::get_mutate_target)
-            .ok_or("Expected final as @column binding")?;
-        if !named_header && input.header.is_some() {
-            return Err("Expected named input".into());
-        }
-        Some(name)
-    } else {
-        None
-    };
     let mut session: Option<Session> = None;
 
     let mut index = 0;

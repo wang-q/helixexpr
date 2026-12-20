@@ -2,7 +2,7 @@
 mod output;
 mod table;
 use helix_expr::{
-    Error, Value, parse_with_registry,
+    Error, Expression, Value, ast, parse_with_registry,
     standard::{self, Environment},
 };
 use output::Output;
@@ -46,8 +46,39 @@ fn diagnostic(error: Error) -> String {
     )
 }
 
+struct Script<'s> {
+    expr: Expression<'s>,
+    tree: Option<ast::Expr>,
+    mutation: Option<String>,
+}
+
+impl<'s> Script<'s> {
+    fn parse(source: &'s str, mode: &str, named_header: bool) -> Result<Self, String> {
+        // Check calls before inspecting the final expression for output labels.
+        let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
+        let tree = (named_header || mode == "mutate")
+            .then(|| ast::parse(source))
+            .transpose()
+            .map_err(diagnostic)?;
+        let mutation = if mode == "mutate" {
+            Some(
+                tree.as_ref()
+                    .and_then(ast::Expr::get_mutate_target)
+                    .ok_or("Expected final as @column binding")?,
+            )
+        } else {
+            None
+        };
+        Ok(Self {
+            expr,
+            tree,
+            mutation,
+        })
+    }
+}
+
 fn evaluate(source: &str, mode: &str, output: &mut Output<'_>) -> Result<(), String> {
-    let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
+    let expr = Script::parse(source, mode, false)?.expr;
     let mut env = Environment::native(VERSION);
     let result = helix_expr::Session::eval_once_with(&expr, &mut |name, args| {
         env.call(name, args)
@@ -95,7 +126,7 @@ fn run() -> Result<(), (u8, String)> {
 
 Output:
   e eval       Write the result. Lists expand one level.
-  f filter     Write input rows with a true result.
+  f filter     Write input rows with a truthy result.
   a extend     Append nonempty result text to the row.
   u mutate     Replace the first matching column using the final as @name.
   s skip-null  Skip null results only.
@@ -114,10 +145,10 @@ Examples:
 See --help-headers and --help-expr."#)
  .arg(Arg::new("expr").short('E').long("expr").allow_hyphen_values(true).help("Evaluate an expression"))
  .arg(Arg::new("script").short('F').long("expr-file").value_parser(clap::value_parser!(PathBuf)).help("Read a UTF-8 script"))
- .arg(Arg::new("syntax").long("help-expr").action(ArgAction::SetTrue).exclusive(true).help("Show expression syntax"))
- .arg(Arg::new("help-headers").long("help-headers").exclusive(true).action(ArgAction::SetTrue).help("Explain header handling"))
+ .arg(Arg::new("syntax").long("help-expr").action(ArgAction::SetTrue).exclusive(true).help("Show expression syntax (use alone)"))
+ .arg(Arg::new("help-headers").long("help-headers").exclusive(true).action(ArgAction::SetTrue).help("Explain header handling (use alone)"))
  .arg(Arg::new("line-buffered").long("line-buffered").action(ArgAction::SetTrue).conflicts_with("check").help("Flush after each output line"))
- .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","headers","delimiter","dest","output-mode"]).help("Check syntax and static calls without running"))
+ .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","headers","delimiter","dest","output-mode"]).help("Check syntax and static calls without binding inputs or running"))
  .arg(Arg::new("files").num_args(0..).help("Script when -E/-F is absent, then data files (.gz supported) or stdin"))
  .group(ArgGroup::new("headers").args(["header","hash1","hash","lines"]).multiple(false))
  .arg(Arg::new("hash").long("header-hash").action(ArgAction::SetTrue).help("Keep leading # comments as metadata, skipping empty lines"))
@@ -254,9 +285,9 @@ See --help-headers and --help-expr."#)
         m.remove_one::<String>("expr").unwrap()
     };
     if m.get_flag("check") {
-        return parse_with_registry(&text, standard::arity)
+        return Script::parse(&text, mode, false)
             .map(|_| ())
-            .map_err(|e| (1, diagnostic(e)));
+            .map_err(|e| (1, e));
     }
     // Ignored alternatives need no read access. Still protect existing aliases.
     let mut sources = Vec::new();
@@ -286,14 +317,6 @@ See --help-headers and --help-expr."#)
         .check_sources()
         .map_err(|e| (if output.conflict { 2 } else { 1 }, e.to_string()))?;
     let result = if single {
-        if mode == "mutate"
-            && helix_expr::ast::parse(&text)
-                .map_err(|e| (1, diagnostic(e)))?
-                .get_mutate_target()
-                .is_none()
-        {
-            return Err((1, "Expected final as @column binding".into()));
-        }
         evaluate(&text, mode, &mut output)
     } else {
         table::execute(&input, &text, mode, &mut output)

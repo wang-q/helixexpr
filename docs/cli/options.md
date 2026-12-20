@@ -29,7 +29,9 @@ hxe [选项] 脚本文件 [数据源…]
 | 查看帮助 | `-h`、`--help`、`--help-expr`、`--help-headers` | 依次显示简短帮助、完整帮助、表达式写法和表头规则 |
 | 查看版本 | `-V`、`--version` | 与 [version()](../functions/environment.md#时钟版本和进程信息) 返回的版本号相同 |
 
-显示帮助或版本前仍会检查选项。`hxe --help --bad` 和 `hxe -V -m bad` 都报告参数错误并返回 [退出码 2](output.md#退出码)。
+`--help-expr` 和 `--help-headers` 都要单独使用。
+显示普通帮助或版本前，Clap 仍会检查选项名、参数类型和互斥关系。`hxe --help --bad` 和 `hxe -V -m bad` 都返回 [退出码 2](output.md#退出码)。
+需要进入执行流程才做的检查会跳过。例如 `hxe --help --header-lines 0` 显示帮助，实际运行时 `--header-lines` 要求正整数。
 
 ## 位置脚本与静态检查
 
@@ -46,9 +48,16 @@ hxe -H -F unit.hxe docs/data/diamonds.tsv
 `-c/--check` 检查语法和[静态调用](../spec/functions.md#调用约定)，包括标准环境的函数名和参数数量。成功时静默退出。
 检查期间不执行函数，不读数据，也不绑定列名。动态取得的函数值要到调用时才核对参数数量。要[检查列名和值](../examples/troubleshooting.md#检查通过后仍然报错)，可以另外提供一行数据试算。
 
+`-c` 也不建立[会话](../spec/rows.md#会话)。例如 `hxe -c -E '1 as @__index'` 能通过，实际执行时才会发现该名字只读。
+省略数据源会执行一次。指定文件或 `stdin` 时，读到第一条数据记录才开始绑定，空文件或只有表头的文件不会触发这些检查。
+带 `-H`、`--header-hash1` 读取文件或使用 `-u` 时，hxe 还会在读入数据前建立语法树，检查其[深度](../spec/diagnostics.md#深度)。
+这是 `-c` 不做的额外检查。
+
 ```console
 $ hxe -n price,carat -r 2880,1.2 -E '@price / @carat as @unit'
 2400
+$ hxe -E '1 as @__index'
+hxe: Duplicate at bytes 5..13
 ```
 
 `-c` 只接受源码。与内联行、列名、数据文件、表头、分隔符、结果文件、`--line-buffered`、任一输出模式、帮助或版本选项同用时返回 2。

@@ -42,11 +42,20 @@ fn usage_errors() {
 
 #[test_case::test_case(&["--help","--bad"],"--bad"; "unknown flag")]
 #[test_case::test_case(&["-V","-m","bad"],"bad"; "unknown mode")]
+#[test_case::test_case(&["--help-expr","--help"],"--help-expr"; "expression help alone")]
+#[test_case::test_case(&["--help-headers","--help"],"--help-headers"; "header help alone")]
 fn help_and_version_still_validate_options(args: &[&str], invalid: &str) {
     let out = run(args);
     assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8(out.stderr).unwrap().contains(invalid));
+}
+
+#[test]
+fn help_skips_runtime_checks() {
+    let help = run(&["--help"]);
+    assert!(help.status.success());
+    assert_eq!(run(&["--help", "--header-lines", "0"]), help);
 }
 
 // This test creates files whose names contain invalid UTF-8 bytes.
@@ -460,6 +469,28 @@ fn output_limit_resets_for_each_record() {
 }
 
 #[test]
+fn result_budget_is_per_rendered_field() {
+    // Two bytes per escaped newline, plus the brackets and quotes.
+    let out = run(&["-E", r#"[1,[fmt("%(:\n>499998)","")]]"#]);
+    assert!(out.status.success() && out.stderr.is_empty());
+    let expected = format!("1\t[\"{}\"]\n", "\\n".repeat(499_998));
+    assert!(out.stdout == expected.as_bytes());
+
+    let source = r#"[1,[fmt("%(:\n>499999)","")]]"#;
+    for (out, message) in [
+        (run(&["-E", source]), "hxe: Limit\n"),
+        (piped(&["-E", source], b"x\n"), "hxe: stdin:1: Limit\n"),
+    ] {
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert_eq!(out.stderr, message.as_bytes());
+    }
+    let filtered = piped(&["-fE", source], b"x\n");
+    assert!(filtered.status.success() && filtered.stderr.is_empty());
+    assert_eq!(filtered.stdout, b"x\n");
+}
+
+#[test]
 fn empty_and_variable_width_inputs() {
     assert_eq!(
         piped(&["--mode", "mutate", "-E", "1"], b"").status.code(),
@@ -543,6 +574,7 @@ fn first_output_validation() {
         ),
         ("", vec!["-H", "--mode", "mutate", "-E", "1 as @missing", i]),
         ("", vec!["-E", "1 + 'text'"]),
+        ("", vec!["-E", "[range(200000)]"]),
         ("a,b\tc\n", vec!["-d", ",", "-E", "@3", i]),
     ] {
         std::fs::write(&input, data).unwrap();
@@ -700,6 +732,60 @@ fn check_only_validates_static_calls() {
         assert!(out.status.success(), "{out:?}");
         assert!(out.stdout.is_empty() && out.stderr.is_empty());
     }
+}
+
+#[test_case::test_case("print(1);missing()", "UnknownName at bytes 9..16"; "unknown function")]
+#[test_case::test_case(r#""中"; abs()"#, "Arity at bytes 7..10"; "bad arity after unicode")]
+#[test_case::test_case("print(1)", "Expected final as @column binding"; "missing binding")]
+fn mutate_checks_calls_before_the_final_binding(source: &str, message: &str) {
+    let args = ["-uE", source];
+    for out in [
+        run(&args),
+        run(&["-uE", source, "-n", "x", "-r", "1"]),
+        piped(&args, b""),
+        run(&["-HuE", source, "../docs/data/diamonds.tsv"]),
+    ] {
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stdout.is_empty(), "{out:?}");
+        assert_eq!(out.stderr, format!("hxe: {message}\n").as_bytes());
+    }
+}
+
+#[test_case::test_case("@missing", "missing\n", "UnknownName at bytes 0..8"; "missing column")]
+#[test_case::test_case("1 as @__index", "__index\n", "Duplicate at bytes 5..13"; "read only index")]
+fn session_checks_start_on_the_first_record(source: &str, header: &str, message: &str) {
+    for out in [run(&["-cE", source]), piped(&["-E", source], b"")] {
+        assert!(out.status.success(), "{out:?}");
+        assert!(out.stdout.is_empty() && out.stderr.is_empty(), "{out:?}");
+    }
+    let empty = piped(&["-HE", source], b"v\n");
+    assert!(empty.status.success() && empty.stderr.is_empty());
+    assert_eq!(empty.stdout, header.as_bytes());
+    for (out, stdout, prefix) in [
+        (run(&["-E", source]), "", ""),
+        (piped(&["-E", source], b"1\n"), "", "stdin:1: "),
+        (piped(&["-HE", source], b"v\n1\n"), header, "stdin:2: "),
+    ] {
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert_eq!(out.stdout, stdout.as_bytes());
+        assert_eq!(out.stderr, format!("hxe: {prefix}{message}\n").as_bytes());
+    }
+}
+
+#[test]
+fn named_headers_also_need_the_written_syntax_tree() {
+    let source = format!("(x=>@x{}) as @f; 0", "+1".repeat(95));
+    let check = run(&["-cE", &source]);
+    assert!(
+        check.status.success() && check.stdout.is_empty() && check.stderr.is_empty()
+    );
+    let result = run(&["-E", &source]);
+    assert!(result.status.success() && result.stderr.is_empty());
+    assert_eq!(result.stdout, b"0\n");
+    let out = piped(&["-HE", &source], b"");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"hxe: Limit at bytes 198..200\n");
 }
 
 #[test]

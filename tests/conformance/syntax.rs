@@ -7,6 +7,46 @@ use helix_expr::{
 use std::ops::Range;
 use test_case::test_case;
 
+#[test_case(" | abs()", 96; "implicit first argument")]
+#[test_case(" | abs(_)", 48; "explicit placeholder")]
+fn pipe_depth_before_and_after_lowering(suffix: &str, steps: usize) {
+    let source = format!("1{}", suffix.repeat(steps));
+    ast::parse(&source).unwrap();
+    let program = parse(&source).unwrap().bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        assert_eq!(p.eval(&[]), Ok(Int(1)));
+    }
+    let longer = source + suffix;
+    let start = longer.rfind("abs").unwrap();
+    let error = Error {
+        kind: Kind::Limit,
+        span: start..start + 3,
+    };
+    if steps == 96 {
+        assert_eq!(ast::parse(&longer).unwrap_err(), error);
+    } else {
+        ast::parse(&longer).unwrap();
+    }
+    assert_eq!(parse(&longer).unwrap_err(), error);
+}
+
+#[test]
+fn syntax_tree_preserves_a_direct_lambda_binding() {
+    let source = format!("(x=>@x{}) as @f; 0", "+1".repeat(95));
+    let start = source.find("as").unwrap();
+    assert_eq!(
+        ast::parse(&source).unwrap_err(),
+        Error {
+            kind: Kind::Limit,
+            span: start..start + 2,
+        }
+    );
+    let program = parse(&source).unwrap().bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        assert_eq!(p.eval(&[]), Ok(Int(0)));
+    }
+}
+
 #[test_case("**0"; "power")]
 #[test_case(" // next line\n **2"; "comment before power")]
 #[test_case(".str()"; "method")]
