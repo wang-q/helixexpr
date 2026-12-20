@@ -34,11 +34,13 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 | `src/format.rs`、`src/transform.rs` | 模板扫描和渲染、正则、日期、编码和摘要 |
 | `src/function.rs`、`src/higher_order.rs` | 闭包捕获和调用，数组回调的签名与遍历 |
 | `src/session.rs`、`src/standard.rs` | 跨行状态、可选标准环境 |
-| `cli/src/main.rs` | Clap 参数、脚本来源、静态检查、无数据源求值和结果渲染 |
-| `cli/src/table.rs`、`cli/src/output.rs` | 输入与表头、列重排、行循环、输出路径保护与延迟写出 |
+| `cli/src/args.rs` | Clap 参数与帮助、脚本和数据源选择、输出模式别名、受保护的输入路径 |
+| `cli/src/main.rs`、`cli/src/diagnostic.rs` | 读取脚本、静态检查与引用报告、调度求值、诊断和退出码 |
+| `cli/src/table.rs`、`cli/src/layout.rs` | 读取表头和记录、跨文件会话、文本列与替换目标、列重排和行宽重绑 |
+| `cli/src/mode.rs`、`cli/src/output.rs` | 行筛选、表头与结果字段组合、输出路径保护、延迟打开和刷新 |
 | `examples/playground.rs`、`site/`、`tools/pages.py` | 原生和 WASI 共用的演示入口、浏览器和静态站点构建 |
 
-模块之间的调用边界和验证依据见[核心实现](docs/maintenance/README.md#核心实现)。
+模块之间的调用边界和验证依据见[核心实现](docs/maintenance/README.md#核心实现)和 [hxe 执行流程](docs/maintenance/README.md#hxe-执行流程)。
 
 ## 修改表达式与函数
 

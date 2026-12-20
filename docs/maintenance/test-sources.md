@@ -19,7 +19,7 @@
 
 ### 重跑命令行对照
 
-只在复查旧行为时使用上述提交构建的 TVA。原版的 `src/cmd_tva/expr.rs` 统一处理三种命令。hxe 用 [HelixTSV 读取记录和表头](../../cli/src/table.rs)，换文件或行宽变化后重新绑定，[结果文件](../../cli/src/output.rs)在首次写出或成功结束时才打开。
+只在复查旧行为时使用上述提交构建的 TVA。原版的 `src/cmd_tva/expr.rs` 统一处理三种命令。hxe 用 [HelixTSV 读取记录和表头](../../cli/src/table.rs)，换文件或行宽变化时[重新绑定列](../../cli/src/layout.rs)，[结果文件](../../cli/src/output.rs)在首次写出或成功结束时才打开。
 
 ```sh
 cargo build --locked -p hxe
