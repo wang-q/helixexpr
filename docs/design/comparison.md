@@ -141,6 +141,28 @@ $ hxe -E '[["note",null]] as @r; str([@r:note,@r:tax,assoc(@r,"note"),assoc(@r,"
 | [Perl](https://perldoc.perl.org/5.34.3/functions/exists) | `exists $r->{note}` 对值为 `undef` 的键也得真 | 假 |
 | Luau 的普通表 | `r.note = nil` 会删除键。若须区分两种情况，可另存一个标记值 | 读取同样得到 `nil` |
 
+CEL 也可用 `has(r.note)` 检查映射键，有键且值为 `null` 时得真。直接读取缺少的键会报错。
+启用 [CEL-Go 的可选值库](https://github.com/cel-expr/cel-go/blob/114eca5ad73444ab645be93792b3f25a56dd857b/cel/library.go)后，`{"note":dyn(null)}.?note.orValue("fallback")` 得到 `null`，`{}.?note.orValue("fallback")` 得到 `"fallback"`。`optional.of(0).orValue(int("bad"))` 得到 0，备用表达式未执行。
+HelixExpr 的 [`default`](../spec/operators.md#选择备用值) 先计算两个实参，再按真假选值。要保留零并按需补值，可以显式写 `if`。
+
+### 缺失值怎样影响求值和筛选
+
+缺失输入可能影响三个环节。先看是否求出其他实参，再看是否检查参数类型，最后看怎样处理无结果。HelixExpr 的普通函数仍求出实参。[数组缺失](../functions/collections.md#数组与空值)时，合法的位置、组长和分隔符仍允许传递 `null`。用 `if` 可显式跳过整个调用。
+
+| 操作 | 缺失输入上的结果 |
+| --- | --- |
+| CEL-Go 可选索引 | `[][?int("bad")]` 求下标并报转换错误。令 `xs` 为无值的可选整数列表，`xs[?int("bad")]` 跳过下标求值，`xs[?"0"]` 仍在静态检查时报错。`optMap` 同样只在有值时执行变换 |
+| [JSONata `join`](https://github.com/jsonata-js/jsonata/blob/8be5a9b5156c7daeb6f57da299a92ec3b067d565/src/functions.js#L820) | 输入 `{}` 时，`$join(missing,",")` 无结果，`$join(missing,1)` 仍报分隔符类型错误。`$join(null,",")` 对显式 `null` 报错 |
+| [jq 索引与切片](https://github.com/jqlang/jq/blob/jq-1.7.1/src/jv_aux.c#L129-L135) | `null[0]` 得 `null`，`null[true]` 报类型错误。`null[0:"x"]` 跳过端点检查，`[1][0:"x"]` 报错 |
+| [R 提取](https://svn.r-project.org/R/tags/R-4-4-2/src/main/subset.c)和 [SQLite JSON 路径](https://github.com/sqlite/sqlite/blob/version-3.49.0/src/json.c#L3827-L3853) | `NULL[[list()]]` 和 `json_extract(NULL,'bad')` 都返回空值。下标或路径表达式本身出错时仍会报告，例如 `NULL[[stop("bad")]]` |
+| [Luau 表函数](https://github.com/luau-lang/luau/blob/0.751/VM/src/ltablib.cpp#L321)和 [JavaScript 可选链](https://tc39.es/ecma262/multipage/ecmascript-language-expressions.html#sec-optional-chains) | `table.concat(nil,",")` 拒绝首参，`table.concat(nil,fail())` 先报告 `fail()` 的错误。JavaScript 的 `null?.[fail()]` 返回 `undefined`，跳过 `fail()` |
+
+在上表的 CEL-Go 可选值库中，`[null][?0]` 有值，`[][?0]` 无值。普通 CEL 列表索引用 [`list(A)[int] -> A`](https://github.com/cel-expr/cel-spec/blob/18643d305660e8db1c6f13d6d176c33b5241edda/doc/langdef.md#list-operators) 检查下标类型。即使在开启可选值库后，`dyn(null)[?int("bad")]` 仍会求下标。这与一个明确无值的可选列表不同。
+
+子串查找还要考虑反向筛选。[CEL 的文本查找](https://github.com/cel-expr/cel-spec/blob/18643d305660e8db1c6f13d6d176c33b5241edda/doc/langdef.md#string-functions)要求原文和子串都是文本。JSONata 的 `$contains` 对缺项返回无结果，对显式 `null` 报签名错误。R 的 `grepl` 在原文为 `NA` 时返回假，取反会选中该项。SQLite 的 `instr` 在任一侧为 `NULL` 时返回 `NULL`，取反仍是 `NULL`，两种 `WHERE` 条件都会跳过该行。
+
+HelixExpr 的 `not null` 为真，所以仅把查找结果改为 `null` 无法得到 SQLite 的筛选行为。现行[文本版 `contains`](../functions/sequences.md#contains)对缺失的原文或子串报错。需要正反两次筛选都跳过缺失时，在查找前显式检查 `is_null`。数组成员查找仍支持 `contains([null],null)`。
+
 ## 数字文本和零怎么处理
 
 把字符串字面量 `"2"` 加 1，再分别把数值 `0` 和文本 `"0"` 放到条件位置。最后一列从 2 的 53 次方开始加 1，检查运算能否保留个位。这里用下文列出的实现直接运行，输入没有经过 TSV 字段推断。
@@ -298,5 +320,5 @@ Luau 用 `local function down(n) if n == 0 then return 0 end return down(n - 1) 
 ## 对照范围
 
 示例使用本仓库的 HelixExpr、[Luau 0.751](https://github.com/luau-lang/luau/tree/0.751) 的命令行解释器和 C API、[JSONata JavaScript 2.3.3](https://github.com/jsonata-js/jsonata/tree/8be5a9b5156c7daeb6f57da299a92ec3b067d565)、jq 1.7.1 和使用 64 位整数的 Perl 5.34.3。
-CEL 和 Starlark 分别用 C++ 实现的 Python 绑定 `cel-expr-python` 0.1.4 和 Go 实现的 Python 绑定 `starlark-go` 1.0.1 核对。
+CEL 和 Starlark 分别用 C++ 实现的 Python 绑定 `cel-expr-python` 0.1.4 和 Go 实现的 Python 绑定 `starlark-go` 1.0.1 核对。缺失值一节另测 CEL-Go `114eca5`、R 4.4.2、SQLite 3.49.0 和 JavaScript（Node.js 24.22.2）。
 这些实现只用于对照。HelixExpr 的行为以[语言规范](../spec/README.md)为准，常规构建和测试无需安装其他解释器。
