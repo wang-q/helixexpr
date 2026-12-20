@@ -799,9 +799,9 @@ impl<'s> Reader<'s, '_> {
     }
 }
 
-/// Accepted argument counts for a built-in, before host overrides.
-pub fn builtin_arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
-    Some(match name {
+function_arities! {
+    /// Accepted argument counts for a built-in, before host overrides.
+    pub fn builtin_arity {
         "md5" | "sha256" | "base64" | "unbase64" => 1..=1,
         "regex_match" | "strptime" | "strftime" => 2..=2,
         "regex_extract" => 2..=3,
@@ -830,8 +830,7 @@ pub fn builtin_arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
         "sort_by" | "map" | "filter" | "item" | "pow" | "default" => 2..=2,
         "abs" | "sqrt" | "count" | "len" | "sort" | "first" | "last" | "sin_deg"
         | "sin_rad" => 1..=1,
-        _ => return None,
-    })
+    }
 }
 
 /// Caller-owned cache of successful parses, independent of row bindings.

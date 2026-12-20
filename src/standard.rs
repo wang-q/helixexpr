@@ -1,15 +1,14 @@
 //! Opt-in environment functions for trusted expressions. Plain parse does not register them.
 use crate::{Kind, Value, Value::*, value};
 use std::io::{self, Write};
-use std::ops::RangeInclusive;
 
-pub fn arity(name: &str) -> Option<RangeInclusive<usize>> {
-    Some(match name {
+function_arities! {
+    /// Accepted argument counts for the optional standard environment.
+    pub fn arity {
         "print" | "eprint" => 1..=usize::MAX,
         "env" => 1..=1,
         "now" | "version" | "cwd" | "platform" => 0..=0,
-        _ => return None,
-    })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

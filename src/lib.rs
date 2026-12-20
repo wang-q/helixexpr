@@ -11,21 +11,40 @@
 //! ```
 #![forbid(unsafe_code)]
 use std::borrow::Cow;
-use std::sync::Arc;
-mod function;
-pub use function::{Closure, Function};
 use std::ops::Range;
+use std::sync::Arc;
+
+// Keep the lookup as a match and enumerate the same names in tests only.
+macro_rules! function_arities {
+    ($(#[$doc:meta])* pub fn $lookup:ident {
+        $($($name:literal)|+ => $range:expr,)+
+    }) => {
+        $(#[$doc])*
+        pub fn $lookup(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
+            match name {
+                $($($name)|+ => Some($range),)+
+                _ => None,
+            }
+        }
+
+        #[cfg(test)]
+        pub(super) const FUNCTION_NAMES: &[&str] = &[$($($name,)+)+];
+    };
+}
+
 pub mod ast;
 mod format;
+mod function;
 mod parser;
 mod session;
-pub use session::Session;
 pub mod standard;
 mod transform;
 mod value;
+pub use function::{Closure, Function};
 pub use parser::{
     ParseCache, builtin_arity, parse, parse_with_functions, parse_with_registry,
 };
+pub use session::Session;
 pub use value::Value;
 pub use value::Value as Number;
 
@@ -731,6 +750,28 @@ mod folding {
         assert_eq!(opt.expr.terms[opt.expr.result].folded.is_some(), fold);
         assert_eq!(p.eval(&[]), opt.eval(&[]));
     }
+}
+
+#[test]
+fn handbook_lists_every_registered_function() {
+    let (builtins, environment) = include_str!("../docs/functions/README.md")
+        .split_once("\n## 标准环境\n")
+        .expect("missing standard environment section");
+    let mut missing = Vec::new();
+    for (section, names) in [
+        (builtins, parser::FUNCTION_NAMES),
+        (environment, standard::FUNCTION_NAMES),
+    ] {
+        for name in names {
+            if !section.contains(&format!("\n| [`{name}(")) {
+                missing.push(name);
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "Missing signatures in the function index: {missing:?}"
+    );
 }
 
 // Keep each reported snippet location relative to its source document.
