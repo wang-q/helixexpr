@@ -1,16 +1,7 @@
-use helixexpr::{
-    Error,
-    Kind::*,
-    Value::{self, *},
-    parse,
-};
+use helixexpr::{Error, Kind::*, Value::*, parse};
 
-fn both(s: &str) -> Result<Value, Error> {
-    let p = parse(s)?.bind(&[])?;
-    let r = p.eval(&[]);
-    assert_eq!(r, p.optimized().eval(&[]), "{s}");
-    r
-}
+mod support;
+use support::{both, check};
 
 // Perl t/op/cond.t exercises both literal and runtime conditions.
 #[test]
@@ -27,7 +18,7 @@ fn branches() {
         "3 != 4",
         "2 <= 2 and 3 >= 2",
     ] {
-        assert_eq!(both(s), Ok(Bool(true)), "{s}");
+        check(s, Bool(true));
     }
     assert_eq!(both("false and (9223372036854775807 + 1)"), Ok(Bool(false)));
     assert_eq!(both("if(true, 7, 1 % false)"), Ok(Int(7)));

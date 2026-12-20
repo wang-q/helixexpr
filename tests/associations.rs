@@ -6,12 +6,8 @@ use helixexpr::{
 };
 use test_case::test_case;
 
-fn both(source: &str) -> Result<Value, Error> {
-    let p = parse(source)?.bind(&[])?;
-    let result = p.eval(&[]);
-    assert_eq!(result, p.optimized().eval(&[]), "{source}");
-    result
-}
+mod support;
+use support::{both, check};
 
 #[test]
 fn references_and_declarations() {
@@ -64,7 +60,7 @@ fn references_and_declarations() {
 #[test_case("[['x',1]] as @r; lookup(@r,last([[['x',2]] as @r,'x'])) + @r:x",Int(3); "new binding cannot overwrite earlier argument")]
 #[test_case("fmt('%{1}',q({x:1}))",Text("{x:1}".into()); "braces in text and format template")]
 fn association_values(source: &str, expected: Value) {
-    assert_eq!(both(source), Ok(expected));
+    check(source, expected);
 }
 
 fn pair(key: &str, value: Value) -> Value {

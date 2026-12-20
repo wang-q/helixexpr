@@ -1,6 +1,7 @@
 #[path = "fixtures/tva_cases.rs"]
 mod cases;
-mod support;
+#[path = "support/values.rs"]
+mod values;
 use helixexpr::{Value::Float, parse};
 
 use helixexpr::{Kind, Value};
@@ -18,7 +19,7 @@ fn check(index: usize) {
     let source = source.as_str();
     let actual = parse(source).and_then(|p| p.bind(&[])).and_then(|p| {
         let result = p.eval(&[]);
-        support::same(&result, &p.optimized().eval(&[]), source);
+        values::same(&result, &p.optimized().eval(&[]), source);
         result
     });
     if let Err(e) = &actual {

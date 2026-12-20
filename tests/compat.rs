@@ -1,16 +1,7 @@
-use helixexpr::{
-    Error,
-    Kind::*,
-    Value::{self, *},
-    parse,
-};
+use helixexpr::{Error, Kind::*, Value::*, parse};
 
-fn both(s: &str) -> Result<Value, Error> {
-    let p = parse(s)?.bind(&[])?;
-    let r = p.eval(&[]);
-    assert_eq!(r, p.optimized().eval(&[]), "{s}");
-    r
-}
+mod support;
+use support::{both, check};
 
 // Perl t/op/pow.t 29-44 and tva tests/cli_expr_docs.rs.
 #[test]
@@ -44,7 +35,7 @@ fn arithmetic() {
         ("max(2,2.0)", Int(2)),
         ("(-2)**63", Int(i64::MIN)),
     ] {
-        assert_eq!(both(s), Ok(v), "{s}");
+        check(s, v);
     }
     for (s, k) in [("9223372036854775807*2", Overflow), ("1***2", Syntax)] {
         assert_eq!(both(s).unwrap_err().kind, k, "{s}");
@@ -67,7 +58,7 @@ fn strings() {
         ("3 as @equal; @equal", Int(3)),
         ("[3,2,1].sort().first()", Int(1)),
     ] {
-        assert_eq!(both(s), Ok(v), "{s}");
+        check(s, v);
     }
     assert_eq!(both("1 lt 2 eq true").unwrap_err().kind, Syntax);
 }

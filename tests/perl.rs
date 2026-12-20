@@ -4,13 +4,7 @@ use helixexpr::{
     parse,
 };
 mod support;
-
-fn check(src: &str, expected: Value) {
-    let p = parse(src).unwrap().bind(&[]).unwrap();
-    for q in [&p, &p.optimized()] {
-        support::same(&q.eval(&[]), &Ok(expected.clone()), src);
-    }
-}
+use support::check;
 
 #[path = "support/discovery.rs"]
 mod discovery;

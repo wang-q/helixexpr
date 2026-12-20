@@ -14,10 +14,4 @@ mod functions;
 #[path = "jsonata/pipelines.rs"]
 mod pipelines;
 mod support;
-
-fn check(src: &str, expected: Value) {
-    let p = parse(src).unwrap().bind(&[]).unwrap();
-    for q in [&p, &p.optimized()] {
-        support::same(&q.eval(&[]), &Ok(expected.clone()), src);
-    }
-}
+use support::check;

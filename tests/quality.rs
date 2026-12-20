@@ -1,6 +1,17 @@
-use helixexpr::{Kind, Session, Value::*, parse, parse_with_functions};
+use helixexpr::{Kind, Session, Value, Value::*, parse, parse_with_functions};
 use test_case::test_case;
 mod support;
+
+#[test_case(Int(1), Float(1.0), false; "different numeric types")]
+#[test_case(Float(0.0), Float(-0.0), false; "signed zero")]
+#[test_case(List(vec![Float(0.0)]), List(vec![Float(-0.0)]), false; "nested signed zero")]
+#[test_case(Float(f64::NAN), Float(f64::from_bits(0xfff8000000000002)), true; "NaN payloads")]
+#[test_case(List(vec![Float(f64::NAN)]), List(vec![Float(f64::NAN)]), true; "nested NaN")]
+#[test_case(List(vec![Null]), List(vec![Null, Null]), false; "different lengths")]
+#[test_case(List(vec![Int(1), Null]), List(vec![Null, Int(1)]), false; "different order")]
+fn data_equivalence(left: Value, right: Value, expected: bool) {
+    assert_eq!(support::values::equivalent(&left, &right), expected);
+}
 
 #[test_case("reverse(reverse(@xs))==@xs";"reverse twice")]
 #[test_case("sort(sort(@xs))==sort(@xs)";"sort idempotent")]
@@ -59,13 +70,7 @@ fn folding(op: &str) {
         for b in ["-1", "0", "1", "2", "0.5", "Inf", "NaN", "false"] {
             let src = format!("({a}) {op} ({b})");
             let p = parse(&src).unwrap().bind(&[]).unwrap();
-            let (x, y) = (p.eval(&[]), p.optimized().eval(&[]));
-            support::same(&x, &y, &src);
-            if let (Ok(Float(x)), Ok(Float(y))) = (x, y)
-                && !x.is_nan()
-            {
-                assert_eq!(x.to_bits(), y.to_bits(), "{src}");
-            }
+            support::values::same(&p.optimized().eval(&[]), &p.eval(&[]), &src);
         }
     }
 }
@@ -141,10 +146,7 @@ fn dynamic_arity() {
 #[test_case("fmt('%(:+.1E)',4.0)","+4.0E0";"positive float")]
 #[test_case("fmt('%(:?)',4.0)","4.0";"debug float")]
 fn formatting(src: &str, want: &str) {
-    let p = parse(src).unwrap().bind(&[]).unwrap();
-    for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[]), Ok(Text(want.into())));
-    }
+    support::check(src, Text(want.into()));
 }
 #[test_case("@__total"; "global")]
 #[test_case("@f(2)";"variable call")]

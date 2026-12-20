@@ -50,12 +50,8 @@ fn reject(source: &str, kind: Kind, span: Range<usize>) {
     );
 }
 
-fn value(source: &str, expected: Value) {
-    let program = helixexpr::parse(source).unwrap().bind(&[]).unwrap();
-    for p in [&program, &program.optimized()] {
-        assert_eq!(p.eval(&[]).unwrap(), expected, "{source:?}");
-    }
-}
+mod support;
+use support::check as value;
 
 #[test]
 fn syntax_precedes_function_lookup_and_preserves_named_bindings() {

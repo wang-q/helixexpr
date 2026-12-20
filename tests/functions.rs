@@ -1,21 +1,10 @@
 use helixexpr::{Kind, Kind::*, Value, Value::*, parse};
 
-fn check(source: &str, expected: Value) {
-    let p = parse(source).unwrap().bind(&[]).unwrap();
-    for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[]), Ok(expected.clone()), "{source}");
-    }
-}
+mod support;
+use support::{both, check};
 
 fn fails(source: &str, kind: Kind, token: &str) {
-    let error = parse(source)
-        .and_then(|e| e.bind(&[]))
-        .and_then(|p| {
-            let result = p.eval(&[]);
-            assert_eq!(result, p.optimized().eval(&[]));
-            result
-        })
-        .unwrap_err();
+    let error = both(source).unwrap_err();
     let start = source.find(token).unwrap();
     assert_eq!(
         (error.kind, error.span),

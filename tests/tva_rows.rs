@@ -1,6 +1,7 @@
 #[path = "fixtures/tva_rows.rs"]
 mod cases;
-mod support;
+#[path = "support/values.rs"]
+mod values;
 
 use helixexpr::{Kind, Value};
 use std::sync::LazyLock;
@@ -42,11 +43,11 @@ fn check(index: usize) {
         .and_then(|e| e.bind_row(names, &[]))
         .and_then(|p| {
             let result = p.eval(inputs);
-            support::same(&result, &p.optimized().eval(inputs), source);
+            values::same(&result, &p.optimized().eval(inputs), source);
             result
         })
         .map_err(|e| (e.kind, e.span));
-    support::same(&actual, expected, source);
+    values::same(&actual, expected, source);
 }
 #[test]
 fn entry_list_matches_fixtures() {

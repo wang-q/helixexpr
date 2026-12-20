@@ -1,16 +1,7 @@
-use helixexpr::{
-    Error,
-    Kind::*,
-    Value::{self, *},
-    parse,
-};
+use helixexpr::{Error, Kind::*, Value::*, parse};
 
-fn both(src: &str) -> Result<Value, Error> {
-    let p = parse(src)?.bind(&[])?;
-    let r = p.eval(&[]);
-    assert_eq!(r, p.optimized().eval(&[]), "{src}");
-    r
-}
+mod support;
+use support::{both, check};
 
 #[test]
 fn slices() {
@@ -68,7 +59,7 @@ fn statistics() {
             Int(9007199254740993),
         ),
     ] {
-        assert_eq!(both(src), Ok(v), "{src}");
+        check(src, v);
     }
     for src in ["sum(['1'])", "max(['1'])"] {
         assert_eq!(both(src).unwrap_err().kind, Type);
