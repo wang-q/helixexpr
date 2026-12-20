@@ -3,41 +3,29 @@
 use helixexpr::ast::*;
 use helixexpr::{Error, Kind, Value};
 use std::ops::Range;
+use support::check as value;
 
-#[path = "support/discovery.rs"]
+#[path = "../support/discovery.rs"]
 mod discovery;
-#[path = "support/tva_names.rs"]
+#[path = "../support/mod.rs"]
+mod support;
+#[path = "../support/tva_names.rs"]
 mod tva_names;
 
-#[path = "syntax/ast.rs"]
 mod ast;
-#[path = "syntax/binary.rs"]
 mod binary;
-#[path = "syntax/builder.rs"]
 mod builder;
-#[path = "syntax/diagnostics.rs"]
 mod diagnostics;
-#[path = "syntax/expr.rs"]
 mod expr;
-#[path = "syntax/grouping.rs"]
 mod grouping;
-#[path = "syntax/lambda.rs"]
 mod lambda;
-#[path = "syntax/literal.rs"]
 mod literal;
-#[path = "syntax/parser.rs"]
 mod parser;
-#[path = "syntax/postfix.rs"]
 mod postfix;
-#[path = "syntax/precedence.rs"]
 mod precedence;
-#[path = "syntax/primary.rs"]
 mod primary;
-#[path = "syntax/tokens.rs"]
 mod tokens;
-#[path = "syntax/unary.rs"]
 mod unary;
-#[path = "syntax/util.rs"]
 mod util;
 
 fn reject(source: &str, kind: Kind, span: Range<usize>) {
@@ -49,9 +37,6 @@ fn reject(source: &str, kind: Kind, span: Range<usize>) {
         "program: {source:?}"
     );
 }
-
-mod support;
-use support::check as value;
 
 #[test]
 fn syntax_precedes_function_lookup_and_preserves_named_bindings() {

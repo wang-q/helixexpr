@@ -1,5 +1,4 @@
-mod common;
-use common::run;
+use crate::common::run;
 use test_case::test_case;
 
 // Single-argument numeric functions

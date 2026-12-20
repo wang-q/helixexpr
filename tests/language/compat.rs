@@ -1,7 +1,6 @@
 use helixexpr::{Error, Kind::*, Value::*, parse};
 
-mod support;
-use support::{both, check};
+use crate::support::{both, check};
 
 // Perl t/op/pow.t 29-44 and tva tests/cli_expr_docs.rs.
 #[test]

@@ -1,7 +1,6 @@
 use helixexpr::{Error, Kind::*, Value::*, parse};
 
-mod support;
-use support::{both, check};
+use crate::support::{both, check};
 
 #[test]
 fn slices() {

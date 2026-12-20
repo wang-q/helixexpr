@@ -52,6 +52,6 @@
 核对[求值用例](cases.md#05-求值)时，前者必须是浮点数 `9.0`，后者按[算术规则](operators.md#算术)得到整数 `9`。
 换成 `2 | pow(3,2)` 时，除了核对错误类别 `Arity`，还要确认它发生在[调用检查](diagnostics.md#失败阶段)阶段，范围是 `pow` 所在的 `4..7`。
 
-[核验用例附录](cases.md)把每段源码与独立预期写在一起，[一致性测试](../../tests/conformance.rs)直接读取。
-[语法测试](../../tests/syntax.rs)另查语法树和诊断，[核心库测试](../../src/handbook.rs)核对函数签名，[命令行测试](../../cli/tests/handbook.rs)核对手册中的命令和输出。
+[核验用例附录](cases.md)把每段源码与独立预期写在一起，[一致性测试](../../tests/conformance/main.rs)直接读取。
+[语法测试](../../tests/syntax/main.rs)另查语法树和诊断，[核心库测试](../../src/handbook.rs)核对函数签名，[命令行测试](../../cli/tests/handbook.rs)核对手册中的命令和输出。
 按用例组查[专项测试](../maintenance/conformance.md#逐章审核)。更新核验表时，按[维护步骤](../maintenance/conformance.md#维护核验用例)刷新测试入口。

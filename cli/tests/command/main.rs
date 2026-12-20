@@ -1,0 +1,38 @@
+use std::process::{Command, Output};
+
+#[path = "../../../tests/support/discovery.rs"]
+mod discovery;
+
+mod files;
+mod headers;
+mod input;
+mod mutate;
+mod options;
+mod output;
+mod session;
+
+fn run(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn piped(args: &[&str], data: &[u8]) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(args)
+        .arg("stdin")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut writer = child.stdin.take().unwrap();
+    let bytes = data.to_vec();
+    let sender = std::thread::spawn(move || writer.write_all(&bytes));
+    let result = child.wait_with_output().unwrap();
+    sender.join().unwrap().unwrap();
+    result
+}

@@ -1,9 +1,28 @@
 // Typed argument tests ported from tva 5cd509f. Binding values instead of
 // formatting literals preserves their original types and the UTF-8 bytes.
 #![allow(clippy::approx_constant)]
-#[path = "support/values.rs"]
-mod values;
 use helixexpr::{Kind, Value, parse};
+
+#[path = "../support/discovery.rs"]
+mod discovery;
+#[path = "../support/tva_names.rs"]
+mod tva_names;
+#[path = "../support/values.rs"]
+mod values;
+
+mod datetime;
+mod hash;
+mod host;
+mod list;
+mod logical;
+mod meta;
+mod numeric;
+mod program;
+mod regex;
+mod registry;
+mod runtime;
+mod string;
+mod value;
 
 fn call(name: &str, args: &[Value]) -> Result<Value, Kind> {
     let vars = (1..=args.len())
@@ -40,35 +59,3 @@ fn eval_expr(
     values::same(&result, &program.optimized().eval_row(&fields), src);
     result.map_err(|e| e.kind)
 }
-
-#[path = "support/discovery.rs"]
-mod discovery;
-#[path = "support/tva_names.rs"]
-mod tva_names;
-
-#[path = "ported/datetime.rs"]
-mod datetime;
-#[path = "ported/hash.rs"]
-mod hash;
-#[path = "ported/host.rs"]
-mod host;
-#[path = "ported/list.rs"]
-mod list;
-#[path = "ported/logical.rs"]
-mod logical;
-#[path = "ported/meta.rs"]
-mod meta;
-#[path = "ported/numeric.rs"]
-mod numeric;
-#[path = "ported/program.rs"]
-mod program;
-#[path = "ported/regex.rs"]
-mod regex;
-#[path = "ported/registry.rs"]
-mod registry;
-#[path = "ported/runtime.rs"]
-mod runtime;
-#[path = "ported/string.rs"]
-mod string;
-#[path = "ported/value.rs"]
-mod value;

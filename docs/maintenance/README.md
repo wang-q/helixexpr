@@ -8,12 +8,26 @@
 
 | 改动 | 先查哪组测试 | 重点核对 |
 | --- | --- | --- |
-| 语法和求值 | [语法树和分组](../../tests/syntax.rs)、[按用例组查专项测试](conformance.md#逐章审核) | 失败阶段、错误范围、普通程序与优化程序的值和类型 |
-| 输入、会话和宿主函数 | [宿主测试](../../tests/conformance/hosts.rs)、[求值测试](../../tests/conformance/evaluation.rs) | 绑定与重绑、回调顺序、错误发生后保存的状态 |
-| 函数和格式 | [函数测试](../../tests/functions.rs)、[签名测试](../../src/handbook.rs) | 签名与注册表、调用方式、实参数量、边界值和返回类型 |
-| 命令行 | [进程测试](../../cli/tests/command.rs)、[手册中的命令](handbook.md#终端命令) | 退出码、标准输出和标准错误、输入文件和结果文件的字节 |
+| 语法和求值 | [语法树和分组](../../tests/syntax/main.rs)、[语言语义](../../tests/language/main.rs)、[按用例组查专项测试](conformance.md#逐章审核) | 失败阶段、错误范围、普通程序与优化程序的值和类型 |
+| 输入、会话和宿主函数 | [宿主接口](../../tests/hosts/main.rs)、[宿主一致性](../../tests/conformance/hosts.rs) | 绑定与重绑、回调顺序、错误发生后保存的状态 |
+| 函数和格式 | [函数测试](../../tests/functions/main.rs)、[签名测试](../../src/handbook.rs) | 签名与注册表、调用方式、实参数量、边界值和返回类型 |
+| 命令行 | [进程测试](../../cli/tests/command/main.rs)、[手册中的命令](handbook.md#终端命令) | 退出码、标准输出和标准错误、输入文件和结果文件的字节 |
 | Rust 接口 | [接入指南的代码块](handbook.md#rust-程序)、[根目录 README](../../README.md#embed-in-rust) 和 Rustdoc | 从应用构建并运行，检查所有公开入口与示例的写法一致 |
 | 章节、链接和在线程序 | [站点构建](../../tools/pages.py)、[网页测试](../../site/test.mjs) | 章节顺序、旧书签、在线程序的讲解位置、原生和 WebAssembly 的结果 |
+
+## 按模块复跑
+
+分组测试的目录名是 Cargo 的 `--test` 入口，目录内的 `main.rs` 列出模块。原来单独跑的 `--test session_fields` 现在用 `--test hosts session_fields::`。去掉模块筛选条件即可跑整个入口。
+
+```sh
+cargo test --locked -p helixexpr --test language bindings::
+cargo test --locked -p helixexpr --test functions sequences::
+cargo test --locked -p helixexpr --test hosts session_fields::
+cargo test --locked -p hxe --test command files::
+cargo test --locked -p hxe --test tva_cli cli_expr_headers::
+```
+
+筛选条件没有命中时，Cargo 也会成功退出。核对输出中的测试数，或在命令末尾加 `-- --list` 查看完整名称。按来源复跑 TVA、Perl 和 JSONata 用例见[测试来源](test-sources.md)。
 
 ## 复核命令
 

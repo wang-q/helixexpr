@@ -107,7 +107,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 ```
 
 Visit http://127.0.0.1:8000/ and rebuild after edits. Workspace tests need
-no local checkout of tva or HelixLang. They run the [conformance cases](tests/conformance.rs)
+no local checkout of tva or HelixLang. They run the [conformance cases](tests/conformance/main.rs)
 from the [specification appendix](docs/spec/cases.md), check function signatures
 and execute the manual's CLI transcripts and Rust integration examples. The site build
 checks examples and browser diagnostics. `tools/regressions.py` runs the

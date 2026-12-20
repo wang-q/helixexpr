@@ -1,5 +1,4 @@
-mod common;
-use common::run;
+use crate::common::{self, run};
 use test_case::test_case;
 
 #[test_case("10 + 20", "30" ; "simple_arithmetic")]

@@ -1,7 +1,6 @@
 use helixexpr::{Error, Kind::*, Value::*, parse};
 
-mod support;
-use support::{both, check};
+use crate::support::{both, check};
 
 // Perl t/op/cond.t exercises both literal and runtime conditions.
 #[test]

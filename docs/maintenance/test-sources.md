@@ -9,11 +9,11 @@
 
 基线为 TVA `5cd509f`。[来源清单](../../tests/fixtures/tva_original_tests.tsv)按 `src/libs/expr/` 下的相对路径和函数名记录原版 935 个普通 `#[test]`，同名函数按路径区分。原版的 `#[test_case]` 和命令行用例另计。
 
-查找时先看[迁移对应表](../../tests/fixtures/tva_test_map.tsv)，未列入的按原名查[语法](../../tests/syntax.rs)和[运行时与函数](../../tests/ported.rs)。改名、换模块或合并时更新对应表，保留来源清单。例如 `functions/datetime.rs` 中的 `test_now` 现在是 `host::test_now`，函数名没变也需要登记。多个来源可以指向同一测试。
+查找时先看[迁移对应表](../../tests/fixtures/tva_test_map.tsv)，未列入的按原名查[语法](../../tests/syntax/main.rs)和[运行时与函数](../../tests/ported/main.rs)。改名、换模块或合并时更新对应表，保留来源清单。例如 `functions/datetime.rs` 中的 `test_now` 现在是 `host::test_now`，函数名没变也需要登记。多个来源可以指向同一测试。
 
 [原生检查](../../tests/support/tva_names.rs)对照测试程序实际列出的名称，报告未知来源、重复登记和找不到的目标。修改去向时还要逐条核对断言。运行 `cargo test --locked -p helixexpr --test syntax --test ported every_original_test_has_a_target` 可复核，无需检出 TVA。
 
-命令行用例保留在 [cli/tests](../../cli/tests) 的七份 `cli_expr*.rs` 中。
+迁入的命令行用例保留在 [cli/tests/tva_cli](../../cli/tests/tva_cli) 的七份 `cli_expr*.rs` 中，用 `cargo test --locked -p hxe --test tva_cli` 复跑。当前 hxe 的[进程行为](../../cli/tests/command/main.rs)和[手册命令](../../cli/tests/handbook.rs)各有独立入口。
 
 [通用表](../../tests/fixtures/tva_cases.rs)有 896 条，[按行表](../../tests/fixtures/tva_rows.rs)有 487 条。编号从零开始，重复表达式按来源保留。用 `cargo test --locked --test tva_cases case_0000_` 单独运行第一条。短名只用于筛选，[生成器](../../tests/support/entries.rs)同时核对完整源码，按行表还核对表头和带类型的输入值。改动用例后[刷新测试入口](../../AGENTS.md#测试与迁移)。
 
@@ -26,11 +26,11 @@ cargo build --locked -p hxe
 python3 tools/compare_tva.py --tva ../tva/target/debug/tva
 ```
 
-[对照脚本](../../tools/compare_tva.py)检查退出码、标准输出、结果文件和诊断。已知差异是嵌套数组的显示方式和缺列时 `print` 是否执行。新差异按[兼容性决定](tva.md)和[进程测试](../../cli/tests/command.rs)复核。
+[对照脚本](../../tools/compare_tva.py)检查退出码、标准输出、结果文件和诊断。已知差异是嵌套数组的显示方式和缺列时 `print` 是否执行。新差异按[兼容性决定](tva.md)和[进程测试](../../cli/tests/command/main.rs)复核。
 
 ## Perl 边界用例
 
-[独立测试](../../tests/perl.rs)借鉴 Perl 5.42.0 的 `t/op/` 和 `t/re/`，按本语言规范编写预期。运行 `cargo test --test perl` 可检查优化前后的结果，无须安装 Perl。
+[独立测试](../../tests/perl/main.rs)借鉴 Perl 5.42.0 的 `t/op/` 和 `t/re/`，按本语言规范编写预期。运行 `cargo test --test perl` 可检查优化前后的结果，无须安装 Perl。
 
 Perl 和 JSONata 的本地参考源码放在 HelixExpr 根目录的 `ref/` 下，Git 忽略此目录。两组测试都可以脱离参考源码运行。
 Perl 源码来自 CPAN 的 `https://www.cpan.org/src/5.0/perl-5.42.0.tar.xz`。按同目录下的 `perl-5.42.0.tar.xz.sha256.txt` 核对压缩包后解压到 `ref/`。此次压缩包的 SHA-256 为 `73cf6cc1ea2b2b1c110a18c14bbbc73a362073003893ffcedc26d22ebdbdd0c3`。
@@ -73,7 +73,7 @@ Perl 的符号表、上下文、引用别名、原地修改、模块加载、编
 
 本地 `ref/jsonata/` 对应 jsonata-js/jsonata 提交 `8be5a9b5156c7daeb6f57da299a92ec3b067d565`，测试分组在该仓库的 `test/test-suite/groups/` 下。
 按分组审核 103 组，1416 个 JSON 文件中共有 2030 条顶层用例。下表计数来自上游，各组只计一次。
-前四个主题选取场景改写为[独立用例](../../tests/jsonata.rs)，运行 `cargo test --locked --test jsonata` 即可检查，无需 Node 或上游源码。
+前四个主题选取场景改写为[独立用例](../../tests/jsonata/main.rs)，运行 `cargo test --locked --test jsonata` 即可检查，无需 Node 或上游源码。
 同一分组也可用于检查语法，下面单独列出这些场景。
 
 | 主题 | 上游分组 | 组数 | 用例数 | 处理 |
@@ -96,11 +96,11 @@ JSONata 的相应用例没有结果，HelixExpr 报 `Type`。
 
 ## 从 Perl 和 JSONata 借鉴的语法测试
 
-此前的 `tests/perl.rs` 有 295 项，`tests/jsonata.rs` 有 34 项，多从求值结果检查行为。
+补充语法测试前，借鉴 Perl 的测试有 295 项，借鉴 JSONata 的有 34 项，多从求值结果检查行为。
 有些分组错误不改变结果，例如 `-3**3` 和 `(-3)**3` 都得到 −27。前者的语法树根节点是一元负号，后者是乘方。
 测试直接比较 `ast::parse` 返回的语法树。用于显示表头的 `Expr::format()` 会省略分组括号。
 
-借鉴两套语法测试时，`tests/syntax.rs` 保留原来 234 项的全部测试名，新增 528 项，当时合计 762 项。
+当时的语法测试保留原来 234 项的全部测试名，新增 528 项，合计 762 项。
 下表只统计当时新增的语法测试。
 原有用例中有一条对 `"hello\nworld"` 同时接受换行和字面上的 `\n`。现按[文本规则](../spec/syntax.md#文本)只接受换行，
 另查 `q(\n)` 保留反斜杠和字母 n。`&&` 和 `||` 也补查了报错的具体位置。

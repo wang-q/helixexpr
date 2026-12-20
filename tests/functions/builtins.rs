@@ -1,7 +1,6 @@
 use helixexpr::{Kind, Kind::*, Value, Value::*, parse};
 
-mod support;
-use support::{both, check};
+use crate::support::{both, check};
 
 fn fails(source: &str, kind: Kind, token: &str) {
     let error = both(source).unwrap_err();

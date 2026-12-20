@@ -1,0 +1,210 @@
+use super::{piped, run};
+
+#[test]
+fn reordered_files_share_session() {
+    let dir = std::env::temp_dir().join(format!("hxe-files-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let a = dir.join("a");
+    let b = dir.join("b");
+    std::fs::write(&a, b"x\ty\r\n003\tA\r\n").unwrap();
+    std::fs::write(&b, b"y\tx\nB\t4").unwrap();
+    let args = [
+        "-H",
+        "--mode",
+        "extend",
+        "-E",
+        "@__index as @n",
+        a.to_str().unwrap(),
+        b.to_str().unwrap(),
+    ];
+    let out = run(&args);
+    assert_eq!(out.stdout, b"x\ty\tn\n003\tA\t1\n4\tB\t2\n", "{out:?}");
+    std::fs::write(&b, b"y\tx\nB").unwrap();
+    let out = run(&args);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("b:2:"));
+    assert_eq!(out.stdout, b"x\ty\tn\n003\tA\t1\n");
+    std::fs::write(&a, b"x\tx\ty\n1\t2\t3\n").unwrap();
+    std::fs::write(&b, b"x\ty\tx\n4\t5\t6\n").unwrap();
+    let out = run(&args);
+    assert!(out.status.success());
+    assert_eq!(out.stdout, b"x\tx\ty\tn\n1\t2\t3\t1\n4\t6\t5\t2\n");
+    std::fs::remove_file(a).unwrap();
+    std::fs::remove_file(b).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn header_checks() {
+    for (args, data, expected) in [
+        (&["-H", "-E", "@1"][..], &b"x\tx\n"[..], &b"x\n"[..]),
+        (&["-H", "-E", "[@1,@1]"], b"x\n", b"x\tx\n"),
+        (&["-HaE", "@1"], b"x\n", b"x\tx\n"),
+        (&["-H", "-E", "@1"], b"x\n1\t2\n", b"x\n1\n"),
+        (&["-H", "-E", "@1"], b"x\ty\n1\n", b"x\n1\n"),
+    ] {
+        let out = piped(args, data);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, expected);
+    }
+    let out = piped(&["-H", "-E", "@1"], b"x\n");
+    assert_eq!(out.stdout, b"x\n");
+    assert!(out.status.success());
+}
+
+#[test]
+fn named_headers_also_need_the_written_syntax_tree() {
+    let source = format!("(x=>@x{}) as @f; 0", "+1".repeat(95));
+    let check = run(&["-cE", &source]);
+    assert!(
+        check.status.success() && check.stdout.is_empty() && check.stderr.is_empty()
+    );
+    let result = run(&["-E", &source]);
+    assert!(result.status.success() && result.stderr.is_empty());
+    assert_eq!(result.stdout, b"0\n");
+    let out = piped(&["-HE", &source], b"");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"hxe: Limit at bytes 198..200\n");
+}
+
+#[test]
+fn hash_header_and_delimiter() {
+    let args = ["--header-hash1", "-d", r"\t", "-E", "[@x,@y]"];
+    for (data, want) in [
+        ("#a\n#b\nx\ty\n1\t2\n", "x\ty\n1\t2\n"),
+        ("#only\n", ""),
+        ("x\ty\n#d\t2\n", "x\ty\n#d\t2\n"),
+    ] {
+        let out = piped(&args, data.as_bytes());
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, want.as_bytes());
+    }
+    let out = piped(&["--header-hash1", "-d", ",", "-E", "@y"], b"#a\nx,y\n1\n");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("stdin:3:"));
+    assert_eq!(
+        run(&["-H", "--header-hash1", "-E", "1", "stdin"])
+            .status
+            .code(),
+        Some(2)
+    );
+}
+
+#[test_case::test_case("\n"; "LF")]
+#[test_case::test_case("\r\n"; "CRLF")]
+fn blank_lines_between_header_comments(ending: &str) {
+    let data = "\n#one\n\n#two\nx\n7\n".replace('\n', ending);
+    for (flag, source, expected) in [
+        ("--header-hash", "[@0,@__index]", "#one\n#two\nx\t1\n7\t2\n"),
+        ("--header-hash1", "@\"\"", "\n#two\nx\n7\n"),
+    ] {
+        let out = piped(&[flag, "-E", source], data.as_bytes());
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, expected.as_bytes());
+        assert!(out.stderr.is_empty());
+    }
+    let out = piped(&["--header-hash1", "-E", "@x"], data.as_bytes());
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"x\n");
+    assert_eq!(out.stderr, b"hxe: stdin:4: UnknownName at bytes 0..2\n");
+    let out = piped(&["--header-hash", "-E", "@2"], data.as_bytes());
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"#one\n#two\n");
+    assert_eq!(out.stderr, b"hxe: stdin:5: Bounds at bytes 0..2\n");
+}
+
+#[test]
+fn metadata_headers() {
+    for args in [&["--header-hash"][..], &["--header-lines", "1"]] {
+        let mut flags = vec!["-E", "[@1,@__index]"];
+        flags.extend_from_slice(args);
+        let out = piped(&flags, b"#one\na\n#late\n");
+        assert_eq!(out.stdout, b"#one\na\t1\n#late\t2\n");
+        flags.push("-H");
+        flags.push("stdin");
+        assert_eq!(run(&flags).status.code(), Some(2));
+    }
+    assert_eq!(
+        run(&["--header-lines", "0", "-E", "1", "stdin"])
+            .status
+            .code(),
+        Some(2)
+    );
+    assert_eq!(
+        piped(&["--header-lines", "3", "-E", "1"], b"a\nb").stdout,
+        b"a\nb\n"
+    );
+    assert_eq!(piped(&["--header-hash", "-E", "@1"], b"x\n").stdout, b"x\n");
+}
+
+#[test]
+fn header_help() {
+    let out = run(&["--help-headers"]);
+    assert!(out.status.success());
+    let help = String::from_utf8(out.stdout).unwrap();
+    for flag in ["--header-lines", "--header-hash", "--header-hash1", "-H"] {
+        assert!(help.contains(flag));
+    }
+    assert!(help.contains("even if empty"));
+    assert!(help.contains("between comments"));
+}
+
+#[test]
+fn reserved_names_keep_physical_columns() {
+    let result = piped(
+        &[
+            "-HE",
+            "default(@__sum,0)+@3 as @__sum; [@1,@2,@3,@__index,@__file,@__sum]",
+        ],
+        b"__index\t__file\t__sum\n9\ta\t2\n8\tb\t3\n",
+    );
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.stdout,b"__index\t__file\t__sum\t@__index\t@__file\t@__sum\n9\ta\t2\t1\tstdin\t2\n8\tb\t3\t2\tstdin\t5\n");
+}
+
+#[test_case::test_case("__index", "1"; "row index")]
+#[test_case::test_case("__file", "stdin"; "source name")]
+fn quoted_stream_columns(name: &str, metadata: &str) {
+    let expr = format!("[@{name},@\"{name}\",@'{name}',@1]");
+    let data = format!("{name}\n41\n");
+    let out = piped(&["-HE", &expr], data.as_bytes());
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        format!("@{name}\t{name}\t{name}\t{name}\n{metadata}\t41\t41\t41\n").as_bytes()
+    );
+    let missing = piped(&["-HE", &format!("@\"{name}\"")], b"x\n41\n");
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("UnknownName"));
+}
+
+#[test]
+fn quoted_state_column_ignores_local_slot() {
+    let out = run(&[
+        "-n",
+        "__sum",
+        "-r",
+        "41",
+        "-E",
+        r#"7 as @__sum; [@__sum,@"__sum",@1]"#,
+    ]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"7\t41\t41\n");
+}
+
+#[test]
+fn header_without_lf_never_becomes_a_data_row() {
+    for data in [b"x".as_slice(), b"x\r", b"x\n", b"x\r\n"] {
+        let out = piped(&["-HE", "@0"], data);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, b"@0\n");
+    }
+}
+
+#[test]
+fn explicit_empty_label_and_anonymous_tail() {
+    let out = piped(&["-H", "-E", "[@'',@3]"], b"x\t\n1\t2\t3\n");
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stdout.ends_with(b"\n2\t3\n"));
+}

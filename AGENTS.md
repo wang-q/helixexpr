@@ -58,7 +58,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
   检查五种输出模式、四种表头模式、`-E`、`-F` 和位置脚本。核对参数优先级、错误先后和 `--help`，同步更新 [CLI 手册](docs/cli/README.md)。
 - 区分命令、文件与记录的状态。换文件或行宽变化时检查列绑定、重名和重排，区分物理行号与 `@__index`。
   检查空文件、仅表头、尾空列、非法字段、连续求值、失败和重试。求值成功后才提交跨行绑定，过滤输出不撤销更新。
-- 进程测试用 `env!("CARGO_BIN_EXE_hxe")` 定位程序。简单调用复用 `cli/tests/common/`，管道和文件行为见 `cli/tests/command.rs`。
+- 进程测试用 `env!("CARGO_BIN_EXE_hxe")` 定位程序。简单调用复用 `cli/tests/common/`，管道和文件行为见 `cli/tests/command/` 下的 `input.rs` 和 `files.rs`。
   同时核对退出码、stdout、stderr、原始输入和结果文件字节。`print` 与 `-o` 的结果分开检查。
 - 修改输出路径时覆盖只读文件、符号链接、硬链接和重定向输入。分别验证首次写出前失败、已有部分输出、成功但没有结果。
   检查写入与最终刷新错误，避免提前截断文件。见[输出保护](docs/cli/output.md#结果文件和退出码)。
@@ -66,10 +66,12 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 ## 测试与迁移
 
 - 公共行为放在 `tests/`，进程行为放在 `cli/tests/`。仅参数不同的用例优先用 `#[test_case]` 共享断言，每条输入可独立运行和报告。不同语义和错误路径分别命名。
+- 语言语义、函数和宿主接口分别放在 `tests/language/`、`tests/functions/` 和 `tests/hosts/`。hxe 的进程行为放在 `cli/tests/command/`，迁入的命令行回归放在 `cli/tests/tva_cli/`。
+  新增测试模块时在同目录的 `main.rs` 登记。共用辅助函数放在入口或 `tests/support/`、`cli/tests/common/`。按模块复跑见[维护与验证](docs/maintenance/README.md#按模块复跑)。
 - 对语义相同的入口使用同一组输入。除行覆盖外，按公开约定复核语义、状态转换与接口一致性。发现遗漏时把最小复现留作回归测试。
 - 迁移以 TVA 已有功能和测试为基线。保留原测试名、断言与边界条件，不按当前样例裁减能力。
   合并或删除时记录理由，改变预期时注明依据。保留 [TVA 原测试清单](tests/fixtures/tva_original_tests.tsv)，改名、换模块或归并时更新 [迁移对应表](tests/fixtures/tva_test_map.tsv)。
-- `tests/conformance.rs` 读取[核验用例附录](docs/spec/cases.md)各组末尾的表格。移动正文时保留[组号和用例顺序](docs/maintenance/conformance.md#维护核验用例)。按[一致性判据](docs/spec/README.md#如何判定一致)独立写出预期，涉及宿主、调用顺序和多次输入的场景放在 `tests/conformance/`。增删用例或改变源码、阶段、类型、错误类别或顺序后，按下列命令刷新独立测试入口。
+- `tests/conformance/main.rs` 读取[核验用例附录](docs/spec/cases.md)各组末尾的表格。移动正文时保留[组号和用例顺序](docs/maintenance/conformance.md#维护核验用例)。按[一致性判据](docs/spec/README.md#如何判定一致)独立写出预期，涉及宿主、调用顺序和多次输入的场景放在 `tests/conformance/`。增删用例或改变源码、阶段、类型、错误类别或顺序后，按下列命令刷新独立测试入口。
 - `tests/syntax/` 检查分词、语法树和诊断，`tests/ported/` 保留迁入的运行时与函数用例。`tests/perl/`、`tests/jsonata/` 及语法用例借鉴上游场景，按 HelixExpr 规则断言。本地参考包括 `ref/perl-5.42.0/`、`ref/jsonata/`、`ref/cel-spec/` 和 `ref/cel-conformance/`。
 - [原版差异](docs/maintenance/tva.md#逐项确认进度)可按编号查到固定提交的实测结果。保留审核编号及用户确认进度。新发现注明复现输入、版本、预期和验证范围，区分已确认决定与待审问题。
 - 改 `tests/fixtures/tva_cases.rs` 或 `tva_rows.rs` 后，用下列命令刷新并复测入口。`*_entries.rs` 随源码提交，由 `tests/support/entries.rs` 生成，禁止手改。输入条数变化时核对 `tools/regressions.py` 的计数及迁移记录。

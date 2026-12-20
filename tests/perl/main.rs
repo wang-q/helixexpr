@@ -3,45 +3,29 @@ use helixexpr::{
     Value::{self, *},
     parse,
 };
-mod support;
 use support::check;
 
-#[path = "support/discovery.rs"]
+#[path = "../support/discovery.rs"]
 mod discovery;
+#[path = "../support/mod.rs"]
+mod support;
 
-#[path = "perl/arrays.rs"]
 mod arrays;
-#[path = "perl/bytes.rs"]
 mod bytes;
-#[path = "perl/closures.rs"]
 mod closures;
-#[path = "perl/dates.rs"]
 mod dates;
-#[path = "perl/format.rs"]
 mod format;
-#[path = "perl/integer.rs"]
 mod integer;
-#[path = "perl/lists.rs"]
 mod lists;
-#[path = "perl/logic.rs"]
 mod logic;
-#[path = "perl/math.rs"]
 mod math;
-#[path = "perl/order.rs"]
 mod order;
-#[path = "perl/precision.rs"]
 mod precision;
-#[path = "perl/ranges.rs"]
 mod ranges;
-#[path = "perl/regex.rs"]
 mod regex;
-#[path = "perl/syntax.rs"]
 mod syntax;
-#[path = "perl/text.rs"]
 mod text;
-#[path = "perl/unicode.rs"]
 mod unicode;
-#[path = "perl/zero.rs"]
 mod zero;
 
 fn check_error(src: &str, kind: helixexpr::Kind, span: std::ops::Range<usize>) {

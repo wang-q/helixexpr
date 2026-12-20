@@ -6,8 +6,7 @@ use helixexpr::{
 };
 use test_case::test_case;
 
-mod support;
-use support::{both, check};
+use crate::support::{both, check};
 
 #[test]
 fn references_and_declarations() {

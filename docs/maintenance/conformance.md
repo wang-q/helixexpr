@@ -5,7 +5,7 @@
 ## 维护核验用例
 
 [核验用例附录](../spec/cases.md)按主题分组，二级标题以连续的两位组号和空格开头。每组先链接相关规则，在组末表格逐行写出源码、阶段、类型或错误、值或范围。表后不要再接正文。
-[一致性测试](../../tests/conformance.rs)编译时直接读入附录，测试名中的 `ch05` 对应求值组。例如只核对[求值用例](../spec/cases.md#05-求值)，运行 `cargo test --locked -p helixexpr --test conformance ch05`。
+[一致性测试](../../tests/conformance/main.rs)编译时直接读入附录，测试名中的 `ch05` 对应求值组。例如只核对[求值用例](../spec/cases.md#05-求值)，运行 `cargo test --locked -p helixexpr --test conformance ch05`。
 
 按[一致性判据](../spec/README.md#如何判定一致)独立写出预期。附录使用无额外函数、无输入的核心环境。
 例如 `2 | pow(3,_)` 在 hxe 中显示为 `9`，核验表要写出 `float` 和 `9.0`。表中的管道符写成 `\|`。
@@ -23,14 +23,14 @@
 | --- | --- | --- | --- |
 | [01 词法](../spec/syntax.md#源码与分词) | 27 | [分词](../../tests/syntax/tokens.rs)、[诊断](../../tests/syntax/diagnostics.rs) | 转义、关键字边界、列号后缀、同名宿主函数 |
 | [02 文法](../spec/syntax.md#程序) | 26 | [运算符组合](../../tests/syntax/precedence.rs)、[显式分组](../../tests/syntax/grouping.rs) | 前缀和后缀、负号与乘方、分号和管道分组 |
-| [03 值与类型](../spec/values.md#值的集合) | 5、8、9.3、17、22 | [数值](../../tests/numeric.rs)、[函数值](../../tests/function_values.rs)、[Unicode](../../tests/perl/unicode.rs) | 空值和显示、真假、标量计数、精确整数 |
-| [04 名称与绑定](../spec/evaluation.md#名字空间) | 12、28、29 | [名字](../../tests/bindings.rs)、[闭包](../../tests/perl/closures.rs) | 形参、外部值、模板和跨行引用 |
-| [05 求值](../spec/evaluation.md#一次求值) | 11、19、20、31 | [运行时](../../tests/semantics.rs)、[求值一致性](../../tests/quality.rs) | 延迟分支、隐式与显式管道的首次错误和事件 |
-| [06 运算符](../spec/operators.md#算术) | 1、2、15、16、18 | [非有限数](../../tests/nonfinite.rs)、[整数](../../tests/perl/integer.rs) | 零、最小整数、混合数值与集合相等 |
-| [07 函数](../spec/functions.md#调用约定)、[函数库](../functions/README.md)、[集合比较](../spec/operators.md#集合比较) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../src/handbook.rs)、[数组](../../tests/arrays.rs)、[函数](../../tests/functions.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
+| [03 值与类型](../spec/values.md#值的集合) | 5、8、9.3、17、22 | [数值](../../tests/language/numeric.rs)、[函数值](../../tests/functions/function_values.rs)、[Unicode](../../tests/perl/unicode.rs) | 空值和显示、真假、标量计数、精确整数 |
+| [04 名称与绑定](../spec/evaluation.md#名字空间) | 12、28、29 | [名字](../../tests/language/bindings.rs)、[闭包](../../tests/perl/closures.rs) | 形参、外部值、模板和跨行引用 |
+| [05 求值](../spec/evaluation.md#一次求值) | 11、19、20、31 | [运行时](../../tests/language/semantics.rs)、[求值一致性](../../tests/language/quality.rs) | 延迟分支、隐式与显式管道的首次错误和事件 |
+| [06 运算符](../spec/operators.md#算术) | 1、2、15、16、18 | [非有限数](../../tests/language/nonfinite.rs)、[整数](../../tests/perl/integer.rs) | 零、最小整数、混合数值与集合相等 |
+| [07 函数](../spec/functions.md#调用约定)、[函数库](../functions/README.md)、[集合比较](../spec/operators.md#集合比较) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../src/handbook.rs)、[数组](../../tests/functions/arrays.rs)、[函数](../../tests/functions/builtins.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
 | [08 错误](../spec/diagnostics.md#失败阶段) | 32 | [调用与诊断](../../tests/syntax/diagnostics.rs) | 分开检查语法树、静态调用、输入绑定和求值，保留字节范围 |
-| [09 限制](../spec/diagnostics.md#资源限制) | 9.4、19 | [边界](../../tests/quality.rs)、[状态与捕获](../../tests/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
-| [10 宿主](../spec/functions.md#核心和注册表)、[表格与会话](../spec/rows.md)、[标准环境](../functions/environment.md) | 10、14、30 | [标准环境](../../tests/standard.rs)、[会话](../../tests/session.rs)、[字节输入](../../tests/session_fields.rs) | 注册与覆盖、重绑与回滚、空列名、只读输入 |
+| [09 限制](../spec/diagnostics.md#资源限制) | 9.4、19 | [边界](../../tests/language/quality.rs)、[状态与捕获](../../tests/functions/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
+| [10 宿主](../spec/functions.md#核心和注册表)、[表格与会话](../spec/rows.md)、[标准环境](../functions/environment.md) | 10、14、30 | [标准环境](../../tests/hosts/standard.rs)、[会话](../../tests/hosts/session.rs)、[字节输入](../../tests/hosts/session_fields.rs) | 注册与覆盖、重绑与回滚、空列名、只读输入 |
 
 ## 反查实现
 
@@ -54,7 +54,7 @@
 以 HelixExpr `778a3ad` 为改动前的基线，已确认[统一两处额度检查](migration.md#接近求值上限的调用)。
 
 - [格式化用例](../spec/cases.md#09-资源限制)中的 `len(fmt("%(:999996)中中",0))` 在 TVA `5cd509f` 触发 panic，原 hxe 返回 999998。现在按完整结果的字节数检查，在 `4..7` 报 `Limit`。
-- 从 Rust 调用 `x=>nth(@x,1)`，数组中依次放入 100 万字节的文本和整数 42。原 `Closure` 返回 42，`Function` 报 `Limit`。现在两者都在 `3..6` 报 `Limit`。[函数值测试](../../tests/function_values.rs)另查捕获、调用和宿主回调顺序。
+- 从 Rust 调用 `x=>nth(@x,1)`，数组中依次放入 100 万字节的文本和整数 42。原 `Closure` 返回 42，`Function` 报 `Limit`。现在两者都在 `3..6` 报 `Limit`。[函数值测试](../../tests/functions/function_values.rs)另查捕获、调用和宿主回调顺序。
 
 在 `5318e44`，下面两项普通求值都报 `Limit`，`optimized()` 却只按实际消耗复用常量，跳过了对剩余额度的检查。
 按[第 19 项决定](tva.md#已确认)，只有用实际消耗的额度也能完成调用时才缓存结果，否则留到运行时检查。
@@ -75,7 +75,7 @@
 ### 关联列表与深度
 
 **L10** 以 `f7c7ea4` 为改动前的基线，已确认[改用关联列表](migration.md#从早期记录改用关联列表)。
-[关联列表测试](../../tests/associations.rs)同时检查字面量、绑定值和宿主输入。即使第一个键已经匹配，也要检查余下各项的形状。
+[关联列表测试](../../tests/functions/associations.rs)同时检查字面量、绑定值和宿主输入。即使第一个键已经匹配，也要检查余下各项的形状。
 `borrowed_row_obeys_runtime_depth` 检查借用数组时仍计算引用的深度，冒号查找和 `lookup`、`assoc`、`item`、`nth` 在同一处达到上限。
 
 早期验证的具体批次和计数可用 `git show 778c7fa:docs/maintenance/conformance.md` 查阅。当前版本按[复核命令](README.md#复核命令)重跑。

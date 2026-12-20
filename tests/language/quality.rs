@@ -1,6 +1,6 @@
+use crate::support;
 use helixexpr::{Kind, Session, Value, Value::*, parse, parse_with_functions};
 use test_case::test_case;
-mod support;
 
 #[test_case(Int(1), Float(1.0), false; "different numeric types")]
 #[test_case(Float(0.0), Float(-0.0), false; "signed zero")]

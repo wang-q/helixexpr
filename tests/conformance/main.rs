@@ -4,17 +4,13 @@ use helixexpr::{Error, Value, ast, parse};
 use std::sync::LazyLock;
 use test_case::test_case;
 
-#[path = "support/entries.rs"]
+#[path = "../support/discovery.rs"]
+mod discovery;
+#[path = "../support/entries.rs"]
 mod entries;
 
-#[path = "support/discovery.rs"]
-mod discovery;
-
-#[path = "conformance/evaluation.rs"]
 mod evaluation;
-#[path = "conformance/hosts.rs"]
 mod hosts;
-#[path = "conformance/syntax.rs"]
 mod syntax;
 
 struct Case {
@@ -28,7 +24,9 @@ struct Case {
 static CASES: LazyLock<Vec<Case>> = LazyLock::new(|| {
     let mut cases = Vec::new();
     // The numbered groups keep test names stable as the reference is reorganized.
-    let groups = include_str!("../docs/spec/cases.md").split("\n## ").skip(1);
+    let groups = include_str!("../../docs/spec/cases.md")
+        .split("\n## ")
+        .skip(1);
     for (i, section) in groups.enumerate() {
         let (heading, markdown) = section.split_once('\n').expect("missing group body");
         let group = i + 1;
@@ -71,11 +69,11 @@ fn entry_list_matches_fixtures() {
                 (c.group, c.stage, c.kind, &c.source),
             )
         }),
-        include_str!("fixtures/conformance_entries.rs"),
+        include_str!("../fixtures/conformance_entries.rs"),
     );
 }
 
-include!("fixtures/conformance_entries.rs");
+include!("../fixtures/conformance_entries.rs");
 
 fn code(cell: &str) -> String {
     cell.strip_prefix('`')
