@@ -2,13 +2,13 @@
 mod numeric;
 
 use crate::{
-    EvaluationReason, Kind, LimitReason, NumericTarget, Value,
+    Kind, LimitReason, Value,
     Value::{Bool, DateTime, Float, Int, List, Null, Text},
     diagnostic::{EvalState, LIMIT},
     format, higher_order, transform,
     value::{
-        Conversion, clamped_index, convert, element_index, exact_index, lookup, number,
-        output_text, power, scalar, scalar_text, select_item, stringify, text, truthy,
+        Conversion, clamped_index, element_index, exact_index, lookup, output_text,
+        scalar_text, select_item, stringify, text, truthy,
     },
 };
 use std::{cmp::Ordering, ops::RangeInclusive};
@@ -247,81 +247,28 @@ impl Builtin {
                 Int(_) | Float(_) | Bool(_) | DateTime(_) => Ok(Bool(false)),
                 _ => Err(Kind::Type),
             },
-            Self::Int | Self::Float | Self::Ceil | Self::Floor | Self::Round => {
-                let conversion = match self {
-                    Self::Int => Conversion::Integer,
-                    Self::Float => Conversion::Float,
-                    Self::Ceil => Conversion::Ceil,
-                    Self::Floor => Conversion::Floor,
-                    Self::Round => Conversion::Round,
-                    _ => unreachable!(),
-                };
-                convert(conversion, &args[0]).map_err(|(kind, problem)| {
-                    let target = if self == Self::Float {
-                        NumericTarget::Float
-                    } else {
-                        NumericTarget::Integer
-                    };
-                    budget.failure(
-                        kind,
-                        EvaluationReason::NumericConversion { target, problem },
-                    )
-                })
-            }
-            Self::Abs => match scalar(&args[0])? {
-                Null => Ok(Null),
-                Int(n) => n.checked_abs().map(Int).ok_or(Kind::Overflow),
-                Float(n) => Ok(Float(n.abs())),
-                _ => unreachable!(),
-            },
-            Self::Sqrt
-            | Self::Sin
-            | Self::SinRad
-            | Self::SinDeg
-            | Self::Cos
-            | Self::Tan
-            | Self::Exp
-            | Self::Ln
-            | Self::Log10 => {
-                if matches!(args[0], Null) {
-                    return Ok(Null);
-                }
-                let x = number(&scalar(&args[0])?)?;
-                Ok(Float(match self {
-                    Self::Sqrt => x.sqrt(),
-                    Self::Sin | Self::SinRad => x.sin(),
-                    Self::SinDeg => x.to_radians().sin(),
-                    Self::Cos => x.cos(),
-                    Self::Tan => x.tan(),
-                    Self::Exp => x.exp(),
-                    Self::Ln => x.ln(),
-                    Self::Log10 => x.log10(),
-                    _ => unreachable!(),
-                }))
-            }
-            Self::Pow => {
-                if matches!(args[0], Null) {
-                    return Ok(Null);
-                }
-                let base = number(&scalar(&args[0])?)?;
-                if matches!(args[1], Null) {
-                    return Ok(Null);
-                }
-                power(&Float(base), &scalar(&args[1])?)
-            }
+            Self::Int => numeric::convert(Conversion::Integer, &args[0], budget),
+            Self::Float => numeric::convert(Conversion::Float, &args[0], budget),
+            Self::Ceil => numeric::convert(Conversion::Ceil, &args[0], budget),
+            Self::Floor => numeric::convert(Conversion::Floor, &args[0], budget),
+            Self::Round => numeric::convert(Conversion::Round, &args[0], budget),
+            Self::Abs => numeric::abs(&args[0]),
+            Self::Sqrt => numeric::unary_float(&args[0], f64::sqrt),
+            Self::Sin | Self::SinRad => numeric::unary_float(&args[0], f64::sin),
+            Self::SinDeg => numeric::unary_float(&args[0], |x| x.to_radians().sin()),
+            Self::Cos => numeric::unary_float(&args[0], f64::cos),
+            Self::Tan => numeric::unary_float(&args[0], f64::tan),
+            Self::Exp => numeric::unary_float(&args[0], f64::exp),
+            Self::Ln => numeric::unary_float(&args[0], f64::ln),
+            Self::Log10 => numeric::unary_float(&args[0], f64::log10),
+            Self::Pow => numeric::pow(&args[0], &args[1]),
             Self::IsInf => Ok(Bool(matches!(args[0], Float(n) if n.is_infinite()))),
             Self::IsNaN => Ok(Bool(args[0].is_nan())),
             Self::IsFinite => Ok(Bool(
                 matches!(args[0], Int(_))
                     || matches!(args[0], Float(n) if n.is_finite()),
             )),
-            Self::Sum | Self::Mean => {
-                let Some(List(mut items)) = values.pop() else {
-                    return Err(Kind::Type);
-                };
-                items.retain(|v| !matches!(v, Null));
-                numeric::aggregate(&items, self == Self::Mean)
-            }
+            Self::Sum | Self::Mean => numeric::aggregate(values, self == Self::Mean),
             Self::Min => numeric::extrema(values, Ordering::Less),
             Self::Max => numeric::extrema(values, Ordering::Greater),
             Self::Range => numeric::range(args, budget),

@@ -253,7 +253,7 @@ pub(super) fn convert(
     Ok(Int(rounded as i64))
 }
 
-pub(super) fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
+fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
     if let (Int(x), Int(y)) = (a, b)
         && *y >= 0
     {

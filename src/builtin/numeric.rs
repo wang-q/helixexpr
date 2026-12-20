@@ -1,13 +1,66 @@
-//! Range generation and numeric aggregations used by the built-ins.
+//! Numeric conversions, scalar math, aggregation and range generation.
 use crate::{
-    Kind, LimitReason, Value,
+    EvaluationReason, Kind, LimitReason, NumericTarget, Value,
     Value::*,
     diagnostic::EvalState,
-    value::{compare, number, scalar},
+    value::{self, Conversion, compare, number, scalar},
 };
 use std::cmp::Ordering;
 
-pub(super) fn aggregate(items: &[Value], mean: bool) -> Result<Value, Kind> {
+pub(super) fn convert(
+    conversion: Conversion,
+    input: &Value,
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    value::convert(conversion, input).map_err(|(kind, problem)| {
+        let target = match conversion {
+            Conversion::Float => NumericTarget::Float,
+            Conversion::Integer
+            | Conversion::Ceil
+            | Conversion::Floor
+            | Conversion::Round => NumericTarget::Integer,
+        };
+        budget.failure(
+            kind,
+            EvaluationReason::NumericConversion { target, problem },
+        )
+    })
+}
+
+pub(super) fn abs(input: &Value) -> Result<Value, Kind> {
+    match scalar(input)? {
+        Null => Ok(Null),
+        Int(n) => n.checked_abs().map(Int).ok_or(Kind::Overflow),
+        Float(n) => Ok(Float(n.abs())),
+        _ => unreachable!(),
+    }
+}
+
+pub(super) fn unary_float(input: &Value, op: fn(f64) -> f64) -> Result<Value, Kind> {
+    if input.is_null() {
+        return Ok(Null);
+    }
+    let x = number(&scalar(input)?)?;
+    Ok(Float(op(x)))
+}
+
+pub(super) fn pow(base: &Value, exponent: &Value) -> Result<Value, Kind> {
+    if base.is_null() {
+        return Ok(Null);
+    }
+    // Validate the base first. Keep integer exponents exact for their parity.
+    let base = Float(number(&scalar(base)?)?);
+    if exponent.is_null() {
+        return Ok(Null);
+    }
+    base.pow(&scalar(exponent)?)
+}
+
+pub(super) fn aggregate(mut args: Vec<Value>, mean: bool) -> Result<Value, Kind> {
+    let Some(List(mut items)) = args.pop() else {
+        return Err(Kind::Type);
+    };
+    items.retain(|v| !v.is_null());
     if items.is_empty() {
         return Ok(if mean { Null } else { Int(0) });
     }
@@ -25,13 +78,13 @@ pub(super) fn aggregate(items: &[Value], mean: bool) -> Result<Value, Kind> {
             i64::try_from(sum).map(Int).map_err(|_| Kind::Overflow)
         };
     }
-    let mut sum = compensated_sum(items, 1.0)?;
+    let mut sum = compensated_sum(&items, 1.0)?;
     let count = items.len() as f64;
     if !sum.is_finite() && items.len() > 1 {
         // A finite subtotal can overflow before cancellation or division.
         // Scale by a power of two to preserve binary significands.
         let scale = items.len().next_power_of_two() as f64;
-        sum = compensated_sum(items, scale)?;
+        sum = compensated_sum(&items, scale)?;
         return Ok(Float(sum * if mean { scale / count } else { scale }));
     }
     Ok(Float(if mean { sum / count } else { sum }))
