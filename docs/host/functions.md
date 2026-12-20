@@ -113,9 +113,38 @@ fn main() {
 例如 `x=>nth(@x,1)` 只读第二项，但数组中的大文本也计入输入。实参超限时返回 `Limit`，函数体内的回调不会执行。
 只需要一项时，可以先在 Rust 取出该项，再传给处理单个值的函数。
 
+### 把函数传给另一段程序
+
+函数体里的宿主调用在定义时检查签名，执行时使用调用方提供的回调。下例的调用方只用普通 `parse` 解析 `@f(10)`。
+传入的函数仍会请求 `shift`。使用 `eval` 时找不到实现，改用 `eval_with` 就能传入偏移量。
+
+```rust
+use helix_expr::{parse, parse_with_functions, Kind, Value::Int};
+
+fn main() {
+    let definition = "值 => shift(@值)";
+    let tree = parse_with_functions(definition, &[("shift", 1)]).unwrap();
+    let inputs = [tree.bind(&[]).unwrap().eval(&[]).unwrap()];
+    let caller = parse("@f(10)").unwrap().bind(&["f"]).unwrap();
+
+    let error = caller.eval(&inputs).unwrap_err();
+    assert_eq!(error.kind, Kind::UnknownName);
+    assert_eq!(definition.get(error.span), Some("shift"));
+
+    let result = caller.eval_with(&inputs, &mut |name, args| match (name, args) {
+        ("shift", [Int(n)]) => n.checked_add(3).map(Int).ok_or(Kind::Overflow),
+        _ => Err(Kind::UnknownName),
+    });
+    assert_eq!(result, Ok(Int(13)));
+}
+```
+
+`Error` 只给出类别和[字节范围](../spec/diagnostics.md#位置)，不带源码标识。这里的 `7..12` 属于定义，已经超过调用方源码的总长度。
+应用需要记录函数来源，并在回调中检查允许执行的函数和实参。
+
 ## 注册标准环境
 
-普通 `parse` 保持纯求值，遇到未注册的环境函数报 `UnknownName`。需要[标准环境函数](../functions/README.md#标准环境)时，用 `parse_with_registry(source, standard::arity)` 注册名字和参数数量，用 `eval_with` 传入 `standard::Environment` 的 `call`。原生环境可以读取进程变量，只应向可信表达式开放。宿主也可以只注册部分函数，或在求值回调中替换时钟和输出。
+普通 `parse` 在检查源码里的环境函数调用时会报 `UnknownName`。需要[标准环境函数](../functions/README.md#标准环境)时，用 `parse_with_registry(source, standard::arity)` 注册名字和参数数量，用 `eval_with` 传入 `standard::Environment` 的 `call`。原生环境可以读取进程变量，只应向可信表达式开放。宿主也可以只注册部分函数，或在求值回调中替换时钟和输出。
 
 ```rust
 use helix_expr::{parse_with_registry, standard, Value};

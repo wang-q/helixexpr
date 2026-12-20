@@ -17,6 +17,7 @@ pub struct Session<'s> {
 impl<'s> Session<'s> {
     /// Evaluate once without a record. The row is empty, both stream
     /// identifiers and all top-level persistent targets start at null.
+    /// Return the result without committing state for another record.
     pub fn eval_once_with(
         source: &Expression<'s>,
         host: &mut Host<'_>,
@@ -27,7 +28,9 @@ impl<'s> Session<'s> {
         session.program.eval_with(&inputs, host)
     }
 
-    /// Seed named inputs without the @ prefix. Missing top-level targets start at null.
+    /// Bind one field per header. Seed persistent names such as `__sum`
+    /// without the `@` prefix. Unseeded top-level targets start at null.
+    /// The caller supplies `__index` and `__file` on each row.
     pub fn new(
         source: &Expression<'s>,
         headers: &[&str],
@@ -147,6 +150,7 @@ impl<'s> Session<'s> {
     }
 
     /// Change names and physical row width together, preserving committed state.
+    /// A failed rebind leaves the previous layout in effect.
     pub fn rebind_with_width(
         &mut self,
         headers: &[&str],
@@ -157,6 +161,7 @@ impl<'s> Session<'s> {
         Ok(())
     }
 
+    /// Restore the initial values and keep the current input layout.
     pub fn reset(&mut self) {
         self.state.clone_from(&self.initial);
     }
@@ -179,7 +184,9 @@ impl<'s> Session<'s> {
         self.eval_fields_with(fields, index, file, &mut no_host)
     }
 
-    /// Like eval_fields, with a host callback. Invalid UTF-8 reports Type.
+    /// Like [Self::eval_fields], with a host callback. Invalid UTF-8 in
+    /// a referenced field reports [Kind::Type]. Reading `@0` decodes every
+    /// field and joins them with tabs.
     pub fn eval_fields_with(
         &mut self,
         fields: &[&[u8]],
@@ -218,6 +225,8 @@ impl<'s> Session<'s> {
         self.eval_with(&row, &values, index, file, host)
     }
 
+    /// Evaluate typed fields in physical order. Supply `@0`, `@__index`
+    /// and `@__file` separately as `row`, `index` and `file`.
     pub fn eval(
         &mut self,
         row: &str,
@@ -228,6 +237,8 @@ impl<'s> Session<'s> {
         self.eval_with(row, fields, index, file, &mut no_host)
     }
 
+    /// Like [Self::eval], with a host callback. Failure leaves the previous
+    /// state intact. Effects of completed callbacks are outside the session.
     pub fn eval_with(
         &mut self,
         row: &str,

@@ -1,4 +1,4 @@
-//! Opt-in environment functions for trusted expressions. Plain parse stays pure.
+//! Opt-in environment functions for trusted expressions. Plain parse does not register them.
 use crate::{Kind, Value, Value::*, value};
 use std::io::{self, Write};
 use std::ops::RangeInclusive;
@@ -20,7 +20,9 @@ pub enum Channel {
 
 type Sink<'a> = dyn FnMut(Channel, &str) -> io::Result<()> + 'a;
 
-/// Create one per run. The output budget is shared by both channels.
+/// Optional standard functions. Each instance gives `print` and `eprint`
+/// a shared 1,000,000-byte budget, including separators and trailing newlines.
+/// Reuse it across rows for a cumulative limit or create one per row.
 pub struct Environment<'a> {
     version: &'a str,
     write: Box<Sink<'a>>,

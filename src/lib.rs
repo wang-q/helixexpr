@@ -29,6 +29,9 @@ pub use parser::{
 pub use value::Value;
 pub use value::Value as Number;
 
+/// Diagnostic category shared by the parser, evaluator and host callbacks.
+/// The core uses floating-point results for division by zero. Hosts may
+/// report [Self::DivisionByZero] or [Self::NonFinite] themselves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Syntax,
@@ -44,9 +47,14 @@ pub enum Kind {
     Bounds,
     Limit,
 }
+
+/// The first failure and its location in the source that raised it.
+/// A [Function] supplied by another program can report a span in its own
+/// definition. Keep that source when reporting errors across programs.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Error {
     pub kind: Kind,
+    /// Zero-based UTF-8 byte range, excluding the end. May be empty at EOF.
     pub span: Range<usize>,
 }
 
@@ -94,6 +102,8 @@ impl Term {
     }
 }
 
+/// A parsed expression with checked calls. Bind it to an input layout with
+/// [Self::bind] or [Self::bind_row], or start a [Session] for ordered rows.
 #[derive(Clone, Debug)]
 pub struct Expression<'s> {
     terms: Arc<Vec<Term>>,
@@ -104,6 +114,8 @@ pub struct Expression<'s> {
     len: usize,
 }
 
+/// A reusable expression bound to a fixed input layout. Each evaluation
+/// starts with fresh locals and a new work budget.
 #[derive(Clone, Debug)]
 pub struct Program<'s> {
     expr: Expression<'s>,
@@ -233,6 +245,8 @@ fn charge_value(
     Ok(())
 }
 
+/// Implements registered calls, including calls made by incoming [Function]
+/// values. The evaluator supplies the call site for errors returned here.
 pub type Host<'a> = dyn FnMut(&str, &[Value]) -> Result<Value, Kind> + 'a;
 
 fn no_host(_: &str, _: &[Value]) -> Result<Value, Kind> {
@@ -284,10 +298,14 @@ impl Program<'_> {
         copy
     }
 
+    /// Pass one value per bound slot, even for [unused inputs](Self::input_indices).
+    /// An executed host call returns [Kind::UnknownName] without a callback.
     pub fn eval(&self, inputs: &[Value]) -> Result<Value, Error> {
         self.eval_with(inputs, &mut no_host)
     }
 
+    /// Like [Self::eval], with a callback for host functions. A later error
+    /// does not undo effects of calls that have already run.
     pub fn eval_with(
         &self,
         inputs: &[Value],
