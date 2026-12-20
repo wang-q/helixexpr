@@ -19,6 +19,10 @@ pub(super) fn map_scalar(
     Ok(Text(out))
 }
 
+pub(super) fn trim(s: &str) -> String {
+    s.trim().to_owned()
+}
+
 pub(super) fn char_len(input: &Value) -> Result<Value, Kind> {
     let Text(s) = input else {
         return Err(Kind::Type);

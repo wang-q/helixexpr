@@ -6,6 +6,16 @@ use crate::{
     value::{compare_int_float, exact_index, output_text, scalar_text},
 };
 
+pub(super) fn is_empty(input: &Value) -> Result<Value, Kind> {
+    match input {
+        List(items) => Ok(Bool(items.is_empty())),
+        Text(s) => Ok(Bool(s.is_empty())),
+        Null => Ok(Bool(true)),
+        Int(_) | Float(_) | Bool(_) | DateTime(_) => Ok(Bool(false)),
+        Lambda(_) => Err(Kind::Type),
+    }
+}
+
 pub(super) fn length(input: &Value, list_only: bool) -> Result<Value, Kind> {
     let len = match input {
         List(items) => items.len(),

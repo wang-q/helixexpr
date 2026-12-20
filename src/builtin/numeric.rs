@@ -44,6 +44,10 @@ pub(super) fn unary_float(input: &Value, op: fn(f64) -> f64) -> Result<Value, Ki
     Ok(Float(op(x)))
 }
 
+pub(super) fn sin_deg(degrees: f64) -> f64 {
+    degrees.to_radians().sin()
+}
+
 pub(super) fn pow(base: &Value, exponent: &Value) -> Result<Value, Kind> {
     if base.is_null() {
         return Ok(Null);

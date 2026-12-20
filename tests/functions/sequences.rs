@@ -94,6 +94,7 @@ fn sequences_and_text(source: &str, expected: Value) {
 #[test_case("split(1,2)", Eval, Type; "split numeric arguments")]
 #[test_case("join(1,2)", Eval, Type; "join numeric arguments")]
 #[test_case("reverse('ab')", Eval, Type; "reverse text")]
+#[test_case("is_empty(x=>@x)", Eval, Type; "function has no empty state")]
 fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
     fails_at_call(source, stage, kind);
 }
@@ -155,6 +156,8 @@ fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
     List(vec![Int(1), Int(2), Int(2)]);
     "flat_map scalar and list results"
 )]
+#[test_case("is_empty(strptime('2024-02-29 12:00:00','%F %T'))", Bool(false); "datetime is not empty")]
+#[test_case("trim('　中　')", Text("中".into()); "trim ideographic spaces")]
 fn sequence_transforms(source: &str, expected: Value) {
     check(source, expected);
 }
