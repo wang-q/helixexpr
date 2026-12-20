@@ -1,15 +1,14 @@
 //! Signatures and application of named built-ins.
 mod numeric;
 mod sequences;
+mod text;
 
 use crate::{
-    Kind, LimitReason, Value,
+    Kind, Value,
     Value::{Bool, DateTime, Float, Int, List, Null, Text},
     diagnostic::EvalState,
     format, higher_order, transform,
-    value::{
-        Conversion, exact_index, lookup, output_text, scalar_text, stringify, truthy,
-    },
+    value::{Conversion, lookup, stringify, truthy},
 };
 use std::{cmp::Ordering, ops::RangeInclusive};
 
@@ -289,130 +288,19 @@ impl Builtin {
             Self::Concat => sequences::concat(args, budget),
             Self::Zip => sequences::zip(args, budget),
             Self::Str => stringify(&args[0], budget).map(Text),
-            Self::Upper | Self::Lower | Self::Trim => {
-                if matches!(args[0], Null) {
-                    return Ok(Null);
-                }
-                let s = scalar_text(&args[0])?;
-                let out = match self {
-                    Self::Upper => s.to_uppercase(),
-                    Self::Lower => s.to_lowercase(),
-                    Self::Trim => s.trim().to_owned(),
-                    _ => unreachable!(),
-                };
-                budget.spend(out.len())?;
-                Ok(Text(out))
+            Self::Upper => text::map_scalar(&args[0], str::to_uppercase, budget),
+            Self::Lower => text::map_scalar(&args[0], str::to_lowercase, budget),
+            Self::Trim => text::map_scalar(&args[0], |s| s.trim().to_owned(), budget),
+            Self::CharLen => text::char_len(&args[0]),
+            Self::Wordcount => text::wordcount(&args[0]),
+            Self::Split => text::split(args, budget),
+            Self::Join => text::join(args, budget),
+            Self::StartsWith | Self::EndsWith => {
+                text::has_affix(args, self == Self::StartsWith)
             }
-            Self::CharLen => match &args[0] {
-                Text(s) => Ok(Int(s.chars().count() as i64)),
-                _ => Err(Kind::Type),
-            },
-            Self::Wordcount => match &args[0] {
-                Text(s) => Ok(Int(s.split_whitespace().count() as i64)),
-                _ => Err(Kind::Type),
-            },
-            Self::Split => {
-                let [Text(s), Text(sep)] = args else {
-                    return Err(Kind::Type);
-                };
-                let mut parts = Vec::new();
-                for part in s.split(sep) {
-                    if sep.is_empty() && part.is_empty() {
-                        continue;
-                    }
-                    budget.spend(part.len() + 1)?;
-                    parts.push(Text(part.to_owned()));
-                }
-                Ok(List(parts))
-            }
-            Self::Join => match args {
-                [List(items), Text(sep)] => {
-                    let mut out = String::new();
-                    for (i, item) in items.iter().enumerate() {
-                        let part = output_text(item)?;
-                        let prefix = if i == 0 { "" } else { sep.as_str() };
-                        budget.spend(prefix.len() + part.len())?;
-                        out.push_str(prefix);
-                        out.push_str(&part);
-                    }
-                    Ok(Text(out))
-                }
-                [Null, Text(_)] => Ok(Null),
-                _ => Err(Kind::Type),
-            },
-            Self::StartsWith | Self::EndsWith => match args {
-                [Text(s), Text(part)] if self == Self::StartsWith => {
-                    Ok(Bool(s.starts_with(part)))
-                }
-                [Text(s), Text(part)] => Ok(Bool(s.ends_with(part))),
-                _ => Err(Kind::Type),
-            },
-            Self::Substr => {
-                let [Text(s), start, rest @ ..] = args else {
-                    return Err(Kind::Type);
-                };
-                let start = exact_index(start)?;
-                let len = rest.first().map(exact_index).transpose()?;
-                // Resolve both endpoints before clipping a partially overlapping span.
-                let size = if start < 0 || len.is_some_and(|n| n < 0) {
-                    s.chars().count() as i64
-                } else {
-                    i64::MAX
-                };
-                let start = if start < 0 { size + start } else { start };
-                let end = match len {
-                    None => size,
-                    Some(n) if n < 0 => size + n,
-                    Some(n) => start.saturating_add(n),
-                };
-                let offset = start.max(0);
-                let count = end.saturating_sub(offset).max(0);
-                Ok(Text(
-                    s.chars()
-                        .skip(usize::try_from(offset).unwrap_or(usize::MAX))
-                        .take(usize::try_from(count).unwrap_or(usize::MAX))
-                        .collect(),
-                ))
-            }
-            Self::Truncate => {
-                let [Text(s), len, rest @ ..] = args else {
-                    return Err(Kind::Type);
-                };
-                let len = exact_index(len)?;
-                let suffix = match rest {
-                    [] => "...",
-                    [Text(s)] => s.as_str(),
-                    _ => return Err(Kind::Type),
-                };
-                if len < 0 {
-                    return Err(Kind::Bounds);
-                }
-                let len = usize::try_from(len).unwrap_or(usize::MAX);
-                if s.chars().count() <= len {
-                    return Ok(Text(s.clone()));
-                }
-                let mut out: String = s
-                    .chars()
-                    .take(len.saturating_sub(suffix.chars().count()))
-                    .collect();
-                out.push_str(suffix);
-                Ok(Text(out))
-            }
-            Self::Replace => {
-                let [Text(s), Text(from), Text(to)] = args else {
-                    return Err(Kind::Type);
-                };
-                // Bound the expanded result before allocating, including empty patterns.
-                let n = s.matches(from).count();
-                let size = (s.len() - n * from.len())
-                    .checked_add(
-                        n.checked_mul(to.len())
-                            .ok_or_else(|| budget.limit(LimitReason::Work))?,
-                    )
-                    .ok_or_else(|| budget.limit(LimitReason::Work))?;
-                budget.spend(size)?;
-                Ok(Text(s.replace(from, to)))
-            }
+            Self::Substr => text::substr(args),
+            Self::Truncate => text::truncate(args),
+            Self::Replace => text::replace(args, budget),
             Self::Fmt => format::render(args, &[], budget),
             Self::RegexMatch | Self::RegexExtract | Self::RegexReplace => {
                 transform::pattern(self, args, budget, pattern)

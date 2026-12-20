@@ -167,6 +167,22 @@ fn replace_keeps_argument_order(source: &str) {
     check(source, Text("丙乙丙".into()));
 }
 
+// Seven nodes, the formatted text, then two copies around a single scalar.
+// 7 + 3 * 333330 leaves exactly three bytes for the original character.
+#[test_case("中", Ok(Int(666_661)); "exact fit")]
+#[test_case("😀", Err(Limit); "one extra byte")]
+fn replace_counts_utf8_bytes_around_empty_matches(
+    ch: &str,
+    expected: Result<Value, Kind>,
+) {
+    let source = format!("len(replace('{ch}','',fmt('%(:333330)',0)))");
+    let p = parse(&source).unwrap().bind(&[]).unwrap();
+    let expected = expected.map_err(|kind| helixexpr::Error { kind, span: 4..11 });
+    for p in [&p, &p.optimized()] {
+        assert_eq!(p.eval(&[]), expected);
+    }
+}
+
 #[test_case("take('甲乙丙',1.5)", 0..4; "ordinary")]
 #[test_case("'甲乙丙'.take(1.5)", 12..16; "method")]
 #[test_case("'甲乙丙' | take(1.5)", 14..18; "implicit pipe")]
