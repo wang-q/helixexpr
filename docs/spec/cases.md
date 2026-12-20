@@ -147,8 +147,10 @@
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
-| `1++2` | 结果 | int | `3` |
-| `1--2` | 结果 | int | `3` |
+| `1++2` | 语法 | Syntax | `1..3` |
+| `1 + +2` | 结果 | int | `3` |
+| `1--2` | 语法 | Syntax | `1..3` |
+| `1 - -2` | 结果 | int | `3` |
 | `(-9223372036854775808)%(-1)` | 结果 | int | `0` |
 | `1%0` | 结果 | float | `NaN` |
 | `1/(-0.0)` | 结果 | float | `-Inf` |
@@ -212,6 +214,11 @@
 | `"%(@x)" as @s; fmt(@s,1)` | 求值 | Syntax | `15..18` |
 | `unbase64(base64("甲😀"))` | 结果 | string | `"甲😀"` |
 | `regex_extract("b","(a)?b",1)` | 结果 | null | `null` |
+| `regex_extract("ab","(a)(b)",2/2)` | 结果 | string | `"a"` |
+| `regex_extract("ab","(a)(b)",-0.0)` | 结果 | string | `"ab"` |
+| `regex_extract("ab","(a)(b)",1.7)` | 求值 | Domain | `0..13` |
+| `"中"; regex_extract("ab","(a)(b)",-0.5)` | 求值 | Domain | `7..20` |
+| `regex_extract("ab","(a)(b)",-1.0)` | 求值 | Bounds | `0..13` |
 | `strptime("2000-01-01","%F")` | 求值 | Domain | `0..8` |
 | `strftime("2024-01-01T00:00:00+08:00","%F")` | 结果 | string | `"2023-12-31"` |
 | `group_by(["b","a","b"],x=>@x)==[["b",["b","b"]],["a",["a"]]]` | 结果 | bool | `true` |
@@ -234,6 +241,33 @@
 | `any(["bad",1],x=>int(@x)>0)` | 求值 | Type | `17..20` |
 | `any([1,int("bad")],x=>@x)` | 求值 | Type | `7..10` |
 | `all([],(x,y)=>@x)` | 检查 | Arity | `0..3` |
+| `min([null,2],[],3)` | 结果 | int | `2` |
+| `max([null],[])` | 结果 | null | `null` |
+| `min(x=>1,2)` | 求值 | Type | `0..3` |
+| `max([2,x=>1])` | 求值 | Type | `0..3` |
+| `min([strptime("2024-02-29 18:00 +0000","%F %R %z"),null,strptime("2024-03-01 01:00 +0800","%F %R %z")])` | 结果 | datetime | `2024-02-29T17:00:00Z` |
+| `max(strptime("2024-03-01 01:00 +0800","%F %R %z"),strptime("2024-02-29 18:00 +0000","%F %R %z"))` | 结果 | datetime | `2024-02-29T18:00:00Z` |
+| `min(strptime("2000-01-01 00:00:00","%F %T"),5)` | 求值 | Type | `0..3` |
+| `max(NaN,[strptime("2000-01-01 00:00:00","%F %T")])` | 求值 | Type | `0..3` |
+| `take(null,2)` | 结果 | null | `null` |
+| `take(null,-1)` | 结果 | null | `null` |
+| `drop(null,2)` | 结果 | null | `null` |
+| `take("null",-1)` | 结果 | string | `"nul"` |
+| `drop(null,NaN)` | 求值 | Domain | `0..4` |
+| `contains(null,"ul")` | 求值 | Type | `0..8` |
+| `contains("null",null)` | 求值 | Type | `0..8` |
+| `contains(null,"")` | 求值 | Type | `0..8` |
+| `not is_null(null) and not contains(null,"ul")` | 结果 | bool | `false` |
+| `contains("","")` | 结果 | bool | `true` |
+| `contains([null],null)` | 结果 | bool | `true` |
+| `nth(null,2)` | 结果 | null | `null` |
+| `null as @xs; nth(@xs,null)` | 求值 | Type | `13..16` |
+| `nth(null,int("bad"))` | 求值 | Type | `9..12` |
+| `replace_nth(null,999,42)` | 结果 | null | `null` |
+| `replace_nth(null,"2",42)` | 求值 | Type | `0..11` |
+| `slice(null,0,1e30)` | 求值 | Overflow | `0..5` |
+| `grouped(null,0)` | 求值 | Domain | `0..7` |
+| `join(null,1)` | 求值 | Type | `0..4` |
 
 ## 08 错误
 

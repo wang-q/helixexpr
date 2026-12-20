@@ -5,7 +5,7 @@ use crate::errors::{Stage::*, fails_at};
 use crate::support::check;
 
 #[test_case("1+".repeat(200) + "1", 193..194; "term depth")]
-#[test_case("-".repeat(150) + "1", 97..98; "prefix depth")]
+#[test_case("- ".repeat(150) + "1", 194..195; "prefix depth")]
 fn depth_limit(source: String, span: std::ops::Range<usize>) {
     fails_at(&source, Grammar, Limit, span);
 }

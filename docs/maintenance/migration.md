@@ -34,11 +34,17 @@ $ hxe -E 'null | map(_,print(8) as @x); @x'
 
 ### 核对计算结果
 
-先搜 `++`。旧版的 `1++2` 得到文本 `"12"`，现在按 `1 + (+2)` 算出整数 3。按原来的分组用 `concat` 拼接，例如 `1 ++ 2 + 3` 改成 `concat(1,2 + 3)`。
+先搜 `++`。TVA 的 `1++2` 得到文本 `"12"`，hxe 在两个加号处报 `Syntax`。按原来的分组用 `concat` 拼接，例如 `1 ++ 2 + 3` 改成 `concat(1,2 + 3)`。
+早期 HelixExpr 曾把 `1++2` 算作整数加法。保留这个算术结果时，写 `1 + +2` 或 `1 + (+2)`。
+TVA 和早期 HelixExpr 的 `1--2` 都得到 3。现版在 `--` 处报 `Syntax`，保留原结果时写 `1 - -2` 或 `1 - (-2)`。
 
 ```console
-$ hxe -E '[1++2,type(1++2),concat(1,2),type(concat(1,2))]'
-3	int	12	string
+$ hxe -E '1++2'
+hxe: Syntax at bytes 1..3
+$ hxe -E '1--2'
+hxe: Syntax at bytes 1..3
+$ hxe -E '[1 + +2,1 - -2,concat(1,2),type(concat(1,2))]'
+3	3	12	string
 ```
 
 | 旧写法 | 结果和改法 |
@@ -47,9 +53,12 @@ $ hxe -E '[1++2,type(1++2),concat(1,2),type(concat(1,2))]'
 | `5 == 5.0` | 从假变为真。[数值比较](../spec/operators.md#比较)保留大整数的低位，复查筛选条件 |
 | `len("中文")` | 从 6 变为 2。[文本长度](../functions/sequences.md#lencount-和-char_len)按 Unicode 标量计数 |
 | `nth([10,20,30],1.7)` | 从 30 变为 20。[下标](../functions/sequences.md#位置与数量)向零截断，要四舍五入先调用 `round` |
+| `nth(null,null)`、`grouped(null,0)`、`join(null,1)` | [数组缺失时仍检查其他参数](../functions/collections.md#数组与空值)。修正参数，或在允许缺失时用 `if(is_null(@xs),null,nth(@xs,@i))` 跳过整个调用 |
 | `unique([1,"1",1.0])` | 从 `[1]` 变为 `[1,"1"]`。[去重和查找](../functions/collections.md#去重和查找)区分文本与数值 |
+| `min`、`max` 的参数含函数，或同时有日期时间和数值 | 现在报 `Type`。如果本来只需统计数组中的数字，可先筛选，例如 `@xs \| filter(x=>is_numeric(@x)) \| min()`。整组都是日期时间时，[极值](../functions/numbers.md#min-和-max)返回最早或最晚的 `datetime` |
 | `fmt` | [首个参数](../functions/fmt.md#占位符)从 `%(0)` 改为 `%(1)`。要在文本中嵌入数组，先用 `str` 转成文本 |
 | `concat`、`join` | [拼接文本](../functions/sequences.md#拆分和拼接)时 `null` 写成空串，要保留标记可写 `if(is_null(@x),"null",@x)` |
+| `take`、`drop` 或文本版 `contains` 收到 `null` | [截取](../functions/sequences.md#take-和-drop)保留缺失的原文，[查找子串](../functions/sequences.md#contains)报 `Type`。筛选时可先用 `is_null` 跳过缺失值。需要查找四个字符 `"null"` 时，在相应实参位置写 `if(is_null(@x),"null",@x)` |
 | 带时区的日期 | 数字偏移量参与 [UTC 换算](../functions/datetime.md#从文本读出时刻)，按当地日期分组时先保留原日期 |
 
 `fmt("%(@1)")` 现在读转换后的第一列。下例依次输出转换值、补足三位的编号和[保留原始位数的编号](../examples/fields.md#保留编号开头的零)。`@0` 取整行。
@@ -107,8 +116,8 @@ $ hxe -E '(x=>@x*2) as @f; @f(3)'
 空记录原来为真，空数组为假。键值对的顺序会影响比较。hxe 展开最外层数组，整行要写进一列时用 `str`。
 
 ```console
-$ hxe -E '[["x",1],["x",2]] as @r; [@r:x,assoc(@r,"missing"),str(@r)]'
-1	null	[["x",1],["x",2]]
+$ hxe -E '[["x",1],["x",2]] as @r; str([@r:x,assoc(@r,"missing"),@r])'
+[1,null,[["x",1],["x",2]]]
 ```
 
 ### 高阶函数的回调实参
@@ -118,9 +127,9 @@ $ hxe -E '[["x",1],["x",2]] as @r; [@r:x,assoc(@r,"missing"),str(@r)]'
 
 ```console
 $ hxe -E 'map(null,int("bad"))'
-hxe: Type at bytes 9..12
+hxe: Type at bytes 9..12 (Cannot convert the text argument to an integer)
 $ hxe -E 'map(1,int("bad"))'
-hxe: Type at bytes 6..9
+hxe: Type at bytes 6..9 (Cannot convert the text argument to an integer)
 ```
 
 ### 负号和 q 文本
@@ -150,7 +159,7 @@ $ hxe -E 'q(1+\(2\))'
 
 ```console
 $ hxe -E 'len(fmt("%(:999996)中中",0))'
-hxe: Limit at bytes 4..7
+hxe: Limit at bytes 4..7 (Evaluation work budget exceeded)
 $ hxe -E 'len(fmt("%(:999990)中中",0))'
 999992
 ```
@@ -162,6 +171,8 @@ Rust 的 [`Closure` 和 `Function`](../host/functions.md#调用函数值) 在创
 若只用到大数组中的一项，可以在捕获或传参前先取出它。
 
 ## 核对输出和错误
+
+hxe [把结果字段里的 `null` 写成空字段](../cli/output.md#空结果和替换目标)。第二列的计算结果为空值时，原来写成 `A\tnull\n` 的行现在写成 `A\t\n`。文本 `"null"` 和嵌套数组里的空值表示保持原样。如果接收端仍需四个字母作为缺失标记，在对应结果位置写 `if(is_null(@x),"null",@x)`。
 
 用 `hxe -c script.hxe` [检查脚本](../cli/options.md#位置脚本与静态检查)，再带数据核对列名、行数和累计值。用 `type` 区分显示结果相同的整数和浮点数。
 最后加一条错误记录，核对[退出码和已写出的内容](../cli/output.md#结果文件和退出码)。诊断文案可能变化，Rust 程序可检查[错误类别与字节范围](../host/README.md#定位输入错误)。

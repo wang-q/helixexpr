@@ -1,4 +1,4 @@
-use helixexpr::{Kind, Kind::*, Value, Value::*, parse};
+use helixexpr::{Error, Kind, Kind::*, Value, Value::*, parse};
 use test_case::test_case;
 
 use crate::errors::{Stage, Stage::*, fails_at, fails_at_call, fails_on};
@@ -60,17 +60,54 @@ fn square_root_requires_explicit_rounding_for_oversized_integer_text() {
     check("sqrt('9.223372036854776e18')", expected);
 }
 
-#[test_case("min([x=>1])", Null; "only functions")]
-#[test_case("min([x=>1,2])", Int(2); "minimum after function")]
-#[test_case("max([x=>1,2])", Int(2); "maximum after function")]
-#[test_case("max(null,[null,x=>1],3)", Int(3); "null and function")]
-#[test_case("min(x=>1,[4,2])", Int(2); "scalar function")]
-fn extrema_skip_functions(source: &str, expected: Value) {
-    check(source, expected);
+#[test_case("min([x=>1])", "min"; "only a function in an array")]
+#[test_case("min([x=>1,2])", "min"; "minimum after a function")]
+#[test_case("max([2,x=>1])", "max"; "maximum before a function")]
+#[test_case("max(null,[null,x=>1],3)", "max"; "null does not mask a function")]
+#[test_case("min(x=>int('bad'),[4,2])", "min"; "direct lambda is not invoked")]
+#[test_case("'中'; max(x=>1)", "max"; "direct lambda with multibyte prefix")]
+fn extrema_reject_functions(source: &str, token: &str) {
+    fails_on(source, Eval, Type, token);
+}
+
+const EXTREMA_DATES: &str = "\
+    strptime('2024-03-01 01:00 +0800','%F %R %z') as @early; \
+    strptime('2024-02-29 18:00 +0000','%F %R %z') as @late; ";
+
+#[test_case("min(@late,@early)", "2024-02-29T17:00:00Z"; "minimum follows UTC across dates")]
+#[test_case("max(@early,@late)", "2024-02-29T18:00:00Z"; "maximum follows UTC across dates")]
+#[test_case("min([@late,null,@early],[])", "2024-02-29T17:00:00Z"; "array minimum skips null")]
+#[test_case("max([],[@early],null,[@late])", "2024-02-29T18:00:00Z"; "maximum across arrays")]
+#[test_case("[@late,@early].min()", "2024-02-29T17:00:00Z"; "array method")]
+#[test_case("[@late,@early] | max()", "2024-02-29T18:00:00Z"; "implicit pipe")]
+#[test_case("@early | min(@late,_)", "2024-02-29T17:00:00Z"; "explicit pipe")]
+#[test_case("max(null,@early)", "2024-02-29T17:00:00Z"; "single datetime")]
+fn datetime_extrema(source: &str, expected: &str) {
+    check(
+        &format!("{EXTREMA_DATES}{source}"),
+        DateTime(expected.parse().unwrap()),
+    );
+}
+
+#[test_case("min(@early,5)", "min"; "scalar datetime before number")]
+#[test_case("max(5,@early)", "max"; "scalar number before datetime")]
+#[test_case("min([@early],5)", "min"; "array datetime with scalar number")]
+#[test_case("max(@early,[5])", "max"; "scalar datetime with array number")]
+#[test_case("min([@early,5])", "min"; "mixed array")]
+#[test_case("min(NaN,@early)", "min"; "nan before datetime")]
+#[test_case("max(@early,[NaN])", "max"; "nan after datetime")]
+#[test_case("min(@early,'2')", "min"; "scalar numeric text with datetime")]
+#[test_case("max(true,@early)", "max"; "scalar boolean with datetime")]
+#[test_case("min([[@early]])", "min"; "nested arrays are invalid")]
+#[test_case("max(@early,x=>1)", "max"; "datetime with function")]
+#[test_case("sum([@early])", "sum"; "sum remains numeric")]
+#[test_case("mean([@early])", "mean"; "mean remains numeric")]
+fn datetime_aggregate_errors(source: &str, token: &str) {
+    fails_on(&format!("{EXTREMA_DATES}{source}"), Eval, Type, token);
 }
 
 #[test_case("min([true,2])", "min"; "boolean in list")]
-#[test_case("max([x=>1,'2'])", "max"; "text after function")]
+#[test_case("max([1,'2'])", "max"; "numeric text in list")]
 #[test_case("sum([x=>1,2])", "sum"; "sum rejects function")]
 #[test_case("mean([x=>1,2])", "mean"; "mean rejects function")]
 fn aggregate_element_errors(source: &str, token: &str) {
@@ -149,8 +186,13 @@ fn regex_results(source: &str, expected: Value) {
 )]
 #[test_case(
     "regex_extract('x','.',-0.5)",
-    Bounds, "regex_extract";
+    Domain, "regex_extract";
     "regex_extract negative fractional capture"
+)]
+#[test_case(
+    "regex_extract('z','(a)',0.5)",
+    Domain, "regex_extract";
+    "regex_extract checks capture even on no match"
 )]
 #[test_case(
     "regex_extract('x','.',1e30)",
@@ -169,6 +211,48 @@ fn regex_results(source: &str, expected: Value) {
 #[test_case("base64(null)", Type, "base64"; "base64 null")]
 fn codec_and_pattern_errors(source: &str, kind: Kind, token: &str) {
     fails_on(source, Eval, kind, token);
+}
+
+#[test_case(Float(1.0), Ok(Text("中".into())); "integral float")]
+#[test_case(Float(-0.0), Ok(Text("中😀".into())); "negative zero selects the full match")]
+#[test_case(Int(3), Ok(Null); "missing group")]
+#[test_case(Int(i64::MAX), Ok(Null); "largest representable group")]
+#[test_case(Float(9_223_372_036_854_774_784.0), Ok(Null); "float below i64 upper bound")]
+#[test_case(Float(0.5), Err(Domain); "positive fraction below one")]
+#[test_case(Float(-0.4), Err(Domain); "negative fraction near zero")]
+#[test_case(Float(1.7), Err(Domain); "fraction between two groups")]
+#[test_case(Float(2.9), Err(Domain); "fraction after the last group")]
+#[test_case(Float(-1.0), Err(Bounds); "negative integral float")]
+#[test_case(Float(f64::NAN), Err(Domain); "not a number")]
+#[test_case(Float(f64::INFINITY), Err(Domain); "positive infinity")]
+#[test_case(Float(f64::NEG_INFINITY), Err(Domain); "negative infinity")]
+#[test_case(Float(9_223_372_036_854_775_808.0), Err(Overflow); "first float above i64 maximum")]
+#[test_case(Text("1".into()), Err(Type); "numeric text")]
+#[test_case(Bool(true), Err(Type); "boolean")]
+#[test_case(Null, Err(Type); "null")]
+fn regex_capture_group_from_column(group: Value, expected: Result<Value, Kind>) {
+    for source in [
+        "'前'; regex_extract('中😀','(中)(😀)',@g)",
+        "'前'; '中😀'.regex_extract('(中)(😀)',@g)",
+        "'前'; '中😀' | regex_extract('(中)(😀)',@g)",
+    ] {
+        let start = source.find("regex_extract").unwrap();
+        let expected = expected.clone().map_err(|kind| Error {
+            kind,
+            span: start..start + "regex_extract".len(),
+        });
+        let program = parse(source).unwrap().bind(&["g"]).unwrap();
+        let inputs = std::slice::from_ref(&group);
+        for p in [&program, &program.optimized()] {
+            assert_eq!(p.eval(inputs), expected, "{source}");
+            assert_eq!(
+                p.eval_detailed(inputs)
+                    .map_err(|diagnostic| diagnostic.error),
+                expected,
+                "{source}"
+            );
+        }
+    }
 }
 
 #[test_case(r"'a\tb\nc\rd'", "a\tb\nc\rd"; "quoted controls")]

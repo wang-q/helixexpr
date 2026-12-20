@@ -103,7 +103,7 @@ $ hxe -r 001,x -E '[@1,type(@1),@0]'
 
 ```console
 $ hxe -r 9223372036854775808 -E 'print(1); false and @1'
-hxe: <inline>:1: Overflow at bytes 20..22
+hxe: <inline>:1: Overflow at bytes 20..22 (Integer in input column 1 is outside the signed 64-bit range)
 ```
 
 ### 指定文本列

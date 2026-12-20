@@ -73,7 +73,7 @@ $ hxe -E '2 as @x; fmt("%(@x) %()",3 as @x)'
 $ hxe -E '1 as @x; "%(@x)" | fmt()'
 1
 $ hxe -E '1 as @x; "%(@x)" | fmt(_)'
-hxe: Syntax at bytes 19..22
+hxe: Syntax at bytes 19..22 (Column and variable references require a literal fmt template at template byte 0)
 $ hxe -E '1 as @x; 2 | fmt("%(@x) %()",_)'
 1 2
 ```
@@ -86,6 +86,15 @@ $ hxe -E '1 as @x; 2 | fmt("%(@x) %()",_)'
 
 `fmt` 的模板必须是文本。从左到右识别[占位符](#占位符) `%%`、
 `%(字段)`、`%[字段]`、`%{字段}`，均以第一个对应的结束符为界。不能识别的百分号或缺少结束符报 `Syntax`。
+
+报错中的 `bytes 0..3` 指脚本里的 `fmt`，`template byte` 指求值后的模板中出错的百分号，两个位置都从零按 UTF-8 字节计数。
+
+```console
+$ hxe -E 'fmt("%(",1)'
+hxe: Syntax at bytes 0..3 (Missing ')' to close the fmt placeholder at template byte 0)
+$ hxe -E 'fmt("中%z",1)'
+hxe: Syntax at bytes 0..3 (Expected '(', '[', '{', or '%' after '%' at template byte 3)
+```
 
 下列产生式沿用[词法](../spec/syntax.md#源码与分词)中的 `Digits` 和 `NamedRef`。模板内不跳过空白。
 

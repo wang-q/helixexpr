@@ -7,17 +7,12 @@ use test_case::test_case;
 #[test_case("\"hello\"", "hello" ; "literal_string")]
 #[test_case("true", "true" ; "literal_true")]
 #[test_case("false", "false" ; "literal_false")]
-#[test_case("null", "null" ; "literal_null")]
+#[test_case("null", "" ; "literal_null")]
+#[test_case("\"null\"", "null" ; "literal_string_null")]
 #[test_case("[]", "[]" ; "literal_empty_list")]
 fn test_literals(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
-    assert!(
-        stdout.contains(expected),
-        "Expected '{}' for {}, got: {}",
-        expected,
-        expr,
-        stdout
-    );
+    assert_eq!(stdout, format!("{expected}\n"), "{expr}");
 }
 
 #[test_case("[1, 2, 3]", "1" ; "literal_list")]

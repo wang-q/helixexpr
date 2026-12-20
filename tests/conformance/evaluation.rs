@@ -6,6 +6,10 @@ use test_case::test_case;
 #[test_case("emit(0) and emit(1)", Bool(false), vec![0]; "short circuit and")]
 #[test_case("emit(1) or emit(0)", Bool(true), vec![1]; "short circuit or")]
 #[test_case("default(emit(1),emit(2))", Int(1), vec![1,2]; "eager default")]
+#[test_case("take(null,emit(2))", Null, vec![2]; "missing text still evaluates the cut point")]
+#[test_case("null as @xs; nth(@xs,emit(2))", Null, vec![2]; "missing bound array still evaluates the index")]
+#[test_case("if(is_null(null),null,nth(null,emit(2)+int('bad')))", Null, vec![]; "guard skips indexing and its arguments")]
+#[test_case("not is_null(null) and contains(null,emit(1))", Bool(false), vec![]; "guard skips text search and its arguments")]
 #[test_case("if(emit(1),emit(2),emit(3))", Int(2), vec![1,2]; "lazy if")]
 #[test_case("[['z',emit(1)],['a',emit(2)]]:a", Int(2), vec![1,2]; "source field order")]
 #[test_case("[['x',emit(1)],['x',emit(2)]]:x", Int(1), vec![1,2]; "duplicate values are evaluated")]
@@ -68,6 +72,61 @@ fn check_events(source: &str, expected: Result<Value, Error>, order: &[i64]) {
             assert_eq!(events, order, "{source} detailed={detailed}");
         }
     }
+}
+
+#[test_case("contains(last([emit(1),null]),emit(2))", 0..8; "missing text still evaluates both arguments")]
+#[test_case("contains(last([emit(1),'null']),last([emit(2),null]))", 0..8; "missing pattern still evaluates both arguments")]
+#[test_case("'中'; contains(last([emit(1),null]),emit(2)+int('bad'))", 45..48; "error in the second argument comes first")]
+fn contains_checks_types_after_argument_evaluation(
+    source: &str,
+    span: std::ops::Range<usize>,
+) {
+    check_events(
+        source,
+        Err(Error {
+            kind: Kind::Type,
+            span,
+        }),
+        &[1, 2],
+    );
+}
+
+#[test_case("join(last([emit(1),null]),emit(2))", "join", &[1,2]; "missing array still evaluates the separator")]
+#[test_case("replace_nth(last([emit(1),null]),last([emit(2),'bad']),emit(3))", "replace_nth", &[1,2,3]; "evaluate the replacement before rejecting the index")]
+#[test_case("'中'; slice(null,last([emit(1),'bad']),emit(2)+int('bad'))", "int", &[1,2]; "end expression fails before validating the start value")]
+#[test_case("'中'; null as @xs; nth(@xs,emit(1)+int('bad'))", "int", &[1]; "error in the index expression for a missing bound array")]
+fn array_parameters_are_validated_after_argument_evaluation(
+    source: &str,
+    token: &str,
+    order: &[i64],
+) {
+    let start = source.find(token).unwrap();
+    check_events(
+        source,
+        Err(Error {
+            kind: Kind::Type,
+            span: start..start + token.len(),
+        }),
+        order,
+    );
+}
+
+#[test_case("min(emit(1),x=>emit(2),emit(3))", "min", &[1,3]; "reject function after evaluating arguments")]
+#[test_case("max(x=>emit(1),emit(2)+int('bad'),emit(3))", "int", &[2]; "first argument error precedes extrema type check")]
+fn extrema_check_types_after_argument_evaluation(
+    source: &str,
+    token: &str,
+    order: &[i64],
+) {
+    let start = source.find(token).unwrap();
+    check_events(
+        source,
+        Err(Error {
+            kind: Kind::Type,
+            span: start..start + token.len(),
+        }),
+        order,
+    );
 }
 
 #[test_case("map")]
@@ -205,7 +264,7 @@ fn folded_calls_obey_runtime_depth(outer: usize, expected: Result<Value, Error>)
     let source = format!(
         "first([()=>{}1]) as @f; {}@f()",
         "1+".repeat(48),
-        "-".repeat(outer)
+        "- ".repeat(outer)
     );
     let p = parse(&source).unwrap().bind(&[]).unwrap();
     for program in [&p, &p.optimized()] {

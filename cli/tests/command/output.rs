@@ -42,10 +42,51 @@ fn only_numeric_result_fields_use_the_round_trip_format() {
     );
 }
 
+#[test]
+fn missing_field_stays_missing_through_a_tsv_pipeline() {
+    let data = b"id\tname\nA\t\nB\tnull\n";
+    let written = piped(&["-HE", "[@id,@name]"], data);
+    assert!(
+        written.status.success() && written.stderr.is_empty(),
+        "{written:?}"
+    );
+    assert_eq!(written.stdout, data);
+
+    let checked = piped(&["-HE", "is_null(@name) as @missing"], &written.stdout);
+    assert!(
+        checked.status.success() && checked.stderr.is_empty(),
+        "{checked:?}"
+    );
+    assert_eq!(checked.stdout, b"missing\ntrue\nfalse\n");
+
+    let filtered = piped(
+        &["-HfE", "not is_null(@name) and contains(@name,'ul')"],
+        &written.stdout,
+    );
+    assert!(
+        filtered.status.success() && filtered.stderr.is_empty(),
+        "{filtered:?}"
+    );
+    assert_eq!(filtered.stdout, b"id\tname\nB\tnull\n");
+}
+
+#[test]
+fn standalone_null_writes_one_empty_record() {
+    let out = run(&["-E", "null"]);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"\n");
+
+    let next = piped(&["-E", "[@__index,is_null(@1)]"], &out.stdout);
+    assert!(next.status.success() && next.stderr.is_empty(), "{next:?}");
+    assert_eq!(next.stdout, b"1\ttrue\n");
+}
+
 #[test_case::test_case("''", b"a\t\n"; "empty text")]
 #[test_case::test_case("['']", b"a\t\n"; "one empty field")]
 #[test_case::test_case("['','']", b"a\t\t\n"; "two empty fields")]
-#[test_case::test_case("null", b"a\tnull\n"; "null")]
+#[test_case::test_case("null", b"a\t\n"; "null")]
+#[test_case::test_case("[null,'x',null]", b"a\t\tx\t\n"; "leading and trailing null results")]
+#[test_case::test_case("[[null],'null']", b"a\t[null]\tnull\n"; "nested null and literal text")]
 #[test_case::test_case("[]", b"a\t[]\n"; "empty array")]
 fn extend_preserves_result_fields(source: &str, expected: &[u8]) {
     for out in [
@@ -64,6 +105,42 @@ fn extend_keeps_the_column_when_formatting_an_empty_input_field() {
     assert_eq!(out.stdout, b"id\tx\ty\nA\t\t\nB\tQ\tQ\n");
 }
 
+#[test_case::test_case(false; "stdout")]
+#[test_case::test_case(true; "file")]
+fn mutate_writes_an_empty_field_for_null(to_file: bool) {
+    let data = b"id\tx\ty\nA\t9\t1\nB\tnull\t2\n";
+    let mut args = vec!["-HuE", "if(@id == 'A',null,@x) as @x"];
+    let path =
+        std::env::temp_dir().join(format!("hxe-null-mutate-{}", std::process::id()));
+    if to_file {
+        args.extend(["-o", path.to_str().unwrap()]);
+    }
+    let out = piped(&args, data);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    let result = if to_file {
+        assert!(out.stdout.is_empty(), "{out:?}");
+        let result = std::fs::read(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        result
+    } else {
+        out.stdout
+    };
+    assert_eq!(result, b"id\tx\ty\nA\t\t1\nB\tnull\t2\n");
+}
+
+#[test]
+fn skip_null_keeps_blank_records_from_non_null_results() {
+    let out = piped(
+        &[
+            "-sE",
+            "[null,[null],'','null',false] as @values; @values.nth(@__index-1)",
+        ],
+        b"a\nb\nc\nd\ne\n",
+    );
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"\n\nnull\nfalse\n");
+}
+
 #[test_case::test_case("null", "29..32"; "null input")]
 #[test_case::test_case("1", "26..29"; "invalid input")]
 fn failed_callback_argument_preserves_the_initial_value_output(input: &str, span: &str) {
@@ -73,7 +150,7 @@ fn failed_callback_argument_preserves_the_initial_value_output(input: &str, span
     assert_eq!(out.stdout, "中😀\n".as_bytes());
     assert_eq!(
         out.stderr,
-        format!("hxe: Type at bytes {span}\n").as_bytes()
+        format!("hxe: Type at bytes {span} (Cannot convert the text argument to an integer)\n").as_bytes()
     );
 }
 
@@ -149,7 +226,7 @@ fn printing_a_function_before_a_row_error(data: &[u8], row: usize, expected: &[u
     assert_eq!(out.stdout, b"<lambda>\n".repeat(row));
     assert_eq!(
         out.stderr,
-        format!("hxe: stdin:{row}: Type at bytes 21..24\n").as_bytes()
+        format!("hxe: stdin:{row}: Type at bytes 21..24 (Cannot convert the text argument to an integer)\n").as_bytes()
     );
     assert_eq!(std::fs::read(&path).unwrap(), expected);
     std::fs::remove_file(path).unwrap();
@@ -166,7 +243,7 @@ fn printing_a_function_before_a_row_error(data: &[u8], row: usize, expected: &[u
 #[test_case::test_case("[['x',@1],['x',@2]]","[\"x\",1]\t[\"x\",2]\n"; "one column per pair")]
 #[test_case::test_case("str([['x',@1],['x',@2]])","[[\"x\",1],[\"x\",2]]\n"; "one column for a formatted row")]
 #[test_case::test_case("[['x',@1],['x',@2]] as @r; [@r:x,lookup(@r,'x'),assoc(@r,'x')]","1\t1\t[\"x\",1]\n"; "first duplicate key")]
-#[test_case::test_case("[['x',null]] as @r; [assoc(@r,'x'),assoc(@r,'y')]","[\"x\",null]\tnull\n"; "absent versus explicit null")]
+#[test_case::test_case("[['x',null]] as @r; [assoc(@r,'x'),assoc(@r,'y')]","[\"x\",null]\t\n"; "absent versus explicit null")]
 #[test_case::test_case("print([x=>1])","[<lambda>]\n<lambda>\n"; "print then expand returned list")]
 fn text_output(expr: &str, want: &str) {
     for out in [

@@ -179,7 +179,24 @@ fn test_concat_multiple() {
             vec![Expr::string("a"), Expr::string("b"), Expr::string("c")]
         )
     );
-    assert_eq!(parse("1++2").unwrap().format(), "1 + +2");
+}
+
+#[test]
+fn displayed_arithmetic_keeps_signs_separate() {
+    for (source, expected) in [
+        ("1+ +2", "1 + +2"),
+        ("+ +2", "+ +2"),
+        ("1+ + +2", "1 + + +2"),
+        ("1- -2", "1 - -2"),
+        ("- -2", "- -2"),
+        ("1- - -2", "1 - - -2"),
+        ("- -9223372036854775808", "- -9223372036854775808"),
+    ] {
+        let expr = parse(source).unwrap();
+        let displayed = expr.format();
+        assert_eq!(displayed, expected);
+        assert_eq!(parse(&displayed).unwrap(), expr);
+    }
 }
 
 #[test]

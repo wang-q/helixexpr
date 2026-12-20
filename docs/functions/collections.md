@@ -51,8 +51,8 @@ S000/S001/S002/S003
 `first([null,2])` 取到的第一项本来就是空值。需要区分它和空数组时，先[检查元素个数](#数组与空值)。
 
 ```console
-$ hxe -E '[first([]),last([1,2]),first([null,2]),last(null)]'
-null	2	null	null
+$ hxe -E 'str([first([]),last([1,2]),first([null,2]),last(null)])'
+[null,2,null,null]
 ```
 
 ### item、nth 和 replace_nth
@@ -66,12 +66,12 @@ null	2	null	null
 | `nth` | 返回该项 | `null` |
 | `replace_nth` | 返回替换该项后的新数组 | `Bounds` |
 
-首参为 `null` 时，`item` 报 `Type`，`nth` 和 `replace_nth` [返回空值，不检查下标](#数组与空值)。
+首参为 `null` 时，`item` 报 `Type`。`nth` 和 `replace_nth` [检查下标后返回 `null`](#数组与空值)。没有数组时不检查越界。
 第一条命令中，`nth` 在两个元素的数组中查找下标 2，已经越界。第二条命令的 `-1.9` 向零截断为 −1，指向最后一项。
 
 ```console
-$ hxe -E '[item([1,2],-1),nth([1,2],2),replace_nth([1,2],0,3)]'
-2	null	[3,2]
+$ hxe -E 'str([item([1,2],-1),nth([1,2],2),replace_nth([1,2],0,3)])'
+[2,null,[3,2]]
 $ hxe -E '[item([10,20,30],-1.9),nth([10,20,30],1.9),replace_nth([1,2,3],-1,8)]'
 30	20	[1,2,8]
 ```
@@ -101,8 +101,9 @@ $ hxe -E '[zip(["x","x","y"],[1,2]),zip([1,2],null),zip([1,2],[3])]'
 
 ### grouped
 
-`grouped` 用第二个参数指定每组的长度，从头开始分组，不足一组的尾部单独保留。首参为 `null` 时[直接返回空值](#数组与空值)。
-组长按[数量规则](sequences.md#位置与数量)向零截断，截断后小于 1 报 `Domain`。按相同文本键分组用 [`group_by`](higher-order.md#group_by)。
+`grouped` 用第二个参数指定每组的长度，从头开始分组，不足一组的尾部单独保留。
+组长按[数量规则](sequences.md#位置与数量)向零截断，截断后小于 1 报 `Domain`。首参为 `null` 时[检查组长后返回 `null`](#数组与空值)。
+按相同文本键分组用 [`group_by`](higher-order.md#group_by)。
 
 ```console
 $ hxe -E '[grouped([1,2,3,4,5],2),grouped([1,2,3],2),grouped([1,2,3],2.9)]'
@@ -140,15 +141,16 @@ $ hxe -E 'map([null,[],[null]],xs=>[is_null(@xs),len(@xs),first(@xs),reverse(@xs
 数组中的空值是否参与计算，见[数值统计](numbers.md#数值与缺省值)和[高阶函数的回调](higher-order.md#实参和回调何时执行)。
 
 `nth`、`replace_nth`、`grouped`、[`slice`](sequences.md#slice) 和 [`join`](sequences.md#join) 都先[求出全部实参](../spec/evaluation.md#一次求值)。
-首参为 `null` 时，函数返回 `null`，跳过对下标、组长或分隔符的检查。传入空数组时仍会检查。
+首参为 `null` 时，仍检查下标、组长或分隔符。参数符合要求就返回 `null`，越界等依赖数组内容的检查只对实际数组进行。
 
 ```console
+$ hxe -E 'str([nth(null,2),replace_nth(null,999,42)])'
+[null,null]
 $ hxe -E 'nth(null,NaN)'
-null
-$ hxe -E 'nth([],NaN)'
 hxe: Domain at bytes 0..3
 $ hxe -E 'nth(null,int("bad"))'
-hxe: Type at bytes 9..12
+hxe: Type at bytes 9..12 (Cannot convert the text argument to an integer)
 ```
 
 第二条在 `nth` 处失败，因为 NaN 不能作下标。第三条在 `int` 处就失败了，此时还没有进入 `nth`。
+需要跳过整个调用时，写 `if(is_null(@xs),null,nth(@xs,@i))`。

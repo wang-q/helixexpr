@@ -214,8 +214,8 @@ $ hxe -E '[["price",100],["qty",2]] as @row; ["qty","price"] | map(k=>lookup(@ro
 结果是 `["001",null,["x",null],null]`。只在缺键时填入 `"missing"`，就检查 `assoc` 的结果。
 
 ```console
-$ hxe -E 'map([[["x",null]],[]],r=>if(is_null(assoc(@r,"x")),"missing",@r:x))'
-null	missing
+$ hxe -E 'map([[["x",null]],[]],r=>if(is_null(assoc(@r,"x")),"missing",@r:x)) | str()'
+[null,"missing"]
 ```
 
 用 `zip` 把列名和值配成对，重名项仍在原位置。`item(@r,1)` 可以取出第二对。要保留所有重名项，见[按键筛选整个数组](../examples/grouping.md#取出所有同名项)。
@@ -223,8 +223,8 @@ null	missing
 ```console
 $ hxe -E 'zip(["x","x","y"],[1,2,null]) as @r; "x" as @key; [@r:x,lookup(@r,@key),item(@r,1)]'
 1	1	["x",2]
-$ hxe -E '[["y",null]] as @r; [@r:y,@r:z,assoc(@r,"y"),assoc(@r,"z")]'
-null	null	["y",null]	null
+$ hxe -E '[["y",null]] as @r; str([@r:y,@r:z,assoc(@r,"y"),assoc(@r,"z")])'
+[null,null,["y",null],null]
 ```
 
 ### 读取可缺省的嵌套字段
@@ -233,8 +233,8 @@ null	null	["y",null]	null
 先在条件中给地址[取名](evaluation.md#引入绑定)，只在有地址时查找城市。
 
 ```console
-$ hxe -E 'map([[["address",[["city","Paris"]]]],[]],r=>if(is_null(@r:address as @addr),null,@addr:city))'
-Paris	null
+$ hxe -E 'map([[["address",[["city","Paris"]]]],[]],r=>if(is_null(@r:address as @addr),null,@addr:city)) | str()'
+["Paris",null]
 ```
 
 这里的 `@addr` 在两个分支中都可见。要区分缺键与空地址，沿用上面的 `assoc` 写法。

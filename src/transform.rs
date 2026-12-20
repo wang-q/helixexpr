@@ -89,7 +89,7 @@ pub(super) fn pattern(
             let i = match group {
                 [] => 0,
                 [v] => {
-                    let i = super::value::position(v)?;
+                    let i = super::value::exact_index(v)?;
                     if i < 0 {
                         return Err(Kind::Bounds);
                     }

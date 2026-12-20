@@ -26,7 +26,7 @@ fn test_unary_not() {
 
 #[test]
 fn test_unary_double_neg() {
-    let expr = parse("--5").unwrap();
+    let expr = parse("- -5").unwrap();
     match expr {
         Expr::Unary {
             op: outer_op,

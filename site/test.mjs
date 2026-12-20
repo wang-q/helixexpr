@@ -29,6 +29,8 @@ assert.deepEqual(colors('@"x//y" + 1.2e-3 + @价格2'),
 assert.deepEqual(colors("q(中\\\\) // end"), [["text", "q(中\\\\)"], ["comment", "// end"]]);
 assert.deepEqual(evaluate(wasm, raw + " | len()"), {type:"Int", value:"7"});
 assert.deepEqual(evaluate(wasm, "q(😀(文))"), {error:"Syntax", start:4, end:5});
+assert.deepEqual(evaluate(wasm, "1++2"), {error:"Syntax", start:1, end:3});
+assert.deepEqual(evaluate(wasm, "'😀'--2"), {error:"Syntax", start:4, end:6});
 assert.deepEqual(evaluate(wasm, "-9223372036854775808**0"), {error:"Overflow", start:1, end:20});
 assert.deepEqual(evaluate(wasm, "(-9223372036854775808)**0"), {type:"Int", value:"1"});
 assert.deepEqual(evaluate(wasm, "1 as @f; print(1) | @f()"), {
@@ -75,7 +77,13 @@ assert.deepEqual(evaluate(wasm, 'print(eprint(x=>int("bad")))'), {
 });
 assert.equal(evaluate(wasm, 'str([[["f",x=>1]]])').value, JSON.stringify('[[["f",<lambda>]]]'));
 assert.equal(evaluate(wasm, 'fmt("%()",x=>1)').error, "Type");
-assert.equal(evaluate(wasm, 'min([x=>1,2])').value, "2");
+assert.deepEqual(evaluate(wasm, 'min([x=>1,2])'), {error:"Type", start:0, end:3});
+const earlyDate = 'strptime("2024-03-01 01:00 +0800","%F %R %z")';
+const lateDate = 'strptime("2024-02-29 18:00 +0000","%F %R %z")';
+assert.deepEqual(evaluate(wasm, `min([${lateDate},null,${earlyDate}])`), {
+  type:"DateTime", value:JSON.stringify("2024-02-29T17:00:00+00:00")
+});
+assert.deepEqual(evaluate(wasm, `max(${lateDate},NaN)`), {error:"Type", start:0, end:3});
 assert.equal(evaluate(wasm, "env(1)").error, "Type");
 assert.deepEqual(evaluate(wasm, "9007199254740993"), {type:"Int", value:"9007199254740993"});
 assert.deepEqual(evaluate(wasm, "3 as @半径;\n@半径 % false"), {error:"Type", start:14, end:15});
@@ -84,6 +92,11 @@ assert.equal(evaluate(wasm, "[1/0,-1/0,sqrt(-1)]").value,"[Inf, -Inf, NaN]");
 assert.equal(evaluate(wasm, "[item([1,2],-1),nth([1,2],0.9),slice([1,2],-2,-1),replace_nth([1,2],-1,3)]").value, "[2, 1, [1], [1, 3]]");
 assert.equal(evaluate(wasm, "substr('a中😀b',-3.9,-1.9)").value, '"中😀"');
 assert.equal(evaluate(wasm, "substr('abc',-1)").value, '"c"');
+assert.deepEqual(evaluate(wasm, "[take(null,2),take(null,-1),drop(null,2),contains([null],null),contains('null','ul')]"), {
+  type:"List", value:"[null, null, null, true, true]"
+});
+assert.deepEqual(evaluate(wasm, "contains(null,'ul')"), {error:"Type", start:0, end:8});
+assert.deepEqual(evaluate(wasm, "'中'; contains('null',null)"), {error:"Type", start:5, end:13});
 assert.equal(evaluate(wasm, "[is_finite(0),is_inf(-Inf),is_nan(0/0)]").value, "[true, true, true]");
 assert.deepEqual(evaluate(wasm, '"中文" + 1'), {error:"Type", start:5, end:6});
 assert.deepEqual(evaluate(wasm, "is_empty(x=>@x)"), {error:"Type", start:0, end:8});
@@ -377,7 +390,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 207);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 208);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 for (const example of catalog) {
   const result = evaluate(wasm, example.source);

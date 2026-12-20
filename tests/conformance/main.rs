@@ -129,6 +129,7 @@ fn check(index: usize) {
                 ("bool", Value::Bool(b)) => expected.parse::<bool>() == Ok(*b),
                 ("int", Value::Int(i)) => expected.parse::<i64>() == Ok(*i),
                 ("string", Value::Text(s)) => expected == format!("{s:?}"),
+                ("datetime", Value::DateTime(t)) => expected.parse().ok() == Some(*t),
                 ("float", Value::Float(f)) if expected == "NaN" => f.is_nan(),
                 ("float", Value::Float(f)) => {
                     expected.parse::<f64>().map(f64::to_bits) == Ok(f.to_bits())

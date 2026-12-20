@@ -182,6 +182,12 @@ fn main() {
 
 发生 `Kind::Limit` 时，可查 `limit_reason`。求值器能区分深度（`Depth`）、工作量（`Work`）、会话保留量（`Retained`）、正则编译大小（`RegexSize`）和浮点格式精度（`Precision`）。宿主函数只返回 `Kind::Limit` 时原因是 `None`。具体限额见[资源限制](../spec/diagnostics.md#资源限制)。
 
+### 取得失败原因
+
+`Session::eval_once_with_reason` 和 `Session::eval_fields_with_reason` 返回 `EvaluationError`。其中 `error` 保留普通入口的类别和源码范围，`reason` 可按 `EvaluationReason` 区分模板、数值转换、字段准备和资源限制。没有已知原因时为 `None`。这两个入口不收集调用路径或实参内容。字段入口像 `eval_fields_with_parser` 一样接收字段解析回调，列号按当前输入的物理顺序从 1 开始。
+
+模板错误可以附上 `template_offset`，表示求值后的模板中该占位符的百分号位置，从零按 UTF-8 字节计数。这个偏移可用于定位模板值。脚本源码仍由 `error.span` 定位。
+
 ## 注册标准环境
 
 普通 `parse` 在检查源码里的环境函数调用时会报 `UnknownName`。需要[标准环境函数](../functions/README.md#标准环境)时，用 `parse_with_registry(source, standard::arity)` 注册名字和参数数量，用 `eval_with` 传入 `standard::Environment` 的 `call`。原生环境可以读取进程变量，只应向可信表达式开放。宿主也可以只注册部分函数，或在求值回调中替换时钟和输出。

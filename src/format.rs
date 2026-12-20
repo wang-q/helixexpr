@@ -1,4 +1,6 @@
-use super::{EvalState, Kind, LimitReason, Value, Value::*};
+use super::{
+    EvalState, EvaluationReason, FormatError, Kind, LimitReason, Value, Value::*,
+};
 use std::iter::Peekable;
 use std::str::Chars;
 
@@ -19,8 +21,19 @@ fn digits(
 pub(super) fn field(
     v: &Value,
     spec: &str,
+    offset: usize,
     budget: &mut EvalState,
 ) -> Result<String, Kind> {
+    let fail = |budget: &mut EvalState, kind, problem| {
+        budget.failure(
+            kind,
+            EvaluationReason::Format {
+                problem,
+                template_offset: Some(offset),
+            },
+        )
+    };
+    let unsupported = FormatError::UnsupportedSpecifier(v.type_name());
     let mut chars = spec.chars().peekable();
     let mut fill = ' ';
     if matches!(chars.clone().nth(1), Some('<' | '>' | '^')) {
@@ -33,7 +46,7 @@ pub(super) fn field(
     let width = digits(&mut chars, budget)?;
     let precision = if chars.next_if_eq(&'.').is_some() {
         if !chars.peek().is_some_and(char::is_ascii_digit) {
-            return Err(Kind::Syntax);
+            return Err(fail(budget, Kind::Syntax, FormatError::MissingPrecision));
         }
         Some(digits(&mut chars, budget)?)
     } else {
@@ -41,7 +54,7 @@ pub(super) fn field(
     };
     let ty = chars.next();
     if chars.next().is_some() {
-        return Err(Kind::Syntax);
+        return Err(fail(budget, Kind::Syntax, FormatError::TrailingSpecifier));
     }
     let mut out = match v {
         Int(n) => {
@@ -53,7 +66,7 @@ pub(super) fn field(
                 Some('e') => ("", format!("{n:e}")),
                 Some('E') => ("", format!("{n:E}")),
                 None | Some('d' | 'i' | '?') => ("", n.to_string()),
-                _ => return Err(Kind::Syntax),
+                _ => return Err(fail(budget, Kind::Syntax, unsupported)),
             };
             if alt {
                 val.insert_str(0, prefix)
@@ -78,7 +91,7 @@ pub(super) fn field(
                 Some('E') => format!("{f:.p$E}"),
                 Some('?') => format!("{f:?}"),
                 None | Some('f' | 'g' | 'G') => format!("{f:.p$}"),
-                _ => return Err(Kind::Syntax),
+                _ => return Err(fail(budget, Kind::Syntax, unsupported)),
             };
             if !f.is_finite() {
                 val = v.to_string();
@@ -93,7 +106,13 @@ pub(super) fn field(
         }
         Bool(b) if ty.is_none() => b.to_string(),
         Null if ty.is_none() => String::new(),
-        _ => return Err(Kind::Type),
+        _ => {
+            let problem = match v {
+                Text(_) | Bool(_) | Null => unsupported,
+                _ => FormatError::ArgumentType(v.type_name()),
+            };
+            return Err(fail(budget, Kind::Type, problem));
+        }
     };
     let pad = width.saturating_sub(out.chars().count());
     if out.len() + pad * fill.len_utf8() > budget.remaining {

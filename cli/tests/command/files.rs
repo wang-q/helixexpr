@@ -82,7 +82,7 @@ fn symlink_output_lifecycle() {
     let failed = write(b"bad\n");
     assert_eq!(failed.status.code(), Some(1));
     assert!(failed.stdout.is_empty());
-    assert_eq!(failed.stderr, b"hxe: stdin:1: Type at bytes 0..3\n");
+    assert_eq!(failed.stderr, b"hxe: stdin:1: Type at bytes 0..3 (Cannot convert the text argument to an integer)\n");
     assert!(!target.exists());
 
     let created = write(b"12345\n");
@@ -95,7 +95,7 @@ fn symlink_output_lifecycle() {
     let partial = write(b"6\nbad\n");
     assert_eq!(partial.status.code(), Some(1));
     assert!(partial.stdout.is_empty());
-    assert_eq!(partial.stderr, b"hxe: stdin:2: Type at bytes 0..3\n");
+    assert_eq!(partial.stderr, b"hxe: stdin:2: Type at bytes 0..3 (Cannot convert the text argument to an integer)\n");
     assert_eq!(fs::read(&target).unwrap(), b"6\n");
 
     fs::remove_file(&target).unwrap();

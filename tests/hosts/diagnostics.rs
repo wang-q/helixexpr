@@ -1,9 +1,131 @@
 use helixexpr::{
-    CallFrame, Callback, DetailedError, Error, Kind, LimitReason, Session, Value,
-    Value::*, parse, parse_with_functions,
+    CallFrame, Callback, DetailedError, Error, EvaluationReason, FormatError, Kind,
+    LimitReason, NumericError, NumericTarget, Session, Value, Value::*, parse,
+    parse_with_functions,
 };
 use std::ops::Range;
 use test_case::test_case;
+
+#[test_case(
+    "'前'; fmt('中%[',1)", Kind::Syntax, 7..10,
+    EvaluationReason::Format { problem: FormatError::MissingClose(']'), template_offset: Some(3) };
+    "Unicode format placeholder"
+)]
+#[test_case(
+    "fmt('%(',int('private'))", Kind::Type, 9..12,
+    EvaluationReason::NumericConversion { target: NumericTarget::Integer, problem: NumericError::InvalidText };
+    "conversion precedes invalid format"
+)]
+#[test_case(
+    "range(1000001)", Kind::Limit, 0..5, EvaluationReason::Limit(LimitReason::Work);
+    "work limit"
+)]
+#[test_case(
+    "(f=>@f(@f)) as @loop; @loop(@loop)", Kind::Limit, 4..6,
+    EvaluationReason::Limit(LimitReason::Depth);
+    "recursion depth"
+)]
+fn evaluation_reasons_preserve_the_first_error(
+    source: &str,
+    kind: Kind,
+    span: Range<usize>,
+    reason: EvaluationReason,
+) {
+    let expression = parse(source).unwrap();
+    let expected = Error { kind, span };
+    let once = Session::eval_once_with_reason(&expression, &mut |_, _| unreachable!())
+        .unwrap_err();
+    assert_eq!(once.error, expected);
+    assert_eq!(once.reason, Some(reason));
+    for optimize in [false, true] {
+        let session = Session::new(&expression, &[], &[]).unwrap();
+        let mut session = if optimize {
+            session.optimized()
+        } else {
+            session
+        };
+        assert_eq!(
+            session.eval_fields(&[], 1, "rows"),
+            Err(Error {
+                kind,
+                span: expected.span.clone(),
+            })
+        );
+        let report = session
+            .eval_fields_with_reason(
+                &[],
+                1,
+                "rows",
+                |_, _| unreachable!(),
+                &mut |_, _| unreachable!(),
+            )
+            .unwrap_err();
+        assert_eq!(report.error, expected);
+        assert_eq!(report.reason, Some(reason));
+    }
+}
+
+#[test_case("@0", 0..2, EvaluationReason::FieldEncoding { column: 2 }; "invalid bytes in whole row")]
+#[test_case("@2", 0..2, EvaluationReason::FieldEncoding { column: 2 }; "invalid bytes in referenced column")]
+#[test_case("@1", 0..2, EvaluationReason::FieldConversion { column: 1 }; "custom parser rejection")]
+fn field_errors_identify_the_column_without_saving_its_bytes(
+    source: &str,
+    span: Range<usize>,
+    reason: EvaluationReason,
+) {
+    let expr = parse(source).unwrap();
+    let mut session = Session::new_with_width(&expr, &[], 2, &[]).unwrap();
+    let mut parsed = Vec::new();
+    let report = session
+        .eval_fields_with_reason(
+            &[b"private-data", b"\xff"],
+            1,
+            "rows",
+            |column, _| {
+                parsed.push(column);
+                Err(Kind::Type)
+            },
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap_err();
+    assert_eq!(
+        report.error,
+        Error {
+            kind: Kind::Type,
+            span
+        }
+    );
+    assert_eq!(report.reason, Some(reason));
+    assert_eq!(
+        parsed.len(),
+        usize::from(matches!(reason, EvaluationReason::FieldConversion { .. }))
+    );
+    assert!(!format!("{report:?}").contains("private-data"));
+}
+
+#[test]
+fn a_limit_from_the_host_has_no_inferred_reason() {
+    let expr = parse_with_functions("emit(1); emit(2)", &[("emit", 1)]).unwrap();
+    let mut calls = Vec::new();
+    let report = Session::eval_once_with_reason(&expr, &mut |_, args| {
+        calls.extend_from_slice(args);
+        if args == [Int(2)] {
+            Err(Kind::Limit)
+        } else {
+            Ok(Null)
+        }
+    })
+    .unwrap_err();
+    assert_eq!(
+        report.error,
+        Error {
+            kind: Kind::Limit,
+            span: 9..13
+        }
+    );
+    assert_eq!(report.reason, None);
+    assert_eq!(calls, [Int(1), Int(2)]);
+}
 
 fn frame(
     source: &str,
@@ -332,11 +454,32 @@ fn a_failed_commit_keeps_state_and_does_not_repeat_callbacks() {
         assert_eq!(detail.source_id.as_deref(), Some("row"));
         assert_eq!(detail.limit_reason, Some(LimitReason::Retained));
         assert_eq!(session.get("__b"), Some(&Null));
+        let report = session
+            .eval_fields_with_reason(
+                &[b"abc"],
+                1,
+                "a",
+                |_, text| Value::parse_field(text),
+                &mut emit,
+            )
+            .unwrap_err();
+        assert_eq!(report.error, detail.error);
         assert_eq!(
-            session.eval_detailed_with("", &[Int(3)], 1, "a", &mut emit),
+            report.reason,
+            Some(EvaluationReason::Limit(LimitReason::Retained))
+        );
+        assert_eq!(session.get("__b"), Some(&Null));
+        assert_eq!(
+            session.eval_fields_with_reason(
+                &[b"3"],
+                2,
+                "a",
+                |_, text| Value::parse_field(text),
+                &mut emit
+            ),
             Ok(Int(0))
         );
-        assert_eq!(calls, 2);
+        assert_eq!(calls, 3);
         assert_eq!(session.get("__b"), Some(&Int(3)));
     }
 }

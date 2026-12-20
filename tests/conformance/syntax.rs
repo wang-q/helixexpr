@@ -129,8 +129,8 @@ fn spaced_q_can_still_be_called(source: &str) {
 
 #[test_case("1==not 0<1", "1==(not (0<1))"; "comparison in right operand")]
 #[test_case("2**-2**2", "2**(-(2**2))"; "signed exponent")]
-#[test_case("1--2", "1-(-2)"; "two minuses")]
-#[test_case("1++2", "1+(+2)"; "two pluses")]
+#[test_case("1- -2", "1-(-2)"; "two minuses")]
+#[test_case("1+ +2", "1+(+2)"; "two pluses")]
 #[test_case("1 | max(2 | pow(_,_))", "1 | max((2 | pow(_,_)))"; "nested pipe")]
 fn grouping(source: &str, grouped: &str) {
     assert_eq!(ast::parse(source).unwrap(), ast::parse(grouped).unwrap());

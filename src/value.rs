@@ -1,4 +1,7 @@
-use super::{EvalState, Kind, LimitReason};
+use super::{
+    EvalState, EvaluationReason, FormatError, Kind, LimitReason, NumericError,
+    NumericTarget,
+};
 use Value::*;
 use std::cmp::Ordering;
 use std::fmt;
@@ -104,21 +107,18 @@ fn equal(a: &Value, b: &Value) -> bool {
     }
 }
 
-// tva dispatches non-list arguments to the text variants of sequence functions.
-fn sequence_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
+fn scalar_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
     match v {
-        Null => Ok("null".into()),
         Text(s) => Ok(s.as_str().into()),
         _ => Ok(text(v)?.into()),
     }
 }
 
-// Empty fields are specific to text output, not comparisons or display.
 fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
     if matches!(v, Null) {
         Ok("".into())
     } else {
-        sequence_text(v)
+        scalar_text(v)
     }
 }
 
@@ -175,16 +175,27 @@ fn scalar(v: &Value) -> Result<Value, Kind> {
     }
 }
 
-fn convert(name: &str, v: &Value) -> Result<Value, Kind> {
+fn convert(name: &str, v: &Value) -> Result<Value, (Kind, NumericError)> {
     if name == "float"
         && let Text(s) = v
     {
-        return Ok(Float(s.parse().map_err(|_| Kind::Type)?));
+        return Ok(Float(
+            s.parse()
+                .map_err(|_| (Kind::Type, NumericError::InvalidText))?,
+        ));
     }
-    let x = match scalar(v)? {
+    let x = match scalar(v).map_err(|kind| {
+        let problem = match (kind, v) {
+            (Kind::Overflow, _) => NumericError::OutOfRange,
+            (_, Text(_)) => NumericError::InvalidText,
+            _ => NumericError::UnsupportedType(v.type_name()),
+        };
+        (kind, problem)
+    })? {
         Null => return Ok(Null),
         Int(i) if name != "float" => return Ok(Int(i)),
-        value => number(&value)?,
+        value => number(&value)
+            .map_err(|kind| (kind, NumericError::UnsupportedType(v.type_name())))?,
     };
     let rounded = match name {
         "float" => return Ok(Float(x)),
@@ -194,10 +205,15 @@ fn convert(name: &str, v: &Value) -> Result<Value, Kind> {
         _ => x.trunc(),
     };
     if rounded.is_nan() {
-        return Err(Kind::Domain);
+        return Err((Kind::Domain, NumericError::NaN));
     }
     if rounded < i64::MIN as f64 || rounded >= -(i64::MIN as f64) {
-        return Err(Kind::Overflow);
+        let problem = if rounded.is_infinite() {
+            NumericError::Infinite
+        } else {
+            NumericError::OutOfRange
+        };
+        return Err((Kind::Overflow, problem));
     }
     Ok(Int(rounded as i64))
 }
@@ -225,21 +241,43 @@ fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
     Ok(Float(x.powf(y)))
 }
 
-fn relative_index(index: &Value, size: usize) -> Result<i64, Kind> {
-    let n = numeric_index(index, "int")?;
-    Ok(if n < 0 { size as i64 + n } else { n })
+fn relative_index(index: i64, size: usize) -> i64 {
+    if index < 0 {
+        size as i64 + index
+    } else {
+        index
+    }
 }
 
-fn element_index(index: &Value, size: usize) -> Result<usize, Kind> {
-    let i = relative_index(index, size)?;
+fn clamped_index(index: i64, size: usize) -> usize {
+    relative_index(index, size).clamp(0, size as i64) as usize
+}
+
+fn element_index(index: i64, size: usize) -> Result<usize, Kind> {
+    let i = relative_index(index, size);
     if i < 0 || i >= size as i64 {
         return Err(Kind::Bounds);
     }
     Ok(i as usize)
 }
 
-pub(super) fn item<'a>(values: &'a [Value], index: &Value) -> Result<&'a Value, Kind> {
-    Ok(&values[element_index(index, values.len())?])
+pub(super) fn select_item<'a>(
+    input: &'a Value,
+    index: &Value,
+    strict: bool,
+) -> Result<Option<&'a Value>, Kind> {
+    let items = match input {
+        List(items) => Some(items),
+        Null if !strict => None,
+        _ => return Err(Kind::Type),
+    };
+    let index = numeric_index(index)?;
+    let Some(items) = items else { return Ok(None) };
+    match element_index(index, items.len()) {
+        Ok(i) => Ok(Some(&items[i])),
+        Err(Kind::Bounds) if !strict => Ok(None),
+        Err(kind) => Err(kind),
+    }
 }
 
 /// Keep one copy of each key and restore first-seen order when emitting pairs.
@@ -310,7 +348,9 @@ pub(super) fn lookup(
 }
 
 // Consume a placeholder after its leading percent. None denotes a literal percent.
-pub(super) fn placeholder<'a>(tail: &mut &'a str) -> Result<Option<&'a str>, Kind> {
+pub(super) fn placeholder<'a>(
+    tail: &mut &'a str,
+) -> Result<Option<&'a str>, FormatError> {
     let close = match tail.as_bytes().first() {
         Some(b'%') => {
             *tail = &tail[1..];
@@ -319,9 +359,11 @@ pub(super) fn placeholder<'a>(tail: &mut &'a str) -> Result<Option<&'a str>, Kin
         Some(b'(') => ')',
         Some(b'[') => ']',
         Some(b'{') => '}',
-        _ => return Err(Kind::Syntax),
+        _ => return Err(FormatError::ExpectedDelimiter),
     };
-    let (key, after) = tail[1..].split_once(close).ok_or(Kind::Syntax)?;
+    let (key, after) = tail[1..]
+        .split_once(close)
+        .ok_or(FormatError::MissingClose(close))?;
     *tail = after;
     Ok(Some(key))
 }
@@ -339,15 +381,36 @@ pub(super) fn format_args(
 ) -> Result<Value, Kind> {
     let mut captures = captures.iter();
     let [Text(template), values @ ..] = args else {
-        return Err(Kind::Type);
+        return Err(match args.first() {
+            Some(value) => budget.failure(
+                Kind::Type,
+                EvaluationReason::Format {
+                    problem: FormatError::TemplateType(value.type_name()),
+                    template_offset: None,
+                },
+            ),
+            None => Kind::Type,
+        });
     };
     let mut rest = template.as_str();
     let mut next = 0;
     let mut out = String::new();
     while let Some((prefix, tail)) = rest.split_once('%') {
         append(&mut out, prefix, budget)?;
+        let offset = template.len() - tail.len() - 1;
+        let fail = |budget: &mut EvalState, kind, problem| {
+            budget.failure(
+                kind,
+                EvaluationReason::Format {
+                    problem,
+                    template_offset: Some(offset),
+                },
+            )
+        };
         rest = tail;
-        let Some(key) = placeholder(&mut rest)? else {
+        let Some(key) = placeholder(&mut rest)
+            .map_err(|problem| fail(budget, Kind::Syntax, problem))?
+        else {
             append(&mut out, "%", budget)?;
             continue;
         };
@@ -355,26 +418,40 @@ pub(super) fn format_args(
             .split_once(':')
             .map_or((key, None), |(k, s)| (k, Some(s)));
         let arg = if key.starts_with('@') {
-            captures.next().ok_or(Kind::Syntax)?
+            captures
+                .next()
+                .ok_or_else(|| fail(budget, Kind::Syntax, FormatError::MissingCapture))?
         } else {
             let index = if key.is_empty() {
                 next += 1;
                 next - 1
             } else {
                 if !key.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err(Kind::Syntax);
+                    return Err(fail(
+                        budget,
+                        Kind::Syntax,
+                        FormatError::InvalidPosition,
+                    ));
                 }
                 key.parse::<usize>()
-                    .map_err(|_| Kind::Bounds)?
+                    .map_err(|_| {
+                        fail(budget, Kind::Bounds, FormatError::InvalidPosition)
+                    })?
                     .checked_sub(1)
-                    .ok_or(Kind::Bounds)?
+                    .ok_or_else(|| {
+                        fail(budget, Kind::Bounds, FormatError::InvalidPosition)
+                    })?
             };
-            values.get(index).ok_or(Kind::Arity)?
+            values.get(index).ok_or_else(|| {
+                fail(budget, Kind::Arity, FormatError::MissingArgument(index + 1))
+            })?
         };
         let rendered = if let Some(spec) = spec {
-            super::format::field(arg, spec, budget)?.into()
+            super::format::field(arg, spec, offset, budget)?.into()
         } else {
-            output_text(arg)?
+            output_text(arg).map_err(|kind| {
+                fail(budget, kind, FormatError::ArgumentType(arg.type_name()))
+            })?
         };
         append(&mut out, &rendered, budget)?;
     }
@@ -441,15 +518,51 @@ fn compensated_sum(items: &[Value], scale: f64) -> Result<f64, Kind> {
     Ok(sum + correction)
 }
 
-pub(super) fn position(value: &Value) -> Result<i64, Kind> {
-    numeric_index(value, "round")
+fn extrema(values: Vec<Value>, preferred: Ordering) -> Result<Value, Kind> {
+    let mut best = Null;
+    let mut consider = |candidate: Value| -> Result<(), Kind> {
+        match candidate {
+            Null => return Ok(()),
+            Int(_) | Float(_) | DateTime(_) => {}
+            _ => return Err(Kind::Type),
+        }
+        let replace = if matches!(best, Null) {
+            true
+        } else {
+            // Reject a mix of datetimes and numbers even when one is NaN.
+            let order = compare(&candidate, &best)?;
+            candidate.is_nan() || (!best.is_nan() && order == preferred)
+        };
+        if replace {
+            best = candidate;
+        }
+        Ok(())
+    };
+    for item in values {
+        match item {
+            List(items) => items.into_iter().try_for_each(&mut consider)?,
+            Bool(_) | Text(_) => consider(scalar(&item)?)?,
+            item => consider(item)?,
+        }
+    }
+    Ok(best)
 }
 
-fn numeric_index(value: &Value, conversion: &str) -> Result<i64, Kind> {
+pub(super) fn exact_index(value: &Value) -> Result<i64, Kind> {
+    if let Float(n) = value
+        && n.is_finite()
+        && n.fract() != 0.0
+    {
+        return Err(Kind::Domain);
+    }
+    numeric_index(value)
+}
+
+fn numeric_index(value: &Value) -> Result<i64, Kind> {
     match value {
         Int(n) => Ok(*n),
         Float(f) if !f.is_finite() => Err(Kind::Domain),
-        Float(_) => match convert(conversion, value)? {
+        Float(_) => match convert("int", value).map_err(|(kind, _)| kind)? {
             Int(n) => Ok(n),
             _ => unreachable!(),
         },
@@ -554,12 +667,11 @@ pub(super) fn apply(
         ("str", [v]) => return stringify(v, budget).map(Text),
         (
             "upper" | "lower" | "trim" | "first" | "last" | "sort" | "reverse"
-            | "unique" | "flatten" | "join" | "slice" | "nth" | "replace_nth"
-            | "grouped",
+            | "unique" | "flatten",
             [Null, ..],
         ) => return Ok(Null),
         ("upper" | "lower" | "trim", [v]) => {
-            let s = sequence_text(v)?;
+            let s = scalar_text(v)?;
             let out = match name {
                 "upper" => s.to_uppercase(),
                 "lower" => s.to_lowercase(),
@@ -590,6 +702,7 @@ pub(super) fn apply(
             }
             return Ok(Text(out));
         }
+        ("join", [Null, Text(_)]) => return Ok(Null),
         ("reverse", [List(_)]) => {
             let List(mut items) = values.pop().unwrap() else {
                 unreachable!()
@@ -642,7 +755,19 @@ pub(super) fn apply(
                 _ => unreachable!(),
             }));
         }
-        ("int" | "float" | "ceil" | "floor" | "round", [v]) => return convert(name, v),
+        ("int" | "float" | "ceil" | "floor" | "round", [v]) => {
+            return convert(name, v).map_err(|(kind, problem)| {
+                let target = if name == "float" {
+                    NumericTarget::Float
+                } else {
+                    NumericTarget::Integer
+                };
+                budget.failure(
+                    kind,
+                    EvaluationReason::NumericConversion { target, problem },
+                )
+            });
+        }
         ("default", [v, fallback]) => {
             return Ok(if truthy(v) { v } else { fallback }.clone());
         }
@@ -685,16 +810,14 @@ pub(super) fn apply(
             return Ok(Bool(items.iter().any(|item| key(item) == target)));
         }
         ("contains", [s, part]) => {
-            return Ok(Bool(
-                sequence_text(s)?.contains(sequence_text(part)?.as_ref()),
-            ));
+            return Ok(Bool(scalar_text(s)?.contains(scalar_text(part)?.as_ref())));
         }
         ("starts_with", [Text(s), Text(part)]) => return Ok(Bool(s.starts_with(part))),
         ("ends_with", [Text(s), Text(part)]) => return Ok(Bool(s.ends_with(part))),
         ("wordcount", [Text(s)]) => return Ok(Int(s.split_whitespace().count() as i64)),
         ("substr", [Text(s), start, rest @ ..]) => {
-            let start = numeric_index(start, "int")?;
-            let len = rest.first().map(|v| numeric_index(v, "int")).transpose()?;
+            let start = numeric_index(start)?;
+            let len = rest.first().map(numeric_index).transpose()?;
             // Resolve both endpoints before clipping a partially overlapping span.
             let size = if start < 0 || len.is_some_and(|n| n < 0) {
                 s.chars().count() as i64
@@ -717,7 +840,7 @@ pub(super) fn apply(
             ));
         }
         ("truncate", [Text(s), len, rest @ ..]) => {
-            let len = numeric_index(len, "int")?;
+            let len = numeric_index(len)?;
             let suffix = match rest {
                 [] => "...",
                 [Text(s)] => s.as_str(),
@@ -761,39 +884,38 @@ pub(super) fn apply(
         ("is_empty", [Int(_) | Float(_) | Bool(_) | DateTime(_)]) => {
             return Ok(Bool(false));
         }
-        ("nth", [List(v), i]) => {
-            return match item(v, i) {
-                Err(Kind::Bounds) => Ok(Null),
-                result => result.cloned(),
-            };
+        ("item" | "nth", [input, index]) => {
+            return select_item(input, index, name == "item")
+                .map(|item| item.cloned().unwrap_or(Null));
         }
-        ("replace_nth", [List(v), i, new]) => {
-            let i = element_index(i, v.len())?;
-            let mut out = v.clone();
+        ("replace_nth", [input @ (List(_) | Null), index, new]) => {
+            let index = numeric_index(index)?;
+            let List(items) = input else { return Ok(Null) };
+            let i = element_index(index, items.len())?;
+            let mut out = items.clone();
             out[i] = new.clone();
             return Ok(List(out));
         }
-        ("take" | "drop" | "grouped", [v, n]) => {
-            let split = |size: usize| {
-                relative_index(n, size).map(|i| i.clamp(0, size as i64) as usize)
-            };
-            return match (name, v) {
-                ("grouped", List(items)) => {
-                    let n = numeric_index(n, "int")?;
-                    if n < 1 {
-                        return Err(Kind::Domain);
-                    }
-                    let chunks = items.chunks(usize::try_from(n).unwrap_or(usize::MAX));
-                    budget.spend(chunks.len())?;
-                    Ok(List(chunks.map(|c| List(c.to_vec())).collect()))
-                }
-                ("grouped", _) => Err(Kind::Type),
-                (_, List(items)) => {
+        ("grouped", [input @ (List(_) | Null), n]) => {
+            let n = numeric_index(n)?;
+            if n < 1 {
+                return Err(Kind::Domain);
+            }
+            let List(items) = input else { return Ok(Null) };
+            let chunks = items.chunks(usize::try_from(n).unwrap_or(usize::MAX));
+            budget.spend(chunks.len())?;
+            return Ok(List(chunks.map(|c| List(c.to_vec())).collect()));
+        }
+        ("take" | "drop", [v, n]) => {
+            let split = |size| numeric_index(n).map(|n| clamped_index(n, size));
+            return match v {
+                Null => numeric_index(n).map(|_| Null),
+                List(items) => {
                     let (a, b) = items.split_at(split(items.len())?);
                     Ok(List(if name == "take" { a } else { b }.to_vec()))
                 }
-                (_, v) => {
-                    let s = sequence_text(v)?;
+                v => {
+                    let s = scalar_text(v)?;
                     let n = split(s.chars().count())?;
                     let (a, b) =
                         s.split_at(s.char_indices().nth(n).map_or(s.len(), |x| x.0));
@@ -838,24 +960,16 @@ pub(super) fn apply(
                     .collect(),
             ));
         }
-        ("nth", _) => return Err(Kind::Type),
         ("first", [List(v)]) => return Ok(v.first().cloned().unwrap_or(Null)),
         ("last", [List(v)]) => return Ok(v.last().cloned().unwrap_or(Null)),
-        ("item", [List(v), i]) => return item(v, i).cloned(),
-        ("slice", [List(items), start, rest @ ..]) => {
-            let endpoint = |i: &Value| {
-                relative_index(i, items.len())
-                    .map(|n| n.clamp(0, items.len() as i64) as usize)
-            };
-            let start = endpoint(start)?;
-            let end = rest
-                .first()
-                .map(endpoint)
-                .transpose()?
-                .unwrap_or(items.len());
+        ("slice", [input @ (List(_) | Null), start, rest @ ..]) => {
+            let start = numeric_index(start)?;
+            let end = rest.first().map(numeric_index).transpose()?;
+            let List(items) = input else { return Ok(Null) };
+            let start = clamped_index(start, items.len());
+            let end = end.map_or(items.len(), |i| clamped_index(i, items.len()));
             return Ok(List(items[start..end.max(start)].to_vec()));
         }
-        ("slice" | "item" | "join" | "split", _) => return Err(Kind::Type),
         ("sum" | "mean", [List(_)]) => {
             let List(mut items) = values.pop().unwrap() else {
                 unreachable!()
@@ -863,38 +977,8 @@ pub(super) fn apply(
             items.retain(|v| !matches!(v, Null));
             return aggregate(name, &items);
         }
-        ("min" | "max", _) => {
-            let mut best = Null;
-            let mut consider = |value: Value| -> Result<(), Kind> {
-                if matches!(value, Null | Lambda(_)) {
-                    return Ok(());
-                }
-                number(&value)?;
-                if value.is_nan()
-                    || best == Null
-                    || (!best.is_nan()
-                        && match name {
-                            "min" => compare(&value, &best)?.is_lt(),
-                            _ => compare(&value, &best)?.is_gt(),
-                        })
-                {
-                    best = value;
-                }
-                Ok(())
-            };
-            for item in values {
-                match item {
-                    List(xs) => {
-                        for x in xs {
-                            consider(x)?;
-                        }
-                    }
-                    DateTime(_) | Lambda(_) => continue,
-                    v => consider(scalar(&v)?)?,
-                }
-            }
-            return Ok(best);
-        }
+        ("min", _) => return extrema(values, Ordering::Less),
+        ("max", _) => return extrema(values, Ordering::Greater),
         ("sort", [List(_)]) => {
             let List(mut list) = values.pop().unwrap() else {
                 unreachable!()

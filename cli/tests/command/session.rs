@@ -10,7 +10,7 @@ fn table_channels_and_state() {
         "-E",
         "print(@__file); eprint(@__index); null",
     ]);
-    assert_eq!(out.stdout, b"<inline>\n<inline>\nnull\nnull\n");
+    assert_eq!(out.stdout, b"<inline>\n<inline>\n\n\n");
     assert_eq!(out.stderr, b"1\n2\n");
     let out = run(&[
         "--row",
@@ -45,6 +45,20 @@ fn independent_commands_start_fresh() {
     }
 }
 
+#[test]
+fn regex_capture_group_is_checked_for_each_row() {
+    let out = piped(
+        &[
+            "-HE",
+            "'前'; regex_extract(@text,'(中)(😀)',@group) as @part",
+        ],
+        "text\tgroup\n中😀\t1.0\n中😀\t1.7\n中😀\t2\n".as_bytes(),
+    );
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(out.stdout, "part\n中\n".as_bytes());
+    assert_eq!(out.stderr, b"hxe: stdin:3: Domain at bytes 7..20\n");
+}
+
 #[test_case::test_case("@missing", "missing\n", "UnknownName at bytes 0..8"; "missing column")]
 #[test_case::test_case("1 as @__index", "__index\n", "Duplicate at bytes 5..13"; "read only index")]
 fn session_checks_start_on_the_first_record(source: &str, header: &str, message: &str) {
@@ -70,10 +84,10 @@ fn session_checks_start_on_the_first_record(source: &str, header: &str, message:
 fn no_record_initializes_targets_only() {
     let out = run(&[
         "-E",
-        "default(@__sum,0)+1 as @__sum; [@__sum,@__index,@__file,@0]",
+        "default(@__sum,0)+1 as @__sum; str([@__sum,@__index,@__file,@0])",
     ]);
     assert!(out.status.success(), "{out:?}");
-    assert_eq!(out.stdout, b"1\tnull\tnull\t\n");
+    assert_eq!(out.stdout, b"[1,null,null,\"\"]\n");
     assert_eq!(run(&["-E", "@__typo"]).status.code(), Some(1));
 }
 

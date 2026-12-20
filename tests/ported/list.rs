@@ -627,10 +627,10 @@ fn test_contains_various() {
         Value::Bool(false)
     );
 
-    // Null
+    // Substring search requires a value on both sides.
     assert_eq!(
-        call("contains", &[Value::Null, Value::Int(1)]).unwrap(),
-        Value::Bool(false)
+        call("contains", &[Value::Null, Value::Int(1)]),
+        Err(Kind::Type)
     );
 
     // The public dispatcher handles scalar arguments as strings.
@@ -890,10 +890,7 @@ fn test_len_scalar_dispatch() {
 
 #[test]
 fn test_take_with_null() {
-    assert_eq!(
-        call("take", &[Value::Null, Value::Int(2)]).unwrap(),
-        Value::Text("nu".into())
-    );
+    assert_eq!(call("take", &[Value::Null, Value::Int(2)]), Ok(Value::Null));
 }
 
 #[test]
@@ -904,10 +901,7 @@ fn test_take_scalar_dispatch() {
 
 #[test]
 fn test_drop_with_null() {
-    assert_eq!(
-        call("drop", &[Value::Null, Value::Int(2)]).unwrap(),
-        Value::Text("ll".into())
-    );
+    assert_eq!(call("drop", &[Value::Null, Value::Int(2)]), Ok(Value::Null));
 }
 
 #[test]

@@ -108,8 +108,8 @@ fn sign_and_power(exponent: i64, magnitude: i64) {
 #[test_case("-3**2**2", "-(3**(2**2))", Value::Int(-81); "power chain")]
 #[test_case("-2**-2", "-(2**(-2))", Value::Float(-0.25); "negative exponent")]
 #[test_case("2**-2**2", "2**(-(2**2))", Value::Float(0.0625); "sign in exponent")]
-#[test_case("1++2**2", "1+(+(2**2))", Value::Int(5); "adjacent plus signs")]
-#[test_case("1--2**2", "1-(-(2**2))", Value::Int(5); "adjacent minus signs")]
+#[test_case("1+ +2**2", "1+(+(2**2))", Value::Int(5); "separated plus signs")]
+#[test_case("1- -2**2", "1-(-(2**2))", Value::Int(5); "separated minus signs")]
 #[test_case("not 2+1 == 3 and true", "(not ((2+1)==3)) and true", Value::Bool(false); "not and comparison")]
 #[test_case("1 == not false or true", "(1 == (not false)) or true", Value::Bool(true); "not on the right")]
 fn unary_grouping(source: &str, grouped: &str, expected: Value) {

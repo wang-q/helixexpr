@@ -237,8 +237,6 @@ fn postfix_call_evaluates_the_condition_once() {
     Int(1);
     "sort_by independent key"
 )]
-#[test_case("min([@f,2])", Int(2); "min skips function")]
-#[test_case("max([@f,2])", Int(2); "max skips function")]
 fn function_data_operations(expr: &str, expected: Value) {
     check(&format!("(x=>int('坏')) as @f; {expr}"), expected);
 }
@@ -274,6 +272,11 @@ fn explicit_function_text(expr: &str, expected: &str) {
 #[test_case("contains([@f],1)", "contains"; "contains")]
 #[test_case("unique([[['f',@f]]])", "unique"; "unique nested list")]
 #[test_case("sort_by([1],x=>@f)", "sort_by"; "sort_by key")]
+#[test_case("min(@f,2)", "min"; "minimum with function variable")]
+#[test_case("max([@f,2])", "max"; "maximum with function variable in list")]
+#[test_case("[@f,2].min()", "min"; "minimum method with function variable")]
+#[test_case("[@f,2] | max()", "max"; "maximum pipe with function variable")]
+#[test_case("max(first([@f]),2)", "max"; "maximum with computed function")]
 fn function_conversion_and_comparison_errors(expr: &str, token: &str) {
     let source = format!("(x=>'坏') as @f; {expr}");
     fails_on(&source, Eval, Type, token);

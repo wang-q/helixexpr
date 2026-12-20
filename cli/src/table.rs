@@ -310,7 +310,7 @@ pub fn execute(
                     session
                         .as_mut()
                         .unwrap()
-                        .eval_fields_with_parser(
+                        .eval_fields_with_reason(
                             &fields,
                             index,
                             file,
@@ -323,7 +323,7 @@ pub fn execute(
                             },
                             &mut |name, args| env.call(name, args),
                         )
-                        .map_err(diagnostic)?
+                        .map_err(evaluation)?
                 };
                 if mode == "skip-null" && value.is_null()
                     || mode == "filter" && !value.as_bool()

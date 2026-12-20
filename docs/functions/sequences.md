@@ -44,15 +44,24 @@ true	false	false	false
 ## contains
 
 首参为数组时，按[集合比较](../spec/operators.md#集合比较)找元素。数值 `1` 和 `1.0` 视为同一个值，文本 `"1"` 不匹配它们。
-首参为标量或 `null` 时，按字面查找子串。原文和子串都允许标量或 `null`，其中 `null` 写成四个字符 `null`。
-空子串总能匹配，所以 `contains("","")` 为真。任一实参为函数或内含函数时报 `Type`。
+查找子串时，两个实参都须为标量，按文本表示转换后区分大小写。原文或子串为 `null` 时，求值报 `Type`。
+空子串匹配任何有效原文，所以 `contains("","")` 为真。任一实参为函数或内含函数时报 `Type`。
 
 ```console
-$ hxe -E '[contains("abc", "b"),contains([1],1.0),contains([1],"1"),contains("null",null)]'
-true	true	false	true
+$ hxe -E '[contains("abc","b"),contains("123",1),contains([1],1.0),contains([1],"1")]'
+true	true	true	false
+$ hxe -E '[contains("null","ul"),contains([null],null)]'
+true	true
+$ hxe -E 'contains(null,"ul")'
+hxe: Type at bytes 0..8
+$ hxe -E 'contains("null",null)'
+hxe: Type at bytes 0..8
 ```
 
-`contains([null],"null")` 得 `false`。检测前缀或后缀见 [`starts_with` 和 `ends_with`](text.md#starts_withends_with-和-replace)。
+数组里的缺失值仍可参与成员查找，`contains([null],null)` 为真，`contains([null],"null")` 为假。
+筛选时如果缺失原文应当跳过，写 `not is_null(@name) and contains(@name,"ul")`。
+要保留有原文但未匹配的行，把 `not` 加在 `contains` 前。子串来自另一列且也可能缺失时，调用前同时检查那一列。
+检测前缀或后缀见 [`starts_with` 和 `ends_with`](text.md#starts_withends_with-和-replace)。
 
 ## 位置与数量
 
@@ -77,7 +86,7 @@ true	true	false	true
 ### slice
 
 `slice` 的第三个参数是**不包含在结果里的终点**。例如 `slice([1,2,3,4,5],1,3)` 只取下标 1 和 2。省略终点就取到末尾。
-两个位置都按[位置规则](#位置与数量)换算，再分别限制到 `[0,n]`。终点不大于起点时得到空数组。首参是 `null` 时[返回空值，不检查位置](collections.md#数组与空值)。
+两个位置都按[位置规则](#位置与数量)换算，再分别限制到 `[0,n]`。终点不大于起点时得到空数组。首参是 `null` 时[检查给出的起点和终点后返回 `null`](collections.md#数组与空值)。
 
 下面依次用负数指定两端、省略终点、把终点放在起点之前。第一项的起点换成 −8 时仍然从头取起。
 
@@ -106,13 +115,13 @@ $ hxe -E '[substr("a中😀b",1,2),substr("abc",-4,2),substr("abcdef",1,-2)]'
 ### take 和 drop
 
 `take` 取切分点之前的部分，`drop` 取从切分点开始的部分。第二个参数给出切分点，[负位置](#位置与数量)从末尾倒数。
-切分点超出范围时移到最近的一端。首参为数组时返回数组，标量按文本截取，空值当成文本 `"null"`。
+切分点超出范围时移到最近的一端。首参为数组时返回数组，标量按文本截取。首参为 `null` 时返回 `null`，切分点仍须为有效数值。
 
 ```console
 $ hxe -E '[take("abcdef",-2),drop("abcdef",-2),take([1,2],8),drop([1,2],8)]'
 abcd	ef	[1,2]	[]
-$ hxe -E '[take(null,2),drop(null,2),take("",2),drop("",2)] | str()'
-["nu","ll","",""]
+$ hxe -E '[take(null,2),take(null,-1),drop(null,2),take("",2),drop("",2)] | str()'
+[null,null,null,"",""]
 ```
 
 ### truncate
@@ -156,7 +165,7 @@ a//b/
 ### join
 
 `join` 把数组中的标量转成文本，用文本分隔符连接。`join([1,true,"x"],"-")` 得 `"1-true-x"`。空数组没有元素，`join([],",")` 得空文本。
-`null` 元素写成空文本，分隔符保留空字段的位置。整个数组为 `null` 时[返回空值，不检查分隔符](collections.md#数组与空值)。把结果放进数组再用 `str` 显示，就能区分后两项。
+`null` 元素写成空文本，分隔符保留空字段的位置。整个数组为 `null` 时[检查分隔符为文本后返回 `null`](collections.md#数组与空值)。把结果放进数组再用 `str` 显示，就能区分后两项。
 
 ```console
 $ hxe -E '[join([1,null,3],","),join([null,null],"-"),join([],","),join(null,",")] | str()'

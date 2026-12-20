@@ -23,13 +23,14 @@ fn check(index: usize) {
         result
     });
     if let Err(e) = &actual {
-        let span = match (e.kind, source.split_once('(')) {
+        let span = match (source, source.split_once('(')) {
+            ("1++2", _) => 1..3,
             (_, Some((function, _))) => 0..function.len(),
             _ => {
                 let op = source
                     .split_whitespace()
                     .find(|s| matches!(*s, "/" | "%" | "<" | ">"))
-                    .unwrap();
+                    .unwrap_or_else(|| panic!("{source}: unexpected error {e:?}"));
                 let start = source.find(op).unwrap();
                 start..start + op.len()
             }

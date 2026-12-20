@@ -16,6 +16,8 @@ def diagnostic(stderr):
     for category, markers in [
         ("syntax", (b"Failed to parse expression", b"Syntax at bytes")),
         ("bounds", (b"Column index ", b"Bounds at bytes")),
+        ("domain", (b"Domain at bytes",)),
+        ("overflow", (b"Overflow at bytes",)),
         ("column", (b"Column '", b"UnknownName at bytes")),
         ("header", (b"Incompatible header",)),
         ("width", (b"Row width differs",)),
@@ -49,6 +51,85 @@ def appended_empty_field(header, rows):
     )
 
 
+def null_field_difference(layout, *, redirected=False):
+    # Only explicit placeholders in the expected output represent null values.
+    # Text fields, column names, and nested values may contain the same letters.
+    old, new = (layout.replace(b"{null}", field) for field in (b"null", b""))
+    if redirected:
+        return (0, b"", old, b""), (0, b"", new, b"")
+    return (0, old, None, b""), (0, new, None, b"")
+
+
+def expression_null_layout(opts, data, mode, expr):
+    if expr == "null" and mode in "eau":
+        if not opts:
+            return b"{null}\n"
+        if not data:
+            return {"e": b"{null}\n", "a": b"1\t2\t{null}\n", "u": b"{null}\t2\n"}[mode]
+        if data == b"x\ty\n1\n\n3\t4\n":
+            return {
+                "e": b"null\n{null}\n{null}\n{null}\n",
+                "a": b"x\ty\tnull\n1\t{null}\n\t{null}\n3\t4\t{null}\n",
+                "u": b"x\ty\n{null}\n{null}\n{null}\t4\n",
+            }[mode]
+        first, second = data.decode("utf-8", errors="replace").splitlines()[1].encode().split(b"\t")
+        return {
+            "e": b"null\n{null}\n",
+            "a": b"x\ty\tnull\n" + first + b"\t" + second + b"\t{null}\n",
+            "u": b"x\ty\n{null}\t" + second + b"\n",
+        }[mode]
+    if not opts and mode in "eau" and expr in ("@__file", "@__index"):
+        return b"{null}\n"
+    if data == b"x\ty\n1\n\n3\t4\n":
+        if expr == "[@0,@1]":
+            return {
+                "e": b"@0\tx\n1\t1\n\t{null}\n3\t4\t3\n",
+                "s": b"@0\tx\n1\t1\n\t{null}\n3\t4\t3\n",
+                "a": b"x\ty\t@0\tx\n1\t1\t1\n\t\t{null}\n3\t4\t3\t4\t3\n",
+                "u": b"x\ty\n1\t1\n\t{null}\n3\t4\t3\t4\n",
+            }.get(mode)
+        if expr in ("@1", "@x"):
+            return {
+                "e": b"x\n1\n{null}\n3\n",
+                "a": b"x\ty\tx\n1\t1\n\t{null}\n3\t4\t3\n",
+                "u": b"x\ty\n1\n{null}\n3\t4\n",
+            }.get(mode)
+    return None
+
+
+def file_null_layout(left, mode, expr):
+    if left == b"\nx\ty\n\n1\t2\n" and expr in ("@1", "@1 as @z; @z"):
+        name = b"z" if expr.endswith("@z") else b""
+        return {
+            "e": name + b"\nx\n{null}\n1\n",
+            "a": b"\t" + name + b"\nx\ty\tx\n\t{null}\n1\t2\t1\n",
+        }.get(mode)
+    if left != b"x\ty\n\t\n\t2\n3\t":
+        return None
+    if expr == "[@1,@2]":
+        projected = b"x\ty\n{null}\t{null}\n{null}\t2\n3\t{null}\n4\t5\n"
+        return {
+            "e": projected,
+            "s": projected,
+            "a": b"x\ty\tx\ty\n\t\t{null}\t{null}\n\t2\t{null}\t2\n3\t\t3\t{null}\n4\t5\t4\t5\n",
+            "u": b"x\ty\n{null}\t{null}\t\n{null}\t2\t2\n3\t{null}\t\n4\t5\t5\n",
+        }.get(mode)
+    if expr in ("@1", "@x", "@1 as @z; @z"):
+        name = b"z" if expr.endswith("@z") else b"x"
+        return {
+            "e": name + b"\n{null}\n{null}\n3\n4\n",
+            "a": b"x\ty\t" + name + b"\n\t\t{null}\n\t2\t{null}\n3\t\t3\n4\t5\t4\n",
+            "u": b"x\ty\n{null}\t\n{null}\t2\n3\t\n4\t5\n",
+        }.get(mode)
+    if expr in ("@2", "@y"):
+        return {
+            "e": b"y\n{null}\n2\n{null}\n5\n",
+            "a": b"x\ty\ty\n\t\t{null}\n\t2\t2\n3\t\t{null}\n4\t5\t5\n",
+            "u": b"x\ty\n{null}\t\n2\t2\n{null}\t\n5\t5\n",
+        }.get(mode)
+    return None
+
+
 MISSING_MUTATION_HEADER = ((0, b"", None, b""), (1, b"", None, "missing_header"))
 
 
@@ -72,9 +153,10 @@ def expressions():
                 "[[1,2],3]", '["a","b"]', r'"a\tb"', r'"a\nb"', "@__file",
                 "@__index", "default(@__sum,0)+1 as @__sum", "@1+1", "print(1); 2",
             ]:
+                layout = expression_null_layout(opts, data, mode, expr)
+                expected = null_field_difference(layout) if layout is not None else None
                 if mode == "u":
                     expr += " as @x"
-                expected = None
                 if data == b"x\ty\n1\n\n3\t4\n" and mode == "a" and expr in empty_labels:
                     expected = appended_empty_field(
                         b"x\ty\t" + empty_labels[expr] + b"\n",
@@ -107,7 +189,8 @@ def files(root):
         for mode in "efasu":
             for expr in ["@1", "@2", "@0", "@x", "@y", "@__index", "[@1,@2]",
                          "true", "@1 as @z; @z", "if(true,1,@3)"]:
-                expected = None
+                layout = file_null_layout(left, mode, expr)
+                expected = null_field_difference(layout) if layout is not None else None
                 if mode == "u":
                     if left == right == b"":
                         expected = MISSING_MUTATION_HEADER
@@ -149,9 +232,121 @@ def redirected(root):
             (["-E", "print(7); 8 as @x"], b""),
         ]:
             yield Case(["-m", mode, "-F", str(script), *opts], stdin, root / "out")
+    for dest in (None, root / "out"):
+        for expr, layout in [
+            ("null", b"{null}\n"),
+            ("[@1,@2]", b"A\t{null}\nB\tnull\n"),
+        ]:
+            opts, data = ([], b"") if expr == "null" else (["stdin"], b"A\t\nB\tnull\n")
+            yield Case(
+                ["-E", expr, *opts], data, dest,
+                expected=null_field_difference(layout, redirected=dest is not None),
+            )
 
 
 def boundaries():
+    for expr, old in [("1++2", b"12\n"), ("1--2", b"3\n")]:
+        yield Case(
+            ["-E", expr],
+            expected=((0, old, None, b""), (1, b"", None, "syntax")),
+        )
+    yield Case(
+        ["-E", "1 + +2"],
+        expected=((1, b"", None, "syntax"), (0, b"3\n", None, b"")),
+    )
+    yield Case(["-E", "1 - -2"])
+    for group, previous, kind in [
+        ("0.5", b"a\n", "domain"),
+        ("1.7", b"b\n", "domain"),
+        ("2.9", b"null\n", "domain"),
+        ("-0.5", b"ab\n", "domain"),
+        ("-1", b"null\n", "bounds"),
+        ("-1.0", b"ab\n", "bounds"),
+        ("1e30", b"null\n", "overflow"),
+    ]:
+        yield Case(
+            ["-E", f'regex_extract("ab","(a)(b)",{group})'],
+            expected=((0, previous, None, b""), (1, b"", None, kind)),
+        )
+    for group in ("0", "1.0"):
+        yield Case(["-E", f'regex_extract("ab","(a)(b)",{group})'])
+    for expr in ('fmt("%(",1)', 'fmt("a%z",1)'):
+        yield Case(
+            ["-E", expr],
+            expected=((1, b"", None, "type"), (1, b"", None, "syntax")),
+        )
+    yield Case(["-E", "int(@1)", "stdin"], b"1\na\n2\n")
+    early = 'strptime("2000-01-01 00:00:00","%F %T")'
+    late = 'strptime("2025-01-01 00:00:00","%F %T")'
+    rejected_extremum = (1, b"", None, "type")
+    for name, result in [("min", b"2000-01-01T00:00:00+00:00\n"),
+                         ("max", b"2025-01-01T00:00:00+00:00\n")]:
+        winner = (0, result, None, b"")
+        for args, old, new in [
+            ("x=>1,2", b"2\n", rejected_extremum),
+            ("[x=>1,2]", b"null\n", rejected_extremum),
+            (f"{early},5", b"5\n", rejected_extremum),
+            (f"{late},{early}", b"null\n", winner),
+            (f"[{late},null,{early}]", b"null\n", winner),
+        ]:
+            yield Case(["-E", f"{name}({args})"], expected=((0, old, None, b""), new))
+    yield Case(["-E", "take(null,-1)"])
+    for expr, old, new in [
+        ("take(null,2)", b"nu\n", b"\n"),
+        ("type(take(null,-1))", b"string\n", b"null\n"),
+        ("drop(null,2)", b"ll\n", b"\n"),
+        ("type(drop(null,-1))", b"string\n", b"null\n"),
+    ]:
+        yield Case(["-E", expr], expected=((0, old, None, b""), (0, new, None, b"")))
+    for expr, old in [
+        ('contains(null,"ul")', b"true\n"),
+        ('contains("null",null)', b"true\n"),
+        ('contains(null,"")', b"true\n"),
+        ("contains(null,null)", b"true\n"),
+        ("contains(null,1)", b"false\n"),
+    ]:
+        yield Case(["-E", expr], expected=((0, old, None, b""), (1, b"", None, "type")))
+    header = b"id\tname\tpattern\n"
+    matches = b"B\tnull\tul\n"
+    misses = b"C\tabc\tul\n"
+    for missing in (b"A\t\tul\n", b"A\tnull\t\n"):
+        data = header + matches + misses + missing
+        for prefix, old, new in [("", matches + missing, matches), ("not ", misses, misses)]:
+            search = prefix + "contains(@name,@pattern)"
+            yield Case(
+                ["-H", "-m", "f", "-E", search, "stdin"],
+                data,
+                expected=((0, header + old, None, b""), (1, header + new, None, "type")),
+            )
+            guard = "not is_null(@name) and not is_null(@pattern) and "
+            yield Case(["-H", "-m", "f", "-E", guard + search, "stdin"], data)
+    for expr, kind in [
+        ("nth(null,null)", "type"),
+        ('nth(null,"2")', "type"),
+        ('nth(null,float("NaN"))', "domain"),
+        ('replace_nth(null,"2",42)', "type"),
+        ("slice(null,0,1e30)", "overflow"),
+        ("grouped(null,0)", "domain"),
+        ("join(null,1)", "type"),
+    ]:
+        yield Case(["-E", expr], expected=((0, b"null\n", None, b""), (1, b"", None, kind)))
+    yield Case(
+        ["-E", "join(null,print(1))"],
+        expected=((0, b"1\nnull\n", None, b""), (1, b"1\n", None, "type")),
+    )
+    for expr in ["nth(null,2)", "replace_nth(null,999,42)", "slice(null,0,2)",
+                 "grouped(null,2)", 'join(null,",")']:
+        yield Case(["-E", f"type({expr})"])
+    yield Case(["-E", 'nth(null,int("bad"))'])
+    data = b"A\tok,good\t1\nB\t\t\nC\tlast\t0\n"
+    setup = 'if(is_null(@2),null,split(@2,",")) as @xs; '
+    yield Case(
+        ["-E", setup + "[@1,type(nth(@xs,@3))]", "stdin"],
+        data,
+        expected=((0, b"A\tstring\nB\tnull\nC\tstring\n", None, b""),
+                  (1, b"A\tstring\n", None, "type")),
+    )
+    yield Case(["-E", setup + "[@1,type(if(is_null(@xs),null,nth(@xs,@3)))]", "stdin"], data)
     for name in ("__index", "__file", "__sum", "__x"):
         for quote in ("'", '"'):
             expr = f"@{quote}{name}{quote}"

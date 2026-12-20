@@ -63,11 +63,11 @@ filter(@prices, p => @p >= 2500) as @kept;
 ```console
 $ hxe -n price -r 2880 -r 2000 -r 3600 -E 'if(@price >= 2500,@price,null)'
 2880
-null
+
 3600
 ```
 
-这次 hxe 收到了三个返回值。`@price` 来自输入列，上一节同名的变量来自 `as`。
+这次 hxe 收到了三个返回值，第二个是 `null`，写成一条空白记录。`@price` 来自输入列，上一节同名的变量来自 `as`。
 在两种情况下，写 `@price` 都只会读到[当前可见的值](../spec/evaluation.md#名字空间)。
 
 `sum([@price])` 只能对一个元素求和。要把多行合起来算，可以让宿主一次传入整个数组，也可以在[会话](../spec/rows.md#会话)中保存累计值。
@@ -145,12 +145,12 @@ $ hxe -E '[10,null,30] as @xs; map(range(1,len(@xs)+1),n=>sum(slice(@xs,0,@n))) 
 
 ```console
 $ hxe -r 10 -r 0 -r 5 -E 'if(is_null(@__prev),null,@1-@__prev) as @diff; @1 as @__prev; @diff'
-null
+
 -10
 5
 ```
 
-第一行没有前一项，返回 `null`。第二行的 0 是有效数据，所以第三行仍能算出 `5 - 0`。
+第一行没有前一项，返回 `null`，写成一条空白记录。第二行的 0 是有效数据，所以第三行仍能算出 `5 - 0`。
 用 `if(@__prev,...)` 会把 0 也当作假。删去 `as @__prev`，单独读取 `@__prev` 则会报 `UnknownName`。
 
 把更新 `@__prev` 的一步移到减法之前，读到的就会是本行自己的值。若要始终与第一条记录比较，可以[只在第一行保存基准](../spec/rows.md#跨行保存闭包)。

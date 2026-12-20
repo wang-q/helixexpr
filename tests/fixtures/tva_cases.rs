@@ -444,7 +444,7 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("concat(\"\",42)", Ok(Text("42".into())));
     check("concat(\"\",null)", Ok(Text("".into()))); // tva: Ok(Text("null".into()))
     check("concat(\"\",true)", Ok(Text("true".into())));
-    check("1++2", Ok(Int(3)));
+    check("1++2", Err(Syntax)); // tva: Ok(Text("12".into()))
     check("int(42)", Ok(Int(42)));
     check("int(3.7)", Ok(Int(3)));
     check("int(\"123\")", Ok(Int(123)));
@@ -588,8 +588,9 @@ fn regex(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         r"regex_extract('hello 123 world','(\d+)',1.0)",
         Ok(Text("123".into())),
     );
-    check("regex_extract('abc','(a)(b)',1.49)", Ok(Text("a".into())));
-    check("regex_extract('abc','(a)(b)',1.5)", Ok(Text("b".into())));
+    // D02: group numbers must have integer values.
+    check("regex_extract('abc','(a)(b)',1.49)", Err(Domain));
+    check("regex_extract('abc','(a)(b)',1.5)", Err(Domain));
 }
 
 fn dates(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
@@ -1072,23 +1073,23 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         Err(Type),
     );
     for (source, expected) in [
-        ("contains([1,2,3],2)", true),
-        ("contains([1,2,3],5)", false),
-        ("contains(['a','b'],'a')", true),
-        ("contains(['a','b'],'c')", false),
-        ("contains(null,1)", false),
-        ("contains(123,1)", true),
-        ("contains(1,2)", false),
+        ("contains([1,2,3],2)", Ok(Bool(true))),
+        ("contains([1,2,3],5)", Ok(Bool(false))),
+        ("contains(['a','b'],'a')", Ok(Bool(true))),
+        ("contains(['a','b'],'c')", Ok(Bool(false))),
+        ("contains(null,1)", Err(Type)),
+        ("contains(123,1)", Ok(Bool(true))),
+        ("contains(1,2)", Ok(Bool(false))),
     ] {
-        check(source, Ok(Bool(expected)));
+        check(source, expected);
     }
-    for (source, out) in [
-        ("take(null,2)", "nu"),
-        ("drop(null,2)", "ll"),
-        ("take(123,2)", "12"),
-        ("drop(123,2)", "3"),
+    for (source, expected) in [
+        ("take(null,2)", Null),
+        ("drop(null,2)", Null),
+        ("take(123,2)", Text("12".into())),
+        ("drop(123,2)", Text("3".into())),
     ] {
-        check(source, Ok(Text(out.into())));
+        check(source, Ok(expected));
     }
     for source in ["zip([1,2],['a','b'])", "zip([1,2,3],['a','b'])"] {
         check(
@@ -1129,14 +1130,17 @@ fn numeric_edges(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         for args in ["'abc',1", "'',1"] {
             check(&format!("{name}({args})"), Err(Type));
         }
-        check(&format!("{name}({dt},{dt})"), Ok(Null));
+        check(
+            &format!("{name}({dt},{dt})"),
+            Ok(DateTime("2024-03-15T14:30:00Z".parse().unwrap())),
+        );
         check(
             &format!("{name}([1,2],5)"),
             Ok(Int(if name == "min" { 1 } else { 5 })),
         );
         check(&format!("{name}([1],[])"), Ok(Int(1)));
-        check(&format!("{name}(x=>@x,x=>@x)"), Ok(Null));
-        check(&format!("{name}({dt},5,x=>@x)"), Ok(Int(5)));
+        check(&format!("{name}(x=>@x,x=>@x)"), Err(Type));
+        check(&format!("{name}({dt},5,x=>@x)"), Err(Type));
     }
     check("min(null,5,[],3)", Ok(Int(3)));
     for source in [

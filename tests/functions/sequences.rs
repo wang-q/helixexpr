@@ -152,6 +152,43 @@ fn sequence_transforms(source: &str, expected: Value) {
     check(source, expected);
 }
 
+#[test_case("take(null,2)"; "take at a positive position")]
+#[test_case("take(null,-1)"; "take at a negative position")]
+#[test_case("drop(null,2)"; "drop at a positive position")]
+#[test_case("drop(null,-1)"; "drop at a negative position")]
+#[test_case("null.take(0)"; "take method at zero")]
+#[test_case("null | drop(-1)"; "drop in a pipe")]
+fn missing_sequence_remains_null(source: &str) {
+    check(source, Null);
+}
+
+#[test_case("take(null,null)", Type, 0..4; "missing cut point")]
+#[test_case("'中'; take(null,'2')", Type, 7..11; "invalid cut point after multibyte source")]
+#[test_case("drop(null,NaN)", Domain, 0..4; "nonfinite cut point")]
+#[test_case("drop(null,1e30)", Overflow, 0..4; "out of range cut point")]
+#[test_case("contains(null,[])", Type, 0..8; "array is not a text pattern")]
+#[test_case("contains(null,x=>@x)", Type, 0..8; "function is not a text pattern")]
+#[test_case("contains(x=>@x,null)", Type, 0..8; "function is not text input")]
+fn missing_sequence_preserves_other_argument_errors(
+    source: &str,
+    kind: Kind,
+    span: std::ops::Range<usize>,
+) {
+    fails_at(source, Eval, kind, span);
+}
+
+#[test_case("contains(null,'ul')", 0..8; "missing text")]
+#[test_case("contains(null,'')", 0..8; "empty pattern against missing text")]
+#[test_case("contains('null',null)", 0..8; "missing pattern")]
+#[test_case("contains(null,null)", 0..8; "both text arguments are missing")]
+#[test_case("null.contains('ul')", 5..13; "method on missing text")]
+#[test_case("null | contains('ul')", 7..15; "missing text in an implicit pipe")]
+#[test_case("'null' | contains(_,null)", 9..17; "missing pattern in an explicit pipe")]
+#[test_case("'中'; contains(null,'ul')", 7..15; "missing text after multibyte source")]
+fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
+    fails_at(source, Eval, Type, span);
+}
+
 #[test_case(
     "unique([1,1.0,'1',true,null,null,1])",
     List(vec![Int(1), Text("1".into()), Bool(true), Null]);
@@ -171,6 +208,16 @@ fn sequence_transforms(source: &str, expected: Value) {
 #[test_case("contains([1],'1')", Bool(false); "contains distinguishes number and text")]
 #[test_case("contains([[1]],[1.0])", Bool(true); "contains compares nested numbers")]
 #[test_case("contains([],null)", Bool(false); "contains empty list")]
+#[test_case("contains([null],null)", Bool(true); "null matches a null member")]
+#[test_case("contains([null],'null')", Bool(false); "literal text differs from a null member")]
+#[test_case("contains('null','ul')", Bool(true); "literal text still matches")]
+#[test_case("contains('','')", Bool(true); "empty text still matches an empty substring")]
+#[test_case("contains('123',2)", Bool(true); "numeric text pattern")]
+#[test_case("contains(123,'2')", Bool(true); "numeric text input")]
+#[test_case("take('null',-1)", Text("nul".into()); "take literal null text")]
+#[test_case("drop('null',2)", Text("ll".into()); "drop literal null text")]
+#[test_case("take('',2)", Text("".into()); "take empty text is text")]
+#[test_case("drop('',-1)", Text("".into()); "drop empty text is text")]
 #[test_case("contains('中文','文')", Bool(true); "contains unicode text")]
 #[test_case("starts_with('中文','中')", Bool(true); "starts_with unicode prefix")]
 #[test_case("ends_with('中文','中')", Bool(false); "ends_with mismatched suffix")]

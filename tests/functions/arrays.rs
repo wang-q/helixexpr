@@ -173,6 +173,46 @@ fn nth_truncates_a_fractional_index_and_propagates_null() {
     }
 }
 
+#[test_case("nth(@xs,null)", Type, "nth"; "nth null index")]
+#[test_case("@xs | nth('2')", Type, "nth"; "piped nth text index")]
+#[test_case("@xs.nth(NaN)", Domain, "nth"; "nth method nan index")]
+#[test_case("nth(@xs,9223372036854775808.0)", Overflow, "nth"; "nth index overflow")]
+#[test_case("replace_nth(@xs,'2',42)", Type, "replace_nth"; "replace nth text index")]
+#[test_case("slice(@xs,Inf)", Domain, "slice"; "slice infinite start")]
+#[test_case("slice(@xs,0,1e30)", Overflow, "slice"; "slice end overflow")]
+#[test_case("slice(@xs,'bad',1e30)", Type, "slice"; "slice invalid start before invalid end")]
+#[test_case("grouped(@xs,'2')", Type, "grouped"; "grouped text size")]
+#[test_case("grouped(@xs,0)", Domain, "grouped"; "grouped zero size")]
+#[test_case("grouped(@xs,0.9)", Domain, "grouped"; "grouped size truncates to zero")]
+#[test_case("@xs | join(_,1)", Type, "join"; "piped join numeric separator")]
+#[test_case("join(@xs,null)", Type, "join"; "join null separator")]
+fn validates_array_parameters_when_input_is_missing_or_empty(
+    expr: &str,
+    kind: Kind,
+    token: &str,
+) {
+    let expr = format!("'中'; {expr}");
+    for (literal, xs) in [("null", Null), ("[]", List(vec![]))] {
+        check_array_sources(&expr, literal, xs, |source| {
+            let start = source.find(token).unwrap();
+            Err(Error {
+                kind,
+                span: start..start + token.len(),
+            })
+        });
+    }
+}
+
+#[test_case("nth(@xs,2)"; "nth")]
+#[test_case("replace_nth(@xs,999,42)"; "replace nth without a length to check")]
+#[test_case("slice(@xs,1.9)"; "slice without end")]
+#[test_case("slice(@xs,-3,2)"; "slice with end")]
+#[test_case("grouped(@xs,1.9)"; "grouped")]
+#[test_case("join(@xs,',')"; "join")]
+fn propagates_missing_array_with_valid_parameters(expr: &str) {
+    check_array_sources(expr, "null", Null, |_| Ok(Null));
+}
+
 #[test_case("item(@xs,-1.9)", Int(30); "item negative fraction")]
 #[test_case("nth(@xs,-3)", Int(10); "nth first from end")]
 #[test_case("nth(@xs,-4)", Null; "nth before start")]

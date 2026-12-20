@@ -595,14 +595,8 @@ fn test_min_max_with_only_lists() {
 fn test_min_max_with_only_datetimes() {
     let dt1 = Value::DateTime("2024-03-15T14:30:00Z".parse().unwrap());
     let dt2 = Value::DateTime("2024-03-15T14:30:00Z".parse().unwrap());
-    assert_eq!(
-        call("min", &[dt1.clone(), dt2.clone()]).unwrap(),
-        Value::Null
-    );
-    assert_eq!(
-        call("max", &[dt1.clone(), dt2.clone()]).unwrap(),
-        Value::Null
-    );
+    assert_eq!(call("min", &[dt1.clone(), dt2.clone()]).unwrap(), dt1);
+    assert_eq!(call("max", &[dt1, dt2.clone()]).unwrap(), dt2);
 }
 
 #[test]

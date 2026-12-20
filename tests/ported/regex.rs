@@ -191,7 +191,7 @@ fn test_regex_extract_group_out_of_bounds() {
 
 #[test]
 fn test_regex_extract_with_float_group() {
-    // Float group index should be rounded
+    // An integer-valued float selects the same group as an integer.
     let result = call(
         "regex_extract",
         &[

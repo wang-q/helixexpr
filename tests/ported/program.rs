@@ -386,13 +386,19 @@ fn partition_by_boolean() {
 }
 
 #[test]
-fn extrema_ignore_functions() {
-    for (src, expected) in [
-        ("min(x=>@x,5)", Int(5)),
-        ("max(x=>1,x=>2)", Null),
-        ("min(x=>1,x=>2)", Null),
-    ] {
-        assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
+fn extrema_reject_functions() {
+    for src in ["min(x=>@x,5)", "max(x=>1,x=>2)", "min(x=>1,x=>2)"] {
+        let program = parse(src).unwrap().bind(&[]).unwrap();
+        for p in [&program, &program.optimized()] {
+            assert_eq!(
+                p.eval(&[]),
+                Err(helixexpr::Error {
+                    kind: Kind::Type,
+                    span: 0..3,
+                }),
+                "{src}"
+            );
+        }
     }
 }
 
@@ -767,17 +773,21 @@ fn datetime_sorting() {
 }
 
 #[test]
-fn extrema_skip_non_numeric_values() {
+fn extrema_reject_mixed_datetime_number_and_function() {
     let early = DateTime("2024-01-01T00:00:00Z".parse().unwrap());
     for name in ["min", "max"] {
-        assert_eq!(
-            evaluate(
-                &format!("{name}(@1,5,x=>@x)"),
-                &[Null, early.clone()],
-                &[""]
-            ),
-            Ok(Int(5))
-        );
+        let source = format!("{name}(@1,5,x=>@x)");
+        let program = parse(&source).unwrap().bind_row(&[""], &[]).unwrap();
+        for p in [&program, &program.optimized()] {
+            assert_eq!(
+                p.eval(&[Null, early.clone()]),
+                Err(helixexpr::Error {
+                    kind: Kind::Type,
+                    span: 0..name.len(),
+                }),
+                "{source}"
+            );
+        }
     }
 }
 #[test]

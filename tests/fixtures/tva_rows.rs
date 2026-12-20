@@ -226,7 +226,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("[1, 2, 3].len()", Ok(Int(3))),
             ("(1 + 2).to_string()", Err((UnknownName, 8..17))),
             ("@-1", Err((Syntax, 1..2))),
-            ("--5", Ok(Int(5))),
+            ("--5", Err((Syntax, 0..2))), // tva: Ok(Int(5))
             ("not not true", Ok(Bool(true))),
             ("not -5", Ok(Bool(false))),
             (

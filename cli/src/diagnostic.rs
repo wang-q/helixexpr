@@ -1,0 +1,112 @@
+use helixexpr::{
+    Error, EvaluationError, EvaluationReason, FormatError, Kind, LimitReason,
+    NumericError, NumericTarget,
+};
+use std::fmt::Write;
+
+pub(super) fn plain(error: Error) -> String {
+    format!(
+        "{:?} at bytes {}..{}",
+        error.kind, error.span.start, error.span.end
+    )
+}
+
+pub(super) fn evaluation(report: EvaluationError) -> String {
+    let kind = report.error.kind;
+    let mut message = plain(report.error);
+    if let Some(reason) = report.reason.and_then(|reason| explain(kind, reason)) {
+        write!(message, " ({reason})").unwrap();
+    }
+    message
+}
+
+fn explain(kind: Kind, reason: EvaluationReason) -> Option<String> {
+    Some(match reason {
+        EvaluationReason::Format {
+            problem,
+            template_offset,
+        } => {
+            let mut reason = match problem {
+                FormatError::TemplateType(actual) => {
+                    format!("Expected a text fmt template, got {actual}")
+                }
+                FormatError::ExpectedDelimiter => {
+                    "Expected '(', '[', '{', or '%' after '%'".into()
+                }
+                FormatError::MissingClose(close) => {
+                    format!("Missing '{close}' to close the fmt placeholder")
+                }
+                FormatError::InvalidPosition => "Invalid fmt argument position".into(),
+                FormatError::MissingArgument(position) => {
+                    format!("Missing fmt argument {position}")
+                }
+                FormatError::MissingCapture => {
+                    "Column and variable references require a literal fmt template"
+                        .into()
+                }
+                FormatError::MissingPrecision => {
+                    "Expected digits after '.' in the fmt specifier".into()
+                }
+                FormatError::TrailingSpecifier => {
+                    "Unexpected characters in the fmt specifier".into()
+                }
+                FormatError::UnsupportedSpecifier(actual) => {
+                    format!("Unsupported fmt specifier for {actual}")
+                }
+                FormatError::ArgumentType(actual) => format!("Cannot format a {actual}"),
+                _ => return None,
+            };
+            if let Some(offset) = template_offset {
+                write!(reason, " at template byte {offset}").unwrap();
+            }
+            reason
+        }
+        EvaluationReason::NumericConversion { target, problem } => {
+            let target = match target {
+                NumericTarget::Integer => "an integer",
+                NumericTarget::Float => "a float",
+            };
+            match problem {
+                NumericError::InvalidText => {
+                    format!("Cannot convert the text argument to {target}")
+                }
+                NumericError::UnsupportedType(actual) => {
+                    format!("Cannot convert a {actual} to {target}")
+                }
+                NumericError::NaN => format!("Cannot convert NaN to {target}"),
+                NumericError::Infinite => format!("Cannot convert infinity to {target}"),
+                NumericError::OutOfRange => {
+                    "Integer conversion exceeds the signed 64-bit range".into()
+                }
+                _ => return None,
+            }
+        }
+        EvaluationReason::FieldEncoding { column } => {
+            format!("Input column {column} is not valid UTF-8")
+        }
+        EvaluationReason::FieldConversion { column } if kind == Kind::Overflow => {
+            // The hxe field parser only rejects integers outside the i64 range.
+            format!(
+                "Integer in input column {column} is outside the signed 64-bit range"
+            )
+        }
+        EvaluationReason::FieldConversion { column } => {
+            format!("Cannot convert input column {column}")
+        }
+        EvaluationReason::Limit(reason) => match reason {
+            LimitReason::Depth => "Evaluation nesting exceeds the depth limit".into(),
+            LimitReason::Work => "Evaluation work budget exceeded".into(),
+            LimitReason::Retained => {
+                "Retained session state exceeds the size limit".into()
+            }
+            LimitReason::RegexSize => {
+                "Compiled regular expression exceeds the size limit".into()
+            }
+            LimitReason::Precision => {
+                "Floating-point format precision exceeds the limit".into()
+            }
+            _ => return None,
+        },
+        _ => return None,
+    })
+}

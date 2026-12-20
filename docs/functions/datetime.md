@@ -52,6 +52,13 @@ true	false
 
 要按时间给记录排序，先解析再取排序键，例如 `sort_by(@rows,r=>strptime(@r:time,"%F %R %z"))`。同一时刻的记录保持[原顺序](higher-order.md#稳定排序)。
 
+只要最早和最晚的时刻，可以对解析后的数组用 [`min` 和 `max`](numbers.md#min-和-max)。下例中，原文写作 3 月 1 日的时刻反而更早。
+
+```console
+$ hxe -E '["2024-03-01 01:00 +0800","2024-02-29 18:00 +0000"] | map(t=>strptime(@t,"%F %R %z")) as @times; [min(@times),max(@times)]'
+2024-02-29T17:00:00+00:00	2024-02-29T18:00:00+00:00
+```
+
 ## 按指定格式输出
 
 `strftime` 接受时间值或 RFC 3339 文本，按 UTC 输出。格式须为文本，非法日期、偏移量或格式报 `Domain`。其他输入格式先用 `strptime` 解析。

@@ -3,7 +3,7 @@ use std::process::Command;
 
 #[test]
 fn replacement_expands_top_level_arrays() {
-    for (expr, expected) in [("null as @x", "null\n"), ("[1,2] as @x", "1\t2\n")] {
+    for (expr, expected) in [("null as @x", "\n"), ("[1,2] as @x", "1\t2\n")] {
         assert_eq!(
             run(&[
                 "--colnames",

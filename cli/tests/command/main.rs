@@ -3,6 +3,7 @@ use std::process::{Command, Output};
 #[path = "../../../tests/support/discovery.rs"]
 mod discovery;
 
+mod diagnostics;
 mod files;
 mod headers;
 mod input;

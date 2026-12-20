@@ -34,11 +34,11 @@
 | [`ceil(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向上取整 |
 | [`char_len(s)`](sequences.md#lencount-和-char_len) | 整数 | 文本的 Unicode 标量数 |
 | [`concat(x, ...)`](sequences.md#concat) | 文本或数组 | 按首参拼接文本或连接数组 |
-| [`contains(x, part)`](sequences.md#contains) | 布尔 | 检查子串或数组成员 |
+| [`contains(x, part)`](sequences.md#contains) | 布尔 | 检查子串或数组成员，子串查找遇到 `null` 报 `Type` |
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
 | [`count(xs)`](sequences.md#lencount-和-char_len) | 整数 | 元素总数，`null` 元素也计入 |
 | [`default(value, fallback)`](../spec/operators.md#条件选择与短路) | 值 | 按真假选择原值或备用值，两个实参都求值 |
-| [`drop(x, n)`](sequences.md#take-和-drop) | 文本或数组 | 从切分点取到末尾，负数从末尾倒数 |
+| [`drop(x, n)`](sequences.md#take-和-drop) | 文本、数组或空值 | 从切分点取到末尾，负数从末尾倒数 |
 | [`ends_with(s, suffix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查后缀 |
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |
 | [`filter(xs, predicate)`](higher-order.md#filter-和-filter_index) | 数组 | 保留满足条件的原元素 |
@@ -73,10 +73,10 @@
 | [`lookup(xs, key)`](../spec/values.md#关联列表) | 值 | 第一对匹配的值，缺键返回 `null` |
 | [`lower(s)`](text.md#trimupper-和-lower) | 文本 | 转小写 |
 | [`map(xs, f)`](higher-order.md#map) | 数组 | 每项映射到一个结果 |
-| [`max(x, ...)`](numbers.md#min-和-max) | 数值或空值 | 选择最大值，允许一维数组 |
+| [`max(x, ...)`](numbers.md#min-和-max) | 数值、日期时间或空值 | 取最大值或最晚时刻，允许一维数组 |
 | [`md5(s)`](text.md#编码和摘要) | 文本 | MD5 摘要 |
 | [`mean(xs)`](numbers.md#sum-和-mean) | 浮点或空值 | 算术平均数，空数组得 `null` |
-| [`min(x, ...)`](numbers.md#min-和-max) | 数值或空值 | 选择最小值，允许一维数组 |
+| [`min(x, ...)`](numbers.md#min-和-max) | 数值、日期时间或空值 | 取最小值或最早时刻，允许一维数组 |
 | [`nth(xs, index)`](collections.md#itemnth-和-replace_nth) | 值 | 取一项，越界返回 `null` |
 | [`partition(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 按是否返回布尔值 `true` 分为两组 |
 | [`pow(x, y)`](numbers.md#幂和对数) | 浮点 | 计算 `x` 的 `y` 次方 |
@@ -105,7 +105,7 @@
 | [`strptime(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按格式解析时间，换算到 UTC |
 | [`substr(s, start, length?)`](sequences.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
 | [`sum(xs)`](numbers.md#sum-和-mean) | 数值 | 数组求和，空数组得整数 0 |
-| [`take(x, n)`](sequences.md#take-和-drop) | 文本或数组 | 取切分点以前的部分，负数从末尾倒数 |
+| [`take(x, n)`](sequences.md#take-和-drop) | 文本、数组或空值 | 取切分点以前的部分，负数从末尾倒数 |
 | [`take_while(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 取满足条件的最长前缀 |
 | [`tan(x)`](numbers.md#三角函数) | 浮点 | 正切，输入弧度 |
 | [`trim(s)`](text.md#trimupper-和-lower) | 文本 | 去掉两端空白 |

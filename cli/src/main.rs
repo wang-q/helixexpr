@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
+mod diagnostic;
 mod output;
 mod table;
+use diagnostic::{evaluation, plain as diagnostic};
 use helixexpr::{
-    Error, Expression, Value, ast, parse_with_registry,
+    Expression, Value, ast, parse_with_registry,
     standard::{self, Environment},
 };
 use output::Output;
@@ -41,13 +43,6 @@ Pipeline: @1 | upper()
 Environment: version(), platform(), now(), cwd(), env("HOME")
 Output: print(@1), eprint(@1)
 Only run trusted scripts. See docs/spec/README.md for the language rules and examples."#;
-fn diagnostic(error: Error) -> String {
-    format!(
-        "{:?} at bytes {}..{}",
-        error.kind, error.span.start, error.span.end
-    )
-}
-
 struct Script<'s> {
     expr: Expression<'s>,
     tree: Option<ast::Expr>,
@@ -82,10 +77,10 @@ impl<'s> Script<'s> {
 fn evaluate(source: &str, mode: &str, output: &mut Output<'_>) -> Result<(), String> {
     let expr = Script::parse(source, mode, false)?.expr;
     let mut env = Environment::native(VERSION);
-    let result = helixexpr::Session::eval_once_with(&expr, &mut |name, args| {
+    let result = helixexpr::Session::eval_once_with_reason(&expr, &mut |name, args| {
         env.call(name, args)
     })
-    .map_err(diagnostic)?;
+    .map_err(evaluation)?;
     if mode == "filter" {
         if result.as_bool() {
             output.line(b"\n")?;
@@ -110,7 +105,6 @@ fn field_text(value: &Value) -> Result<String, String> {
     // decimal for a float can denote a different integer, or overflow i64.
     const MAX_CONSECUTIVE_INT: f64 = (1_u64 << f64::MANTISSA_DIGITS) as f64;
     match value {
-        Value::Null => Ok("null".into()),
         Value::Float(n) if *n == 0.0 && n.is_sign_negative() => Ok("-0.0".into()),
         Value::Float(n) if n.is_finite() && n.abs() > MAX_CONSECUTIVE_INT => {
             Ok(format!("{n:e}"))
@@ -174,6 +168,7 @@ Output:
   u mutate     Replace the first matching column using the final as @name.
                With input, the column must exist in the names and each row.
   s skip-null  Skip null results only.
+  Null result fields are written as empty TSV fields.
   Tabs and newlines in text are written literally. Results are buffered.
   print writes directly to stdout, even with -o. Use --line-buffered for order.
 

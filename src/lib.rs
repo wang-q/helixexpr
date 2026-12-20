@@ -44,7 +44,10 @@ pub mod standard;
 mod transform;
 mod value;
 use diagnostic::EvalState;
-pub use diagnostic::{CallFrame, Callback, DetailedError, LimitReason};
+pub use diagnostic::{
+    CallFrame, Callback, DetailedError, EvaluationError, EvaluationReason, FormatError,
+    LimitReason, NumericError, NumericTarget,
+};
 pub use function::{Closure, Function};
 pub use inspect::{Reference, ReferenceKind};
 pub use parser::{
@@ -559,15 +562,10 @@ fn run_composite(
             return value::lookup(row, &key, name == "assoc", budget)
                 .map_err(|k| t.error(k));
         }
-        let list = match row {
-            List(xs) => xs,
-            Null if name == "nth" => return Ok(Null),
-            _ => return Err(t.error(Kind::Type)),
-        };
-        let selected = match value::item(list, &i) {
-            Ok(v) => v,
-            Err(Kind::Bounds) if name == "nth" => return Ok(Null),
-            Err(kind) => return Err(t.error(kind)),
+        let Some(selected) =
+            value::select_item(row, &i, name == "item").map_err(|kind| t.error(kind))?
+        else {
+            return Ok(Null);
         };
         budget.charge(selected).map_err(|kind| t.error(kind))?;
         return Ok(selected.clone());
@@ -668,15 +666,7 @@ fn run_composite(
         }
         _ => {
             let values = (0..args.len())
-                .map(|i| {
-                    if matches!(name, "min" | "max")
-                        && matches!(terms[args[i]].node, Node::Lambda(..))
-                    {
-                        Ok(Null)
-                    } else {
-                        arg(i)
-                    }
-                })
+                .map(&mut arg)
                 .collect::<Result<Vec<_>, _>>()?;
             if matches!(name, "regex_match" | "regex_extract" | "regex_replace") {
                 return transform::pattern(name, &values, budget, t.pattern.as_deref())

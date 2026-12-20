@@ -37,6 +37,7 @@ $ hxe -E '[char_len("中😀"),wordcount("中文　English")]'
 ### starts_with、ends_with 和 replace
 
 [`contains`](sequences.md#contains)、`starts_with` 和 `ends_with` 分别检查子串、前缀和后缀，区分大小写，空文本也能匹配。
+查找时原文或模式为 `null` 都报 `Type`。
 `replace("aaa","aa","x")` 从左到右替换不重叠的匹配，得到 `"xa"`。空模式在首尾
 和相邻字符之间插入替换文本。结果超过求值预算时报 `Limit`。
 

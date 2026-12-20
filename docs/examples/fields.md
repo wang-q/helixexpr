@@ -53,12 +53,12 @@ b@example.org
 
 ## 把缺失标记换成空值
 
-如果价格用 `NA` 表示缺失，先识别标记，再在另一个分支中调用 `int`。
+如果价格用 `NA` 表示缺失，先识别标记，再在另一个分支中调用 `int`。第二条记录的结果是 `null`，因此 hxe 写出一条空白记录。
 
 ```console
 $ hxe -r 12 -r NA -E 'if(@1 == "NA",null,int(@1))'
 12
-null
+
 ```
 
 改写成 `int(@1) | if(@1 == "NA",null,_)`，第二行会在 `int` 处报 `Type`。
@@ -110,18 +110,18 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields;
 
 ## 保留同名列
 
-一张联系人表里有两个 `name` 和一个 `email`。要同时取出两个名字，先[按位置取列](../cli/input.md#列名重名或以双下划线开头)。下面第一行的邮箱留空。
+一张联系人表里有两个 `name` 和一个 `email`。要同时取出两个名字，先[按位置取列](../cli/input.md#列名重名或以双下划线开头)。下面用 `str` 显示取出的值，其中邮箱为 `null`。
 
 ```console
-$ hxe -n name,name,email -r A,B, -E '[@name,@2,@email]'
-A	B	null
+$ hxe -n name,name,email -r A,B, -E 'str([@name,@2,@email])'
+["A","B",null]
 ```
 
 如果还要把整条记录传给函数，用 [`zip`](../functions/collections.md#zip) 把表头和值配成[关联列表](../spec/values.md#关联列表)。这样两个 `name` 都会保留。
 
 ```console
-$ hxe -n name,name,email -r A,B, -E 'zip(["name","name","email"],[@1,@2,@3]) as @r; [@name,@r:name,item(@r,1),assoc(@r,"email"),assoc(@r,"missing")]'
-A	A	["name","B"]	["email",null]	null
+$ hxe -n name,name,email -r A,B, -E 'zip(["name","name","email"],[@1,@2,@3]) as @r; str([@name,@r:name,item(@r,1),assoc(@r,"email"),assoc(@r,"missing")])'
+["A","A",["name","B"],["email",null],null]
 ```
 
 `@name` 和 `@r:name` 都读到第一个名字 `A`。`item(@r,1)` 取出第二对，名字是 `B`。

@@ -435,11 +435,7 @@ fn test_expr_without_skip_null_includes_null() {
         "-E",
         "if(@score >= 70, @name, null)",
     ]);
-    let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines.len(), 3);
-    assert!(lines[0].contains("Alice"));
-    assert!(lines[1].contains("null"));
-    assert!(lines[2].contains("Charlie"));
+    assert_eq!(stdout, "Alice\n\nCharlie\n");
 }
 
 #[test]

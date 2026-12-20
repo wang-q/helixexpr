@@ -42,18 +42,26 @@ fn invalid_power_token() {
     fails_at("1***2", Grammar, Syntax, 3..4);
 }
 
-#[test_case("1++2", Int(3); "adjacent pluses")]
-#[test_case("1 ++ 2", Int(3); "spaced pair")]
 #[test_case("1 + +2", Int(3); "separate signs")]
-#[test_case("1+++2", Int(3); "three pluses")]
-#[test_case("++2", Int(2); "two unary pluses")]
+#[test_case("1+\t+2", Int(3); "tab between signs")]
+#[test_case("1+ // ++\n+2", Int(3); "comment between signs")]
+#[test_case("1+ + +2", Int(3); "three separate pluses")]
+#[test_case("+ +2", Int(2); "two separated unary pluses")]
 #[test_case("+2.0", Float(2.0); "unary plus on float")]
 #[test_case("2**+3", Int(8); "positive exponent")]
 #[test_case("-2**2", Int(-4); "minus after power")]
-#[test_case("2 as @x; [++@x,@x]", List(vec![Int(2), Int(2)]); "prefix leaves name unchanged")]
+#[test_case("2 as @x; [+ +@x,@x]", List(vec![Int(2), Int(2)]); "prefix leaves name unchanged")]
 #[test_case("concat(1,2+3)", Text("15".into()); "addition in concat")]
 #[test_case("'++'", Text("++".into()); "quoted signs")]
-fn consecutive_pluses_are_arithmetic(source: &str, expected: Value) {
+#[test_case("1 - -2", Int(3); "separate minuses")]
+#[test_case("1-\t-2", Int(3); "tab between minuses")]
+#[test_case("1- // --\n-2", Int(3); "comment between minuses")]
+#[test_case("1- - -2", Int(-1); "three separate minuses")]
+#[test_case("- -2", Int(2); "two separated unary minuses")]
+#[test_case("1+-2", Int(-1); "addition of a negative operand")]
+#[test_case("1-+2", Int(-1); "subtraction of a positive operand")]
+#[test_case("'--'", Text("--".into()); "quoted minuses")]
+fn separated_signs_are_arithmetic(source: &str, expected: Value) {
     check(source, expected);
 }
 
@@ -61,7 +69,7 @@ fn consecutive_pluses_are_arithmetic(source: &str, expected: Value) {
 #[test_case("+true"; "boolean")]
 #[test_case("+null"; "null")]
 #[test_case("+[1]"; "list")]
-#[test_case("'中' ++ '文'"; "second plus after unicode text")]
+#[test_case("'中' + + '文'"; "second plus after unicode text")]
 fn unary_plus_requires_a_number(source: &str) {
     let at = source.rfind('+').unwrap();
     fails_at(source, Eval, Type, at..at + 1);

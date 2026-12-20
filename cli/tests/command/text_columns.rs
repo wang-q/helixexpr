@@ -81,7 +81,7 @@ fn repeated_quoted_names_and_shadowing() {
 }
 
 #[test_case("-sE", "@id", "0\n001\n"; "null is skipped")]
-#[test_case("-aE", "@id", "\t2\tnull\n0\t3\t0\n001\t4\t001\n"; "null is appended")]
+#[test_case("-aE", "@id", "\t2\t\n0\t3\t0\n001\t4\t001\n"; "null appends an empty field")]
 #[test_case("-fE", "@id", "0\t3\n001\t4\n"; "string zero is truthy")]
 #[test_case("-uE", r#"default(@id,"NA") as @id"#, "NA\t2\n0\t3\n001\t4\n"; "mutation")]
 fn output_modes(mode: &str, source: &str, expected: &str) {
@@ -159,7 +159,7 @@ fn only_referenced_numeric_fields_can_overflow() {
     let out = run(&[&args[..], &["print(@1); if(true,1,@2)"]].concat());
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
-    assert_eq!(out.stderr, b"hxe: <inline>:1: Overflow at bytes 21..23\n");
+    assert_eq!(out.stderr, b"hxe: <inline>:1: Overflow at bytes 21..23 (Integer in input column 2 is outside the signed 64-bit range)\n");
     let unused = run(&[&args[..], &["@1"]].concat());
     assert!(unused.status.success() && unused.stderr.is_empty());
     assert_eq!(unused.stdout, b"01\n");

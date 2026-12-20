@@ -67,6 +67,14 @@ $ hxe -E 'len("中文") + 1'
 3
 ```
 
+部分错误会在末尾附原因。下面第二条记录的字段无法转为整数。标准输出保留第一条结果，诊断包含第二条记录的位置和转换目标，字段原值不会写进诊断。
+
+```console
+$ hxe -r 1 -r NA -E 'int(@1)'
+1
+hxe: <inline>:2: Type at bytes 0..3 (Cannot convert the text argument to an integer)
+```
+
 ## 检查通过后仍然报错
 
 假设输入列名是 `price` 和 `qty`。`hxe -c -E '@price * @count'` 检查通过，因为没有绑定列。
@@ -93,9 +101,9 @@ hxe: <inline>:2: Type at bytes 7..8
 列名已经正确，问题出在 `NA` 是文本。可以先取出字段类型，只对数值做乘法。
 
 ```console
-$ hxe -n price,qty -r 10,2 -r 10,NA -E '[type(@qty),if(is_numeric(@qty),@price * @qty,null)]'
-int	20
-string	null
+$ hxe -n price,qty -r 10,2 -r 10,NA -E '[type(@qty),str([if(is_numeric(@qty),@price * @qty,null)])]'
+int	[20]
+string	[null]
 ```
 
 `is_numeric` 也接受 `NaN` 和无穷。只允许有限数时改用 [`is_finite`](../spec/values.md#非有限浮点数)。
@@ -107,7 +115,7 @@ string	null
 
 ```console
 $ hxe -E '"8,13,N/A" | split(",") | map(x => int(@x)) | sum()'
-hxe: Type at bytes 35..38
+hxe: Type at bytes 35..38 (Cannot convert the text argument to an integer)
 $ hxe -E '"8,13,N/A" | split(",") | str()'
 ["8","13","N/A"]
 $ hxe -E '"8,13,N/A" | split(",") | filter(x => @x ne "N/A") | map(x => int(@x)) | sum()'

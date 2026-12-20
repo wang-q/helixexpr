@@ -37,6 +37,44 @@ fn stdin_decodes_retained_fields() {
     assert_eq!(out.stdout, b"\xef\xbf\xbd\t007\n");
 }
 
+#[test_case::test_case("not is_null(@name) and not is_null(@pattern) and contains(@name,@pattern)", b"literal\tnull\tul\n"; "matching text")]
+#[test_case::test_case("not is_null(@name) and not is_null(@pattern) and not contains(@name,@pattern)", b"another\tother\tul\n"; "nonmatching text")]
+fn filter_guards_missing_text(source: &str, kept: &[u8]) {
+    let out = piped(
+        &["-HfE", source],
+        b"id\tname\tpattern\nmissing_text\t\tul\nliteral\tnull\tul\nmissing_pattern\tnull\t\nanother\tother\tul\n",
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        [b"id\tname\tpattern\n".as_slice(), kept].concat()
+    );
+}
+
+#[test_case::test_case("contains(@name,@pattern)", b"missing\t\tul\n", "0..8"; "missing text")]
+#[test_case::test_case("contains(@name,@pattern)", b"missing\tnull\t\n", "0..8"; "missing pattern")]
+#[test_case::test_case("not contains(@name,@pattern)", b"missing\t\tul\n", "4..12"; "negated match with missing text")]
+#[test_case::test_case("not contains(@name,@pattern)", b"missing\tnull\t\n", "4..12"; "negated match with missing pattern")]
+fn filter_reports_missing_text(source: &str, missing: &[u8], span: &str) {
+    let header = b"id\tname\tpattern\n";
+    let previous: &[u8] = if source.starts_with("not ") {
+        b"another\tother\tul\n"
+    } else {
+        b"literal\tnull\tul\n"
+    };
+    let out = piped(
+        &["-HfE", source],
+        &[header.as_slice(), previous, missing, previous].concat(),
+    );
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(out.stdout, [header.as_slice(), previous].concat());
+    assert_eq!(
+        out.stderr,
+        format!("hxe: stdin:3: Type at bytes {span}\n").as_bytes()
+    );
+}
+
 #[test]
 fn delimiter_only_validated_for_files() {
     for d in ["", "::", "中"] {
@@ -160,7 +198,7 @@ fn referenced_field_conversion_precedes_short_circuit() {
     let out = piped(&["-E", "print(1);false and @1"], data);
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
-    assert_eq!(out.stderr, b"hxe: stdin:1: Overflow at bytes 19..21\n");
+    assert_eq!(out.stderr, b"hxe: stdin:1: Overflow at bytes 19..21 (Integer in input column 1 is outside the signed 64-bit range)\n");
     let unused = piped(&["-E", "print(1);false and int('bad')"], data);
     assert!(unused.status.success());
     assert_eq!(unused.stdout, b"1\nfalse\n");

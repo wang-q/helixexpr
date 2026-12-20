@@ -232,7 +232,7 @@ fn explicit_stream_and_script() {
     assert_eq!(child.wait_with_output().unwrap().stdout, b"stdin\n");
 }
 
-#[test_case::test_case(&["-E","[@__index,@__file]"],"null\tnull\n"; "empty globals")]
+#[test_case::test_case(&["-E","str([@__index,@__file])"],"[null,null]\n"; "empty globals")]
 #[test_case::test_case(&["-E","@1","-F","missing","-r","a","-n","x,y","missing.tsv"],"a\n"; "precedence")]
 #[test_case::test_case(&["-mf","-E","true"],"\n"; "empty filter")]
 #[test_case::test_case(&["-mu","-E","1 as @x"],"1\n"; "empty mutate")]

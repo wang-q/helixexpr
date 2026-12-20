@@ -152,17 +152,15 @@ fn tutorial_script_uses_the_same_source_for_demo_rows_and_tsv() {
     assert_eq!(run(&["-c"], &[]), "");
     assert_eq!(
         run(&["-n", "value", "-r", "180000003", "-r", "NA"], &[]),
-        "3\nnull\n"
+        "3\n\n"
     );
-    let mut tables = task.split("```tsv\n").skip(1);
-    for mode in ["-Hs", "-Ha"] {
-        let (expected, _) = tables.next().unwrap().split_once("```").unwrap();
-        assert_eq!(
-            run(&[mode], &["docs/data/positions.tsv"]),
-            expected,
-            "{mode}"
-        );
-    }
+    let (_, table) = task.split_once("```tsv\n").unwrap();
+    let (expected, _) = table.split_once("```").unwrap();
+    assert_eq!(run(&["-Hs"], &["docs/data/positions.tsv"]), expected);
+    assert_eq!(
+        run(&["-Ha"], &["docs/data/positions.tsv"]),
+        "id\tvalue\tdistance\nA\t180000000\t\nB\t180000003\t3\nC\tNA\t\nD\t180000010\t10\n"
+    );
     std::fs::remove_file(script).unwrap();
     std::fs::remove_dir(temp).unwrap();
 }

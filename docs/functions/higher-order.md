@@ -69,9 +69,9 @@ true
 $ hxe -E 'all([0,"bad"],x=>int(@x)>0)'
 false
 $ hxe -E 'any(["bad",1],x=>int(@x)>0)'
-hxe: Type at bytes 17..20
+hxe: Type at bytes 17..20 (Cannot convert the text argument to an integer)
 $ hxe -E 'any([1,int("bad")],x=>@x)'
-hxe: Type at bytes 7..10
+hxe: Type at bytes 7..10 (Cannot convert the text argument to an integer)
 ```
 
 输入为 `null` 时两者都返回 `null`。若数组里的一项是 `null`，仍把这一项交给谓词。例如 `any([0,null],x=>is_null(@x))` 得 `true`。
@@ -132,8 +132,8 @@ $ hxe -E 'reduce([3,2],18,(a,b) => @a / @b)'
 ```console
 $ hxe -E 'scan([3,2],18,(a,b)=>@a/@b) | str()'
 [6.0,3.0]
-$ hxe -E '[scan([],7,(a,b)=>@a+@b),scan(null,7,(a,b)=>@a+@b)]'
-[]	null
+$ hxe -E 'str([scan([],7,(a,b)=>@a+@b),scan(null,7,(a,b)=>@a+@b)])'
+[[],null]
 ```
 
 累计值可以是数组或函数。保存每一步都要按值的大小消耗[工作量](../spec/diagnostics.md#工作量和容量)。每次给数组多添一项，再保留所有中间数组，总项数会按输入长度的平方增长。
@@ -249,10 +249,10 @@ $ hxe -E 'reduce(null,print(2),print(3))'
 第一条命令先由 `print` 输出 8，随后 hxe 输出 `@x` 的值。最后一条先打印初值和回调实参，再返回初值。
 要让输入为 `null` 时连回调实参也不计算，可写 `if(is_null(@xs),null,map(@xs,first(@fs)))`。
 
-如果只在输入为数组时才需要计算初值，可以用 `if` 包住整个调用。下例只输出结果 `null`。
+如果只在输入为数组时才需要计算初值，可以用 `if` 包住整个调用。下例只显示返回值的类型 `null`，用来确认 `print(0)` 没有执行。
 
 ```console
-$ hxe -E '1 as @xs; if(is_list(@xs),reduce(@xs,print(0),(s,x)=>@s+@x),null)'
+$ hxe -E '1 as @xs; type(if(is_list(@xs),reduce(@xs,print(0),(s,x)=>@s+@x),null))'
 null
 ```
 

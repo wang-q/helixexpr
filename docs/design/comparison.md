@@ -126,8 +126,8 @@ $ hxe -n price,price,note -r 2880,3600, -E '[@price,@2,is_null(@note)]'
 ```console
 $ hxe -E '[["price",2880],["price",3600]] as @r; [@r:price,item(@r,1)]'
 2880	["price",3600]
-$ hxe -E '[["note",null]] as @r; [@r:note,@r:tax,assoc(@r,"note"),assoc(@r,"tax")]'
-null	null	["note",null]	null
+$ hxe -E '[["note",null]] as @r; str([@r:note,@r:tax,assoc(@r,"note"),assoc(@r,"tax")])'
+[null,null,["note",null],null]
 ```
 
 如果要在其他语言里保留两个同名价格，也可以传一组有序的键值对，或在一个键下存价格数组。用单个对象表示一行时，检查字段是否存在的写法各不相同。

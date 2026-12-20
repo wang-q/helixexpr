@@ -19,6 +19,74 @@ pub enum LimitReason {
     Precision,
 }
 
+/// The target of an explicit numeric conversion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumericTarget {
+    Integer,
+    Float,
+}
+
+/// Why a numeric conversion failed, without retaining its input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum NumericError {
+    InvalidText,
+    UnsupportedType(&'static str),
+    NaN,
+    Infinite,
+    OutOfRange,
+}
+
+/// A problem encountered while applying a format template.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FormatError {
+    TemplateType(&'static str),
+    ExpectedDelimiter,
+    MissingClose(char),
+    InvalidPosition,
+    /// The missing argument's one-based position after the template.
+    MissingArgument(usize),
+    MissingCapture,
+    MissingPrecision,
+    TrailingSpecifier,
+    UnsupportedSpecifier(&'static str),
+    ArgumentType(&'static str),
+}
+
+/// An identified cause. A report contains no input values or template text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum EvaluationReason {
+    Format {
+        problem: FormatError,
+        /// Zero-based byte offset of the percent in the evaluated template.
+        /// Absent if the template argument was not text.
+        template_offset: Option<usize>,
+    },
+    NumericConversion {
+        target: NumericTarget,
+        problem: NumericError,
+    },
+    /// A referenced byte field at a one-based physical column was not valid UTF-8.
+    FieldEncoding {
+        column: usize,
+    },
+    /// The host's field parser rejected a field at a one-based physical column.
+    FieldConversion {
+        column: usize,
+    },
+    Limit(LimitReason),
+}
+
+/// The ordinary error and a cause if the failing operation identified one.
+#[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct EvaluationError {
+    pub error: Error,
+    pub reason: Option<EvaluationReason>,
+}
+
 /// The array operation and zero-based input position being processed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Callback {
@@ -72,19 +140,40 @@ struct Trace {
     limit_reason: Option<LimitReason>,
 }
 
+enum Diagnostics {
+    None,
+    Reason(Option<EvaluationReason>),
+    Trace(Trace),
+}
+
 /// Work and optional error details belong to one evaluation, including calls
 /// into functions from other programs. Ordinary execution allocates no trace.
 pub(super) struct EvalState {
     pub remaining: usize,
-    trace: Option<Trace>,
+    diagnostics: Diagnostics,
 }
 
 impl EvalState {
     pub fn new(remaining: usize) -> Self {
         Self {
             remaining,
-            trace: None,
+            diagnostics: Diagnostics::None,
         }
+    }
+
+    pub fn with_reason<T>(
+        run: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, EvaluationError> {
+        let mut state = Self {
+            remaining: LIMIT,
+            diagnostics: Diagnostics::Reason(None),
+        };
+        run(&mut state).map_err(|error| {
+            let Diagnostics::Reason(reason) = state.diagnostics else {
+                unreachable!();
+            };
+            EvaluationError { error, reason }
+        })
     }
 
     pub fn detailed<T>(
@@ -93,10 +182,12 @@ impl EvalState {
     ) -> Result<T, DetailedError> {
         let mut state = Self {
             remaining: LIMIT,
-            trace: Some(Trace::default()),
+            diagnostics: Diagnostics::Trace(Trace::default()),
         };
         run(&mut state).map_err(|error| {
-            let trace = state.trace.unwrap();
+            let Diagnostics::Trace(trace) = state.diagnostics else {
+                unreachable!();
+            };
             DetailedError {
                 error,
                 source_id: if trace.frames.is_empty() {
@@ -127,10 +218,18 @@ impl EvalState {
 
     #[cold]
     pub fn limit(&mut self, reason: LimitReason) -> Kind {
-        if let Some(trace) = &mut self.trace {
+        if let Diagnostics::Trace(trace) = &mut self.diagnostics {
             trace.limit_reason = Some(reason);
         }
-        Kind::Limit
+        self.failure(Kind::Limit, EvaluationReason::Limit(reason))
+    }
+
+    #[cold]
+    pub fn failure(&mut self, kind: Kind, reason: EvaluationReason) -> Kind {
+        if let Diagnostics::Reason(slot) = &mut self.diagnostics {
+            *slot = Some(reason);
+        }
+        kind
     }
 
     #[cold]
@@ -141,7 +240,9 @@ impl EvalState {
         callee: &Code,
         callback: Option<(&str, usize)>,
     ) {
-        let Some(trace) = &mut self.trace else { return };
+        let Diagnostics::Trace(trace) = &mut self.diagnostics else {
+            return;
+        };
         if trace.frames.len() == 16 {
             trace.truncated = true;
             return;

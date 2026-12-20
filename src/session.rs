@@ -1,7 +1,7 @@
 //! Optional ordered evaluation with transactional top-level bindings.
 use crate::{
-    DetailedError, Error, EvalState, Expression, Host, Kind, Node, Program, Value,
-    evaluate, no_host,
+    DetailedError, Error, EvalState, EvaluationError, EvaluationReason, Expression,
+    Host, Kind, Node, Program, Value, evaluate, no_host,
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -25,10 +25,27 @@ impl<'s> Session<'s> {
         source: &Expression<'s>,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
+        Self::eval_once_in(source, host, &mut EvalState::new(crate::LIMIT))
+    }
+
+    /// Evaluate once and report an identified cause with the first error.
+    /// The expression and its host calls run only once.
+    pub fn eval_once_with_reason(
+        source: &Expression<'s>,
+        host: &mut Host<'_>,
+    ) -> Result<Value, EvaluationError> {
+        EvalState::with_reason(|state| Self::eval_once_in(source, host, state))
+    }
+
+    fn eval_once_in(
+        source: &Expression<'s>,
+        host: &mut Host<'_>,
+        state: &mut EvalState,
+    ) -> Result<Value, Error> {
         let session = Self::new(source, &[], &[])?;
         let mut inputs = vec![Value::Null; session.program.arity];
         inputs[0] = Value::Text("".into());
-        session.program.eval_with(&inputs, host)
+        session.program.eval_in(&inputs, host, state)
     }
 
     /// Bind one field per header. Seed persistent names such as `__sum`
@@ -212,8 +229,42 @@ impl<'s> Session<'s> {
         fields: &[&[u8]],
         index: i64,
         file: &str,
+        parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
+        self.eval_fields_in(
+            fields,
+            index,
+            file,
+            parse_field,
+            host,
+            &mut EvalState::new(crate::LIMIT),
+        )
+    }
+
+    /// Like [Self::eval_fields_with_parser], reporting an identified cause
+    /// with the first error. The report retains no field values or call stack.
+    pub fn eval_fields_with_reason(
+        &mut self,
+        fields: &[&[u8]],
+        index: i64,
+        file: &str,
+        parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
+        host: &mut Host<'_>,
+    ) -> Result<Value, EvaluationError> {
+        EvalState::with_reason(|state| {
+            self.eval_fields_in(fields, index, file, parse_field, host, state)
+        })
+    }
+
+    fn eval_fields_in(
+        &mut self,
+        fields: &[&[u8]],
+        index: i64,
+        file: &str,
         mut parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
         host: &mut Host<'_>,
+        state: &mut EvalState,
     ) -> Result<Value, Error> {
         let p = &self.program;
         if fields.len() + 1 + self.names.len() != p.arity {
@@ -229,20 +280,33 @@ impl<'s> Session<'s> {
                 continue;
             }
             let error = |kind| p.input_error(i, kind);
-            let decode =
-                |field| std::str::from_utf8(field).map_err(|_| error(Kind::Type));
+            let mut decode =
+                |field, column| {
+                    std::str::from_utf8(field).map_err(|_| {
+                        error(state.failure(
+                            Kind::Type,
+                            EvaluationReason::FieldEncoding { column },
+                        ))
+                    })
+                };
             if i == 0 {
                 for (n, field) in fields.iter().enumerate() {
                     if n > 0 {
                         row.push('\t')
                     }
-                    row.push_str(decode(field)?);
+                    row.push_str(decode(field, n + 1)?);
                 }
             } else {
-                values[i - 1] = parse_field(i, decode(fields[i - 1])?).map_err(error)?;
+                values[i - 1] =
+                    parse_field(i, decode(fields[i - 1], i)?).map_err(|kind| {
+                        error(state.failure(
+                            kind,
+                            EvaluationReason::FieldConversion { column: i },
+                        ))
+                    })?;
             }
         }
-        self.eval_with(&row, &values, index, file, host)
+        self.eval_in(&row, &values, index, file, host, state)
     }
 
     /// Evaluate typed fields in physical order. Supply `@0`, `@__index`

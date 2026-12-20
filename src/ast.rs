@@ -314,12 +314,15 @@ impl Expr {
                 }
             }
             Expr::Unary { op, expr } => {
+                let operand = expr.format();
                 let op_str = match op {
+                    UnaryOp::Pos if operand.starts_with('+') => "+ ",
                     UnaryOp::Pos => "+",
+                    UnaryOp::Neg if operand.starts_with('-') => "- ",
                     UnaryOp::Neg => "-",
                     UnaryOp::Not => "not ",
                 };
-                format!("{}{}", op_str, expr.format())
+                format!("{op_str}{operand}")
             }
             Expr::Binary { op, left, right } => {
                 format!("{} {} {}", left.format(), op.symbol(), right.format())

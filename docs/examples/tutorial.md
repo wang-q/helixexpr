@@ -115,7 +115,7 @@ if(is_int(@value) and @value >= @start + 3,
 按 [hxe 入门](../cli/README.md#运行第一条命令)构建 hxe，在仓库根目录新建 `distance.hxe`。把[上面使用 `is_int` 的完整脚本](#给缺失的位置留空)复制进去，保存为 UTF-8。
 可以保留第一行。在 hxe 和普通 Rust 程序中，`// rows:` 只是一行注释，运行时要另外提供数据。
 
-先用 `-c` 检查脚本，成功时没有输出。再用 `-n value` 给输入列命名，用两个 `-r` 各传一条记录。第二条命令应依次输出 `3` 和 `null`。
+先用 `-c` 检查脚本，成功时没有输出。再用 `-n value` 给输入列命名，用两个 `-r` 各传一条记录。第二条命令应依次输出 `3` 和一条空白记录。
 
 ```sh
 hxe -c distance.hxe
@@ -145,19 +145,18 @@ distance
 10
 ```
 
-要核对每个编号的距离，把 `-s` 换成 `-a`。这次每行末尾都会多一列，空值写成 `null`。两条命令都保留输入文件，结果写到终端。
+要核对每个编号的距离，把 `-s` 换成 `-a`。这次每行末尾都会多一列，空值写成空字段。两条命令都保留输入文件，结果写到终端。
 
 ```sh
 hxe -Ha distance.hxe docs/data/positions.tsv
 ```
 
-```tsv
-id	value	distance
-A	180000000	null
-B	180000003	3
-C	NA	null
-D	180000010	10
-```
+| id | value | distance |
+| --- | --- | --- |
+| A | 180000000 | |
+| B | 180000003 | 3 |
+| C | NA | |
+| D | 180000010 | 10 |
 
 最后一列和网页的 `[null, 3, null, 10]` 逐行吻合。A 离起点太近，C 缺少位置，只有 B 和 D 达标。
 
@@ -169,7 +168,7 @@ D	180000010	10
 awk -F '\t' '{print $2 "\t" $1}' docs/data/positions.tsv | hxe -Ha distance.hxe stdin
 ```
 
-输出的三列依次是 `value`、`id`、`distance`。距离仍然是 `null`、`3`、`null` 和 `10`。
+输出的三列依次是 `value`、`id`、`distance`。最后一列依次是空字段、`3`、空字段和 `10`。
 `@value` 跟着列名走，`@1` 则从读取编号改成读取位置。
 遇到列名拼错、行宽改变或某行计算失败的情况，见[从报错找到输入记录](troubleshooting.md#从报错找到输入记录)。
 

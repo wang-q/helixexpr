@@ -83,6 +83,9 @@ pub(super) fn read_program<'s>(
         // A malformed q literal cannot turn into a host call.
         just("q(").not().ignore_then(name),
         choice((
+            // Reserved for HXS path syntax.
+            just("++"),
+            just("--"),
             just("**"),
             just("=="),
             just("!="),
