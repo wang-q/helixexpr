@@ -7,7 +7,7 @@ mod table;
 use args::{Action, Source};
 use diagnostic::{evaluation, plain as diagnostic};
 use helixexpr::{
-    Expression, Value, ast, parse_with_registry,
+    Expression, Session, ast, parse_with_registry,
     standard::{self, Environment},
 };
 use mode::Mode;
@@ -23,6 +23,7 @@ struct Script<'s> {
     expr: Expression<'s>,
     tree: Option<ast::Expr>,
     mutation: Option<String>,
+    mode: Mode,
 }
 
 impl<'s> Script<'s> {
@@ -46,54 +47,38 @@ impl<'s> Script<'s> {
             expr,
             tree,
             mutation,
+            mode,
         })
     }
 }
 
-fn evaluate(source: &str, mode: Mode, output: &mut Output<'_>) -> Result<(), String> {
-    let expr = Script::parse(source, mode, false)?.expr;
-    let mut env = Environment::native(VERSION);
-    let result = helixexpr::Session::eval_once_with_reason(&expr, &mut |name, args| {
-        env.call(name, args)
-    })
-    .map_err(evaluation)?;
-    if mode == Mode::Filter {
-        if result.as_bool() {
-            output.line(b"\n")?;
-        }
-    } else if mode != Mode::SkipNull || !result.is_null() {
-        let row = render(&result)?.join("\t");
-        output.line(format!("{row}\n").as_bytes())?;
+fn execute(
+    source: &str,
+    mode: Mode,
+    table: Option<&args::Table>,
+    output: &mut Output<'_>,
+) -> Result<(), String> {
+    output.check_sources().map_err(|e| e.to_string())?;
+    let script =
+        Script::parse(source, mode, table.is_some_and(args::Table::named_header))?;
+    if let Some(input) = table {
+        table::execute(input, script, output)?;
+    } else {
+        let mut env = Environment::native(VERSION);
+        let value = Session::eval_once_with_reason(&script.expr, &mut |name, args| {
+            env.call(name, args)
+        })
+        .map_err(evaluation)?;
+        mode.write_result(&value, None, &mut Vec::new(), output)?;
     }
-    output.open()?.flush().map_err(|e| e.to_string())
-}
-
-fn render(value: &Value) -> Result<Vec<String>, String> {
-    let values = match value {
-        Value::List(items) if !items.is_empty() => items.as_slice(),
-        v => std::slice::from_ref(v),
-    };
-    values.iter().map(field_text).collect()
-}
-
-fn field_text(value: &Value) -> Result<String, String> {
-    // Integer-looking fields are read back as i64. Above 2^53 the shortest
-    // decimal for a float can denote a different integer, or overflow i64.
-    const MAX_CONSECUTIVE_INT: f64 = (1_u64 << f64::MANTISSA_DIGITS) as f64;
-    match value {
-        Value::Float(n) if *n == 0.0 && n.is_sign_negative() => Ok("-0.0".into()),
-        Value::Float(n) if n.is_finite() && n.abs() > MAX_CONSECUTIVE_INT => {
-            Ok(format!("{n:e}"))
-        }
-        _ => value.expression_text().map_err(|e| format!("{e:?}")),
-    }
+    output.finish()
 }
 
 fn inspect(expr: &Expression<'_>, names: Option<&str>) -> Result<(), String> {
     use helixexpr::ReferenceKind::*;
     if let Some(names) = names {
         let headers = args::inline_names(names).collect::<Vec<_>>();
-        helixexpr::Session::new(expr, &headers, &[]).map_err(diagnostic)?;
+        Session::new(expr, &headers, &[]).map_err(diagnostic)?;
     }
     let mut out = io::BufWriter::new(io::stdout().lock());
     for r in expr.references() {
@@ -162,14 +147,8 @@ fn run() -> Result<(), (u8, String)> {
         Action::Table(table) => Some(table),
     };
     let mut output = opts.output().map_err(|e| (1, e.to_string()))?;
-    output
-        .check_sources()
-        .map_err(|e| (if output.conflict { 2 } else { 1 }, e.to_string()))?;
-    let result = match table {
-        None => evaluate(text, opts.mode, &mut output),
-        Some(input) => table::execute(input, text, opts.mode, &mut output),
-    };
-    result.map_err(|e| (if output.conflict { 2 } else { 1 }, e))
+    execute(text, opts.mode, table, &mut output)
+        .map_err(|e| (if output.conflict { 2 } else { 1 }, e))
 }
 
 fn main() -> ExitCode {

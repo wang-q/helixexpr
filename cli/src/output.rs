@@ -39,7 +39,13 @@ impl<'a> Output<'a> {
         }
         Ok(())
     }
-    pub fn open(&mut self) -> Result<&mut Box<dyn Write>, String> {
+
+    // A successful command with no rows still creates or clears its output.
+    pub fn finish(&mut self) -> Result<(), String> {
+        self.open()?.flush().map_err(|e| e.to_string())
+    }
+
+    fn open(&mut self) -> Result<&mut Box<dyn Write>, String> {
         if self.writer.is_none() {
             let writer: Box<dyn Write> = if let Some(path) = self.path {
                 let file = self

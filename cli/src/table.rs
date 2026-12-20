@@ -2,15 +2,14 @@ use crate::{
     Script, VERSION,
     args::{Rows, Table, inline_names},
     diagnostic::{evaluation, plain as diagnostic},
-    mode::Mode,
+    mode::Record,
     output::Output,
-    render,
 };
 use helixexpr::{Session, Value, ast, standard::Environment};
 use helixtsv::TsvReader;
 use std::{
     collections::{BTreeSet, HashMap},
-    io::{self, Read, Write},
+    io::{self, Read},
     path::Path,
 };
 
@@ -31,22 +30,6 @@ impl Table {
             })
             .collect()
     }
-}
-
-fn write_line(
-    bytes: &mut Vec<u8>,
-    out: &mut Output,
-    fields: &[&[u8]],
-) -> Result<(), String> {
-    bytes.clear();
-    for (i, f) in fields.iter().enumerate() {
-        if i > 0 {
-            bytes.push(b'\t')
-        }
-        bytes.extend_from_slice(f)
-    }
-    bytes.push(b'\n');
-    out.line(bytes)
 }
 
 // Match each occurrence once, including duplicate labels (TVA expr).
@@ -77,8 +60,7 @@ fn raw_reader(file: &str) -> io::Result<Box<dyn Read>> {
 
 pub fn execute(
     input: &Table,
-    source: &str,
-    mode: Mode,
+    script: Script<'_>,
     dest: &mut Output,
 ) -> Result<(), String> {
     let named_header = input.named_header();
@@ -92,12 +74,11 @@ pub fn execute(
         expr,
         tree,
         mutation,
-    } = Script::parse(source, mode, named_header)?;
+        mode,
+    } = script;
     if mutation.is_some() && !named_header && header_mode.is_some() {
         return Err("Expected named input".into());
     }
-    let keep_fields = matches!(mode, Mode::Filter | Mode::Mutate | Mode::Extend);
-    let append_result = !matches!(mode, Mode::Filter | Mode::Mutate);
     let mut metadata_written = false;
     let mut session: Option<Session> = None;
 
@@ -207,7 +188,7 @@ pub fn execute(
                         .map(|f| String::from_utf8_lossy(f).into_owned())
                         .collect();
                     text = input.text_positions(&names)?;
-                    if keep_fields && !first.is_empty() && first != names {
+                    if mode.keeps_input() && !first.is_empty() && first != names {
                         order = Some(reorder(&first, &names)?);
                     }
                 }
@@ -224,19 +205,11 @@ pub fn execute(
                 }
                 if names_line.is_some() {
                     if first.is_empty() {
-                        let mut labels =
-                            if keep_fields { names.clone() } else { vec![] };
-                        if append_result {
-                            labels.extend(
-                                tree.as_ref()
-                                    .expect("named header")
-                                    .header_names(&names),
-                            );
-                        }
-                        write_line(
+                        mode.write_header(
+                            &names,
+                            tree.as_ref().expect("named header"),
                             &mut buffer,
                             dest,
-                            &labels.iter().map(String::as_bytes).collect::<Vec<_>>(),
                         )?;
                         first = names.clone();
                     }
@@ -293,34 +266,12 @@ pub fn execute(
                         )
                         .map_err(evaluation)?
                 };
-                if mode == Mode::SkipNull && value.is_null()
-                    || mode == Mode::Filter && !value.as_bool()
-                {
-                    return Ok(());
-                }
-                let mut output = vec![];
-                let rendered = if mode == Mode::Filter {
-                    vec![]
-                } else {
-                    render(&value)?
+                let row = Record {
+                    fields: &fields,
+                    order: order.as_deref(),
+                    target,
                 };
-                if keep_fields {
-                    if order.as_ref().is_some_and(|o| o.len() != fields.len()) {
-                        return Err("Row width differs from reordered header".into());
-                    }
-                    for j in 0..fields.len() {
-                        let i = order.as_ref().map_or(j, |o| o[j]);
-                        if target == Some(i) {
-                            output.extend(rendered.iter().map(String::as_bytes));
-                        } else {
-                            output.push(fields[i]);
-                        }
-                    }
-                }
-                if append_result {
-                    output.extend(rendered.iter().map(String::as_bytes));
-                }
-                write_line(&mut buffer, dest, &output)
+                mode.write_result(&value, Some(row), &mut buffer, dest)
             };
             process().map_err(|e| format!("{file}:{line}: {e}"))?;
         }
@@ -328,5 +279,5 @@ pub fn execute(
     if mutation.is_some() && first.is_empty() && inline.is_empty() {
         return Err("Missing header for mutation target".into());
     }
-    dest.open()?.flush().map_err(|e| e.to_string())
+    Ok(())
 }
