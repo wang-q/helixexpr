@@ -220,6 +220,18 @@ pub(super) fn run(
     }
 }
 
+// Evaluate eager arguments once in order, preserving the first error and its span.
+fn eval_args(
+    ids: &[Id],
+    mut eval: impl FnMut(Id) -> Result<Value, Error>,
+) -> Result<Vec<Value>, Error> {
+    let mut values = Vec::with_capacity(ids.len());
+    for &id in ids {
+        values.push(eval(id)?);
+    }
+    Ok(values)
+}
+
 #[inline(never)]
 fn run_composite(
     terms: &Arc<Code>,
@@ -230,10 +242,11 @@ fn run_composite(
     depth: usize,
 ) -> Result<Value, Error> {
     use Value::*;
+    let mut child = |id| run(terms, id, slots, budget, host, depth + 1);
     let (op, args) = match &t.node {
         Node::Literal(_) | Node::Slot(_) => unreachable!(),
-        Node::Bind(slot, child) => {
-            let value = run(terms, *child, slots, budget, host, depth + 1)?;
+        Node::Bind(slot, id) => {
+            let value = child(*id)?;
             budget.charge(&value).map_err(|k| t.error(k))?;
             slots[*slot] = Cow::Owned(value.clone());
             return Ok(value);
@@ -244,7 +257,7 @@ fn run_composite(
                 terms[*base].enter(depth + 1, budget)?;
                 slots[slot].as_ref()
             } else {
-                temporary = run(terms, *base, slots, budget, host, depth + 1)?;
+                temporary = child(*base)?;
                 &temporary
             };
             return value::lookup(row, key, false, budget).map_err(|k| t.error(k));
@@ -254,10 +267,7 @@ fn run_composite(
                 .map(Lambda);
         }
         Node::Format { args, explicit } => {
-            let values = args
-                .iter()
-                .map(|&i| run(terms, i, slots, budget, host, depth + 1))
-                .collect::<Result<Vec<_>, _>>()?;
+            let values = eval_args(args, child)?;
             let (args, captures) = values.split_at(*explicit);
             return format::render(args, captures, budget).map_err(|k| t.error(k));
         }
@@ -271,10 +281,7 @@ fn run_composite(
             .eval(args, slots, budget, host);
         }
         Node::Host(name, args) => {
-            let values = args
-                .iter()
-                .map(|&i| run(terms, i, slots, budget, host, depth + 1))
-                .collect::<Result<Vec<_>, _>>()?;
+            let values = eval_args(args, child)?;
             let result = host(name, &values).map_err(|kind| t.error(kind))?;
             budget.charge(&result).map_err(|kind| t.error(kind))?;
             return Ok(result);
@@ -282,25 +289,7 @@ fn run_composite(
         Node::Name(_) | Node::QuotedColumn(_) | Node::Column(_) => unreachable!(),
         Node::Call(op, args) => (*op, args),
     };
-    if let Call::Builtin(builtin) = op {
-        if let [arg] = args.as_slice()
-            && matches!(terms[*arg].node, Node::Lambda(..))
-            && let Some(result) = builtin.on_known_lambda()
-        {
-            return Ok(result);
-        }
-        // Borrow a bound array and copy just the requested item or pair.
-        if builtin.can_borrow_receiver()
-            && let Node::Slot(slot) = terms[args[0]].node
-        {
-            terms[args[0]].enter(depth + 1, budget)?;
-            let index = run(terms, args[1], slots, budget, host, depth + 1)?;
-            return builtin
-                .select(slots[slot].as_ref(), &index, budget, true)
-                .map_err(|k| t.error(k));
-        }
-    }
-    let mut arg = |i: usize| run(terms, args[i], slots, budget, host, depth + 1);
+    let mut arg = |i: usize| child(args[i]);
     match op {
         Call::Unary(op) => value::unary(op, &arg(0)?).map_err(|k| t.error(k)),
         Call::Binary(op @ (BinaryOp::And | BinaryOp::Or)) => {
@@ -313,10 +302,7 @@ fn run_composite(
         Call::Binary(op) => {
             value::binary(op, &arg(0)?, &arg(1)?).map_err(|k| t.error(k))
         }
-        Call::List => (0..args.len())
-            .map(&mut arg)
-            .collect::<Result<Vec<_>, _>>()
-            .map(List),
+        Call::List => eval_args(args, child).map(List),
         Call::Pipe => {
             arg(0)?;
             arg(1)
@@ -342,9 +328,7 @@ fn run_composite(
                     .invoke(values, budget, host, depth)
                     .inspect_err(|_| budget.frame(terms, t, f.code(), None));
             };
-            let values = (1..args.len())
-                .map(&mut arg)
-                .collect::<Result<Vec<_>, _>>()?;
+            let values = eval_args(&args[1..], child)?;
             for (i, v) in values.into_iter().enumerate() {
                 slots[slot + i] = Cow::Owned(v);
             }
@@ -352,9 +336,23 @@ fn run_composite(
                 .inspect_err(|_| budget.frame(terms, t, terms, None))
         }
         Call::Builtin(builtin) => {
-            let values = (0..args.len())
-                .map(&mut arg)
-                .collect::<Result<Vec<_>, _>>()?;
+            if let [id] = args.as_slice()
+                && matches!(terms[*id].node, Node::Lambda(..))
+                && let Some(result) = builtin.on_known_lambda()
+            {
+                return Ok(result);
+            }
+            // Borrow a bound array and copy just the requested item or pair.
+            if builtin.can_borrow_receiver()
+                && let Node::Slot(slot) = terms[args[0]].node
+            {
+                terms[args[0]].enter(depth + 1, budget)?;
+                let index = run(terms, args[1], slots, budget, host, depth + 1)?;
+                return builtin
+                    .select(slots[slot].as_ref(), &index, budget, true)
+                    .map_err(|k| t.error(k));
+            }
+            let values = eval_args(args, child)?;
             builtin
                 .apply(values, budget, t.pattern.as_deref())
                 .map_err(|k| t.error(k))

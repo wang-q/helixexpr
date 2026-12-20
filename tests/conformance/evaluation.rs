@@ -49,7 +49,7 @@ fn events(source: &str, expected: Value, order: Vec<i64>) {
 }
 
 fn check_events(source: &str, expected: Result<Value, Error>, order: &[i64]) {
-    let p = parse_with_functions(source, &[("emit", 1)])
+    let p = parse_with_functions(source, &[("emit", 1), ("unreached", 3)])
         .unwrap()
         .bind(&[])
         .unwrap();
@@ -73,6 +73,24 @@ fn check_events(source: &str, expected: Result<Value, Error>, order: &[i64]) {
             assert_eq!(events, order, "{source} detailed={detailed}");
         }
     }
+}
+
+#[test_case("max(emit(1),int('bad'),emit(3))"; "ordinary built-in")]
+#[test_case("unreached(emit(1),int('bad'),emit(3))"; "host function")]
+#[test_case("[emit(1),int('bad'),emit(3)]"; "array literal")]
+#[test_case("fmt('%()',emit(1),int('bad'),emit(3))"; "format arguments")]
+#[test_case("'中' as @x; fmt('%(@x)',emit(1),int('bad'),emit(3))"; "format with capture")]
+#[test_case("((a,b,c)=>emit(4)) as @f; @f(emit(1),int('bad'),emit(3))"; "known lambda")]
+fn eager_arguments_stop_at_the_first_error(source: &str) {
+    let start = source.find("int").unwrap();
+    check_events(
+        source,
+        Err(Error {
+            kind: Kind::Type,
+            span: start..start + 3,
+        }),
+        &[1],
+    );
 }
 
 #[test_case("contains(last([emit(1),null]),emit(2))", 0..8; "missing text still evaluates both arguments")]

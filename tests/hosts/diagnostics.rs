@@ -436,6 +436,32 @@ fn a_host_limit_has_no_inferred_reason() {
     );
 }
 
+// Four nodes, plus one unit and the bytes of the host's return value.
+#[test_case(999_995, Ok(Int(999_995)); "exact fit")]
+#[test_case(999_996, Err(Error { kind: Kind::Limit, span: 4..8 }); "one byte over")]
+fn host_result_uses_the_remaining_budget(size: usize, expected: Result<Value, Error>) {
+    let p = parse_with_functions("len(make(1,2))", &[("make", 2)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let mut make = |name: &str, args: &[Value]| {
+            assert_eq!(name, "make");
+            assert_eq!(args, [Int(1), Int(2)]);
+            calls += 1;
+            Ok(Text("x".repeat(size)))
+        };
+        let detail = program.eval_detailed_with(&[], &mut make);
+        if let Err(error) = &detail {
+            assert_eq!(error.limit_reason, Some(LimitReason::Work));
+        }
+        assert_eq!(detail.map_err(|d| d.error), expected);
+        assert_eq!(program.eval_with(&[], &mut make), expected);
+        assert_eq!(calls, 2);
+    }
+}
+
 #[test]
 fn a_failed_commit_keeps_state_and_does_not_repeat_callbacks() {
     let expr = parse_with_functions("@1 as @__b; emit(1); 0", &[("emit", 1)])
