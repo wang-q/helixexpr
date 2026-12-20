@@ -101,7 +101,7 @@ printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- -fE '@2 > 5' stdin
 
 ## Local development
 
-Use Rust 1.97.1 or newer. The playground build also uses Python 3 and Node.js 22.
+Use Rust 1.97.1 or newer. The playground build also uses Python 3 and Node.js 24.
 
 ```sh
 cargo fmt --all --check
