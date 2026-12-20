@@ -35,12 +35,14 @@ macro_rules! function_arities {
 pub mod ast;
 mod format;
 mod function;
+mod inspect;
 mod parser;
 mod session;
 pub mod standard;
 mod transform;
 mod value;
 pub use function::{Closure, Function};
+pub use inspect::{Reference, ReferenceKind};
 pub use parser::{
     ParseCache, builtin_arity, parse, parse_with_functions, parse_with_registry,
 };
@@ -130,7 +132,7 @@ pub struct Expression<'s> {
     persistent: Vec<(Id, &'s str, Range<usize>)>,
     result: Id,
     locals: usize,
-    len: usize,
+    source: &'s str,
 }
 
 /// A reusable expression bound to a fixed input layout. Each evaluation
@@ -144,6 +146,19 @@ pub struct Program<'s> {
 }
 
 impl<'s> Expression<'s> {
+    fn source_span(&self) -> Range<usize> {
+        0..self.source.len()
+    }
+
+    fn root_mask(&self) -> Vec<bool> {
+        let mut roots = vec![false; self.terms.len()];
+        for &id in &self.steps {
+            roots[id] = true;
+        }
+        roots[self.result] = true;
+        roots
+    }
+
     /// Resolve all input names, including references in unselected branches.
     pub fn bind(&self, names: &[&str]) -> Result<Program<'s>, Error> {
         self.resolve(None, 0, names, false)
@@ -171,7 +186,7 @@ impl<'s> Expression<'s> {
         let columns = &columns[..columns.len().min(width)];
         let limit = || Error {
             kind: Kind::Limit,
-            span: 0..self.len,
+            span: self.source_span(),
         };
         let arity = width.checked_add(offset + extra.len()).ok_or_else(limit)?;
         let mut expr = self.clone();
@@ -349,7 +364,7 @@ impl Program<'_> {
         if inputs.len() != self.arity {
             return Err(Error {
                 kind: Kind::Arity,
-                span: 0..e.len,
+                span: e.source_span(),
             });
         }
         self.prepare_with(|i| &inputs[i], host)
@@ -725,7 +740,7 @@ impl Program<'_> {
         if self.row_width != Some(fields.len()) {
             return Err(Error {
                 kind: Kind::Arity,
-                span: 0..self.expr.len,
+                span: self.expr.source_span(),
             });
         }
         let mut inputs = vec![Value::Null; self.arity];

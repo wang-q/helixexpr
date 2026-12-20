@@ -112,6 +112,40 @@ fn field_text(value: &Value) -> Result<String, String> {
     value.expression_text().map_err(|e| format!("{e:?}"))
 }
 
+fn inspect(expr: &Expression<'_>, names: Option<&str>) -> Result<(), String> {
+    use helixexpr::ReferenceKind::*;
+    if let Some(names) = names {
+        let headers = table::inline_names(names).collect::<Vec<_>>();
+        helixexpr::Session::new(expr, &headers, &[]).map_err(diagnostic)?;
+    }
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    for r in expr.references() {
+        let label = match r.kind {
+            Row => "row",
+            Name(name) if name.starts_with("__") => "session read",
+            Column(_) | Name(_) | QuotedColumn(_) => "column",
+            HostCall(_) => "host",
+            SessionTarget(_) => "session write",
+        };
+        // Quoted names may contain line breaks. Keep each occurrence on one line.
+        let mut spelling = String::new();
+        for ch in r.spelling.chars() {
+            if ch.is_control() || ch == '\\' {
+                spelling.extend(ch.escape_debug());
+            } else {
+                spelling.push(ch);
+            }
+        }
+        writeln!(out, "{label} {spelling} at bytes {:?}", r.span)
+            .map_err(|e| e.to_string())?;
+    }
+    for warning in expr.regex_warnings() {
+        writeln!(out, "warning regex literal: {}", diagnostic(warning))
+            .map_err(|e| e.to_string())?;
+    }
+    out.flush().map_err(|e| e.to_string())
+}
+
 fn run() -> Result<(), (u8, String)> {
     use clap::{Arg, ArgAction, ArgGroup, Command};
     let mut cmd = Command::new("hxe").version(VERSION)
@@ -143,6 +177,7 @@ Examples:
   hxe -m e -E '@0' -r a,b
   hxe -HuE 'upper(@name) as @name' names.tsv
   hxe -c script.hxe
+  hxe --inspect -n price,qty -E '@price * @qty'
   hxe script.hxe stdin
 
 See --help-headers and --help-expr."#)
@@ -152,6 +187,9 @@ See --help-headers and --help-expr."#)
  .arg(Arg::new("help-headers").long("help-headers").exclusive(true).action(ArgAction::SetTrue).help("Explain header handling (use alone)"))
  .arg(Arg::new("line-buffered").long("line-buffered").action(ArgAction::SetTrue).conflicts_with("check").help("Flush after each output line"))
  .arg(Arg::new("check").short('c').long("check").action(ArgAction::SetTrue).conflicts_with_all(["row","names","headers","delimiter","dest","output-mode"]).help("Check syntax and static calls without binding inputs or running"))
+ .arg(Arg::new("inspect").long("inspect").action(ArgAction::SetTrue)
+    .conflicts_with_all(["check","brief","help","version","row","headers","delimiter","text-column","dest","line-buffered","output-mode"])
+    .help("List references and regex warnings without running. Use -n to check the layout"))
  .arg(Arg::new("files").num_args(0..).help("Script when -E/-F is absent, then data files (.gz supported) or stdin"))
  .group(ArgGroup::new("headers").args(["header","hash1","hash","lines"]).multiple(false))
  .arg(Arg::new("hash").long("header-hash").action(ArgAction::SetTrue).help("Keep leading # comments as metadata, skipping empty lines"))
@@ -161,7 +199,7 @@ See --help-headers and --help-expr."#)
  .arg(Arg::new("delimiter").short('d').long("delimiter").help("ASCII field separator (default TAB, also accepts \\t)"))
  .arg(Arg::new("text-column").long("text-column").value_name("COLUMN").action(ArgAction::Append).value_parser(table::text_column).conflicts_with("check").help("Keep nonempty values of @name or @2 as text (repeatable)"))
  .arg(Arg::new("row").short('r').long("row").action(ArgAction::Append).allow_hyphen_values(true).help("Comma-separated inline row (repeatable)"))
- .arg(Arg::new("names").short('n').long("colnames").help("Comma-separated inline column names"))
+ .arg(Arg::new("names").short('n').long("colnames").help("Comma-separated names for inline rows or --inspect"))
  .arg(Arg::new("dest").short('o').long("outfile").value_parser(clap::value_parser!(PathBuf)).help("Write results here (print stays on stdout) (default stdout)"))
  .arg(Arg::new("mode").short('m').long("mode").value_parser(["eval","filter","extend","mutate","skip-null","e","f","a","u","s"]).help("Output mode (default eval)"))
  .group(ArgGroup::new("output-mode").args(["mode","filter","extend","mutate","skip-null"]).multiple(false));
@@ -254,16 +292,18 @@ See --help-headers and --help-expr."#)
     {
         return Err((2, "Expected a script file, not stdin".into()));
     }
-    if !input.files.is_empty() && m.get_flag("check") {
-        return Err((2, "Unexpected data files with --check".into()));
+    for flag in ["check", "inspect"] {
+        if !input.files.is_empty() && m.get_flag(flag) {
+            return Err((2, format!("Unexpected data files with --{flag}")));
+        }
     }
     if input.files.iter().any(|file| file == "-") {
         return Err((2, "Use stdin for standard input".into()));
     }
-    if input.rows.is_empty() {
-        input.names = None;
-    } else {
+    if !input.rows.is_empty() {
         input.header = None;
+    } else if !m.get_flag("inspect") {
+        input.names = None;
     }
     let single = input.files.is_empty() && input.rows.is_empty();
     if !input.text_columns.is_empty() {
@@ -309,10 +349,12 @@ See --help-headers and --help-expr."#)
     } else {
         m.remove_one::<String>("expr").unwrap()
     };
-    if m.get_flag("check") {
-        return Script::parse(&text, mode, false)
-            .map(|_| ())
-            .map_err(|e| (1, e));
+    if m.get_flag("check") || m.get_flag("inspect") {
+        let script = Script::parse(&text, mode, false).map_err(|e| (1, e))?;
+        if m.get_flag("inspect") {
+            inspect(&script.expr, input.names.as_deref()).map_err(|e| (1, e))?;
+        }
+        return Ok(());
     }
     // Ignored alternatives need no read access. Still protect existing aliases.
     let mut sources = Vec::new();

@@ -1,0 +1,142 @@
+use super::run;
+use test_case::test_case;
+
+const REPORT: &str = r#"default(@__s,0)+@price*@qty as @__s; if(@qty>0,fmt("%(@id) %(@__s)"),print(@typo))"#;
+
+#[test]
+fn includes_templates_and_possible_calls_without_running_the_script() {
+    let out = run(&["--inspect", "-E", REPORT]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(
+        out.stdout,
+        b"session read @__s at bytes 8..12
+column @price at bytes 16..22
+column @qty at bytes 23..27
+session write @__s at bytes 31..35
+column @qty at bytes 40..44
+column @id at bytes 54..57
+host print at bytes 69..74
+column @typo at bytes 75..80
+"
+    );
+}
+
+#[test]
+fn distinguishes_session_inputs_from_physical_columns() {
+    let out = run(&[
+        "--inspect",
+        "-n",
+        "__index,b",
+        "-E",
+        r#"[@0,@2,@__file,@__index,@"__index"]"#,
+    ]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(
+        out.stdout,
+        b"row @0 at bytes 1..3
+column @2 at bytes 4..6
+session read @__file at bytes 7..14
+session read @__index at bytes 15..23
+column @\"__index\" at bytes 24..34
+"
+    );
+}
+
+#[test_case(&["--inspect","-n","id,price,qty","-E",REPORT],"UnknownName at bytes 75..80"; "unselected branch")]
+#[test_case(&["--inspect","-n","id","-E",r#"fmt("%(@first)",@last)"#],"UnknownName at bytes 16..21"; "explicit arguments before format captures")]
+#[test_case(&["--inspect","-n","id","-E","1 as @__index"],"Duplicate at bytes 5..13"; "reserved name")]
+#[test_case(&["--inspect","-n","id","-E","@2"],"Bounds at bytes 0..2"; "declared width")]
+#[test_case(&["--inspect","-n","price,qty","-E","@price * @count"],"UnknownName at bytes 9..15"; "explicit header")]
+#[test_case(&["-n","price,qty","-r","1,2","-E","@price * @count"],"<inline>:1: UnknownName at bytes 9..15"; "row with named columns")]
+#[test_case(&["-n","price,qty","-E","@price * @count"],"UnknownName at bytes 0..6"; "no row in ordinary mode")]
+#[test_case(&["--inspect","-E","print()"],"Arity at bytes 0..5"; "static call")]
+fn first_error_precedes_any_report(args: &[&str], message: &str) {
+    let out = run(args);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, format!("hxe: {message}\n").as_bytes());
+}
+
+#[test]
+fn escapes_line_breaks_and_backslashes_inside_quoted_names() {
+    let out = run(&["--inspect", "-E", "@\"a\nb\\c\""]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, b"column @\"a\\nb\\\\c\" at bytes 0..8\n");
+}
+
+#[test]
+fn no_dependencies_or_warnings_means_an_empty_report() {
+    let out = run(&["--inspect", "-E", "int('bad')"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stdout.is_empty() && out.stderr.is_empty());
+}
+
+#[test]
+fn warns_without_evaluating_or_rejecting_a_script() {
+    let source = r#"if(true,1,regex_match("x","["))"#;
+    let out = run(&["--inspect", "-E", source]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(
+        out.stdout,
+        b"warning regex literal: Domain at bytes 26..29\n"
+    );
+    let checked = run(&["-c", "-E", source]);
+    assert_eq!(checked.status.code(), Some(0));
+    assert!(checked.stdout.is_empty() && checked.stderr.is_empty());
+    assert_eq!(run(&["-E", source]).stdout, b"1\n");
+}
+
+#[test]
+fn same_report_for_all_script_sources_and_explicit_layouts() {
+    let path =
+        std::env::temp_dir().join(format!("hxe-inspect-{}.hxe", std::process::id()));
+    let file = path.to_str().unwrap();
+    std::fs::write(&path, "print(@id)").unwrap();
+    let out = run(&["--inspect", "-E", "print(@id)"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(
+        out.stdout,
+        b"host print at bytes 0..5\ncolumn @id at bytes 6..9\n"
+    );
+    assert_eq!(run(&["--inspect", "-n", " id ,b", file]), out);
+    assert_eq!(run(&["--inspect", "-F", file]), out);
+    assert_eq!(
+        run(&["--inspect", "-F", "missing", "-E", "print(@id)"]),
+        out
+    );
+    let conflict = run(&["--inspect", "-E", "1", "-o", file]);
+    assert_eq!(conflict.status.code(), Some(2), "{conflict:?}");
+    assert!(conflict.stdout.is_empty() && !conflict.stderr.is_empty());
+    assert_eq!(std::fs::read(&path).unwrap(), b"print(@id)");
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test_case(&["-c"])]
+#[test_case(&["-r","1,2"])]
+#[test_case(&["-H"])]
+#[test_case(&["--header-lines","2"])]
+#[test_case(&["-d",","])]
+#[test_case(&["--text-column","@id"])]
+#[test_case(&["-a"])]
+#[test_case(&["-m","eval"])]
+#[test_case(&["--line-buffered"])]
+#[test_case(&["-h"])]
+#[test_case(&["--help"])]
+#[test_case(&["--version"])]
+#[test_case(&["stdin"])]
+#[test_case(&["missing.tsv"])]
+fn inspection_rejects_data_and_execution_options_before_opening_the_script(
+    args: &[&str],
+) {
+    let mut cmd = vec!["--inspect", "-F", "missing.hxe"];
+    cmd.extend_from_slice(args);
+    let out = run(&cmd);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8(out.stderr).unwrap().contains("--inspect"));
+}

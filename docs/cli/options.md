@@ -1,6 +1,6 @@
 # hxe 参数、脚本和输出模式
 
-[hxe 入门](README.md) · [参数表](#按参数查用法) · [检查脚本](#位置脚本与静态检查) · [脚本路径](#源码和路径) · [五种模式](#输出模式) · [输入](input.md) · [输出](output.md) · [表格实例](../examples/README.md#表格处理实例)
+[hxe 入门](README.md) · [参数表](#按参数查用法) · [检查脚本](#位置脚本与静态检查) · [查看引用](#查看引用和检查列名) · [脚本路径](#源码和路径) · [五种模式](#输出模式) · [输入](input.md) · [输出](output.md) · [表格实例](../examples/README.md#表格处理实例)
 
 先选一种脚本来源。方括号中的部分可以省略，`…` 表示还可以继续添加数据源。
 
@@ -18,7 +18,8 @@ hxe [选项] 脚本文件 [数据源…]
 | 任务 | 参数 | 取值和限制 |
 | --- | --- | --- |
 | 选择脚本 | `-E`、`--expr`，`-F`、`--expr-file` | 前者接表达式，后者接 UTF-8 文件的路径。见[脚本路径](#源码和路径) |
-| 检查源码 | `-c`、`--check` | [只检查脚本](#位置脚本与静态检查)。要检查列名还需[带一行数据试算](../examples/troubleshooting.md#检查通过后仍然报错) |
+| 检查源码 | `-c`、`--check` | [检查语法和静态调用](#位置脚本与静态检查)，通过时不输出内容 |
+| 查看引用 | `--inspect` | [列出引用和正则提示](#查看引用和检查列名)，加 `-n` 还会核对列名和列号 |
 | 内联输入 | `-r`、`--row`，`-n`、`--colnames` | 每个 `-r` 给一行，`-n` 给列名，两者都用逗号分隔。内联行[优先于文件](input.md#选择数据源) |
 | 保留编号等文本 | `--text-column` | 每次指定一个 [`@列名` 或 `@列号`](input.md#指定文本列)，可重复。空字段仍为 `null` |
 | 读取列名 | `-H`、`--header`，`--header-hash1` | [用第一行作列名，或先跳过开头的空行和连续注释](input.md#表头和分隔符) |
@@ -47,7 +48,7 @@ hxe -H -F unit.hxe docs/data/diamonds.tsv
 ```
 
 `-c/--check` 检查语法和[静态调用](../spec/functions.md#调用约定)，包括标准环境的函数名和参数数量。成功时静默退出。
-检查期间不执行函数，不读数据，也不绑定列名。动态取得的函数值要到调用时才核对参数数量。要[检查列名和值](../examples/troubleshooting.md#检查通过后仍然报错)，可以另外提供一行数据试算。
+检查期间不执行函数，不读数据，也不绑定列名。动态取得的函数值要到调用时才核对参数数量。要检查列名，可用 [`--inspect -n`](#查看引用和检查列名)。要检查字段值，再[提供一行数据试算](../examples/troubleshooting.md#检查通过后仍然报错)。
 
 `-c` 也不建立[会话](../spec/rows.md#会话)。例如 `hxe -c -E '1 as @__index'` 能通过，实际执行时才会发现该名字只读。
 省略数据源会执行一次。指定文件或 `stdin` 时，读到第一条数据记录才开始绑定，空文件或只有表头的文件不会触发这些检查。
@@ -62,6 +63,43 @@ hxe: Duplicate at bytes 5..13
 ```
 
 `-c` 只接受源码。与内联行、列名、文本列、数据文件、表头、分隔符、结果文件、`--line-buffered`、任一输出模式、帮助或版本选项同用时返回 2。
+
+### 查看引用和检查列名
+
+用 `--inspect` 查看脚本可能读取的列、会话变量和直接调用的宿主函数。只给源码时不绑定列，给出 `-n` 时按列名的个数确定行宽，用[会话](../spec/rows.md#会话)检查绑定。两种用法都不读记录、不执行脚本。
+
+```console
+$ hxe --inspect -n price,qty -E 'default(@__s,0)+@price*@qty as @__s; print(@__s)'
+session read @__s at bytes 8..12
+column @price at bytes 16..22
+column @qty at bytes 23..27
+session write @__s at bytes 31..35
+host print at bytes 37..42
+```
+
+开头的 `@__s` 读上次的值，`as @__s` 标出本行成功后要保存的目标。`print` 的参数读本行局部值，所以没有第三条会话引用。报告还区分整行 `@0`（`row`）、会话输入 `@__index`（`session read`）和同名列 `@"__index"`（`column`）。
+
+同一个名字每处都列，范围是原文中的 UTF-8 字节。报告按源码顺序排列，包括字面量模板引用和未选分支。带引号的列名保留引号，控制字符和反斜线会转义。
+绑定失败时只报[首次错误](../spec/diagnostics.md#位置)，返回 1。下面两个名字都缺，绑定时先检查显式参数。
+
+```console
+$ hxe --inspect -E 'fmt("%(@first)",@last)'
+column @first at bytes 7..13
+column @last at bytes 16..21
+$ hxe --inspect -n id -E 'fmt("%(@first)",@last)'
+hxe: UnknownName at bytes 16..21
+```
+
+报告末尾还会提示[内置正则函数](../functions/regex.md)中无法编译的字面量模式，指向模式本身。动态模式等到执行时检查。提示随报告写到标准输出，退出码仍为 0。既无引用也无提示时标准输出为空。
+
+```console
+$ hxe --inspect -E 'if(true,1,regex_match("x","["))'
+warning regex literal: Domain at bytes 26..29
+$ hxe -E 'if(true,1,regex_match("x","["))'
+1
+```
+
+`--inspect` 只接受脚本来源和可选的 `-n/--colnames`。与 `-c`、数据源、读写选项、输出模式、帮助或版本同用时返回 2。
 
 ### 源码和路径
 

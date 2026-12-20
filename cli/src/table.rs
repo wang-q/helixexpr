@@ -40,6 +40,10 @@ pub fn text_column(source: &str) -> Result<ast::ColumnRef, String> {
     ))
 }
 
+pub fn inline_names(names: &str) -> impl Iterator<Item = &str> {
+    names.split(',').map(str::trim)
+}
+
 impl Input {
     pub fn named_header(&self) -> bool {
         matches!(
@@ -176,7 +180,7 @@ pub fn execute(
         let mut names: Vec<String> = input
             .names
             .as_deref()
-            .map(|s| s.split(',').map(|v| v.trim().to_owned()).collect())
+            .map(|s| inline_names(s).map(str::to_owned).collect())
             .unwrap_or_default();
         let mut text = if named_header {
             BTreeSet::new()

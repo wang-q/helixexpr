@@ -129,7 +129,6 @@ pub(super) fn read_program<'s>(
     }
     let mut p = Reader {
         host_arity: lookup,
-        source,
         tree,
         tokens,
         pairs,
@@ -142,7 +141,7 @@ pub(super) fn read_program<'s>(
             persistent: vec![],
             result: 0,
             locals: 0,
-            len: source.len(),
+            source,
         },
     };
     loop {
@@ -183,7 +182,6 @@ enum Pipe {
 }
 
 struct Reader<'s, 'f> {
-    source: &'s str,
     tree: Option<&'f mut ast::Builder>,
     host_arity: &'f dyn Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
     tokens: Vec<(&'s str, Range<usize>)>,
@@ -208,9 +206,8 @@ impl<'s> Reader<'s, '_> {
         }
     }
     fn span(&self) -> Range<usize> {
-        self.tokens
-            .get(self.i)
-            .map_or(self.expr.len..self.expr.len, |x| x.1.clone())
+        let end = self.expr.source.len();
+        self.tokens.get(self.i).map_or(end..end, |x| x.1.clone())
     }
     fn err(&self, kind: Kind) -> Error {
         Error {
@@ -246,11 +243,15 @@ impl<'s> Reader<'s, '_> {
             });
         }
         if let Some(tree) = &mut self.tree {
-            tree.add(&node, &self.source[span.clone()], self.tokens[self.i - 1].0);
+            tree.add(
+                &node,
+                &self.expr.source[span.clone()],
+                self.tokens[self.i - 1].0,
+            );
         }
         let id = self.expr.terms.len();
         // Evaluation or constant folding can populate the literal pattern
-        // cache. Only evaluating the call can surface a compilation error.
+        // cache. Inspection checks the pattern separately and never fills it.
         let pattern = match &node {
             Node::Call(name, args)
                 if matches!(
@@ -444,7 +445,7 @@ impl<'s> Reader<'s, '_> {
             let mut rest = template.as_str();
             let explicit = args.len();
             // Escapes can change byte offsets but never insert or remove an @.
-            let mut markers = self.source[literal.clone()].match_indices('@');
+            let mut markers = self.expr.source[literal.clone()].match_indices('@');
             let mut scanned = 0;
             while let Some((_, tail)) = rest.split_once('%') {
                 rest = tail;
@@ -474,7 +475,7 @@ impl<'s> Reader<'s, '_> {
                 let start = literal.start + markers.nth(skipped).unwrap().0;
                 scanned = pos + 1;
                 let at = start..start + key.len();
-                args.push(self.reference(&self.source[at.clone()], at, scope)?);
+                args.push(self.reference(&self.expr.source[at.clone()], at, scope)?);
             }
             if args.len() > explicit {
                 return self.push(Node::Format(args, explicit), span);

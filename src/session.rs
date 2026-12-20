@@ -52,12 +52,12 @@ impl<'s> Session<'s> {
         for &(name, ref value) in initial {
             crate::charge_value(value, 0, &mut budget, true).map_err(|kind| Error {
                 kind,
-                span: 0..source.len,
+                span: source.source_span(),
             })?;
             if !name.starts_with("__") {
                 return Err(Error {
                     kind: Kind::UnknownName,
-                    span: 0..source.len,
+                    span: source.source_span(),
                 });
             }
             if matches!(name, "__index" | "__file")
@@ -65,16 +65,12 @@ impl<'s> Session<'s> {
             {
                 return Err(Error {
                     kind: Kind::Duplicate,
-                    span: 0..source.len,
+                    span: source.source_span(),
                 });
             }
         }
         let mut targets = BTreeMap::new();
-        let mut roots = vec![false; source.terms.len()];
-        for &id in &source.steps {
-            roots[id] = true;
-        }
-        roots[source.result] = true;
+        let roots = source.root_mask();
         for (id, name, span) in &source.persistent {
             if matches!(*name, "__index" | "__file") {
                 return Err(Error {
@@ -220,7 +216,7 @@ impl<'s> Session<'s> {
         if fields.len() + 1 + self.names.len() != p.arity {
             return Err(Error {
                 kind: Kind::Arity,
-                span: 0..p.expr.len,
+                span: p.expr.source_span(),
             });
         }
         let mut values = vec![Value::Null; fields.len()];
@@ -274,7 +270,7 @@ impl<'s> Session<'s> {
         if base + self.names.len() != p.arity {
             return Err(Error {
                 kind: Kind::Arity,
-                span: 0..e.len,
+                span: e.source_span(),
             });
         }
         let text = |i, s: &str| {

@@ -6,6 +6,7 @@ mod discovery;
 mod files;
 mod headers;
 mod input;
+mod inspect;
 mod mutate;
 mod options;
 mod output;

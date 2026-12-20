@@ -85,9 +85,12 @@ p.eval_with(&[], &mut |name, args| env.call(name, args)).unwrap();
 
 Run the CLI from the repository root. No data source means one evaluation.
 Pass `stdin` explicitly to process a pipe. Only run trusted scripts.
+Use [`--inspect`](docs/cli/options.md#查看引用和检查列名) to list references
+and check an optional column layout without executing the script.
 
 ```sh
 cargo run --locked -p hxe -- -E 'map([1,2,3], x => @x * 2)'
+cargo run --locked -p hxe -- --inspect -n price,qty -E '@price * @qty'
 cargo run --locked -p hxe -- --text-column @id -n id,price -r 001,30 -E '[@id,@price+1]'
 cargo run --locked -p hxe -- -HaE '@price / @carat as @unit' docs/data/diamonds.tsv
 printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- -fE '@2 > 5' stdin

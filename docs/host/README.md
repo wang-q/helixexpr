@@ -39,6 +39,29 @@ fn main() {
 
 如果输入已经是字段，见[传入表格或整行数据](rows.md#选择输入方式)。如果规则要读取时钟、打印或调用应用的代码，解析时还要[注册函数](functions.md)。
 
+## 在绑定前查看引用
+
+`Expression::references()` 按源码位置列出每次外部读取、顶层会话写入目标和已注册的直接调用。局部名字和函数参数已经排除，未选分支和字面量模板中的引用仍会列出。外部传入的函数值还可能调用其他宿主函数。
+
+```rust
+use helixexpr::{parse, ReferenceKind};
+
+fn main() {
+    let expr = parse(r#"@price as @p; [@p, @__s, @"__s"]"#).unwrap();
+    let refs = expr.references();
+    assert_eq!(refs.len(), 3);
+    assert_eq!(refs[0].span, 0..6);
+    assert_eq!(refs[1].kind, ReferenceKind::Name("__s"));
+    assert_eq!(refs[2].kind, ReferenceKind::QuotedColumn("__s"));
+    assert_eq!(refs[2].spelling, r#"@"__s""#);
+}
+```
+
+`Name` 保留名字，由绑定方式决定来源。上例中 `bind` 可将两种写法绑定到同一个输入，`Session` 将前者解释为会话变量，后者解释为物理列。
+要定位首次错误，请实际绑定。绑定顺序可能与展示顺序不同。绑定后可用 [input_indices](rows.md#保留字段类型和附加输入) 查看去重后的位置。
+
+`Expression::regex_warnings()` 单独尝试编译内置正则调用的字面量模式，按源码顺序返回提示。它跳过动态模式和同名宿主函数，无需求值，也不改变执行期的错误。两种查询在 [hxe 检查报告](../cli/options.md#查看引用和检查列名)中都有示例。
+
 ## 定位输入错误
 
 处理用户提供的规则时，把 `parse`、`bind`、`eval` 返回的 `Error` 交还给调用方。下面的函数用 `?` 传递首次错误。

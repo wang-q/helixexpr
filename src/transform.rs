@@ -58,6 +58,13 @@ pub(super) fn apply(
 
 pub(super) type Pattern = std::sync::OnceLock<Result<regex::Regex, Kind>>;
 
+pub(super) fn compile_pattern(pattern: &str) -> Result<regex::Regex, Kind> {
+    regex::Regex::new(pattern).map_err(|e| match e {
+        regex::Error::CompiledTooBig(_) => Kind::Limit,
+        _ => Kind::Domain,
+    })
+}
+
 pub(super) fn pattern(
     name: &str,
     args: &[Value],
@@ -70,12 +77,7 @@ pub(super) fn pattern(
     let temporary = Pattern::new();
     let re = cache
         .unwrap_or(&temporary)
-        .get_or_init(|| {
-            regex::Regex::new(pattern).map_err(|e| match e {
-                regex::Error::CompiledTooBig(_) => Kind::Limit,
-                _ => Kind::Domain,
-            })
-        })
+        .get_or_init(|| compile_pattern(pattern))
         .as_ref()
         .map_err(|k| *k)?;
     match (name, rest) {

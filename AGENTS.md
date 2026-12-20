@@ -27,7 +27,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 | 位置 | 职责 |
 | --- | --- |
 | `src/lib.rs` | 公开导出、错误类别、列绑定、常量折叠、求值与资源预算 |
-| `src/parser.rs`、`src/ast.rs` | 分词、优先级、作用域、函数签名与解析缓存，公开语法树和表头推导 |
+| `src/parser.rs`、`src/ast.rs`、`src/inspect.rs` | 分词、优先级、作用域、函数签名与解析缓存，公开语法树、表头推导和引用检查 |
 | `src/value.rs`、`src/format.rs`、`src/transform.rs` | 值与运算、内置函数分派、格式化、正则、日期、编码和摘要 |
 | `src/function.rs`、`src/session.rs`、`src/standard.rs` | 闭包捕获、连续求值和可选标准环境 |
 | `cli/src/main.rs` | Clap 参数、脚本来源、静态检查、无数据源求值和结果渲染 |

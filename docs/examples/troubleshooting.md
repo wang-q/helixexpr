@@ -70,16 +70,26 @@ $ hxe -E 'len("中文") + 1'
 ## 检查通过后仍然报错
 
 假设输入列名是 `price` 和 `qty`。`hxe -c -E '@price * @count'` 检查通过，因为没有绑定列。
-带上一条记录后，错误就能定位到 `@count`。把它改成 `@qty`，再用一条数字记录和一条含 `NA` 的记录试算。
+用 [`--inspect -n`](../cli/options.md#查看引用和检查列名) 可以直接检查列名。普通执行时 `-n` 要配合 `-r` 才会生效，单写 `-n` 时连 `@price` 也找不到。
 
 ```console
-$ hxe -n price,qty -r 10,2 -E '@price * @count'
+$ hxe --inspect -n price,qty -E '@price * @count'
+hxe: UnknownName at bytes 9..15
+$ hxe -n price,qty -E '@price * @count'
+hxe: UnknownName at bytes 0..6
+$ hxe -n price,qty -r 1,2 -E '@price * @count'
 hxe: <inline>:1: UnknownName at bytes 9..15
-$ hxe -n price,qty -r 10,NA -E '@price * @qty'
-hxe: <inline>:1: Type at bytes 7..8
 ```
 
-第一条在绑定列名时指向 `@count`。第二条在计算时指向乘号。
+检查和带记录执行都指向 `@count`。把它改成 `@qty`，再用一条数字记录和一条含 `NA` 的记录试算。
+
+```console
+$ hxe -n price,qty -r 1,2 -r 10,NA -E '@price * @qty'
+2
+hxe: <inline>:2: Type at bytes 7..8
+```
+
+第二条记录在计算时指向乘号。
 列名已经正确，问题出在 `NA` 是文本。可以先取出字段类型，只对数值做乘法。
 
 ```console
