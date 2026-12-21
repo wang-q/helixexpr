@@ -1,8 +1,8 @@
 # 测试来源与复测
 
-[维护与验证](README.md) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试)
+[维护与验证](README.md) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试) · [优先级](#优先级和求值顺序)
 
-日常构建和测试只使用仓库中的数据。TVA 的测试随原有功能迁入，Perl 和 JSONata 提供边界输入，预期按 [HelixExpr 规范](../spec/README.md)判断。
+日常构建和测试只使用仓库中的数据。TVA 的测试随原有功能迁入，CEL、Perl 和 JSONata 提供边界输入，预期按 [HelixExpr 规范](../spec/README.md)判断。
 规范用例的组织参考了 CEL 的 `cel-spec`（`18643d3`）和 `cel-conformance`（`0f664b3`），见[规范核验](conformance.md)。
 
 ## 从 TVA 迁入的测试
@@ -142,3 +142,45 @@ JSONata 的两个 JavaScript 文件在前述 2030 条 JSON 用例之外。HelixE
 | 把 `q(\n)` 中的 `\n` 解释为换行 | 2 | 2 |
 | 名字首字符后的字母和数字限于 ASCII | 8 | 15 |
 | 重复形参和记录字段改报 `Syntax` | 4 | 3 |
+
+## 优先级和求值顺序
+
+[取消点号调用](tva.md#取消点号调用)后复查了[分组规则](../spec/operators.md#分组规则)。检查分组时先比较语法树，再用普通程序和优化后的程序核对结果、首次错误和实际执行的调用。
+例如 `-5 * 2` 按两种顺序算都得 −10，只有语法树能直接看出负号作用在哪一项。换成 `+null * emit(2)`，正号先报错就不会调用 `emit`，而 `+(null * emit(2))` 会先调用它再在乘号报错。
+
+| 参考项目与测试 | 取用的场景 | 本仓库的检查 |
+| --- | --- | --- |
+| Perl 5.42.0 的 `t/op/cmpchain.t`、`not.t`、`pow.t` | 在比较之间插入其他运算，改变逻辑非、负号和乘方的位置 | [运算符组合](../../tests/syntax/precedence.rs)同时检查比较能否分属不同层，以及两个比较显式分组后能否求值 |
+| JSONata `8be5a9b` 的 `numeric-operators`、`parentheses`、`function-applications`、`lambdas` | 把字段放到运算符两侧，连续调用、传值和绑定 | [分组对照](../../tests/syntax/grouping.rs)移动括号，检查哪些写法改变结果，哪些写法必须加括号 |
+| CEL 一致性用例 `0f664b3` 的 `integer_math`、`fp_math`、`logic` | 调整整数和浮点运算次序，改变条件的左右位置 | [分组对照](../../tests/syntax/grouping.rs)覆盖中间溢出、舍入和零的符号，[调用顺序](../../tests/conformance/evaluation.rs)按本语言从左到右的短路规则断言 |
+| CEL-Go `114eca5` 的 `parser/unparser_test.go` 和 CEL-Java `986f0868` 的 `PrattParserTest` | 连续一元符号、混合运算、注释和长逻辑式 | [前缀和后缀](../../tests/syntax/precedence.rs)、[分词](../../tests/syntax/tokens.rs)与[诊断](../../tests/syntax/diagnostics.rs)区分 `4--4.1` 和 `4 - -4.1`，核对缺少操作数时报错的字节位置 |
+| CEL-Go 的 `parser/parser_test.go` 和 CEL-C++ `f8d2a842` 的 `parser/parser_test.cc`、`parser/internal/pratt_parser_test.cc` | 改变链的方向和最深子项的位置，增减分组括号 | [长链与嵌套](../../tests/syntax/chains.rs)采用[本实现的深度上限](../spec/diagnostics.md#深度)，分开检查最后一个合法输入和再加一步的报错 |
+| CEL-Rust `bf9d201` 的 `even_unary_operators_visit_child_once` | 连续嵌套成对的前缀 | [调用顺序](../../tests/conformance/evaluation.rs)用 30 对负号或 `not` 包围一次宿主调用，检查只执行一次。这里 `not not 7` 得布尔值 `true` |
+
+### 怎样复测组合
+
+[测试表](../../tests/syntax/precedence.rs)按手册独立列出全部二元运算符、优先级及用 5 和 2 计算时的预期值。新增 `BinaryOp` 变体时，穷举匹配会提示补表。
+二元运算符两两排列有 400 项，再插入一个运算符得到 8,000 项。每项可单独运行。三运算符组合中，3,104 项按四个操作数的五种分组之一显式加括号对照，4,896 项在同一层的第二个比较符处报 `Syntax`。
+例如 `5 < 3 + 2 < 1` 仍有两个同层比较，`5 < 3 and 2 < 1` 则是两个独立比较。前缀 `not` 也能引入新的比较层，另查 12 × 12 种内外比较符。
+
+```sh
+cargo test --locked -p helixexpr --test syntax precedence::
+cargo test --locked -p helixexpr --test syntax _lt_add_lt_expects
+cargo test --locked -p helixexpr --test syntax -- grouping:: chains:: tokens:: diagnostics::
+cargo test --locked -p helixexpr --test conformance -- grouping_and_ nested_prefix_pairs
+```
+
+### 哪些错误能被发现
+
+以已取消点号调用、补测前的工作区为基线，在临时副本中每次改错一条规则，复测后恢复。12 种改动都能被新增测试发现。
+其中下列 5 种改动能通过基线的全部 5,507 项工作区测试。表中列出能分辨每种改动的示例。这些改动只用于检验测试。
+
+| 临时改动 | 能区分的输入 | 正确分组或报错 |
+| --- | --- | --- |
+| 一元正号把乘除取余也读入操作数 | `+5 * 2` | `(+5) * 2` |
+| 一元负号把乘除取余也读入操作数 | `-5 * 2` | `(-5) * 2` |
+| 函数值调用的优先级低于乘方 | `5 ** (x=>@x)(2)` | `5 ** ((x=>@x)(2))` |
+| 字段访问的优先级低于乘方 | `5 ** [['n',2]]:n` | `5 ** ([['n',2]]:n)` |
+| 允许在未分组的管道后追加实参 | `[x=>@x+1] \| first()(2)` | 在 `(2)` 的左括号报 `Syntax`，调用返回的函数要先给管道加括号 |
+
+其余 7 种改动也能被原有测试发现。它们涉及 `not` 在比较或逻辑与处提前或延后结束、绑定后直接接运算、管道后直接接逻辑运算、乘方改成左结合、Lambda 体在管道前结束，以及只用最后一项计算树深。

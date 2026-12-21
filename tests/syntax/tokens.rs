@@ -57,6 +57,11 @@ fn quoted_expression_does_not_call_a_host_function(source: &str, text: &str) {
 #[test_case("8 / // ignored /\r\n2", "8/2", Value::Float(4.0); "division before comment")]
 #[test_case("1// no closing quote '", "1", Value::Int(1); "comment through eof")]
 #[test_case("((x // ) => ;\n) => @x)(4)", "(x=>@x)(4)", Value::Int(4); "parentheses in comment")]
+#[test_case("8 / // ** 3\r\n 2 ** 2", "8/(2**2)", Value::Float(2.0); "power after commented division")]
+#[test_case("4- // --\n-4.5", "4-(-4.5)", Value::Float(8.5); "separated signs before float")]
+#[test_case("-5e-1**2", "-(5e-1**2)", Value::Float(-0.25); "exponent sign inside base")]
+#[test_case("not// 比较\n1 == 2 and true", "(not (1==2)) and true", Value::Bool(true); "comparison across comment")]
+#[test_case("1-3 // | abs()\n | abs() as @值; @值", "((1-3) | abs()) as @值; @值", Value::Int(2); "pipe on next line")]
 fn comments(source: &str, clean: &str, expected: Value) {
     assert_eq!(parse(source).unwrap(), parse(clean).unwrap());
     value(source, expected);

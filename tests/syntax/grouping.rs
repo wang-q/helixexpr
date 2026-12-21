@@ -1,4 +1,5 @@
 use super::*;
+use Value::{Bool, Float, Int};
 use test_case::test_case;
 
 // JSONata parentheses, blocks, variables and lambdas. Only the placement of
@@ -18,6 +19,105 @@ fn grouping_preserves_tree(source: &str, grouped: &str, expected: i64) {
     assert_eq!(parse(source).unwrap(), parse(grouped).unwrap());
     value(source, Value::Int(expected));
     value(grouped, Value::Int(expected));
+}
+
+// Like CEL-Go's unparser cases, move parentheses across an operator.
+// Choose operands that expose the difference even in the evaluated value.
+#[test_case("-2 | abs()", "(-2) | abs()", Int(2), "-(2 | abs())", Int(-2); "which value reaches abs")]
+#[test_case("5-8 | abs()", "(5-8) | abs()", Int(3), "5-(8 | abs())", Int(-3); "whole difference or subtrahend")]
+#[test_case("5-8 as @x; @x", "(5-8) as @x; @x", Int(-3), "5-(8 as @x); @x", Int(8); "binding target")]
+#[test_case("-first([x=>@x])(3)**2", "-((first([x=>@x])(3))**2)", Int(-9), "(-first([x=>@x])(3))**2", Int(9); "sign on a returned function result")]
+#[test_case("-[['n',3]]:n**2", "-(([['n',3]]:n)**2)", Int(-9), "(-[['n',3]]:n)**2", Int(9); "sign on a field")]
+#[test_case("2**-2**2", "2**(-(2**2))", Float(0.0625), "2**((-2)**2)", Int(16); "signed exponent in a chain")]
+#[test_case("-0.0**2", "-(0.0**2)", Float(-0.0), "(-0.0)**2", Float(0.0); "signed zero")]
+#[test_case("1e16 + -1e16 + 1.0", "(1e16 + -1e16) + 1.0", Float(1.0), "1e16 + (-1e16 + 1.0)", Float(0.0); "floating addition rounds at each step")]
+#[test_case("1e308 * 2.0 * 0.5", "(1e308 * 2.0) * 0.5", Float(f64::INFINITY), "1e308 * (2.0 * 0.5)", Float(1e308); "intermediate floating overflow")]
+#[test_case("12 / 3 / 2", "(12 / 3) / 2", Float(2.0), "12 / (3 / 2)", Float(8.0); "non associative division")]
+#[test_case("11 % 4 * 2", "(11 % 4) * 2", Int(6), "11 % (4 * 2)", Int(3); "remainder and product")]
+#[test_case("not 2 == 1", "not (2 == 1)", Bool(true), "(not 2) == 1", Bool(false); "logical negation of equality")]
+#[test_case("not 1 or true", "(not 1) or true", Bool(true), "not (1 or true)", Bool(false); "logical negation ends before or")]
+#[test_case("true or false and false", "true or (false and false)", Bool(true), "(true or false) and false", Bool(false); "mixed logical operators")]
+#[test_case("[1,6] | map(x=>@x-3 | abs()) | sum()", "([1,6] | map(x=>((@x-3) | abs()))) | sum()", Int(5), "[1,6] | map(x=>@x-(3 | abs())) | sum()", Int(1); "pipe inside lambda body")]
+fn moving_parentheses_changes_result(
+    plain: &str,
+    explicit: &str,
+    expected: Value,
+    alternate: &str,
+    other: Value,
+) {
+    let tree = parse(plain).unwrap();
+    assert_eq!(tree, parse(explicit).unwrap(), "{plain}");
+    assert_ne!(tree, parse(alternate).unwrap(), "{alternate}");
+    value(plain, expected.clone());
+    value(explicit, expected);
+    value(alternate, other);
+}
+
+// The suffix cannot attach to the right side of a pipe or to a binding
+// name. A group makes the whole result available to the next operation.
+#[test_case("[[['n',7]]] | first()", ":n", 7; "field after pipe")]
+#[test_case("[['n',8]] as @项", ":n", 8; "field after binding")]
+#[test_case("[x=>@x+1] | first()", "(2)", 3; "application after pipe")]
+#[test_case("(x=>@x*2) as @倍", "(3)", 6; "application after binding")]
+#[test_case("[x=>@x+1] | first(_) as @增", "(5)", 6; "application after bound pipe")]
+fn group_before_postfix(left: &str, suffix: &str, expected: i64) {
+    reject(
+        &format!("{left}{suffix}"),
+        Kind::Syntax,
+        left.len()..left.len() + 1,
+    );
+    let grouped = format!("({left}){suffix}");
+    let tree = parse(&grouped).unwrap();
+    match tree {
+        Expr::Field(base, _) | Expr::Apply { callee: base, .. } => {
+            assert_eq!(*base, parse(left).unwrap());
+        }
+        _ => panic!("expected a postfix expression: {grouped}"),
+    }
+    value(&grouped, Int(expected));
+}
+
+// CEL-Java PrattParserTest combines arithmetic, comparisons and long
+// logical runs. Spell out the whole grouping, including our pipe boundary.
+#[test_case(
+    "1 + 2 * 3 - 1 / 2 == 6 % 1",
+    "((1 + (2 * 3)) - (1 / 2)) == (6 % 1)",
+    Bool(false); "arithmetic on both sides of equality"
+)]
+#[test_case(
+    "false or true and false or true and true or false and true",
+    "((false or (true and false)) or (true and true)) or (false and true)",
+    Bool(true); "alternating logical chain"
+)]
+#[test_case(
+    "false or true and (false or true) and false",
+    "false or ((true and (false or true)) and false)",
+    Bool(false); "disjunction within conjunction"
+)]
+#[test_case(
+    "not -[['n',2]]:n**2 * 3 + 5 < -6 and false or true | if(7,8) as @值; @值",
+    "((((not ((((-(([['n',2]]:n)**2)) * 3) + 5) < (-6))) and false) or true) | if(7,8)) as @值; @值",
+    Int(7); "from field selection through binding"
+)]
+#[test_case(
+    "(x=>@x-1) as @f; -@f(3)**2 + 1 | @f() | abs() as @n; @n",
+    "(x=>(@x-1)) as @f; ((((-(@f(3)**2)) + 1) | @f()) | abs()) as @n; @n",
+    Int(4); "local function as base and pipe target"
+)]
+#[test_case(
+    "[['f',x=>y=>[['n',@x-@y]]]]:f(3)(5):n**2",
+    "(((([['f',x=>(y=>[['n',(@x-@y)]])]]:f)(3))(5)):n)**2",
+    Int(4); "field returning a function returning a field"
+)]
+#[test_case(
+    "2 | max(_+1,3 | max(_**2,4)) | if(_ > 6 and _ < 10,_*2,0)",
+    "(2 | max((_+1),(3 | max((_**2),4)))) | if(((_ > 6) and (_ < 10)),(_*2),0)",
+    Int(18); "precedence in nested pipe arguments"
+)]
+fn mixed_levels(plain: &str, explicit: &str, expected: Value) {
+    assert_eq!(parse(plain).unwrap(), parse(explicit).unwrap(), "{plain}");
+    value(plain, expected.clone());
+    value(explicit, expected);
 }
 
 #[test_case("1", "1;"; "single expression")]

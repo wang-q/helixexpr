@@ -26,6 +26,13 @@ use test_case::test_case;
 #[test_case("\"𝄞", "\""; "double quote")]
 #[test_case("@\"名", "\""; "quoted column")]
 #[test_case("q(", ")"; "q text")]
+#[test_case("2 ** - // 指数\r\n", "3 ** 2"; "signed exponent after a comment")]
+#[test_case("not 1 < not ", "3 < 2"; "nested comparison after not")]
+#[test_case("true or false and ", "not 1 == 2"; "conjunction within disjunction")]
+#[test_case("5 ** (x=>@x)(", "2)"; "call supplying exponent")]
+#[test_case("5 ** [['值',2]]:", "值"; "field supplying exponent")]
+#[test_case("5 | max(_ * ", "2,1)"; "product with placeholder")]
+#[test_case("(5 as @值) ** ", "2"; "power of a bound result")]
 fn incomplete(prefix: &str, suffix: &str) {
     reject(prefix, Kind::Syntax, prefix.len()..prefix.len());
     let complete = format!("{prefix}{suffix}");
@@ -93,6 +100,12 @@ fn incomplete(prefix: &str, suffix: &str) {
 #[test_case("-.1", 1..2; "fraction without whole part")]
 #[test_case("0b10", 1..4; "binary prefix")]
 #[test_case("0x10", 1..4; "hex prefix")]
+#[test_case("4--4.1", 1..3; "adjacent signs before a float")]
+#[test_case("2**--3", 3..5; "adjacent signs in exponent")]
+#[test_case("not 2**++3", 7..9; "adjacent plus signs in exponent")]
+#[test_case("1 < 2**-3 >= 4", 10..12; "comparison after signed power")]
+#[test_case("1 + not 2 < 3 < 4", 14..15; "second comparison inside not")]
+#[test_case("1 < not 2 < 3 < 4", 14..15; "third comparison inside not")]
 fn unexpected_token(source: &str, span: Range<usize>) {
     reject(source, Kind::Syntax, span);
 }

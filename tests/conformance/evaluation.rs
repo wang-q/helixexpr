@@ -48,6 +48,49 @@ fn events(source: &str, expected: Value, order: Vec<i64>) {
     check_events(source, Ok(Some(expected)), &order);
 }
 
+// Grouping determines what is skipped, but does not reverse operand visits
+// for a right-associative operator. Check the written and explicit groups.
+#[test_case("emit(2)**emit(3)**emit(0)", "emit(2)**(emit(3)**emit(0))", Int(2), &[2,3,0]; "right associated powers")]
+#[test_case("-emit(3)**emit(2)+emit(4)*emit(5)", "(-(emit(3)**emit(2)))+(emit(4)*emit(5))", Int(11), &[3,2,4,5]; "sign and product")]
+#[test_case("-(-9223372036854775808 * emit(0))", "-((-9223372036854775808) * emit(0))", Int(0), &[0]; "multiply before negating minimum")]
+#[test_case("emit(1) or emit(0) and emit(2)", "emit(1) or (emit(0) and emit(2))", Bool(true), &[1]; "skip entire conjunction")]
+#[test_case("emit(0) and emit(1) or emit(2)", "(emit(0) and emit(1)) or emit(2)", Bool(true), &[0,2]; "continue after short circuit")]
+#[test_case("not emit(2) < emit(3) and emit(4) or emit(5)", "((not (emit(2) < emit(3))) and emit(4)) or emit(5)", Bool(true), &[2,3,5]; "negated comparison")]
+#[test_case("emit(0) and emit(1) | if(emit(2),emit(3))", "(emit(0) and emit(1)) | if(emit(2),emit(3))", Int(3), &[0,3]; "pipe outside short circuit")]
+#[test_case("emit(2)+emit(3) | max(_*emit(4),_+emit(1))", "(emit(2)+emit(3)) | max((_*emit(4)),(_+emit(1)))", Int(20), &[2,3,4,1]; "computed pipe input once")]
+#[test_case("emit(0) or emit(1) and emit(2) as @ok; if(@ok,emit(3),emit(4))", "(emit(0) or (emit(1) and emit(2))) as @ok; if(@ok,emit(3),emit(4))", Int(3), &[0,1,2,3]; "bind after disjunction")]
+fn grouping_and_order(plain: &str, explicit: &str, expected: Value, order: &[i64]) {
+    for source in [plain, explicit] {
+        check_events(source, Ok(Some(expected.clone())), order);
+    }
+}
+
+// Multiplication may preserve a sign numerically while changing which
+// operation fails and whether the right operand has even been evaluated.
+#[test_case("+null * emit(2)", Kind::Type, "+", &[]; "unary plus before product")]
+#[test_case("+(null * emit(2))", Kind::Type, "*", &[2]; "product before unary plus")]
+#[test_case("- -9223372036854775808 * emit(0)", Kind::Overflow, "-", &[]; "negation before product")]
+#[test_case("emit(1) - (emit(2) == -1)", Kind::Type, "-", &[1,2]; "comparison as subtrahend")]
+#[test_case("'🧭'; emit(2) ** [emit(3)]:键", Kind::Type, "键", &[2,3]; "field before exponentiation")]
+#[test_case("(emit(0) and emit(1)) + emit(2)", Kind::Type, "+", &[0,2]; "short circuit inside arithmetic")]
+#[test_case("'中'; emit(1) + int('bad') * emit(3) ** emit(2)", Kind::Type, "int", &[1]; "first failing operand")]
+fn grouping_and_first_error(source: &str, kind: Kind, token: &str, order: &[i64]) {
+    check_event_error(source, kind, token, order);
+}
+
+// CEL-Rust's even_unary_operators_visit_child_once stresses nested pairs.
+// The sign tokens need a space here, and 'not not' produces a boolean.
+#[test_case("- -", Int(7); "negation")]
+#[test_case("not not", Bool(true); "truth conversion")]
+fn nested_prefix_pairs_visit_the_operand_once(pair: &str, expected: Value) {
+    let source = format!(
+        "{}emit(7){}",
+        format!("{pair} (").repeat(30),
+        ")".repeat(30)
+    );
+    check_events(&source, Ok(Some(expected)), &[7]);
+}
+
 #[test_case("emit(1); emit(2);", &[1,2]; "execute every statement once")]
 #[test_case("emit(3) as @x; if(true,emit(@x+1),emit(5));", &[3,4]; "discarded conditional remains lazy")]
 #[test_case("emit(6) as @x;", &[6]; "discarded binding still runs")]
@@ -61,6 +104,18 @@ fn statements_without_a_result(source: &str, order: &[i64]) {
 fn statements_run_the_same_with_or_without_a_result(tail: &str, result: Option<Value>) {
     let source = format!("emit(1) as @x; emit(@x+1) as @x; // 🧭\n{tail}");
     check_events(&source, Ok(result), &[1, 2]);
+}
+
+fn check_event_error(source: &str, kind: Kind, token: &str, order: &[i64]) {
+    let start = source.find(token).expect(source);
+    check_events(
+        source,
+        Err(Error {
+            kind,
+            span: start..start + token.len(),
+        }),
+        order,
+    );
 }
 
 fn check_events(source: &str, expected: Result<Option<Value>, Error>, order: &[i64]) {
@@ -99,15 +154,7 @@ fn check_events(source: &str, expected: Result<Option<Value>, Error>, order: &[i
 #[test_case("'中' as @x; fmt('%(@x)',emit(1),int('bad'),emit(3))"; "format with capture")]
 #[test_case("((a,b,c)=>emit(4)) as @f; @f(emit(1),int('bad'),emit(3))"; "known lambda")]
 fn eager_arguments_stop_at_the_first_error(source: &str) {
-    let start = source.find("int").unwrap();
-    check_events(
-        source,
-        Err(Error {
-            kind: Kind::Type,
-            span: start..start + 3,
-        }),
-        &[1],
-    );
+    check_event_error(source, Kind::Type, "int", &[1]);
 }
 
 #[test_case("contains(last([emit(1),null]),emit(2))", 0..8; "missing text still evaluates both arguments")]
@@ -136,15 +183,7 @@ fn array_parameters_are_validated_after_argument_evaluation(
     token: &str,
     order: &[i64],
 ) {
-    let start = source.find(token).unwrap();
-    check_events(
-        source,
-        Err(Error {
-            kind: Kind::Type,
-            span: start..start + token.len(),
-        }),
-        order,
-    );
+    check_event_error(source, Kind::Type, token, order);
 }
 
 #[test_case("min(emit(1),x=>emit(2),emit(3))", "min", &[1,3]; "reject function after evaluating arguments")]
@@ -154,15 +193,7 @@ fn extrema_check_types_after_argument_evaluation(
     token: &str,
     order: &[i64],
 ) {
-    let start = source.find(token).unwrap();
-    check_events(
-        source,
-        Err(Error {
-            kind: Kind::Type,
-            span: start..start + token.len(),
-        }),
-        order,
-    );
+    check_event_error(source, Kind::Type, token, order);
 }
 
 #[test_case("map")]
@@ -235,15 +266,7 @@ fn higher_order_call_stops_at_first_error(
     token: &str,
     order: Vec<i64>,
 ) {
-    let start = source.find(token).unwrap();
-    check_events(
-        source,
-        Err(Error {
-            kind,
-            span: start..start + token.len(),
-        }),
-        &order,
-    );
+    check_event_error(source, kind, token, &order);
 }
 
 #[test_case("1 as @f; emit(1) | @f()", Kind::Type; "noncallable implicit")]

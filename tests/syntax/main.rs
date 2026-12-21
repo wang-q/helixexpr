@@ -1,4 +1,4 @@
-// Syntax tests from tva 5cd509f, with grammar cases adapted from Perl and JSONata.
+// Syntax tests from tva 5cd509f, with cases adapted from CEL, Perl and JSONata.
 #![allow(clippy::approx_constant)]
 use helixexpr::ast::*;
 use helixexpr::{Error, Kind, Value};
@@ -15,6 +15,7 @@ mod tva_names;
 mod ast;
 mod binary;
 mod builder;
+mod chains;
 mod diagnostics;
 mod expr;
 mod grouping;
