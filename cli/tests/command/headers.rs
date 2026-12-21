@@ -38,6 +38,70 @@ fn literal_types_and_escapes_distinguish_result_columns() {
 }
 
 #[test]
+fn quoted_key_labels_distinguish_line_feed_from_backslash_n_on_readback() {
+    let source = r#"[["\n",1],["\\n",2]] as @r; [@r:"
+",@r:"\n"]"#;
+    let out = piped(&["-HE", source], b"x\n3\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"@r:\"\\n\"\t@r:\"\\\\n\"\n1\t2\n");
+
+    let read_back = r#"[@'@r:"\\n"' as @slash,@'@r:"\n"' as @line]"#;
+    let next = piped(&["-HE", read_back], &out.stdout);
+    assert!(next.status.success() && next.stderr.is_empty(), "{next:?}");
+    assert_eq!(next.stdout, b"slash\tline\n2\t1\n");
+}
+
+#[test]
+fn direct_column_labels_preserve_backslashes_in_input_headers() {
+    let data = b"a\\n\n7\n";
+    for source in [r#"@"a\n""#, "@1"] {
+        let out = piped(&["-HE", source], data);
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+        assert_eq!(out.stdout, data);
+    }
+}
+
+#[test_case::test_case("-HE", "[@1,@2]"; "positions")]
+#[test_case::test_case("-HE", "[@\"a\rb\",@\"a\\rb\"]"; "names")]
+#[test_case::test_case("-HsE", "[@1,@2]"; "skip null")]
+#[test_case::test_case("-HfE", "true"; "filter")]
+fn projecting_input_columns_preserves_distinct_names(flag: &str, source: &str) {
+    let data = b"a\rb\ta\\rb\n1\t2\n";
+    let out = piped(&[flag, source], data);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, data);
+    let next = piped(
+        &["-HE", "[@\"a\\rb\" as @slash,@\"a\rb\" as @cr]"],
+        &out.stdout,
+    );
+    assert!(next.status.success() && next.stderr.is_empty(), "{next:?}");
+    assert_eq!(next.stdout, b"slash\tcr\n2\t1\n");
+}
+
+#[test]
+fn extended_headers_preserve_input_names_and_escape_computed_labels() {
+    let out = piped(
+        &["-HaE", "[@1,len(@\"a\rb\"),len(@\"a\\rb\")]"],
+        b"a\rb\ta\\rb\n1\t22\n",
+    );
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"a\rb\ta\\rb\ta\rb\tlen(@\"a\\rb\")\tlen(@\"a\\\\rb\")\n1\t22\t1\t1\t2\n"
+    );
+}
+
+#[test]
+fn projected_names_cannot_insert_an_extra_field_or_line_ending() {
+    let out = piped(&["-H", "-d", ",", "-E", "[@1,@2]"], b"a\tb,c\r,d\n1,2,3\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"a\\tb\tc\\r\n1\t2\n");
+    let out = piped(&["-HE", "[@1,@2]"], b"c\r\tx\n1\t2\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"c\r\tx\n1\t2\n");
+}
+
+#[test]
 fn float_literal_labels_do_not_change_numeric_fields() {
     let out = piped(&["-HE", "[1.0,1,0.00001,-0.0,1e20]"], b"x\n3\n");
     assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");

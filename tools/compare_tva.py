@@ -261,6 +261,8 @@ def redirected(root):
 
 
 def boundaries():
+    # Direct projections retain the difference between CR and backslash-r.
+    yield Case(["-H", "-E", "[@1,@2]", "stdin"], b"a\rb\ta\\rb\n1\t2\n")
     # Generated labels must preserve grouping and literals in one TSV field.
     # The result bytes after the header stay identical.
     for expr, old, new, row in [

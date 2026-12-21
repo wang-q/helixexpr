@@ -133,7 +133,10 @@ fn nan_is_still_a_float_literal() {
 #[test_case(r#"len("\\n")"#, r#"len("\\n")"#; "literal backslash n")]
 #[test_case("len(q('\"\t中\n))", r#"len(q('"\t中\n))"#; "controls in q text")]
 #[test_case(r#"len(q('"\t中\n))"#, r#"len(q('"\\t中\\n))"#; "backslashes in q text")]
-#[test_case(r#"@'a\n':"b\t""#, r#"@"a\n":"b\t""#; "column and field names keep backslashes")]
+#[test_case(r#"@'a\n':"b\t""#, r#"@"a\\n":"b\\t""#; "backslashes in column and key")]
+#[test_case(r#"@'a\n'(1)"#, r#"@'a\\n'(1)"#; "quoted callee")]
+#[test_case(r#"1 | @"a\r"(_)"#, r#"1 | @"a\\r"(_)"#; "quoted pipe target")]
+#[test_case("@r:'\"\\\n'", r#"@r:'"\\\n'"#; "backslash before newline in a single quoted key")]
 #[test_case("len('中\t文\r\n')", r#"len("中\t文\r\n")"#; "literal controls")]
 #[test_case("1 | f(_,q(a\tb))", r#"1 | f(_, "a\tb")"#; "in a pipe argument")]
 #[test_case("@r:'a\nb'", r#"@r:"a\nb""#; "in a field name")]
@@ -144,6 +147,46 @@ fn column_label(source: &str, expected: &str) {
     let tree = parse(source).expect(source);
     assert_eq!(tree.header_name(&[]), expected);
     assert_eq!(tree.header_names(&[]), [expected]);
+    round_trip(&tree);
+}
+
+#[test_case(r#"@r:"KEY""#; "field")]
+#[test_case(r#"len(@"KEY")"#; "column in expression")]
+#[test_case(r#"@"KEY"(1)"#; "callee")]
+#[test_case(r#"1 | @"KEY"(_)"#; "pipe target")]
+fn only_labels_escape_backslashes_in_quoted_names(source: &str) {
+    for control in ['\n', '\r', '\t', '\0', '\u{1b}'] {
+        let escaped = control.escape_debug().to_string();
+        let literal = source.replace("KEY", &escaped);
+        let raw = source.replace("KEY", &control.to_string());
+        let a = parse(&raw).unwrap();
+        let b = parse(&literal).unwrap();
+        assert_eq!(round_trip(&a), raw);
+        assert_eq!(round_trip(&b), literal);
+        assert_eq!(a.header_name(&[]), literal);
+        assert_eq!(
+            b.header_name(&[]),
+            source.replace("KEY", &format!("\\{escaped}"))
+        );
+    }
+}
+
+#[test]
+fn direct_projection_preserves_representable_input_names() {
+    for name in ["x\ry", "a\0b", "中\u{1b}", r"x\ry", r"a\0b"] {
+        let headers = [name.to_owned()];
+        for source in ["@1".to_owned(), format!("@\"{name}\"")] {
+            let tree = parse(&source).unwrap();
+            assert_eq!(tree.header_name(&headers), name);
+            assert_eq!(tree.header_names(&headers), headers);
+        }
+    }
+    let tree = parse("[@1,@2,@3,@1]").unwrap();
+    let headers = ["c\r".into(), "a\tb".into(), "x\ny".into()];
+    assert_eq!(
+        tree.header_names(&headers),
+        ["c\r", r"a\tb", r"x\ny", r"c\r"]
+    );
 }
 
 #[test]

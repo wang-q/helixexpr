@@ -310,9 +310,14 @@ impl Expr {
     /// A binding uses its target name. A direct `@__file` keeps the `@`,
     /// while `@"__file"` uses the physical column name `__file`.
     /// Positive column numbers use the corresponding header when available.
-    /// `@0`, unnamed positions and other expressions use [Self::format].
-    /// Control characters in a label are escaped so the label fits one TSV field.
+    /// `@0`, unnamed positions and other expressions use [Self::format] with
+    /// backslashes doubled in quoted names. Computed labels escape controls.
+    /// Projecting a column preserves its name wherever TSV permits it.
     pub fn header_name(&self, headers: &[String]) -> String {
+        self.result_label(headers, true)
+    }
+
+    fn result_label(&self, headers: &[String], last: bool) -> String {
         let Some(result) = self.result_expr() else {
             return String::new();
         };
@@ -326,14 +331,23 @@ impl Expr {
                 .get(idx - 1)
                 .cloned()
                 .unwrap_or_else(|| result.format()),
-            _ => result.format(),
+            _ => result.format_header(),
         };
         if !label.contains(char::is_control) {
             return label;
         }
+        let inherited = match result {
+            Expr::ColumnRef(ColumnRef::Name(name)) => headers.contains(name),
+            Expr::ColumnRef(ColumnRef::Index(_)) => true,
+            _ => false,
+        };
+        // An embedded CR is data. At the end of the last field it would
+        // instead become the first byte of a CRLF line ending.
         let mut escaped = String::with_capacity(label.len());
-        for ch in label.chars() {
-            if ch.is_control() {
+        for (i, ch) in label.char_indices() {
+            let separates = matches!(ch, '\t' | '\n')
+                || (last && ch == '\r' && i + 1 == label.len());
+            if separates || (!inherited && ch.is_control()) {
                 escaped.extend(ch.escape_debug());
             } else {
                 escaped.push(ch);
@@ -348,9 +362,11 @@ impl Expr {
     pub fn header_names(&self, headers: &[String]) -> Vec<String> {
         match self.result_expr() {
             None => Vec::new(),
-            Some(Expr::List(items)) => {
-                items.iter().map(|item| item.header_name(headers)).collect()
-            }
+            Some(Expr::List(items)) => items
+                .iter()
+                .enumerate()
+                .map(|(i, item)| item.result_label(headers, i + 1 == items.len()))
+                .collect(),
             Some(result) => vec![result.header_name(headers)],
         }
     }

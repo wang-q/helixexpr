@@ -9,9 +9,15 @@ impl Expr {
     /// and value, but their spelling may change. Earlier statements and comments
     /// are omitted. Use [Self::header_name] to derive a single TSV column label.
     pub fn format(&self) -> String {
-        let mut printer = Printer::default();
-        printer.expr(self, End, End);
-        printer.text
+        Printer::default().print(self)
+    }
+
+    pub(super) fn format_header(&self) -> String {
+        Printer {
+            header: true,
+            ..Printer::default()
+        }
+        .print(self)
     }
 
     // The reader starts this operand at 'min'. Without a group, would the
@@ -40,9 +46,15 @@ impl Expr {
 struct Printer {
     text: String,
     in_pipe: bool,
+    header: bool,
 }
 
 impl Printer {
+    fn print(mut self, expr: &Expr) -> String {
+        self.expr(expr, End, End);
+        self.text
+    }
+
     fn group(&mut self, expr: &Expr) {
         self.text.push('(');
         self.expr(expr, End, End);
@@ -197,12 +209,22 @@ impl Printer {
     fn quoted_name(&mut self, name: &str) {
         let quote = if name.contains('"') { '\'' } else { '"' };
         self.text.push(quote);
-        self.text.push_str(name);
+        self.name(name);
         self.text.push(quote);
     }
 
+    fn name(&mut self, name: &str) {
+        // The parser reads quoted names literally. Only labels need to
+        // distinguish a raw backslash from the escapes for control characters.
+        if self.header && name.contains('\\') {
+            self.text.push_str(&name.replace('\\', "\\\\"));
+        } else {
+            self.text.push_str(name);
+        }
+    }
+
     fn call(&mut self, name: &str, args: &[Expr]) {
-        self.text.push_str(name);
+        self.name(name);
         if name == "q" {
             // A contiguous q( starts a text literal.
             self.text.push(' ');
