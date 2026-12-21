@@ -31,6 +31,22 @@ def cases():
     yield "regex/fixed", 14_000, short, b"true\n", literal
     yield "regex/rebind", 7000, short + three, b"true\ntrue\n", literal
     yield "regex/dynamic", 14_000, three, b"true\n", ["-E", "regex_match(@2,@3)"]
+    yield "regex/whole", 72_000, short, b"abc123\n", [
+        "-E", "regex_extract(@2,'([a-z]+)([0-9]+)')"]
+    yield "regex/replace", 72_000, short, b"X\n", [
+        "-E", "regex_replace(@2,'([a-z]+)([0-9]+)','X')"]
+    labels = b",".join([b"abc12", b"xyz", b"def99", b"465"] * 6)
+    yield "regex/traversal", 520, labels + b"\t" + pattern + b"\n", b"12\n", [
+        "-E", "len(filter(split(@1,','),x=>regex_match(@x,@2)))"]
+    yield "filter/simple", 170_000, short, short, ["-fE", "@1>0"]
+    yield "filter/members", 90_000, short, short, [
+        "-fE", "contains(['abc123','xyz','foo'],@2)"]
+    yield "output/mixed", 120_000, short, b"42\tabc123\t84\t\ttrue\n", [
+        "-E", "[@1,@2,@1*2,null,true]"]
+    yield "output/nested", 90_000, short, b'42\t[42,"abc123"]\tabc123\n', [
+        "-E", "[@1,[@1,@2],@2]"]
+    fields = "\t".join(map(str, range(100))) + "\n"
+    yield "output/wide", 7000, short, fields.encode(), ["-E", "range(100)"]
 
 
 def run(exe, args, path, stdout):

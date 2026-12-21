@@ -2,11 +2,12 @@
 use crate::{
     Error, Kind, Value,
     ast::{BinaryOp, UnaryOp},
-    builtin::{Builtin, Special},
+    builtin::Special,
     diagnostic::MAX_DEPTH,
     format,
     function::CapturePlan,
-    higher_order, transform,
+    higher_order,
+    plan::{ArrayInput, BuiltinCall},
 };
 use std::{
     fmt,
@@ -18,7 +19,6 @@ pub(super) type Id = usize;
 
 #[derive(Clone, Copy)]
 pub(super) enum Call {
-    Builtin(Builtin),
     If,
     Unary(UnaryOp),
     Binary(BinaryOp),
@@ -31,7 +31,6 @@ pub(super) enum Call {
 impl fmt::Debug for Call {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = match self {
-            Self::Builtin(op) => op.name(),
             Self::If => Special::If.name(),
             Self::Unary(op) => op.symbol(),
             Self::Binary(op) => op.symbol(),
@@ -68,7 +67,8 @@ pub(super) enum Node {
     Bind(usize, Id),
     Field(Id, String),
     Call(Call, Vec<Id>),
-    ArrayCall(higher_order::Operation, Vec<Id>),
+    Builtin(BuiltinCall),
+    ArrayCall(higher_order::Operation, ArrayInput, Vec<Id>),
     Host(String, Vec<Id>),
     // The first `explicit` terms supply the template and positional arguments.
     // All remaining terms are references captured from the caller's scope.
@@ -85,7 +85,8 @@ impl Node {
     pub fn children(&self) -> Option<&[Id]> {
         match self {
             Self::Call(_, args)
-            | Self::ArrayCall(_, args)
+            | Self::Builtin(BuiltinCall { args, .. })
+            | Self::ArrayCall(_, _, args)
             | Self::Host(_, args)
             | Self::Format { args, .. } => Some(args),
             Self::Bind(_, child)
@@ -109,6 +110,7 @@ pub(super) struct Code {
     pub result: Option<Id>,
     pub locals: usize,
     pub lambdas: usize,
+    pub member_slots: usize,
     // Persistent targets keep the span of the name including its @.
     pub persistent: Vec<(Id, Range<usize>)>,
 }
@@ -166,13 +168,18 @@ impl std::ops::Deref for BoundCode {
 }
 
 #[derive(Debug)]
+pub(super) struct Cached {
+    pub value: Value,
+    pub cost: usize,
+}
+
+#[derive(Debug)]
 pub(super) struct Term {
     pub node: Node,
     pub span: Range<usize>,
     pub depth: usize,
     // Ordinary programs never read this, even if another binding prepared it.
-    pub folded: OnceLock<Box<(Value, usize)>>,
-    pub pattern: Option<Box<transform::Pattern>>,
+    pub folded: OnceLock<Box<Cached>>,
 }
 impl Term {
     pub fn error(&self, kind: Kind) -> Error {
@@ -225,23 +232,12 @@ impl Code {
                 span,
             });
         }
-        // Only evaluation or constant folding populates the literal pattern cache.
-        let pattern = match &node {
-            Node::Call(Call::Builtin(op), args)
-                if op.is_regex()
-                    && matches!(self[args[1]].node, Node::Literal(Value::Text(_))) =>
-            {
-                Some(Box::default())
-            }
-            _ => None,
-        };
         let id = self.len();
         self.nodes.push(Term {
             node,
             span,
             depth,
             folded: OnceLock::new(),
-            pattern,
         });
         Ok(id)
     }
@@ -448,7 +444,10 @@ mod tests {
     fn only_evaluated_literal_patterns_are_shared_across_bindings() {
         let expr =
             parse("if(@ok,regex_match(@s,'[0-9]+'),regex_match(@s,'('))").unwrap();
-        let mut patterns = expr.terms.iter().filter_map(|t| t.pattern.as_deref());
+        let mut patterns = expr
+            .terms
+            .iter()
+            .filter_map(|t| t.node.literal_pattern().map(|(_, cache)| cache));
         let good = patterns.next().unwrap();
         let bad = patterns.next().unwrap();
         assert_eq!(expr.regex_warnings().len(), 1);
@@ -517,7 +516,11 @@ mod tests {
             parse("regex_match(@s,@pattern)").unwrap(),
             parse_with_functions("regex_match(@s,'(')", &[("regex_match", 2)]).unwrap(),
         ] {
-            assert!(expr.terms.iter().all(|t| t.pattern.is_none()));
+            assert!(
+                expr.terms
+                    .iter()
+                    .all(|t| t.node.literal_pattern().is_none())
+            );
             assert!(expr.regex_warnings().is_empty());
         }
     }

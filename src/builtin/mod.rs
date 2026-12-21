@@ -1,7 +1,11 @@
 //! Signatures and application of named built-ins.
 mod numeric;
+mod range;
 mod sequences;
 mod text;
+
+pub(super) use range::{RangeQuery, Series};
+pub(super) use sequences::{MemberIndex, contains};
 
 use crate::{
     Kind, Value,
@@ -202,7 +206,7 @@ impl Builtin {
         self,
         args: &mut [Value],
         budget: &mut EvalState,
-        pattern: Option<&transform::Pattern>,
+        pattern: &transform::PatternSource,
     ) -> Result<Value, Kind> {
         match self {
             Self::Default => {
@@ -243,7 +247,7 @@ impl Builtin {
             }
             Self::Min => numeric::extrema(args, Ordering::Less, budget),
             Self::Max => numeric::extrema(args, Ordering::Greater, budget),
-            Self::Range => numeric::range(args, budget),
+            Self::Range => Series::range(args, budget).map(Series::materialize),
             Self::Count | Self::Len => sequences::length(&args[0], self == Self::Count),
             Self::First | Self::Last => {
                 sequences::endpoint(&args[0], self == Self::First)
@@ -264,7 +268,7 @@ impl Builtin {
                 sequences::cut(&args[0], &args[1], self == Self::Take, budget)
             }
             Self::Unique => sequences::unique(&args[0], budget),
-            Self::Contains => sequences::contains(&args[0], &args[1], budget),
+            Self::Contains => sequences::contains(&args[0], &args[1], budget, None),
             Self::Flatten => sequences::flatten(&args[0], budget),
             Self::Reverse | Self::Sort => sequences::reorder(
                 std::mem::replace(&mut args[0], Null),

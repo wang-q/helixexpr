@@ -1,6 +1,7 @@
 //! Dates, text encodings, digests and regular expressions.
 use crate::{
-    Kind, LimitReason, Value, Value::*, diagnostic::EvalState, value::exact_index,
+    Kind, LimitReason, SharedText, Value, Value::*, diagnostic::EvalState,
+    value::exact_index,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{
@@ -114,7 +115,37 @@ pub(super) fn strftime(args: &[Value], budget: &mut EvalState) -> Result<Value, 
 
 pub(super) type Pattern = std::sync::OnceLock<Result<regex::Regex, Kind>>;
 
+pub(super) enum PatternSource {
+    Literal(Box<Pattern>),
+    Input,
+    Dynamic,
+}
+
+pub(super) enum LoopPattern {
+    Inactive,
+    Active(Option<std::rc::Rc<(SharedText, Pattern)>>),
+}
+
+impl EvalState {
+    // Nested callbacks share the outermost multi-item traversal. Discard
+    // the last input pattern on every exit, including errors and short cuts.
+    pub fn traverse<T>(&mut self, len: usize, run: impl FnOnce(&mut Self) -> T) -> T {
+        if len < 2 || matches!(self.loop_pattern, LoopPattern::Active(_)) {
+            return run(self);
+        }
+        self.loop_pattern = LoopPattern::Active(None);
+        let result = run(self);
+        self.loop_pattern = LoopPattern::Inactive;
+        result
+    }
+}
+
+#[cfg(test)]
+mod patterns;
+
 pub(super) fn compile_pattern(pattern: &str) -> Result<regex::Regex, Kind> {
+    #[cfg(test)]
+    patterns::COMPILES.set(patterns::COMPILES.get() + 1);
     regex::Regex::new(pattern).map_err(|e| match e {
         regex::Error::CompiledTooBig(_) => Kind::Limit,
         _ => Kind::Domain,
@@ -131,15 +162,30 @@ pub(super) fn pattern(
     op: RegexOp,
     args: &[Value],
     budget: &mut EvalState,
-    cache: Option<&Pattern>,
+    source: &PatternSource,
 ) -> Result<Value, Kind> {
     let [Text(s), Text(pattern), rest @ ..] = args else {
         return Err(Kind::Type);
     };
     budget.spend(pattern.len())?;
     let temporary = Pattern::new();
+    let active;
+    let cache = match source {
+        PatternSource::Literal(cache) => cache.as_ref(),
+        PatternSource::Input
+            if let LoopPattern::Active(last) = &mut budget.loop_pattern =>
+        {
+            // A saved function may read the same slot in a different row.
+            // Keep a local handle while the match charges the evaluation.
+            if last.as_ref().is_none_or(|entry| entry.0 != *pattern) {
+                *last = Some(std::rc::Rc::new((pattern.clone(), Pattern::new())));
+            }
+            active = last.as_ref().unwrap().clone();
+            &active.1
+        }
+        _ => &temporary,
+    };
     let re = cache
-        .unwrap_or(&temporary)
         .get_or_init(|| compile_pattern(pattern))
         .as_ref()
         .map_err(|kind| match kind {
@@ -159,7 +205,14 @@ pub(super) fn pattern(
             }
             let index = usize::try_from(group).unwrap_or(usize::MAX);
             budget.spend(s.len())?;
-            let Some(m) = re.captures(s).and_then(|caps| caps.get(index)) else {
+            let found = if index == 0 {
+                re.find(s)
+            } else if index >= re.captures_len() {
+                None
+            } else {
+                re.captures(s).and_then(|caps| caps.get(index))
+            };
+            let Some(m) = found else {
                 return Ok(Null);
             };
             budget.spend(m.len())?;
@@ -185,9 +238,8 @@ fn replace_all(
     let mut end = 0;
     budget.spend(template.len())?;
     let references = template.matches('$').count();
-    for caps in re.captures_iter(s) {
+    let mut append = |m: regex::Match<'_>, caps: Option<&regex::Captures<'_>>| {
         budget.spend(template.len())?;
-        let m = caps.get(0).unwrap();
         // Each capture expands to at most the length of the full match.
         let bound = template
             .len()
@@ -197,9 +249,23 @@ fn replace_all(
         }
         let before = result.len();
         result.push_str(&s[end..m.start()]);
-        caps.expand(template, &mut result);
+        if let Some(caps) = caps {
+            caps.expand(template, &mut result);
+        } else {
+            result.push_str(template);
+        }
         budget.spend(result.len() - before)?;
         end = m.end();
+        Ok(())
+    };
+    if references == 0 {
+        for m in re.find_iter(s) {
+            append(m, None)?;
+        }
+    } else {
+        for caps in re.captures_iter(s) {
+            append(caps.get(0).unwrap(), Some(&caps))?;
+        }
     }
     budget.spend(s.len() - end)?;
     result.push_str(&s[end..]);

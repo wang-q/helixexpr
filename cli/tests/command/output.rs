@@ -256,6 +256,39 @@ fn text_output(expr: &str, want: &str) {
     }
 }
 
+#[test_case::test_case("[]", "[]\n"; "empty array as one field")]
+#[test_case::test_case("[null,null]", "\t\n"; "empty fields stay in a nonempty array")]
+#[test_case::test_case("[1,-0.0,1e20,false,'中',null]", "1\t-0.0\t1e20\tfalse\t中\t\n"; "simple fields")]
+#[test_case::test_case("[1,[-0.0],1e20,false,'中',null]", "1\t[-0.0]\t1e20\tfalse\t中\t\n"; "nested field")]
+fn direct_result_modes_preserve_columns(source: &str, expected: &str) {
+    for mode in ["-E", "-sE"] {
+        let out = run(&[mode, source]);
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+        assert_eq!(out.stdout, expected.as_bytes());
+    }
+}
+
+#[test_case::test_case(65_530; "number crosses buffer")]
+#[test_case::test_case(65_535; "separator fills buffer")]
+#[test_case::test_case(65_536; "full buffer")]
+#[test_case::test_case(65_537; "text exceeds buffer")]
+fn result_fields_cross_write_boundaries(width: usize) {
+    let source = format!(
+        r#"fmt("%(:x>{width})","") as @s; [@s,-123456,1e20,@s,null,true,-0.0,"中",null]"#
+    );
+    let text = "x".repeat(width);
+    let expected = format!("{text}\t-123456\t1e20\t{text}\t\ttrue\t-0.0\t中\t\n");
+    for mode in ["-E", "-sE"] {
+        let out = run(&["--line-buffered", mode, &source]);
+        assert!(
+            out.status.success() && out.stderr.is_empty(),
+            "{:?}",
+            out.stderr
+        );
+        assert!(out.stdout == expected.as_bytes());
+    }
+}
+
 #[test_case::test_case("-E", "", ""; "evaluate")]
 #[test_case::test_case("-aE", "A\told\tZ\t", ""; "extend")]
 #[test_case::test_case("-uE", "A\t", "\tZ"; "mutate")]
@@ -285,18 +318,27 @@ fn a_large_result_can_reuse_text_and_nested_arrays(
     assert!(out.stdout == expected.as_bytes());
 }
 
-#[test_case::test_case(b"0\n", b"keep\n", 1; "failure before opening destination")]
-#[test_case::test_case(b"1\n0\n", b"1\n", 2; "failure after a complete record")]
+#[test_case::test_case("-E", b"0\n", b"keep\n", 1; "failure before opening destination")]
+#[test_case::test_case("-E", b"1\n0\n", b"1\n", 2; "failure after a complete record")]
+#[test_case::test_case("-sE", b"0\n", b"keep\n", 1; "number fills buffer before opening destination")]
+#[test_case::test_case("-sE", b"1\n0\n", b"1\n", 2; "number fills buffer after a complete record")]
 fn a_late_field_error_never_writes_a_partial_record(
+    mode: &str,
     data: &[u8],
     want: &[u8],
     line: usize,
 ) {
-    let path = std::env::temp_dir()
-        .join(format!("hxe-late-field-{line}-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "hxe-late-field{mode}-{line}-{}",
+        std::process::id()
+    ));
     std::fs::write(&path, b"keep\n").unwrap();
-    let code = r#"fmt("%(:500000)",0) as @s; if(@1,1,[@s,@s,@s,[@s,@s]])"#;
-    let out = piped(&["-E", code, "-o", path.to_str().unwrap()], data);
+    let code = if mode == "-sE" {
+        r#"fmt("%(:65535)",0) as @a; fmt("%(:500000)",0) as @s; if(@1,1,[@a,-12,[@s,@s]])"#
+    } else {
+        r#"fmt("%(:500000)",0) as @s; if(@1,1,[@s,@s,@s,[@s,@s]])"#
+    };
+    let out = piped(&[mode, code, "-o", path.to_str().unwrap()], data);
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
     assert_eq!(out.stderr, format!("hxe: stdin:{line}: Limit\n").as_bytes());

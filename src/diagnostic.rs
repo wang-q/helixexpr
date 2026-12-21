@@ -2,6 +2,7 @@
 use crate::{
     Value,
     program::{BoundCode, Term},
+    transform::LoopPattern,
 };
 use std::{ops::Range, sync::Arc};
 
@@ -193,6 +194,7 @@ enum Diagnostics {
 pub(super) struct EvalState {
     pub remaining: usize,
     diagnostics: Diagnostics,
+    pub loop_pattern: LoopPattern,
 }
 
 impl EvalState {
@@ -200,6 +202,7 @@ impl EvalState {
         Self {
             remaining,
             diagnostics: Diagnostics::None,
+            loop_pattern: LoopPattern::Inactive,
         }
     }
 
@@ -207,8 +210,8 @@ impl EvalState {
         run: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, EvaluationError> {
         let mut state = Self {
-            remaining: LIMIT,
             diagnostics: Diagnostics::Reason(None),
+            ..Self::new(LIMIT)
         };
         run(&mut state).map_err(|error| {
             let Diagnostics::Reason(reason) = state.diagnostics else {
@@ -223,8 +226,8 @@ impl EvalState {
         run: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, DetailedError> {
         let mut state = Self {
-            remaining: LIMIT,
             diagnostics: Diagnostics::Trace(Trace::default()),
+            ..Self::new(LIMIT)
         };
         run(&mut state).map_err(|error| {
             let Diagnostics::Trace(trace) = state.diagnostics else {

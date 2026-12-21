@@ -2,14 +2,57 @@
 use crate::{
     DetailedError, Error, Function, Kind, LimitReason, Program, Value,
     ast::BinaryOp,
-    builtin::Builtin,
+    builtin::{self, Builtin, Series},
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
-    program::{BoundCode, Call, Id, Node, Term},
+    plan::{BuiltinCall, Members, Plan},
+    program::{BoundCode, Cached, Call, Id, Node, Term},
     value,
 };
 
+impl Cached {
+    // On a tight budget or near the depth limit, visit the original nodes
+    // to report the same first failure and leave the same work remaining.
+    fn replay(&self, t: &Term, depth: usize, budget: &mut EvalState) -> Option<&Value> {
+        if budget.remaining < self.cost || depth + t.depth > MAX_DEPTH {
+            return None;
+        }
+        budget.remaining -= self.cost;
+        Some(&self.value)
+    }
+}
+
+impl Members {
+    fn get_or_eval(
+        &self,
+        list: &Term,
+        depth: usize,
+        budget: &mut EvalState,
+        build: impl FnOnce(&mut EvalState) -> Result<Value, Error>,
+    ) -> Result<&Value, Error> {
+        if let Some(cached) = self.list.get()
+            && let Some(value) = cached.replay(list, depth, budget)
+        {
+            return Ok(value);
+        }
+        let before = budget.remaining;
+        let value = build(budget)?;
+        let cost = before - budget.remaining;
+        let cached = self.list.get_or_init(|| Cached { value, cost });
+        Ok(&cached.value)
+    }
+}
+
 impl Term {
+    fn leaf<'a>(&'a self, terms: &BoundCode, slots: &'a [Value]) -> Option<&'a Value> {
+        match &self.node {
+            Node::Literal(value) => Some(value),
+            Node::Slot(i) => Some(&slots[*i]),
+            Node::Input(i) => Some(&slots[terms.layout.input_slots[*i]]),
+            _ => None,
+        }
+    }
+
     pub(super) fn enter(
         &self,
         depth: usize,
@@ -59,18 +102,17 @@ impl Program<'_> {
                 break;
             }
             let (args, recheck) = match &terms[i].node {
-                Node::Call(
-                    Call::List | Call::Builtin(Builtin::Range | Builtin::Split),
-                    _,
-                ) => {
-                    continue;
-                }
+                Node::Call(Call::List, _) => continue,
+                Node::Builtin(call) => match call.op {
+                    Builtin::Range | Builtin::Split => continue,
+                    Builtin::RegexReplace => (&call.args, true),
+                    _ => (&call.args, false),
+                },
                 Node::Format { args, explicit, .. } if *explicit == args.len() => {
                     (args, true)
                 }
-                Node::Call(Call::Builtin(Builtin::RegexReplace), args) => (args, true),
                 Node::Call(_, args) => (args, false),
-                Node::ArrayCall(operation, args) if operation.can_fold() => {
+                Node::ArrayCall(operation, _, args) if operation.can_fold() => {
                     (args, false)
                 }
                 _ => continue,
@@ -91,7 +133,9 @@ impl Program<'_> {
                         continue;
                     }
                 }
-                terms[i].folded.get_or_init(|| Box::new((v, cost)));
+                terms[i]
+                    .folded
+                    .get_or_init(|| Box::new(Cached { value: v, cost }));
             }
         }
     }
@@ -244,27 +288,41 @@ pub(super) fn run(
     depth: usize,
 ) -> Result<Value, Error> {
     let t = &terms[id];
-    // Replay the subtree when either limit could fail inside a folded call.
     if terms.optimized
-        && let Some((v, cost)) = t.folded.get().map(Box::as_ref)
-        && budget.remaining >= *cost
-        && depth + t.depth <= MAX_DEPTH
+        && let Some(value) = t.folded.get().and_then(|c| c.replay(t, depth, budget))
     {
-        budget.remaining -= *cost;
-        return Ok(v.clone());
+        return Ok(value.clone());
     }
     t.enter(depth, budget)?;
-    match &t.node {
-        Node::Literal(v) => Ok(v.clone()),
-        Node::Slot(i) => Ok(slots[*i].clone()),
-        Node::Input(i) => Ok(slots[terms.layout.input_slots[*i]].clone()),
-        _ => {
-            let v = run_composite(terms, t, slots, budget, host, depth)?;
-            // A callback can add a new layer at every step without recursing.
-            budget.check_depth(&v).map_err(|kind| t.error(kind))?;
-            Ok(v)
-        }
+    if let Some(value) = t.leaf(terms, slots) {
+        return Ok(value.clone());
     }
+    let v = run_composite(terms, t, slots, budget, host, depth)?;
+    // A callback can add a new layer at every step without recursing.
+    budget.check_depth(&v).map_err(|kind| t.error(kind))?;
+    Ok(v)
+}
+
+// A direct range has no folded value. Keep its own call site and depth even
+// when no list is needed for the result.
+pub(super) fn range_input(
+    terms: &BoundCode,
+    id: Id,
+    slots: &mut [Value],
+    budget: &mut EvalState,
+    host: &mut Host<'_>,
+    depth: usize,
+) -> Result<Series, Error> {
+    let t = &terms[id];
+    t.enter(depth, budget)?;
+    let mut arg = |id| run(terms, id, slots, budget, host, depth + 1);
+    let result = match t.node.children().expect("range arguments") {
+        [a] => Series::range(&[arg(*a)?], budget),
+        [a, b] => Series::range(&[arg(*a)?, arg(*b)?], budget),
+        [a, b, c] => Series::range(&[arg(*a)?, arg(*b)?, arg(*c)?], budget),
+        _ => unreachable!("checked range arity"),
+    };
+    result.map_err(|kind| t.error(kind))
 }
 
 // Evaluate eager arguments once in order, preserving the first error and its span.
@@ -313,14 +371,14 @@ fn run_composite(
             return format::render(&values, *explicit, cache.as_deref(), budget)
                 .map_err(|k| t.error(k));
         }
-        Node::ArrayCall(operation, args) => {
+        Node::ArrayCall(operation, input, args) => {
             return higher_order::Call {
                 terms,
                 site: t,
                 operation: *operation,
                 depth,
             }
-            .eval(args, slots, budget, host);
+            .eval(*input, args, slots, budget, host);
         }
         Node::Host(name, args) => {
             let values = eval_args(args, child)?;
@@ -328,6 +386,7 @@ fn run_composite(
             budget.charge(&result).map_err(|kind| t.error(kind))?;
             return Ok(result);
         }
+        Node::Builtin(call) => return call.eval(terms, t, slots, budget, host, depth),
         Node::Call(op, args) => (*op, args),
     };
     let mut arg = |i: usize| child(args[i]);
@@ -341,7 +400,21 @@ fn run_composite(
             Ok(Bool(value::truthy(&arg(1)?)))
         }
         Call::Binary(op) => {
-            value::eval_binary(op, &arg(0)?, &arg(1)?, budget).map_err(|k| t.error(k))
+            let lhs = &terms[args[0]];
+            let rhs = &terms[args[1]];
+            // Borrow both operands only when neither can write to a slot.
+            let value = if let Some(a) = lhs.leaf(terms, slots)
+                && let Some(b) = rhs.leaf(terms, slots)
+            {
+                lhs.enter(depth + 1, budget)?;
+                rhs.enter(depth + 1, budget)?;
+                value::eval_binary(op, a, b, budget)
+            } else {
+                let a = run(terms, args[0], slots, budget, host, depth + 1)?;
+                let b = run(terms, args[1], slots, budget, host, depth + 1)?;
+                value::eval_binary(op, &a, &b, budget)
+            };
+            value.map_err(|k| t.error(k))
         }
         Call::List => {
             let items = eval_args(args, child)?;
@@ -380,21 +453,50 @@ fn run_composite(
             run(terms, lambda.body, slots, budget, host, depth + 1)
                 .inspect_err(|_| budget.frame(terms, t, terms, None))
         }
-        Call::Builtin(builtin) => {
-            if let [id] = args.as_slice()
-                && matches!(terms[*id].node, Node::Lambda(..))
-                && let Some(result) = builtin.on_known_lambda()
-            {
-                return Ok(result);
+    }
+}
+
+impl BuiltinCall {
+    #[inline(never)]
+    fn eval(
+        &self,
+        terms: &BoundCode,
+        t: &Term,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+        depth: usize,
+    ) -> Result<Value, Error> {
+        let Self {
+            op: builtin,
+            plan,
+            args,
+        } = self;
+        let pattern = match plan {
+            Plan::KnownLambda(result) => return Ok((**result).clone()),
+            Plan::Regex(pattern) => pattern,
+            Plan::RangeQuery(query) => {
+                let items = range_input(terms, args[0], slots, budget, host, depth + 1)?;
+                return Ok(query.apply(items));
             }
-            let pattern = t.pattern.as_deref();
-            match args.as_slice() {
-                [a] => builtin.apply(&mut [child(*a)?], budget, pattern),
-                [a, b] => builtin.apply(&mut [child(*a)?, child(*b)?], budget, pattern),
-                _ => builtin.apply(&mut eval_args(args, child)?, budget, pattern),
+            Plan::Members(cache) => {
+                let list =
+                    cache.get_or_eval(&terms[args[0]], depth + 1, budget, |budget| {
+                        run(terms, args[0], slots, budget, host, depth + 1)
+                    })?;
+                let target = run(terms, args[1], slots, budget, host, depth + 1)?;
+                return builtin::contains(list, &target, budget, Some(&cache.index))
+                    .map_err(|k| t.error(k));
             }
-            .map_err(|k| t.error(k))
+            Plan::Ordinary => &crate::transform::PatternSource::Dynamic,
+        };
+        let mut child = |id| run(terms, id, slots, budget, host, depth + 1);
+        match args.as_slice() {
+            [a] => builtin.apply(&mut [child(*a)?], budget, pattern),
+            [a, b] => builtin.apply(&mut [child(*a)?, child(*b)?], budget, pattern),
+            _ => builtin.apply(&mut eval_args(args, child)?, budget, pattern),
         }
+        .map_err(|k| t.error(k))
     }
 }
 
@@ -453,6 +555,9 @@ impl Program<'_> {
         self.eval_result(&mut slots, &mut budget, host)
     }
 }
+
+#[cfg(test)]
+mod work;
 
 #[cfg(test)]
 mod folding {

@@ -4,6 +4,20 @@ use test_case::test_case;
 use crate::errors::{Stage, Stage::*, fails_at, fails_at_call};
 use crate::support::check;
 
+#[test_case("len(range(1,10,3))", Int(3); "exclusive upper bound")]
+#[test_case("count(range(3,3,-1))", Int(0); "equal endpoints")]
+#[test_case("is_empty(range(1,4,-2))", Bool(true); "opposite direction")]
+#[test_case("first(range(0))", Null; "first of empty")]
+#[test_case("last(range(1,4,-1))", Null; "last of empty")]
+#[test_case("first(range(9223372036854775806,9223372036854775807,2))", Int(i64::MAX-1); "overflow after first")]
+#[test_case("last(range(9223372036854775807,-9223372036854775808,-9223372036854775808))", Int(-1); "minimum step")]
+#[test_case("last(range(-9223372036854775808,9223372036854775807,9223372036854775807))", Int(i64::MAX-1); "last offset exceeds i64")]
+#[test_case("range(9007199254740992,9007199254740994,1.5) | count()", Int(1); "float reaches endpoint early")]
+#[test_case("range(-1,0.5,0.1) | last()", Float(0.4000000000000001); "float with one rounding")]
+fn direct_range_queries(source: &str, expected: Value) {
+    check(source, expected);
+}
+
 #[test_case("range(3)", List([Int(0), Int(1), Int(2)].into()); "range from zero")]
 #[test_case("range(3,1)", List([].into()); "range empty ascending")]
 #[test_case("range(4,-1,-2)", List([Int(4), Int(2), Int(0)].into()); "range descending by two")]

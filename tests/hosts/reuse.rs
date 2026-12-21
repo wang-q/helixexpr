@@ -132,6 +132,34 @@ mod concurrent {
     }
 
     #[test]
+    fn workers_share_literal_members_but_keep_their_own_patterns() {
+        let keys = (0..128)
+            .rev()
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let source = format!(
+            "[contains([{keys}],@n),filter_index(['1','2','3','4'],x=>regex_match(@x,@p))]"
+        );
+        let expr = parse(&source).unwrap();
+        together(|id| {
+            let p = if id % 2 == 0 {
+                expr.bind(&["n", "p"]).unwrap().optimized()
+            } else {
+                expr.bind(&["p", "n"]).unwrap()
+            };
+            for n in [id, 128 + id, 127, 0].into_iter().cycle().take(32) {
+                let mut input = [Int(n), Text(id.to_string().into())];
+                if id % 2 != 0 {
+                    input.reverse();
+                }
+                let wanted = List([Bool(n < 128), List([Int(id - 1)].into())].into());
+                assert_eq!(p.eval(&input), Ok(Some(wanted)));
+            }
+        });
+    }
+
+    #[test]
     fn first_optimization_shares_only_script_data_across_workers() {
         let src = "if(@ok,[upper('shared'),fmt('id=%()',@v)],int(@v))";
         let tree = parse(src).unwrap();

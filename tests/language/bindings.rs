@@ -20,6 +20,11 @@ use crate::support::check;
 #[test_case("upper('hi' as @s); @s", Text("hi".into()); "argument binding")]
 #[test_case("3 as @a; @a as @b; @a+@b", Int(6); "alias keeps original name")]
 #[test_case(
+    "3 as @x; [@x+(5 as @x),@x,(7 as @x)+@x]",
+    List([Int(8), Int(5), Int(14)].into());
+    "a binding on either side affects only later reads"
+)]
+#[test_case(
     "10 as @x; (n=>@n+@x) as @f; 'text' as @x; @f(1)",
     Int(11);
     "closure retains shadowed integer"

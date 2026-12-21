@@ -5,6 +5,70 @@ use super::{
 use helixexpr::{Kind::*, Value, Value::*, parse, parse_with_functions};
 use test_case::test_case;
 
+#[test_case("all(x=>@x>0)", Bool(true))]
+#[test_case("any(x=>@x==3)", Bool(true))]
+#[test_case("map(x=>@x+1)", ints(&[6,4,2]))]
+#[test_case("filter(x=>@x<4)", ints(&[3,1]))]
+#[test_case("filter_index(x=>@x<4)", ints(&[1,2]))]
+#[test_case("flat_map(x=>[@x,@x])", ints(&[5,5,3,3,1,1]))]
+#[test_case("group_by(x=>'a')", List([List([Text("a".into()),ints(&[5,3,1])].into())].into()))]
+#[test_case("partition(x=>@x==3)", List([ints(&[3]), ints(&[5,1])].into()))]
+#[test_case("sort_by(x=>@x)", ints(&[1,3,5]))]
+#[test_case("reduce(10,(a,x)=>@a-@x)", Int(1))]
+#[test_case("scan(10,(a,x)=>@a-@x)", ints(&[5,2,1]))]
+#[test_case("take_while(x=>@x>1)", ints(&[5,3]))]
+fn descending_range_matches_a_saved_list(call: &str, expected: Value) {
+    for input in ["range(5,0,-2)", "range(5,0,-2) as @xs; @xs"] {
+        check(&format!("{input} | {call}"), expected.clone());
+    }
+}
+
+fn ints(items: &[i64]) -> Value {
+    List(items.iter().copied().map(Int).collect())
+}
+
+#[test_case("range(3) | map(_,x=>@x)", ints(&[0,1,2]); "explicit pipe")]
+#[test_case("(x=>@x) as @f; map(range(3),@f)", ints(&[0,1,2]); "stored callback")]
+#[test_case("map(range(3),x=>last(range(@x)))", List([Null,Int(0),Int(1)].into()); "nested range")]
+#[test_case("map(range(2),x=>y=>@x+@y) as @fs; first(@fs)(5)+last(@fs)(5)", Int(11); "escaping closures")]
+fn range_consumers(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("any(range(9007199254740991.0,9007199254740996,1),x=>true)", Domain; "later float fails before first match")]
+#[test_case("reduce(range(1,3,0),int('bad'),1)", Domain; "invalid step before seed and callback")]
+#[test_case("first(range(0,9223372036854775807))", Limit; "excess length even for first")]
+fn range_validation_precedes_the_consumer(source: &str, kind: helixexpr::Kind) {
+    fails_on(source, Eval, kind, "range");
+}
+
+#[test_case("map(range(3),x=>@x)", "range", Int(3), ints(&[8]), ints(&[8]); "inner range is a host call")]
+#[test_case("len(range(3))", "range", Int(3), ints(&[8]), Int(1); "query reads host result")]
+#[test_case("range(3) | first()", "first", ints(&[0,1,2]), Int(8), Int(8); "outer query receives a real list")]
+fn range_with_a_host_override(
+    source: &str,
+    name: &str,
+    argument: Value,
+    returned: Value,
+    expected: Value,
+) {
+    let p = parse_with_functions(source, &[(name, 1)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let result = program.eval_with(&[], &mut |callee, args| {
+            calls += 1;
+            assert_eq!(callee, name);
+            assert_eq!(args, std::slice::from_ref(&argument));
+            Ok(returned.clone())
+        });
+        assert_eq!(result, Ok(Some(expected.clone())));
+        assert_eq!(calls, 1);
+    }
+}
+
 #[test_case(r#"group_by(@xs,x=>first(@x))"#; "ordinary")]
 #[test_case(r#"@xs | group_by(x=>first(@x))"#; "implicit pipe")]
 #[test_case(r#"@xs | group_by(_,first([x=>first(@x)]))"#; "explicit pipe with function value")]

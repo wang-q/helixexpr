@@ -1,9 +1,26 @@
 //! CEL's regex_ext and CEL-C++ regex_precompilation_optimization_test.cc
 //! suggest the inputs. HelixExpr uses Rust's capture syntax and replaces all matches.
 use crate::support::check;
-use helixexpr::{Error, Kind, Value, Value::*, parse};
+use helixexpr::{Error, Kind, Session, Value, Value::*, parse};
 use test_case::test_case;
 
+#[test_case("", Text("中".into()); "implicit whole match")]
+#[test_case(",0", Text("中".into()); "explicit whole match")]
+#[test_case(",1", Null; "other branch")]
+#[test_case(",2", Text("中".into()); "participating group")]
+#[test_case(",3", Text("".into()); "empty group")]
+#[test_case(",4", Null; "outside the pattern")]
+#[test_case(",9223372036854775807", Null; "larger than a wasm index")]
+fn extract_uses_the_first_match(group: &str, expected: Value) {
+    check(
+        &format!("regex_extract('!中a','(a)|(中)()'{group})"),
+        expected,
+    );
+}
+
+#[test_case("a中bc中!", "(中)", "", "abc!"; "delete both matches")]
+#[test_case("a中bc中!", "(中)", "😀", "a😀bc😀!"; "literal with unused capture")]
+#[test_case("a中bc中!", "(中)", "$$", "a$bc$!"; "escaped dollar requires expansion")]
 #[test_case("abc", "b*", "Z", "ZaZcZ"; "next empty match skips the previous end")]
 #[test_case("abc", "c?$", "Z", "abZ"; "no second replacement at end")]
 #[test_case("aa", "^a", "X", "Xa"; "start anchor does not restart")]
@@ -55,6 +72,34 @@ fn callbacks_use_the_current_pattern_within_one_evaluation(
 ) {
     let source = format!("map(['(中)','(x)','([0-9])','(中)'],p=>{call})");
     check(&source, List(expected.into()));
+}
+
+#[test]
+fn one_traversal_can_read_both_captured_and_current_patterns() {
+    let source = "if(@__index==1,x=>regex_match(@x,@p),@__f) as @__f; \
+                  map(['a','b'],x=>[@__f(@x),regex_match(@x,@p)])";
+    let expr = parse(source).unwrap();
+    let mut rows = Session::new(&expr, &["p"], &[]).unwrap();
+    let pair = |old: bool, new: bool| List([Bool(old), Bool(new)].into());
+    let expected = |a: bool, b: bool| Some(List([pair(true, a), pair(false, b)].into()));
+    assert_eq!(rows.eval_fields(&[b"a"], 1, ""), Ok(expected(true, false)));
+    rows.rebind(&["other", "p"]).unwrap();
+    assert_eq!(
+        rows.eval_fields(&[b"a", b"b"], 2, ""),
+        Ok(expected(false, true))
+    );
+    let start = source.rfind("regex_match").unwrap();
+    assert_eq!(
+        rows.eval_fields(&[b"a", b"("], 3, ""),
+        Err(Error {
+            kind: Kind::Domain,
+            span: start..start + 11
+        })
+    );
+    assert_eq!(
+        rows.eval_fields(&[b"b", b"a"], 3, ""),
+        Ok(expected(true, false))
+    );
 }
 
 #[test_case("regex_match(@s,@p)", Bool(true), Bool(false), Bool(true); "match")]

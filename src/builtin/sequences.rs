@@ -6,6 +6,11 @@ use crate::{
     value::{compare_int_float, exact_index, output_text, scalar_text},
 };
 
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicUsize, Ordering},
+};
+
 pub(super) fn is_empty(input: &Value) -> Result<Value, Kind> {
     match input {
         List(items) => Ok(Bool(items.is_empty())),
@@ -153,7 +158,7 @@ pub(super) fn cut(
     }
 }
 
-// Membership and deduplication compare integer and float keys exactly.
+// Deduplication compares integer and float keys exactly.
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
 enum Key<'a> {
     Integer(i64),
@@ -199,10 +204,51 @@ pub(super) fn unique(input: &Value, budget: &mut EvalState) -> Result<Value, Kin
     Ok(List(out.into()))
 }
 
-pub(super) fn contains(
+// This index belongs to one immutable, source-ordered literal list.
+// Store offsets so indexing does not copy values or change their order.
+#[derive(Default)]
+pub(crate) struct MemberIndex {
+    excess_scans: AtomicUsize,
+    offsets: OnceLock<Box<[usize]>>,
+}
+
+impl MemberIndex {
+    #[cfg(test)]
+    pub fn is_ready(&self) -> bool {
+        self.offsets.get().is_some()
+    }
+
+    fn record(&self, items: &[Value], scanned: usize) {
+        const MIN_ITEMS: usize = 32;
+        let n = items.len();
+        if n < MIN_ITEMS {
+            return;
+        }
+        // Compare excess linear work to an estimated n log n sort. A hit
+        // within the cost of a binary search never advances the counter.
+        let levels = n.ilog2() as usize + 1;
+        if scanned <= levels {
+            return;
+        }
+        // Only OnceLock publishes the index. The counter is a heuristic.
+        let previous = self
+            .excess_scans
+            .fetch_add(scanned - levels, Ordering::Relaxed);
+        if previous >= n * levels {
+            self.offsets.get_or_init(|| {
+                let mut offsets: Vec<_> = (0..n).collect();
+                offsets.sort_unstable_by(|&a, &b| items[a].key_order(&items[b]));
+                offsets.into_boxed_slice()
+            });
+        }
+    }
+}
+
+pub(crate) fn contains(
     input: &Value,
     target: &Value,
     budget: &mut EvalState,
+    index: Option<&MemberIndex>,
 ) -> Result<Value, Kind> {
     let List(items) = input else {
         let text = scalar_text(input)?;
@@ -215,8 +261,25 @@ pub(super) fn contains(
     input.check_key()?;
     budget.charge(target)?;
     target.check_key()?;
-    let target = key(target);
-    Ok(Bool(items.iter().any(|item| key(item) == target)))
+    if let Some(offsets) = index.and_then(|cache| cache.offsets.get()) {
+        return Ok(Bool(
+            offsets
+                .binary_search_by(|&i| items[i].key_order(target))
+                .is_ok(),
+        ));
+    }
+    // A text key can only equal another text. Comparing bytes avoids a
+    // full ordering comparison and can reject unequal lengths immediately.
+    let found = match target {
+        Text(text) => items
+            .iter()
+            .position(|v| matches!(v, Text(s) if s.as_str() == text.as_str())),
+        _ => items.iter().position(|item| item.key_order(target).is_eq()),
+    };
+    if let Some(index) = index {
+        index.record(items, found.map_or(items.len(), |i| i + 1));
+    }
+    Ok(Bool(found.is_some()))
 }
 
 pub(super) fn flatten(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {

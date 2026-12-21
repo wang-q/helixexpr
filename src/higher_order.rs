@@ -1,9 +1,11 @@
 //! Signatures and evaluation of array functions that take callbacks.
 use crate::{
-    Error, Function, Host, Kind, SharedList, SharedText, Value,
+    Error, Function, Host, Kind, SharedText, Value,
     Value::*,
+    builtin::Series,
     diagnostic::EvalState,
-    eval::run,
+    eval::{range_input, run},
+    plan::ArrayInput,
     program::{BoundCode, Id, Node, Term},
     value,
 };
@@ -103,15 +105,31 @@ pub(super) struct Call<'a> {
 impl Call<'_> {
     pub fn eval(
         self,
+        source: ArrayInput,
         args: &[Id],
         slots: &mut [Value],
         budget: &mut EvalState,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
         let signature = self.operation.signature();
+        let input = match source {
+            ArrayInput::Range => Ok(range_input(
+                self.terms,
+                args[0],
+                slots,
+                budget,
+                host,
+                self.depth + 1,
+            )?),
+            ArrayInput::Value => {
+                match run(self.terms, args[0], slots, budget, host, self.depth + 1)? {
+                    List(items) => Ok(Series::List(items)),
+                    other => Err(other),
+                }
+            }
+        };
         let mut arg =
             |i: usize| run(self.terms, args[i], slots, budget, host, self.depth + 1);
-        let input = arg(0)?;
         let acc = signature.seed_index.map_or(Ok(Null), &mut arg)?;
         // Only arrays need a callable value. A direct lambda has
         // no work here, but other arguments can bind, print or fail.
@@ -123,12 +141,11 @@ impl Call<'_> {
             },
             _ => Callable::Stored(arg(signature.callback_index)?),
         };
-        let List(items) = input else {
-            return match input {
-                Null if self.operation == Operation::Reduce => Ok(acc),
-                Null => Ok(Null),
-                _ => Err(self.site.error(Kind::Type)),
-            };
+        let items = match input {
+            Ok(items) => items,
+            Err(Null) if self.operation == Operation::Reduce => return Ok(acc),
+            Err(Null) => return Ok(Null),
+            Err(_) => return Err(self.site.error(Kind::Type)),
         };
         let function = match candidate {
             Callable::Local { slot, body } => Callable::Local { slot, body },
@@ -137,13 +154,15 @@ impl Call<'_> {
                     .map_err(|kind| self.site.error(kind))?,
             ),
         };
-        self.apply(function, items, acc, slots, budget, host)
+        budget.traverse(items.len(), |budget| {
+            self.apply(function, items, acc, slots, budget, host)
+        })
     }
 
     fn apply(
         self,
         function: Callable<Function>,
-        items: SharedList,
+        items: Series,
         mut acc: Value,
         slots: &mut [Value],
         budget: &mut EvalState,
@@ -165,16 +184,16 @@ impl Call<'_> {
         };
         let mut out = Vec::new();
         if matches!(operation, Reduce | Scan) {
-            for (index, item) in items.iter().enumerate() {
+            for index in 0..items.len() {
                 budget.spend(1).map_err(|k| item_error(budget, index, k))?;
                 let step = Some((name, index));
                 acc = match function {
                     Callable::Stored(ref f) => f
-                        .invoke([acc, item.clone()], budget, host, depth)
+                        .invoke([acc, items.item(index)], budget, host, depth)
                         .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
                     Callable::Local { slot, body } => {
                         slots[slot] = acc;
-                        slots[slot + 1] = item.clone();
+                        slots[slot + 1] = items.item(index);
                         run(terms, body, slots, budget, host, depth + 1)
                             .inspect_err(|_| budget.frame(terms, t, terms, step))?
                     }
@@ -194,8 +213,8 @@ impl Call<'_> {
         let mut keyed: Vec<(Value, Value)> = Vec::new();
         let mut rejected = Vec::new();
         let mut groups = Groups::default();
-        // Borrow the input so short-circuiting never copies the unused tail.
-        for (index, v) in items.iter().enumerate() {
+        // Only read the current item. Short-circuiting leaves the tail untouched.
+        for index in 0..items.len() {
             let step = Some((name, index));
             let charge = |state: &mut EvalState, n| {
                 state.spend(n).map_err(|k| item_error(state, index, k))
@@ -203,10 +222,10 @@ impl Call<'_> {
             charge(budget, 1)?;
             let result = match function {
                 Callable::Stored(ref f) => f
-                    .invoke([v.clone()], budget, host, depth)
+                    .invoke([items.item(index)], budget, host, depth)
                     .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
                 Callable::Local { slot, body } => {
-                    slots[slot] = v.clone();
+                    slots[slot] = items.item(index);
                     run(terms, body, slots, budget, host, depth + 1)
                         .inspect_err(|_| budget.frame(terms, t, terms, step))?
                 }
@@ -218,7 +237,7 @@ impl Call<'_> {
                         .and_then(|_| result.check_key())
                         .map_err(|k| item_error(budget, index, k))?;
                     charge(budget, 1)?;
-                    keyed.push((result, v.clone()));
+                    keyed.push((result, items.item(index)));
                     continue;
                 }
                 Map => result,
@@ -231,7 +250,7 @@ impl Call<'_> {
                 }
                 GroupBy => {
                     groups
-                        .push(result, v.clone(), budget)
+                        .push(result, items.item(index), budget)
                         .map_err(|k| item_error(budget, index, k))?;
                     continue;
                 }
@@ -246,12 +265,12 @@ impl Call<'_> {
                 // tva partition accepts only literal true in the first group.
                 Partition if result != Bool(true) => {
                     charge(budget, 1)?;
-                    rejected.push(v.clone());
+                    rejected.push(items.item(index));
                     continue;
                 }
-                Partition => v.clone(),
+                Partition => items.item(index),
                 FilterIndex if value::truthy(&result) => Int(index as i64),
-                Filter | TakeWhile if value::truthy(&result) => v.clone(),
+                Filter | TakeWhile if value::truthy(&result) => items.item(index),
                 TakeWhile => break,
                 FilterIndex | Filter => continue,
                 Reduce | Scan => unreachable!(),

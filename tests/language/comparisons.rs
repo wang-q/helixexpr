@@ -115,6 +115,40 @@ fn comparisons_by_value(op: &str) {
     });
 }
 
+#[test]
+fn repeated_literal_membership_uses_exact_keys_across_bindings() {
+    let numbers = (1..=128)
+        .map(|i| (i * 37 % 129).to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let source =
+        format!("contains([{numbers},null,true,0,1.0,NaN,9007199254740993,'中'],@key)");
+    let expr = parse(&source).unwrap();
+    let left = expr.bind(&["key", "unused"]).unwrap();
+    let right = expr.bind(&["unused", "key"]).unwrap().optimized();
+    for _ in 0..32 {
+        assert_eq!(left.eval(&[Int(129), Null]), Ok(Some(Bool(false))));
+    }
+    for (key, found) in [
+        (Float(-0.0), true),
+        (Float(1.0), true),
+        (Int(37), true),
+        (Float(f64::NAN), true),
+        (Int(9_007_199_254_740_993), true),
+        (Float(9_007_199_254_740_992.0), false),
+        (Bool(true), true),
+        (Bool(false), false),
+        (Null, true),
+        (Text("中".into()), true),
+        (Text("1".into()), false),
+        (List([Int(1)].into()), false),
+    ] {
+        let expected = Ok(Some(Bool(found)));
+        assert_eq!(left.eval(&[key.clone(), Null]), expected);
+        assert_eq!(right.eval(&[Null, key]), expected);
+    }
+}
+
 #[test_case(false; "top level")]
 #[test_case(true; "inside a shared sublist")]
 fn keys_distinguish_equality_membership_and_stable_order(nested: bool) {

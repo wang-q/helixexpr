@@ -503,7 +503,7 @@ impl<'s> Reader<'s, '_> {
             });
         }
         let node = match call {
-            Resolved::Ordinary(op) => Node::Call(Call::Builtin(op), args),
+            Resolved::Ordinary(op) => self.code.builtin(op, args),
             Resolved::Special(Special::If) => Node::Call(Call::If, args),
             Resolved::Special(Special::Fmt) => self.format_call(args, &span, scope)?,
             Resolved::Array(operation) => {
@@ -518,7 +518,7 @@ impl<'s> Reader<'s, '_> {
                         span,
                     });
                 }
-                Node::ArrayCall(operation, args)
+                Node::ArrayCall(operation, self.code.array_input(args[0]), args)
             }
         };
         self.emit(node, span)

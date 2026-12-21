@@ -89,12 +89,11 @@ impl Expression<'_> {
     pub fn regex_warnings(&self) -> Vec<Error> {
         let mut warnings = Vec::new();
         for term in self.terms.iter() {
-            if term.pattern.is_some()
-                && let Node::Call(_, args) = &term.node
-                && let Node::Literal(Value::Text(pattern)) = &self.terms[args[1]].node
+            if let Some((id, _)) = term.node.literal_pattern()
+                && let Node::Literal(Value::Text(pattern)) = &self.terms[id].node
                 && let Err(kind) = transform::compile_pattern(pattern)
             {
-                warnings.push(self.terms[args[1]].error(kind));
+                warnings.push(self.terms[id].error(kind));
             }
         }
         warnings.sort_unstable_by_key(|e| e.span.start);

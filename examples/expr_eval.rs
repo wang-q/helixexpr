@@ -162,6 +162,46 @@ fn callbacks() {
     }
 }
 
+fn membership() {
+    for n in [3, 128, 1024] {
+        let keys = (0..n)
+            .map(|i| format!("'id{:04}'", i * 37 % n))
+            .collect::<Vec<_>>()
+            .join(",");
+        let source = format!("contains([{keys}],@key)");
+        let prepare = || parse(&source).unwrap().bind(&["key"]).unwrap();
+        for (label, key, expected) in
+            [("first", "id0000", true), ("miss", "missing", false)]
+        {
+            // Keep separate programs so warming the miss cannot affect a first hit.
+            let p = prepare();
+            let input = [Text(key.into())];
+            let eval = || p.eval(black_box(&input)).unwrap();
+            assert_eq!(eval(), Some(Bool(expected)));
+            if !expected {
+                first_use(&format!("members/first_eval/{n}"), prepare, |program| {
+                    program.eval(black_box(&input)).unwrap()
+                });
+            }
+            measure(&format!("members/{label}/{n}"), eval);
+        }
+    }
+}
+
+fn ranges() {
+    for (name, source) in [
+        ("first", "any(range(@n),x=>@x==0)"),
+        ("last", "any(range(@n),x=>@x==999)"),
+        ("saved", "range(@n) as @xs; any(@xs,x=>@x==0)"),
+        ("length", "len(range(@n))==1000"),
+    ] {
+        let p = parse(source).unwrap().bind(&["n"]).unwrap();
+        let eval = || p.eval(black_box(&[Int(1000)])).unwrap();
+        assert_eq!(eval(), Some(Bool(true)));
+        repeat(&format!("range/{name}"), 1000, eval);
+    }
+}
+
 fn templates() {
     let template = "label=%(1) ".repeat(20);
     let expected = Text("label=42 ".repeat(20).into());
@@ -270,5 +310,7 @@ fn main() {
     preparation();
     rows();
     callbacks();
+    membership();
+    ranges();
     templates();
 }

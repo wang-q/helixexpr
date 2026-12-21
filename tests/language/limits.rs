@@ -4,6 +4,18 @@ use test_case::test_case;
 use crate::errors::{Stage::*, fails_at};
 use crate::support::check;
 
+#[test]
+fn short_circuit_with_exactly_enough_work_for_the_first_item() {
+    check("any(range(999995),x=>true)", Bool(true));
+}
+
+#[test_case(999996, 21..25; "first callback body")]
+#[test_case(999997, 0..3; "first visit")]
+#[test_case(1000000, 4..9; "complete range before iteration")]
+fn short_circuit_still_pays_for_the_full_range(n: usize, span: std::ops::Range<usize>) {
+    fails_at(&format!("any(range({n}),x=>true)"), Eval, Limit, span);
+}
+
 #[test_case("1+".repeat(200) + "1", 193..194; "term depth")]
 #[test_case("- ".repeat(150) + "1", 194..195; "prefix depth")]
 fn depth_limit(source: String, span: std::ops::Range<usize>) {

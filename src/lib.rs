@@ -25,6 +25,7 @@ mod function;
 mod higher_order;
 mod inspect;
 mod parser;
+mod plan;
 mod program;
 mod session;
 mod shared;

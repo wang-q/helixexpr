@@ -1,6 +1,6 @@
-//! Numeric conversions, scalar math, aggregation and range generation.
+//! Numeric conversions, scalar math and aggregation.
 use crate::{
-    EvaluationReason, Kind, LimitReason, NumericTarget, Value,
+    EvaluationReason, Kind, NumericTarget, Value,
     Value::*,
     diagnostic::EvalState,
     value::{self, Conversion, compare, number},
@@ -190,80 +190,4 @@ pub(super) fn extrema(
         }
     }
     Ok(best)
-}
-
-fn float_range(
-    start: f64,
-    end: f64,
-    step: f64,
-    budget: &mut EvalState,
-) -> Result<Value, Kind> {
-    if !start.is_finite() || !end.is_finite() || !step.is_finite() || step == 0. {
-        return Err(Kind::Domain);
-    }
-    if start == end || (step > 0.) != (start < end) {
-        return Ok(List(Vec::new().into()));
-    }
-    if start + step == start {
-        return Err(Kind::Domain);
-    }
-    let distance = end - start;
-    let steps = if distance.is_finite() {
-        distance / step
-    } else {
-        end / step - start / step
-    };
-    // A decimal step may put the exclusive endpoint just beyond an integer.
-    let nearest = steps.round();
-    let count =
-        if nearest >= 1. && (steps - nearest).abs() <= 4. * f64::EPSILON * nearest {
-            nearest
-        } else {
-            steps.ceil().max(1.)
-        };
-    if !count.is_finite() || count > budget.remaining as f64 {
-        return Err(budget.limit(LimitReason::Work));
-    }
-    let mut out = Vec::with_capacity(count as usize);
-    let mut last = start;
-    for i in 0..count as usize {
-        let x = step.mul_add(i as f64, start);
-        if (step > 0. && x >= end) || (step < 0. && x <= end) {
-            break;
-        }
-        if i > 0 && x == last {
-            return Err(Kind::Domain);
-        }
-        out.push(Float(x));
-        last = x;
-    }
-    budget.spend(out.len())?;
-    Ok(List(out.into()))
-}
-
-pub(super) fn range(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
-    let (start, end, step) = match args {
-        [end] => (&Int(0), end, &Int(1)),
-        [start, end] => (start, end, &Int(1)),
-        [start, end, step] => (start, end, step),
-        _ => return Err(Kind::Type),
-    };
-    let (&Int(start), &Int(end), &Int(step)) = (start, end, step) else {
-        return float_range(number(start)?, number(end)?, number(step)?, budget);
-    };
-    if step == 0 {
-        return Err(Kind::Domain);
-    }
-    if (step > 0) != (start < end) {
-        return Ok(List(Vec::new().into()));
-    }
-    let count = usize::try_from(start.abs_diff(end).div_ceil(step.unsigned_abs()))
-        .map_err(|_| budget.limit(LimitReason::Work))?;
-    budget.spend(count)?;
-    Ok(List(
-        std::iter::successors(Some(start), |n| n.checked_add(step))
-            .take(count)
-            .map(Int)
-            .collect(),
-    ))
 }
