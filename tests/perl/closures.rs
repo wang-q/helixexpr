@@ -29,7 +29,7 @@ fn independent_calls(src: &str, expected: Vec<i64>) {
 fn failed_call_preserves_capture() {
     let p = parse("x=>@base+int(@x)").unwrap().bind(&["base"]).unwrap();
     for q in [&p, &p.optimized()] {
-        let Lambda(f) = q.eval(&[Int(10)]).unwrap() else {
+        let Some(Lambda(f)) = q.eval(&[Int(10)]).unwrap() else {
             panic!()
         };
         assert_eq!(f.call(vec![Int(2)]), Ok(Int(12)));

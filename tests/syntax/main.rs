@@ -74,7 +74,7 @@ fn lambda_arity_is_independent_of_higher_order_calls() {
     ] {
         let p = helixexpr::parse(src).unwrap().bind(&[]).unwrap();
         for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(helixexpr::Value::Int(want)));
+            assert_eq!(q.eval(&[]), Ok(Some(helixexpr::Value::Int(want))));
         }
     }
     assert_eq!(

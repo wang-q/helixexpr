@@ -29,9 +29,10 @@ struct Script<'s> {
 
 impl<'s> Script<'s> {
     fn parse(source: &'s str, mode: Mode, named_header: bool) -> Result<Self, String> {
-        // Check calls before inspecting the final expression for output labels.
+        // Check calls before inspecting the result expression for output labels.
         let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
-        let tree = (named_header || mode == Mode::Mutate)
+        mode.check_result(&expr)?;
+        let tree = (expr.returns_value() && (named_header || mode == Mode::Mutate))
             .then(|| ast::parse(source))
             .transpose()
             .map_err(diagnostic)?;
@@ -70,7 +71,7 @@ fn execute(
             env.call(name, args)
         })
         .map_err(evaluation)?;
-        mode.write_result(&value, None, &mut Vec::new(), output)?;
+        mode.write_result(value.as_ref(), None, &mut Vec::new(), output)?;
     }
     output.finish()
 }

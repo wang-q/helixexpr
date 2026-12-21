@@ -290,7 +290,7 @@ fn test_registry_register() {
             .unwrap();
     assert_eq!(
         program.eval_with(&[], &mut |_, args| args[0].clone() + args[0].clone()),
-        Ok(Value::Int(6))
+        Ok(Some(Value::Int(6)))
     );
 }
 #[test]
@@ -344,7 +344,7 @@ fn host_registry_is_scoped_to_the_parse() {
         let p = parse_with_registry(src, lookup).unwrap().bind(&[]).unwrap();
         assert_eq!(
             p.eval_with(&[], &mut |_, args| Ok(Value::Int(args.len() as i64))),
-            Ok(Value::Int(count))
+            Ok(Some(Value::Int(count)))
         );
     }
     for src in ["custom(1)", "custom(1,2,3,4,5)", "trim(1)", "append()"] {

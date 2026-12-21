@@ -138,7 +138,7 @@ pub(super) fn read_program<'s>(
             _ => {}
         }
     }
-    let mut p = Reader {
+    Reader {
         host_arity: lookup,
         tree,
         tokens,
@@ -147,20 +147,8 @@ pub(super) fn read_program<'s>(
         pipe: Pipe::Outside,
         scope: Vec::new(),
         expr: Expression::new(source),
-    };
-    loop {
-        let root = p.read(0, 0)?;
-        if p.word() != ";" {
-            p.expr.result = root;
-            break;
-        }
-        p.expr.steps.push(root);
-        p.i += 1;
     }
-    if !p.word().is_empty() {
-        return Err(p.err(Kind::Syntax));
-    }
-    Ok(p.expr)
+    .program()
 }
 
 pub(super) fn ident(s: &str) -> bool {
@@ -196,6 +184,24 @@ struct Reader<'s, 'f> {
     expr: Expression<'s>,
 }
 impl<'s> Reader<'s, '_> {
+    fn program(mut self) -> Result<Expression<'s>, Error> {
+        if self.tokens.is_empty() {
+            return Err(self.err(Kind::Syntax));
+        }
+        while self.i < self.tokens.len() {
+            let root = self.read(0, 0)?;
+            match self.word() {
+                ";" => {
+                    self.expr.statements.push(root);
+                    self.i += 1;
+                }
+                "" => self.expr.result = Some(root),
+                _ => return Err(self.err(Kind::Syntax)),
+            }
+        }
+        Ok(self.expr)
+    }
+
     fn word(&self) -> &'s str {
         self.tokens.get(self.i).map_or("", |x| x.0)
     }

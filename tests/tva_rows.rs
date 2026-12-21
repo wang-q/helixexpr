@@ -12,7 +12,7 @@ struct RowCase {
     headers: Vec<String>,
     inputs: Vec<Value>,
     source: String,
-    expected: Result<Value, (Kind, std::ops::Range<usize>)>,
+    expected: Result<Option<Value>, (Kind, std::ops::Range<usize>)>,
 }
 static CASES: LazyLock<Vec<RowCase>> = LazyLock::new(|| {
     let mut cases = Vec::new();
@@ -22,7 +22,7 @@ static CASES: LazyLock<Vec<RowCase>> = LazyLock::new(|| {
                 headers: headers.iter().map(|s| s.to_string()).collect(),
                 inputs: inputs.to_vec(),
                 source: source.to_string(),
-                expected: expected.clone(),
+                expected: expected.clone().map(Some),
             });
         }
     });

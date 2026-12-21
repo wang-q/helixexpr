@@ -31,7 +31,7 @@ fn invoke(name: &str, args: &[Value]) -> Result<Value, Kind> {
             }
         });
         assert_eq!(calls, [(name.to_owned(), args.to_vec())]);
-        result.map_err(|e| e.kind)
+        result.map(|value| value.expect(&src)).map_err(|e| e.kind)
     };
     let result = run(&p);
     assert_eq!(result, run(&p.optimized()));

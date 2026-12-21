@@ -1,4 +1,4 @@
-//! A single expression on stdin, with a typed result or byte range on stdout.
+//! A program on stdin, with a typed value, NoResult or an error range on stdout.
 #![forbid(unsafe_code)]
 use helixexpr::{Value, parse_with_registry, standard, standard::Environment};
 use std::io::{self, Read};
@@ -58,16 +58,17 @@ fn main() -> io::Result<()> {
                     span: 0..source.lines().next().unwrap().len(),
                 });
             }
-            out.push(session.eval_fields_with(
+            out.extend(session.eval_fields_with(
                 &[field.as_bytes()],
                 i as i64 + 1,
                 "demo",
                 &mut |n, a| env.call(n, a),
             )?);
         }
-        Ok(Value::List(out))
+        Ok(tree.returns_value().then_some(Value::List(out)))
     }) {
-        Ok(v) => {
+        Ok(None) => println!("NoResult"),
+        Ok(Some(v)) => {
             let kind = match v {
                 Value::DateTime(_) => "DateTime",
                 Value::Int(_) => "Int",

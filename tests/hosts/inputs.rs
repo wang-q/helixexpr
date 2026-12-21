@@ -9,7 +9,7 @@ fn drawing_inputs() {
     for (x, y) in [(2, 10), (5, 16)] {
         assert_eq!(
             p.eval(&[Int(x), Int(60), Float(12.5)]),
-            Ok(List(vec![Int(y), Int(60), Float(12.5)]))
+            Ok(Some(List(vec![Int(y), Int(60), Float(12.5)])))
         );
     }
 }
@@ -50,8 +50,8 @@ fn row_bindings() {
                 file,
                 List(vec![Int(price + 1)]),
             ]);
-            assert_eq!(p.eval(&inputs), Ok(result.clone()));
-            assert_eq!(p.optimized().eval(&inputs), Ok(result));
+            assert_eq!(p.eval(&inputs), Ok(Some(result.clone())));
+            assert_eq!(p.optimized().eval(&inputs), Ok(Some(result)));
         }
     }
 }
@@ -82,7 +82,7 @@ fn row_positions_are_independent_of_shadowing_and_headers() {
             List(vec![Int(first + 1)]),
         ]);
         for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&input), Ok(expected.clone()));
+            assert_eq!(q.eval(&input), Ok(Some(expected.clone())));
         }
     }
 }
@@ -138,7 +138,7 @@ fn host_arity_ranges_and_lazy_output() {
             Ok(args.last().unwrap().clone())
         });
         assert_eq!(calls, 1);
-        assert_eq!(v, Ok(List(vec![Int(2), Int(3)])));
+        assert_eq!(v, Ok(Some(List(vec![Int(2), Int(3)]))));
     }
 }
 
@@ -162,6 +162,7 @@ fn host_failure_points_to_call() {
             program
                 .eval_with(&[], &mut |_, _| Ok(Float(f64::NAN)))
                 .unwrap()
+                .expect("host result")
                 .is_nan()
         );
     }
@@ -198,7 +199,7 @@ fn row_accumulator_is_owned_by_the_caller() {
             (3, "b.tsv", 30, 60),
         ] {
             let file = Text(file.into());
-            let List(row) = q
+            let Some(List(row)) = q
                 .eval(&[Text(n.to_string()), Int(n), Int(i), file.clone(), total])
                 .unwrap()
             else {
@@ -267,14 +268,14 @@ fn canonical_column_numbers_and_name_boundaries() {
     let mut want = row.clone();
     want.extend([Bool(true), Text("row 1".into())]);
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&row), Ok(List(want.clone())));
+        assert_eq!(q.eval(&row), Ok(Some(List(want.clone()))));
     }
     assert_eq!(ast::parse("@'001'").unwrap().format(), r#"@"001""#);
     let p = parse("map([1],true_value=>@true_value+1) | map(notable=>@notable+1)")
         .unwrap()
         .bind(&[])
         .unwrap();
-    assert_eq!(p.eval(&[]), Ok(List(vec![Int(3)])));
+    assert_eq!(p.eval(&[]), Ok(Some(List(vec![Int(3)]))));
     assert_eq!(
         parse("@Price").unwrap().bind(&["price"]).unwrap_err().kind,
         UnknownName
@@ -292,7 +293,7 @@ fn default_requires_a_bound_input_even_for_accumulators() {
         for (seed, expected) in [(Null, 10), (Int(7), 17)] {
             assert_eq!(
                 q.eval(&[Text("10".into()), Int(10), seed]),
-                Ok(Int(expected))
+                Ok(Some(Int(expected)))
             );
         }
     }

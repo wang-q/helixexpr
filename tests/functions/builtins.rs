@@ -240,7 +240,7 @@ fn regex_capture_group_from_column(group: Value, expected: Result<Value, Kind>) 
         "'前'; '中😀' | regex_extract('(中)(😀)',@g)",
     ] {
         let start = source.find("regex_extract").unwrap();
-        let expected = expected.clone().map_err(|kind| Error {
+        let expected = expected.clone().map(Some).map_err(|kind| Error {
             kind,
             span: start..start + "regex_extract".len(),
         });
@@ -392,10 +392,10 @@ fn structured_text_escapes_and_limits() {
         ])]);
         assert_eq!(
             q.eval(&[v]),
-            Ok(Text(
+            Ok(Some(Text(
                 r#"[["a\"",["中😀\n\r\t\\\"\u0000","2024-01-01T00:00:00+00:00"]]]"#
                     .into()
-            ))
+            )))
         );
         let e = q
             .eval(&[List(vec![Text("\0".repeat(180000))])])
@@ -530,7 +530,7 @@ fn template_row_input_indices() {
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval(&[Text("row".into()), Int(3), Int(7)]),
-            Ok(Text("row 3 3 7".into()))
+            Ok(Some(Text("row 3 3 7".into())))
         );
     }
 }
@@ -559,7 +559,7 @@ fn repeated_placeholder_evaluates_the_input_once() {
             seen.push(args[0].clone());
             Ok(args[0].clone())
         });
-        assert_eq!(v, Ok(Int(2)));
+        assert_eq!(v, Ok(Some(Int(2))));
         assert_eq!(seen, [Int(1), Int(2)]);
     }
 }
@@ -609,7 +609,7 @@ fn host_can_supply_degree_functions() {
             assert_eq!((name, args), ("sin", [Int(90)].as_slice()));
             Ok(Float(1.0))
         });
-        assert_eq!(result, Ok(Float(1.0)));
+        assert_eq!(result, Ok(Some(Float(1.0))));
     }
 }
 
@@ -643,7 +643,7 @@ fn process_state_and_output_are_host_calls(source: &str) {
             calls += 1;
             Ok(Int(11))
         });
-        assert_eq!(value, Ok(Int(11)));
+        assert_eq!(value, Ok(Some(Int(11))));
         assert_eq!(calls, 1);
     }
 }

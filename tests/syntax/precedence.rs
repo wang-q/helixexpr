@@ -70,7 +70,7 @@ fn binary_pair(first: BinaryOp, second: BinaryOp) {
     };
     assert_eq!(parse(&plain).unwrap(), tree, "{plain}");
     let expected = helixexpr::parse(&grouped).unwrap().bind(&[]).unwrap();
-    value(&plain, expected.eval(&[]).unwrap());
+    value(&plain, expected.eval(&[]).unwrap().expect("grouped result"));
 }
 
 // Perl t/op/pow.t varies the exponent. Odd exponents hide the difference in

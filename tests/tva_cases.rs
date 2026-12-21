@@ -20,7 +20,7 @@ fn check(index: usize) {
     let actual = parse(source).and_then(|p| p.bind(&[])).and_then(|p| {
         let result = p.eval(&[]);
         values::same(&result, &p.optimized().eval(&[]), source);
-        result
+        result.map(|value| value.expect(source))
     });
     if let Err(e) = &actual {
         let span = match (source, source.split_once('(')) {

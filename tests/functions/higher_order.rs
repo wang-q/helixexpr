@@ -192,7 +192,7 @@ fn host_override_uses_its_own_signature_for_an_array_function(source: &str) {
             assert_eq!(args, [List(vec![Int(1)]), Int(2), Int(3)]);
             Ok(Int(73))
         });
-        assert_eq!(result, Ok(Int(73)));
+        assert_eq!(result, Ok(Some(Int(73))));
         assert_eq!(calls, 1);
     }
 }

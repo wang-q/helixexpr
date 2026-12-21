@@ -20,7 +20,7 @@ fn list_properties(source: &str) {
         }
         let input = [List(xs)];
         for q in [&p, &optimized] {
-            assert_eq!(q.eval(&input), Ok(Bool(true)), "{input:?}");
+            assert_eq!(q.eval(&input), Ok(Some(Bool(true))), "{input:?}");
         }
     }
 }
@@ -32,7 +32,7 @@ fn utf8_round_trip() {
     for n in (0..=0x10ffff).step_by(997).filter_map(char::from_u32) {
         let input = [Text(format!("🙂{n}\0中"))];
         for q in [&p, &opt] {
-            assert_eq!(q.eval(&input), Ok(input[0].clone()));
+            assert_eq!(q.eval(&input), Ok(Some(input[0].clone())));
         }
     }
 }

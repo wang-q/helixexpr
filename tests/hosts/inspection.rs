@@ -107,8 +107,8 @@ fn inspection_leaves_invalid_patterns_lazy() {
         }]
     );
     let p = expr.bind(&[]).unwrap();
-    assert_eq!(p.eval(&[]), Ok(Value::Int(1)));
-    assert_eq!(p.optimized().eval(&[]), Ok(Value::Int(1)));
+    assert_eq!(p.eval(&[]), Ok(Some(Value::Int(1))));
+    assert_eq!(p.optimized().eval(&[]), Ok(Some(Value::Int(1))));
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn named_format_fields_skip_other_at_signs_in_the_source() {
     for program in [&program, &program.optimized()] {
         assert_eq!(
             program.eval(&[Value::Int(1), Value::Int(2)]),
-            Ok(Value::Text("中%(@忽略)\n@@1 2 8 7".into()))
+            Ok(Some(Value::Text("中%(@忽略)\n@@1 2 8 7".into())))
         );
     }
 }
@@ -246,7 +246,7 @@ fn inspecting_a_bad_template_leaves_the_branch_lazy() {
     assert_eq!(warning.template_offset, 0);
     let program = expr.bind(&[]).unwrap();
     for p in [&program, &program.optimized()] {
-        assert_eq!(p.eval(&[]), Ok(Value::Int(1)));
+        assert_eq!(p.eval(&[]), Ok(Some(Value::Int(1))));
     }
 }
 

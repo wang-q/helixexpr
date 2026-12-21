@@ -42,7 +42,7 @@ fn selected_branch_can_change_after_an_error() {
             assert_eq!(
                 program.eval(&[Bool(flag)]),
                 if flag {
-                    Ok(Int(7))
+                    Ok(Some(Int(7)))
                 } else {
                     Err(Error {
                         kind: Type,
@@ -66,7 +66,7 @@ fn selected_branch_can_change_after_an_error() {
 fn table_conditions_short_circuit_at_runtime(value: Value, truthy: bool) {
     let p = parse("if(@x,1,1%false)").unwrap().bind(&["x"]).unwrap();
     let expected = if truthy {
-        Ok(Int(1))
+        Ok(Some(Int(1)))
     } else {
         Err(Error {
             kind: Type,

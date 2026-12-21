@@ -54,7 +54,7 @@ fn main() {
         } else {
             p
         };
-        assert_eq!(p.eval_row(&row).unwrap(), expected);
+        assert_eq!(p.eval_row(&row).unwrap(), Some(expected));
         measure(&format!("expression_eval/{name}"), || {
             p.eval_row(black_box(&row)).unwrap()
         });

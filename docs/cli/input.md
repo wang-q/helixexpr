@@ -56,7 +56,8 @@ $ hxe -r A,7 -n id,value -E '[@__file,@id,@value]' docs/data/positions.tsv
 例如依次读到 `#one`、空行、`#two`、`7` 时，`--header-hash` 保留两条注释，第一条数据是 `7`。
 `--header-hash1` 把空行读成一个空列名，可用 `@""` 读取，第一条数据是 `#two`。进入数据区后，空行和 `#` 行都参与求值。
 
-列名只输出一次，`--header-hash1` 跳过的注释不写出。元数据模式只写首份非空的元数据，行尾统一为 LF，不能用于 mutate。内联输入即便提供了 `-n/--colnames` 也不写表头。
+[没有返回值](output.md#空结果和替换目标)时仍按所选模式读取表头，但不写出列名或元数据。
+有返回值时，列名只输出一次，`--header-hash1` 跳过的注释不写出。元数据模式只写首份非空的元数据，行尾统一为 LF，不能用于 mutate。内联输入即便提供了 `-n/--colnames` 也不写表头。
 
 ```sh
 printf '# source\nname,age\nAda,30\n' | hxe --header-hash1 -d , -uE '@age + 1 as @age' stdin

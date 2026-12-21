@@ -47,7 +47,7 @@ fn standard_calls_are_lazy_and_ordered() {
             });
             assert_eq!(
                 q.eval_with(&[], &mut |n, a| env.call(n, a)),
-                Ok(want.clone())
+                Ok(Some(want.clone()))
             );
             drop(env);
             assert_eq!(
@@ -74,7 +74,10 @@ fn printing_returns_the_callable_and_preserves_event_order() {
             events.push((channel, line.to_owned()));
             Ok(())
         });
-        assert_eq!(q.eval_with(&[], &mut |n, a| env.call(n, a)), Ok(Int(5)));
+        assert_eq!(
+            q.eval_with(&[], &mut |n, a| env.call(n, a)),
+            Ok(Some(Int(5)))
+        );
         drop(env);
         assert_eq!(
             events,
@@ -96,7 +99,8 @@ fn function_display_charges_all_bytes_before_printing() {
         .bind(&[])
         .unwrap()
         .eval(&[])
-        .unwrap();
+        .unwrap()
+        .expect("function");
     let mut lengths = vec![];
     let mut env = Environment::new("test", |_, line| {
         lengths.push(line.len());
@@ -148,7 +152,7 @@ fn native_environment() {
     for program in [&p, &p.optimized()] {
         assert_eq!(
             program.eval_with(&[], &mut |n, a| env.call(n, a)),
-            Ok(expected.clone())
+            Ok(Some(expected.clone()))
         );
     }
     assert!(matches!(env.call("now", &[]), Ok(DateTime(_))));
@@ -195,7 +199,7 @@ fn row_inputs_and_custom_clock() {
                 "now" => Ok(instant.clone()),
                 _ => env.call(name, args),
             });
-            assert_eq!(result, Ok(instant.clone()));
+            assert_eq!(result, Ok(Some(instant.clone())));
         }
         drop(env);
         assert_eq!(

@@ -3,9 +3,10 @@
 [![Build](https://github.com/wang-q/helixexpr/actions/workflows/build.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/build.yml)
 [![Playground](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml)
 
-HelixExpr is a Rust expression engine for transforming data. Each successful
-evaluation returns a value, such as a number, text or an array. A row can travel
-as an ordered array of key-value pairs, such as `[["id","001"],["x",2]]`.
+HelixExpr is a Rust expression engine for transforming data. Each semicolon
+ends a statement and discards its value. A final expression without a semicolon
+supplies the program's result. A row can travel as an ordered array of
+key-value pairs, such as `[["id","001"],["x",2]]`.
 Read a value with `@row:x` or `lookup(@row,"x")`.
 
 Embed the engine in Rust to evaluate a rule against many inputs, or use the
@@ -48,8 +49,12 @@ let tree = parse("map(@positions, p => @p - @start)").unwrap();
 let program = tree.bind(&["positions", "start"]).unwrap();
 let positions = List(vec![Int(180000000), Int(180000003), Int(180000010)]);
 assert_eq!(program.eval(&[positions, Int(180000000)]),
-           Ok(List(vec![Int(0), Int(3), Int(10)])));
+           Ok(Some(List(vec![Int(0), Int(3), Int(10)]))));
 ```
+
+A successful evaluation yields `Some(value)` or `None`. For example, `null`
+returns `Some(Value::Null)`, while `null;` returns `None`. Use
+[`returns_value()`](docs/host/README.md#判断程序有没有返回值) to check before running.
 
 With unbounded resources, the core language is
 [Turing-complete](docs/design/README.md#计算能力与终止性). Functions can
@@ -67,9 +72,9 @@ to read process variables and write to stdout and stderr.
 ```rust
 use helixexpr::{parse_with_registry, standard};
 
-let p = parse_with_registry("print(version())", standard::arity).unwrap().bind(&[]).unwrap();
+let p = parse_with_registry("print(version());", standard::arity).unwrap().bind(&[]).unwrap();
 let mut env = standard::Environment::native(env!("CARGO_PKG_VERSION"));
-p.eval_with(&[], &mut |name, args| env.call(name, args)).unwrap();
+assert_eq!(p.eval_with(&[], &mut |name, args| env.call(name, args)), Ok(None));
 ```
 
 ## Examples and command line

@@ -32,11 +32,11 @@ fn positions() {
         for offset in [0, 3, 10] {
             assert_eq!(
                 q.eval(&[Int(180000000 + offset), Int(180000000)]),
-                Ok(Int(offset))
+                Ok(Some(Int(offset)))
             );
             assert_eq!(
                 q.eval(&[Float(180000000.0 + offset as f64), Float(180000000.0)]),
-                Ok(Float(offset as f64))
+                Ok(Some(Float(offset as f64)))
             );
         }
         assert_eq!(
@@ -49,7 +49,7 @@ fn positions() {
     }
     let reversed = tree.bind(&["start", "position"]).unwrap();
     for q in [&reversed, &reversed.optimized()] {
-        assert_eq!(q.eval(&[Int(1), Int(4)]), Ok(Int(3)));
+        assert_eq!(q.eval(&[Int(1), Int(4)]), Ok(Some(Int(3))));
     }
 }
 
@@ -117,7 +117,7 @@ fn adjacent_table_positions_survive_binding() {
         for b in [Int(a - 1), Float((a - 1) as f64)] {
             assert_eq!(
                 q.eval(&[Int(a), b]),
-                Ok(List(vec![Int(a), Bool(true), Float(1.5)]))
+                Ok(Some(List(vec![Int(a), Bool(true), Float(1.5)])))
             );
         }
     }

@@ -15,12 +15,13 @@ pub fn equivalent(a: &Value, b: &Value) -> bool {
 
 #[track_caller]
 pub fn same<E: std::fmt::Debug + PartialEq>(
-    actual: &Result<Value, E>,
-    expected: &Result<Value, E>,
+    actual: &Result<Option<Value>, E>,
+    expected: &Result<Option<Value>, E>,
     source: &str,
 ) {
     let matches = match (actual, expected) {
-        (Ok(a), Ok(b)) => equivalent(a, b),
+        (Ok(Some(a)), Ok(Some(b))) => equivalent(a, b),
+        (Ok(None), Ok(None)) => true,
         (Err(a), Err(b)) => a == b,
         _ => false,
     };

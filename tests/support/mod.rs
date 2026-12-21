@@ -6,10 +6,14 @@ pub fn both(source: &str) -> Result<Value, Error> {
     let program = parse(source)?.bind(&[])?;
     let result = program.eval(&[]);
     values::same(&program.optimized().eval(&[]), &result, source);
-    result
+    result.map(|value| value.expect(source))
 }
 
 #[track_caller]
 pub fn check(source: &str, expected: Value) {
-    values::same(&both(source), &Ok(expected), source);
+    let actual = both(source).expect(source);
+    assert!(
+        values::equivalent(&actual, &expected),
+        "{source}: got {actual:?}, expected {expected:?}"
+    );
 }

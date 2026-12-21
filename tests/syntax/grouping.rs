@@ -18,6 +18,46 @@ fn grouping_preserves_tree(source: &str, grouped: &str, expected: i64) {
     value(grouped, Value::Int(expected));
 }
 
+#[test_case("1", "1;"; "single expression")]
+#[test_case("1", "1; // 🧭\r\n  "; "trailing comment")]
+#[test_case("1 as @x; @x+2", "(1 as @x); (@x+2);"; "grouped sequence")]
+#[test_case("x=>@x+1", "x=>@x+1;"; "lambda body")]
+#[test_case("1 as @x", "1 as @x;"; "discarded binding is not a mutation target")]
+fn semicolon_turns_the_result_expression_into_a_statement(
+    source: &str,
+    terminated: &str,
+) {
+    let value = parse(source).unwrap();
+    let statements = parse(terminated).unwrap();
+    assert_eq!(value.result_expr(), Some(value.last_expr()));
+    assert_eq!(statements.last_expr(), value.last_expr());
+    assert_eq!(statements.format(), format!("{};", value.format()));
+    assert_eq!(statements.result_expr(), None);
+    assert!(statements.header_names(&[]).is_empty());
+    assert_eq!(statements.header_name(&[]), "");
+    assert_eq!(statements.get_mutate_target(), None);
+    let items = match value {
+        Expr::Block(items) => items,
+        expr => vec![expr],
+    };
+    assert_eq!(statements, Expr::Statements(items));
+}
+
+#[test_case("1", &[], Some(Expr::Int(1)); "just a result")]
+#[test_case("1;", &[Expr::Int(1)], None; "one statement")]
+#[test_case("1; (2) // ;", &[Expr::Int(1)], Some(Expr::Int(2)); "statement then result")]
+#[test_case("1; (2); // end", &[Expr::Int(1), Expr::Int(2)], None; "only statements")]
+#[test_case("1; (2); null", &[Expr::Int(1), Expr::Int(2)], Some(Expr::Null); "same statements then null")]
+fn program_parts(source: &str, statements: &[Expr], result: Option<Expr>) {
+    let tree = parse(source).unwrap();
+    assert_eq!(tree.statements(), statements);
+    assert_eq!(tree.result_expr(), result.as_ref());
+    assert_eq!(
+        helixexpr::parse(source).unwrap().returns_value(),
+        result.is_some()
+    );
+}
+
 // JSONata parentheses/case007. Display labels omit grouping, so comparing
 // labels cannot catch a reader that drops a necessary pair of parentheses.
 #[test]

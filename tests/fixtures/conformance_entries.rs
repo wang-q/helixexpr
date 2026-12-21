@@ -248,4 +248,11 @@
 #[test_case(246; "case_0246_ch10_unknownname_index")] // (10, "绑定", "UnknownName", "@__index")
 #[test_case(247; "case_0247_ch10_unknownname_default_x_0_as_x")] // (10, "绑定", "UnknownName", "default(@__x,0) as @__x")
 #[test_case(248; "case_0248_ch10_int_1_as_x_x")] // (10, "结果", "int", "1 as @__x; @__x")
+#[test_case(249; "case_0249_ch10_null_null")] // (10, "结果", "null", "null")
+#[test_case(250; "case_0250_ch10_null")] // (10, "结果", "无返回值", "null;")
+#[test_case(251; "case_0251_ch10_1_as_x_x")] // (10, "结果", "无返回值", "1 as @__x; @__x;")
+#[test_case(252; "case_0252_ch10_null_1_as_x_x_null")] // (10, "结果", "null", "1 as @__x; @__x; null")
+#[test_case(253; "case_0253_ch10_arity_abs")] // (10, "检查", "Arity", "abs();")
+#[test_case(254; "case_0254_ch10_unknownname_missing")] // (10, "绑定", "UnknownName", "@missing;")
+#[test_case(255; "case_0255_ch10_type_int_bad")] // (10, "求值", "Type", "int(\"bad\");")
 fn regression(index: usize) { check(index); }

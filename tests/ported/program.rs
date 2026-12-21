@@ -13,7 +13,7 @@ fn test_parse_cached_basic() {
     for _ in 0..3 {
         assert_eq!(
             cache.parse("2*3").unwrap().bind(&[]).unwrap().eval(&[]),
-            Ok(Int(6))
+            Ok(Some(Int(6)))
         );
     }
     assert_eq!(cache.len(), 1);
@@ -37,7 +37,10 @@ fn test_eval_expr_cached_resolved() {
             .bind_row(&headers, &[])
             .unwrap();
         for program in [&p, &p.optimized()] {
-            assert_eq!(program.eval(&[Null, Int(5), Int(2)]), Ok(want.clone()));
+            assert_eq!(
+                program.eval(&[Null, Int(5), Int(2)]),
+                Ok(Some(want.clone()))
+            );
         }
     }
     assert_eq!(cache.len(), 1);
@@ -182,7 +185,10 @@ fn fold_keeps_dynamic_receivers() {
         .unwrap()
         .optimized();
     for text in [" a ", " b "] {
-        assert_eq!(p.eval(&[Text(text.into())]), Ok(Text(text.trim().into())));
+        assert_eq!(
+            p.eval(&[Text(text.into())]),
+            Ok(Some(Text(text.trim().into())))
+        );
     }
 }
 
@@ -259,7 +265,7 @@ fn session_accumulation() {
     for (i, total) in [(1, 10), (2, 30), (3, 60)] {
         assert_eq!(
             session.eval("", &[Int(i * 10)], i, "file.tsv"),
-            Ok(Text(format!("count: {total}")))
+            Ok(Some(Text(format!("count: {total}"))))
         );
         assert_eq!(session.get("__sum"), Some(&Int(total)));
     }
@@ -275,7 +281,7 @@ fn explicit_row_metadata() {
         let mut total = Int(0);
         for (i, price, want) in [(1, 2, 2), (2, 3, 5), (3, 4, 9)] {
             let row = [Null, Int(price), total, Int(i), Text("data.tsv".into())];
-            let result = program.eval(&row).unwrap();
+            let result = program.eval(&row).unwrap().expect("row result");
             assert_eq!(
                 result,
                 List(vec![Int(want), Int(i), Text("data.tsv".into())])
@@ -466,11 +472,11 @@ fn raw_fields_only_infer_referenced_columns() {
     let names = ["id", "bad", "missing"];
     assert_eq!(
         helixexpr::eval_row("[@id,@3]", &fields, Some(&names)),
-        Ok(List(vec![Int(9007199254740993), Null]))
+        Ok(Some(List(vec![Int(9007199254740993), Null])))
     );
     assert_eq!(
         helixexpr::eval_row("@0", &fields, None),
-        Ok(Text(fields.join("\t")))
+        Ok(Some(Text(fields.join("\t"))))
     );
     let err = helixexpr::eval_row("1 + @bad", &fields, Some(&names)).unwrap_err();
     assert_eq!((err.kind, err.span), (Kind::Overflow, 4..8));
@@ -637,7 +643,7 @@ fn test_eval_expr_cached_basic() {
     let mut cache = ParseCache::default();
     for (raw, expected) in [("10", Int(20)), ("1.5", Float(3.0))] {
         let p = cache.parse("@1*2").unwrap().bind_row(&[""], &[]).unwrap();
-        assert_eq!(p.eval_row(&[raw]), Ok(expected));
+        assert_eq!(p.eval_row(&[raw]), Ok(Some(expected)));
     }
     assert_eq!(cache.len(), 1);
 }
@@ -653,7 +659,7 @@ fn lambda_syntax_and_clone() {
         .unwrap()
         .eval(&[])
         .unwrap();
-    let Lambda(f) = v.clone() else { panic!() };
+    let Some(Lambda(f)) = v.clone() else { panic!() };
     assert_eq!(f.call(vec![Int(41)]), Ok(Int(42)));
 }
 
@@ -664,7 +670,8 @@ fn lambda_truthiness() {
         .bind(&[])
         .unwrap()
         .eval(&[])
-        .unwrap();
+        .unwrap()
+        .expect("function");
     assert!(v.as_bool());
     assert_eq!(eval_expr("if(x=>@x,1,2)", &[], None), Ok(Int(1)));
 }
@@ -676,7 +683,8 @@ fn lambda_display() {
         .bind(&[])
         .unwrap()
         .eval(&[])
-        .unwrap();
+        .unwrap()
+        .expect("function");
     assert_eq!(v.to_string(), "<lambda>");
 }
 
@@ -687,7 +695,8 @@ fn lambda_comparisons() {
         .bind(&[])
         .unwrap()
         .eval(&[])
-        .unwrap();
+        .unwrap()
+        .expect("function");
     assert_eq!(v.compare(&v), None);
     for list in [List(vec![v.clone()]), List(vec![List(vec![v])])] {
         assert_eq!(list.compare(&list.clone()), None);

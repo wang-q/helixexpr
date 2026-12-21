@@ -7,7 +7,10 @@
 
 ## 多步计算和注释
 
-用分号隔开各步，最后一项后面不加分号。双斜杠 `//` 引出行末注释。
+在程序顶层，表达式后加 `;` 就构成一条**语句**。每条语句都求值一次，保留绑定和宿主调用的效果，丢弃表达式的值。
+一个不带分号的**结果表达式**可以单独构成程序，也可以写在所有语句之后。它的值就是程序的返回值。如果程序只包含语句，[执行成功后没有返回值](evaluation.md#一次求值)。
+
+一行可以写多条语句，一条语句也可以跨行。`//` 引出行末注释，文本和注释里的分号都不结束语句。
 把下面四行保存为 `invoice.hxe`，执行 `hxe -n price,qty,tax -r 10,5,0.1 invoice.hxe`，得到 `55.00`。
 
 ```text
@@ -18,6 +21,7 @@ fmt("%(@total:.2)")
 ```
 
 这里给小计和含税总额分别[取名](evaluation.md#引入绑定)，只在最后显示时才[指定两位小数](../functions/fmt.md#金额保留两位小数)。
+若只想打印金额，可以把最后一行改为 `print(fmt("%(@total:.2)"));`。这时程序有三条语句，只有 `print` 写出一行。
 把脚本用于多份文件，见[顺序执行与多文件](../cli/input.md#顺序执行与多文件)。
 
 ## 源码与分词
@@ -124,7 +128,9 @@ $ hxe -E '[len("\n"),len(q(\n)),q(He said "hello"),q(a\(b\))]'
 产生式、[运算符的分组规则](operators.md#分组规则)和下文的上下文限制共同确定唯一的解析结果。
 
 ```ebnf
-Program    = Expression { ";" Expression } ;
+Program    = { Statement } Expression
+           | Statement { Statement } ;
+Statement  = Expression ";" ;
 Expression = Or { Pipe } [ "as" NamedRef { Pipe } ] ;
 Pipe       = "|" (Identifier | Reference) Arguments ;
 Or         = And { "or" And } ;
@@ -150,8 +156,10 @@ Params     = Identifier { "," Identifier } ;
 Placeholder = "_" ;
 ```
 
-空程序、空分组、空实参位、尾逗号和末尾分号均报 `Syntax`。
-分号只能分隔程序的顶层表达式，`(1;2)` 不能构成一个块。
+每条语句都必须有表达式。`;1`、`1;;` 和 `1;;2` 均报 `Syntax`。
+语句只出现在程序顶层。分组、实参、数组元素和 Lambda 体只接受表达式，`(1;)`、`(1;2)`、`is_null((1;))` 和 `[1;]` 均报 `Syntax`。
+在 `x => @x + 1;` 中，分号结束的是包含整个 Lambda 的语句。函数体仍是 `@x + 1`。
+空程序、空分组、空实参位和尾逗号也报 `Syntax`。
 数组和实参列表可以为空。同一形参列表内不得重名，出现第二个同名形参时报 `Duplicate`。
 [关联列表](values.md#关联列表)沿用 `Array`，键和值都是表达式，允许重名。
 

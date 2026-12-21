@@ -1,6 +1,6 @@
 //! Choose result fields independently of the output file and its buffering.
 use crate::{layout::Layout, output::Output};
-use helixexpr::{Value, ast};
+use helixexpr::{Expression, Value, ast};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -17,6 +17,21 @@ pub struct Record<'a> {
 }
 
 impl Mode {
+    pub fn check_result(self, expr: &Expression<'_>) -> Result<(), String> {
+        if expr.returns_value() {
+            return Ok(());
+        }
+        let name = match self {
+            Self::Eval | Self::SkipNull => return Ok(()),
+            Self::Filter => "filter",
+            Self::Extend => "extend",
+            Self::Mutate => "mutate",
+        };
+        Err(format!(
+            "{name} requires a result. Remove the trailing semicolon"
+        ))
+    }
+
     pub fn keeps_input(self) -> bool {
         matches!(self, Self::Filter | Self::Extend | Self::Mutate)
     }
@@ -45,11 +60,14 @@ impl Mode {
 
     pub fn write_result(
         self,
-        value: &Value,
+        value: Option<&Value>,
         record: Option<Record<'_>>,
         buffer: &mut Vec<u8>,
         dest: &mut Output,
     ) -> Result<(), String> {
+        let Some(value) = value else {
+            return Ok(());
+        };
         let rendered = match self {
             Self::SkipNull if value.is_null() => return Ok(()),
             Self::Filter if !value.as_bool() => return Ok(()),

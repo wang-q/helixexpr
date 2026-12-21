@@ -1,6 +1,30 @@
 use helixexpr::{Kind, Session, Value::*, parse, parse_with_functions};
 
 #[test]
+fn terminated_program_commits_only_successful_rows_including_the_last_binding() {
+    let source = "default(@__sum,0)+@v as @__sum; int(@raw) as @__last;";
+    let e = parse(source).unwrap();
+    for optimized in [false, true] {
+        let mut s = Session::new(&e, &["v", "raw"], &[]).unwrap();
+        if optimized {
+            s = s.optimized();
+        }
+        assert_eq!(s.eval_fields(&[b"2", b"7"], 1, "a"), Ok(None));
+        assert_eq!(s.get("__sum"), Some(&Int(2)));
+        assert_eq!(s.get("__last"), Some(&Int(7)));
+        let err = s.eval_fields(&[b"9", b"bad"], 2, "a").unwrap_err();
+        let start = source.find("int").unwrap();
+        assert_eq!((err.kind, err.span), (Kind::Type, start..start + 3));
+        assert_eq!(s.get("__sum"), Some(&Int(2)));
+        assert_eq!(s.get("__last"), Some(&Int(7)));
+        s.rebind(&["raw", "v"]).unwrap();
+        assert_eq!(s.eval_detailed("4\t3", &[Int(4), Int(3)], 2, "b"), Ok(None));
+        assert_eq!(s.get("__sum"), Some(&Int(5)));
+        assert_eq!(s.get("__last"), Some(&Int(4)));
+    }
+}
+
+#[test]
 fn commit_last_bindings_only_after_success() {
     let e = parse("default(@__sum,0)+@v as @__sum; @__sum+1 as @__sum; default(@__n,0)+1 as @__n; if(@v<0,int('bad'),@__sum/@__n)").unwrap();
     for optimized in [false, true] {
@@ -8,14 +32,14 @@ fn commit_last_bindings_only_after_success() {
         if optimized {
             s = s.optimized();
         }
-        assert_eq!(s.eval("5", &[Int(5)], 1, "a"), Ok(Float(10.0)));
+        assert_eq!(s.eval("5", &[Int(5)], 1, "a"), Ok(Some(Float(10.0))));
         assert_eq!(
             s.eval("-1", &[Int(-1)], 2, "a").unwrap_err().kind,
             Kind::Type
         );
         assert_eq!(s.get("__sum"), Some(&Int(10)));
         assert_eq!(s.get("__n"), Some(&Int(1)));
-        assert_eq!(s.eval("3", &[Int(3)], 3, "a"), Ok(Float(7.0)));
+        assert_eq!(s.eval("3", &[Int(3)], 3, "a"), Ok(Some(Float(7.0))));
         s.reset();
         assert_eq!(s.get("__sum"), Some(&Int(4)));
         assert_eq!(s.get("__n"), Some(&Null));
@@ -34,13 +58,13 @@ fn rebind_headers_atomically_and_keep_stream_state() {
     s.rebind(&["id", "v"]).unwrap();
     assert_eq!(
         s.eval("3\t4", &[Int(3), Int(4)], 3, "b"),
-        Ok(List(vec![
+        Ok(Some(List(vec![
             Int(7),
             Int(3),
             Text("b".into()),
             Text("3\t4".into()),
             Int(3)
-        ]))
+        ])))
     );
     assert_eq!(s.eval("", &[], 4, "b").unwrap_err().kind, Kind::Arity);
     assert_eq!(s.get("__sum"), Some(&Int(7)));
@@ -97,7 +121,7 @@ fn outputs_do_not_control_commit() {
 fn targets_survive_references_to_earlier_lambda_nodes() {
     let e = parse("(x => @x) as @f; 5 as @__sum; @f; @__sum").unwrap();
     let mut s = Session::new(&e, &[], &[]).unwrap();
-    assert_eq!(s.eval("", &[], 1, "a"), Ok(Int(5)));
+    assert_eq!(s.eval("", &[], 1, "a"), Ok(Some(Int(5))));
     assert_eq!(s.get("__sum"), Some(&Int(5)));
 }
 
@@ -111,7 +135,7 @@ fn seed_validation_and_read_only_inputs() {
         );
     }
     let mut s = Session::new(&e, &[], &[("__seed", Int(9))]).unwrap();
-    assert_eq!(s.eval("", &[], 1, "a"), Ok(Int(9)));
+    assert_eq!(s.eval("", &[], 1, "a"), Ok(Some(Int(9))));
 }
 
 #[test]
@@ -126,7 +150,7 @@ fn closures_read_the_binding_visible_at_definition() {
         for (i, old) in [(1, 100), (2, 120)] {
             assert_eq!(
                 s.eval("", &[], i, "a"),
-                Ok(List(vec![Int(old + 1), Int(old + 20)]))
+                Ok(Some(List(vec![Int(old + 1), Int(old + 20)])))
             );
             assert_eq!(s.get("__sum"), Some(&Int(old + 20)));
         }
@@ -140,7 +164,7 @@ fn once_has_no_row_metadata_and_no_state_leak() {
     for _ in 0..2 {
         assert_eq!(
             Session::eval_once_with(&source, &mut |_, _| unreachable!()).unwrap(),
-            List(vec![Int(1), Text("".into()), Null, Null])
+            Some(List(vec![Int(1), Text("".into()), Null, Null]))
         );
     }
     let missing = parse("1 + @__missing").unwrap();
@@ -161,7 +185,7 @@ fn quoted_columns_rebind_without_capturing_stream_state() {
         }
         assert_eq!(
             s.eval_fields(&[b"41", b"42"], 1, "a"),
-            Ok(List(vec![Int(42), Int(1), Int(41), Int(1)]))
+            Ok(Some(List(vec![Int(42), Int(1), Int(41), Int(1)])))
         );
         let error = s.rebind(&["__index"]).unwrap_err();
         assert_eq!(error.kind, Kind::UnknownName);
@@ -169,7 +193,7 @@ fn quoted_columns_rebind_without_capturing_stream_state() {
         s.rebind(&["__sum", "__index"]).unwrap();
         assert_eq!(
             s.eval_fields(&[b"43", b"44"], 2, "b"),
-            Ok(List(vec![Int(43), Int(2), Int(44), Int(2)]))
+            Ok(Some(List(vec![Int(43), Int(2), Int(44), Int(2)])))
         );
     }
 }
@@ -181,7 +205,7 @@ fn empty_name_requires_a_label() {
     assert_eq!(e.span, 0..3);
     assert_eq!(
         helixexpr::eval_row("@''", &["42"], Some(&[""])),
-        Ok(Int(42))
+        Ok(Some(Int(42)))
     );
 }
 
@@ -196,19 +220,19 @@ fn rebind_anonymous_fields_and_keep_state() {
         }
         assert_eq!(
             s.eval_fields(&[b"3", b"5"], 1, "a"),
-            Ok(List(vec![Int(3), Int(5), Int(1), Text("a".into())]))
+            Ok(Some(List(vec![Int(3), Int(5), Int(1), Text("a".into())])))
         );
         let err = s.rebind_with_width(&["x", "y", ""], 2).unwrap_err();
         assert_eq!(err.kind, Kind::UnknownName);
         assert_eq!(&source[err.span], "@''");
         assert_eq!(
             s.eval_fields(&[b"4", b"1"], 2, "b"),
-            Ok(List(vec![Int(4), Int(6), Int(2), Text("b".into())]))
+            Ok(Some(List(vec![Int(4), Int(6), Int(2), Text("b".into())])))
         );
         s.rebind_with_width(&["x", ""], 3).unwrap();
         assert_eq!(
             s.eval_fields(&[b"4", b"7", b"8"], 3, "c"),
-            Ok(List(vec![Int(7), Int(13), Int(3), Text("c".into())]))
+            Ok(Some(List(vec![Int(7), Int(13), Int(3), Text("c".into())])))
         );
     }
 }

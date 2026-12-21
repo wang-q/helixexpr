@@ -29,7 +29,7 @@ fn main() {
     let program = tree.bind(&["position", "start"]).unwrap();
     for (position, offset) in [(180000003, 3), (180000010, 10)] {
         let inputs = [Int(position), Int(180000000)];
-        assert_eq!(program.eval(&inputs), Ok(Int(offset)));
+        assert_eq!(program.eval(&inputs), Ok(Some(Int(offset))));
     }
 }
 ```
@@ -38,6 +38,27 @@ fn main() {
 `eval` 按绑定时的顺序读取值。试着把 `inputs` 里的两项调换，两列都是整数，运算仍成功，断言却会因偏移量变成负数而失败。
 
 如果输入已经是字段，见[传入表格或整行数据](rows.md#选择输入方式)。如果规则要读取时钟、打印或调用应用的代码，解析时还要[注册函数](functions.md)。
+
+## 判断程序有没有返回值
+
+`Program` 和 `Session` 的求值入口以及独立的 `eval_row` 都把成功的结果放在 `Option<Value>` 中。
+`Ok(Some(Value::Null))` 是返回空值，`Ok(None)` 是程序执行成功、没有返回值。失败仍由 `Err` 报告。
+
+```rust
+use helixexpr::{parse, Value};
+
+fn main() {
+    let value = parse("null").unwrap().bind(&[]).unwrap();
+    assert_eq!(value.eval(&[]), Ok(Some(Value::Null)));
+
+    let steps = parse("1 as @x; @x + 2;").unwrap();
+    assert!(!steps.returns_value());
+    assert_eq!(steps.bind(&[]).unwrap().eval(&[]), Ok(None));
+}
+```
+
+需要值的宿主可以在调用前检查 `Expression::returns_value()` 或 `Program::returns_value()`，避免先执行脚本再发现缺少结果。
+这项检查依据解析后有没有[结果表达式](../spec/syntax.md#多步计算和注释)。文本和注释中的分号不影响判断，执行时仍可能出错。
 
 ## 在绑定前查看引用
 
@@ -70,7 +91,7 @@ fn main() {
 ```rust
 use helixexpr::{parse, Error, Kind, Value, Value::{Int, Text}};
 
-fn compute(source: &str, names: &[&str], values: &[Value]) -> Result<Value, Error> {
+fn compute(source: &str, names: &[&str], values: &[Value]) -> Result<Option<Value>, Error> {
     parse(source)?.bind(names)?.eval(values)
 }
 
@@ -120,8 +141,8 @@ fn main() {
     assert_ne!(Int(1), Float(1.0));
     assert_eq!(Int(1).compare(&Float(1.0)), Some(Ordering::Equal));
     let equal = parse("@a == @b").unwrap().bind(&["a", "b"]).unwrap();
-    assert_eq!(equal.eval(&[Int(1), Float(1.0)]), Ok(Bool(true)));
-    assert_eq!(equal.eval(&[Float(f64::NAN), Float(f64::NAN)]), Ok(Bool(false)));
+    assert_eq!(equal.eval(&[Int(1), Float(1.0)]), Ok(Some(Bool(true))));
+    assert_eq!(equal.eval(&[Float(f64::NAN), Float(f64::NAN)]), Ok(Some(Bool(false))));
 }
 ```
 
@@ -135,7 +156,7 @@ use helixexpr::parse;
 
 fn main() {
     let program = parse(r#"["001", 1, 1.0, null]"#).unwrap().bind(&[]).unwrap();
-    let value = program.eval(&[]).unwrap();
+    let value = program.eval(&[]).unwrap().expect("array result");
     assert_eq!(value.expression_text().unwrap(), r#"["001",1,1.0,null]"#);
 }
 ```
@@ -171,14 +192,14 @@ fn main() {
     let first = cache.parse(source).unwrap().bind(&["position", "start"]).unwrap();
     let second = cache.parse(source).unwrap().bind(&["start", "position"]).unwrap();
     assert_eq!(cache.len(), 1);
-    assert_eq!(first.eval(&[Int(13), Int(10)]), Ok(Int(3)));
-    assert_eq!(second.eval(&[Int(13), Int(10)]), Ok(Int(-3)));
+    assert_eq!(first.eval(&[Int(13), Int(10)]), Ok(Some(Int(3))));
+    assert_eq!(second.eval(&[Int(13), Int(10)]), Ok(Some(Int(-3))));
 
     assert_eq!(cache.parse("1+").unwrap_err().kind, Kind::Syntax);
     assert_eq!(cache.len(), 1);
     cache.clear();
     assert!(cache.is_empty());
-    assert_eq!(second.eval(&[Int(10), Int(13)]), Ok(Int(3)));
+    assert_eq!(second.eval(&[Int(10), Int(13)]), Ok(Some(Int(3))));
 }
 ```
 
@@ -198,7 +219,7 @@ fn main() {
     let source = r#"if(@convert, int("bad"), 2 * 3)"#;
     let program = parse(source).unwrap().bind(&["convert"]).unwrap();
     for p in [&program, &program.optimized()] {
-        assert_eq!(p.eval(&[Bool(false)]), Ok(Int(6)));
+        assert_eq!(p.eval(&[Bool(false)]), Ok(Some(Int(6))));
         let error = p.eval(&[Bool(true)]).unwrap_err();
         assert_eq!(error.kind, Kind::Type);
         assert_eq!(&source[error.span], "int");
@@ -226,11 +247,24 @@ fn main() {
 
     let update = ast::parse("@position + 1 as @position").unwrap();
     assert_eq!(update.get_mutate_target().as_deref(), Some("position"));
+
+    let statement = ast::parse("@position + 1 as @position;").unwrap();
+    assert_eq!(statement.last_expr(), &update);
+    assert_eq!(statement.statements(), &[update]);
+    assert_eq!(statement.result_expr(), None);
+    assert!(statement.header_names(&headers).is_empty());
+    assert_eq!(statement.get_mutate_target(), None);
+
+    let program = ast::parse("@position + 1 as @position; null").unwrap();
+    assert_eq!(program.statements(), statement.statements());
+    assert_eq!(program.result_expr(), Some(&ast::Expr::Null));
 }
 ```
 
-`header_names` 和 hxe 一样[按最后一项生成列名](../cli/output.md#表头怎样生成)，[实际结果的列数](../cli/output.md#让结果列数和表头一致)仍取决于值。
-`get_mutate_target` 要求末项本身是绑定，所以数组中的 `as @offset` 只提供列名。
+`statements()` 按源码顺序列出每条语句中的表达式，`result_expr()` 单独给出可选的结果表达式。`last_expr()` 则取源码中最后一个顶层表达式，它可能属于一条语句。
+只有语句时，语法树是 `Expr::Statements`。语句后还有结果表达式时是 `Expr::Block`。只有结果表达式时，直接返回它的语法树。
+`header_names` 和 hxe 一样[按结果表达式生成列名](../cli/output.md#表头怎样生成)，[实际结果的列数](../cli/output.md#让结果列数和表头一致)仍取决于值。
+`get_mutate_target` 要求返回的表达式本身是绑定，所以数组中的 `as @offset` 只提供列名。
 `format` 用于显示，可能省略分组括号和原始字面量写法。要重新执行或标出错误位置，请保留原始源码。
 
 要让刚才的 `shift` 真正参与计算，继续[注册自己的函数](functions.md#宿主调用)。需要按表头读取位置时，见[表格输入](rows.md#表格输入)。

@@ -19,10 +19,13 @@ fn typed_and_table_inputs_agree_after_field_inference() {
         Text("null".into()),
     ]);
     for p in [&named, &named.optimized()] {
-        assert_eq!(p.eval(&values), Ok(result.clone()));
+        assert_eq!(p.eval(&values), Ok(Some(result.clone())));
     }
     for p in [&row, &row.optimized()] {
-        assert_eq!(p.eval_row(&["010", "2.5", "", "null"]), Ok(result.clone()));
+        assert_eq!(
+            p.eval_row(&["010", "2.5", "", "null"]),
+            Ok(Some(result.clone()))
+        );
     }
 }
 
@@ -34,7 +37,7 @@ fn a_non_numeric_field_is_not_an_overflow(input: &str, expected: helixexpr::Valu
     let expr = parse("@1").unwrap();
     let field = expr.bind_row(&["value"], &[]).unwrap();
     for p in [&field, &field.optimized()] {
-        assert_eq!(p.eval_row(&[input]), Ok(expected.clone()));
+        assert_eq!(p.eval_row(&[input]), Ok(Some(expected.clone())));
     }
     let expr = parse("int(@value)").unwrap();
     let named = expr.bind(&["value"]).unwrap();
@@ -104,7 +107,7 @@ fn explicit_if_is_an_ordinary_host_call() {
     let source = "if(true,1,int('bad'))";
     let builtin = parse(source).unwrap().bind(&[]).unwrap();
     for p in [&builtin, &builtin.optimized()] {
-        assert_eq!(p.eval(&[]), Ok(Int(1)));
+        assert_eq!(p.eval(&[]), Ok(Some(Int(1))));
     }
     let p = parse_with_functions(source, &[("if", 3)])
         .unwrap()
@@ -141,7 +144,7 @@ fn overridden_fmt_receives_the_literal_without_capture(source: &str) {
             calls += 1;
             Ok(Int(42))
         });
-        assert_eq!(result, Ok(Int(42)));
+        assert_eq!(result, Ok(Some(Int(42))));
         assert_eq!(calls, 1);
     }
 }
@@ -161,7 +164,10 @@ fn list_pipe_and_application_syntax_do_not_call_the_host() {
             calls.push((name.to_owned(), args.to_vec()));
             Ok(Int(0))
         });
-        assert_eq!(result, Ok(List([0, 0, 0, 0, 6, 8, 9].map(Int).to_vec())));
+        assert_eq!(
+            result,
+            Ok(Some(List([0, 0, 0, 0, 6, 8, 9].map(Int).to_vec())))
+        );
         assert_eq!(
             calls,
             [
@@ -190,7 +196,7 @@ fn standard_environment_separates_events_from_the_result() {
         });
         let result = p.eval_with(&[], &mut |name, args| env.call(name, args));
         drop(env);
-        assert_eq!(result, Ok(Int(42)));
+        assert_eq!(result, Ok(Some(Int(42))));
         assert_eq!(
             events,
             [(Stderr, "乙\n".into()), (Stdout, "sample 乙\n".into())]
@@ -209,7 +215,7 @@ fn a_failed_callback_argument_discards_pending_state(optimized: bool) {
     }
     assert_eq!(
         session.eval_fields(&[b"7"], 1, "a"),
-        Ok(List(vec![Int(1), Int(7)]))
+        Ok(Some(List(vec![Int(1), Int(7)])))
     );
     assert_eq!(session.get("__x"), None);
     let at = source.find("int").unwrap();
@@ -223,7 +229,7 @@ fn a_failed_callback_argument_discards_pending_state(optimized: bool) {
     assert_eq!(session.get("__n"), Some(&Int(1)));
     assert_eq!(
         session.eval_fields(&[b"9"], 3, "a"),
-        Ok(List(vec![Int(2), Int(9)]))
+        Ok(Some(List(vec![Int(2), Int(9)])))
     );
 }
 
@@ -243,7 +249,7 @@ fn invalid_input_keeps_argument_events_but_discards_pending_state(optimized: boo
     };
     assert_eq!(
         session.eval_fields_with(&[b""], 1, "a", &mut emit),
-        Ok(Int(1))
+        Ok(Some(Int(1)))
     );
     let at = source.find("reduce").unwrap();
     assert_eq!(
@@ -256,7 +262,7 @@ fn invalid_input_keeps_argument_events_but_discards_pending_state(optimized: boo
     assert_eq!(session.get("__n"), Some(&Int(1)));
     assert_eq!(
         session.eval_fields_with(&[b""], 3, "a", &mut emit),
-        Ok(Int(2))
+        Ok(Some(Int(2)))
     );
     assert_eq!(events, [Int(1), Int(2), Int(2)]);
 }
@@ -279,7 +285,7 @@ fn a_format_limit_stops_output_and_commit_after_rebinding(optimized: bool) {
     };
     assert_eq!(
         session.eval_fields_with(&[b"0"], 1, "a", &mut emit),
-        Ok(Int(0))
+        Ok(Some(Int(0)))
     );
     session.rebind(&["id", "值"]).unwrap();
     let at = source.find("fmt").unwrap();
@@ -293,7 +299,7 @@ fn a_format_limit_stops_output_and_commit_after_rebinding(optimized: bool) {
     assert_eq!(session.get("__v"), Some(&Int(0)));
     assert_eq!(
         session.eval_fields_with(&[b"", b"1"], 3, "b", &mut emit),
-        Ok(Int(1))
+        Ok(Some(Int(1)))
     );
     assert_eq!(events, [Int(0), Int(1)]);
 }
@@ -309,7 +315,7 @@ fn rebind_and_commit_are_independent(optimized: bool) {
         session
     };
     assert_eq!(session.get("__n"), Some(&Null));
-    assert_eq!(session.eval_fields(&[b"2"], 1, "a"), Ok(Int(2)));
+    assert_eq!(session.eval_fields(&[b"2"], 1, "a"), Ok(Some(Int(2))));
     let err = session.eval_fields(&[b"x"], 2, "a").unwrap_err();
     assert_eq!(
         err,
@@ -327,10 +333,32 @@ fn rebind_and_commit_are_independent(optimized: bool) {
             span: 16..18
         }
     );
-    assert_eq!(session.eval_fields(&[b"3"], 3, "a"), Ok(Int(5)));
+    assert_eq!(session.eval_fields(&[b"3"], 3, "a"), Ok(Some(Int(5))));
     session.rebind(&["other", "v"]).unwrap();
-    assert_eq!(session.eval_fields(&[b"", b"4"], 4, "b"), Ok(Int(9)));
+    assert_eq!(session.eval_fields(&[b"", b"4"], 4, "b"), Ok(Some(Int(9))));
     session.reset();
     assert_eq!(session.get("__n"), Some(&Null));
-    assert_eq!(session.eval_fields(&[b"", b"4"], 5, "c"), Ok(Int(4)));
+    assert_eq!(session.eval_fields(&[b"", b"4"], 5, "c"), Ok(Some(Int(4))));
+}
+
+#[test_case("@v", Some(Null); "return a missing field")]
+#[test_case("@v;", None; "discard a missing field")]
+fn row_result(source: &str, expected: Option<helixexpr::Value>) {
+    let names = ["v"];
+    let e = parse(source).unwrap();
+    let p = e.bind_row(&names, &[]).unwrap();
+    assert_eq!(
+        helixexpr::eval_row(source, &[""], Some(&names)),
+        Ok(expected.clone())
+    );
+    for program in [&p, &p.optimized()] {
+        assert_eq!(program.eval_row(&[""]), Ok(expected.clone()));
+        assert_eq!(
+            program.eval_row(&["9223372036854775808"]),
+            Err(Error {
+                kind: Kind::Overflow,
+                span: 0..2
+            })
+        );
+    }
 }

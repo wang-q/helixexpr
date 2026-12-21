@@ -29,7 +29,7 @@ fn minimum_remainder(divisor: i64) {
     check(&format!("(-9223372036854775808)%({divisor})"), Int(0));
     let p = parse("@x%@y").unwrap().bind(&["x", "y"]).unwrap();
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[Int(i64::MIN), Int(divisor)]), Ok(Int(0)));
+        assert_eq!(q.eval(&[Int(i64::MIN), Int(divisor)]), Ok(Some(Int(0))));
     }
 }
 
@@ -41,7 +41,7 @@ fn bound_values_follow_literal_rules() {
             let s = sign as f64;
             assert_eq!(
                 q.eval(&[Float(7.5 * s)]),
-                Ok(List(vec![Int(7 * sign), Float(1.5 * s)]))
+                Ok(Some(List(vec![Int(7 * sign), Float(1.5 * s)])))
             );
         }
     }

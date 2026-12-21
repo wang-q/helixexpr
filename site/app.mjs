@@ -82,6 +82,8 @@ function start(autoRun) {
         source.setSelectionRange(data.start, data.end);
         source.scrollTop = Math.max(0, lines.length - 3) * 26;
       };
+    } else if (data.noResult) {
+      show("No result", "", "Executed locally · WebAssembly");
     } else show(data.type, data.value, "Evaluated locally · WebAssembly");
     if (data.events?.length) {
       const messages = get("messages");

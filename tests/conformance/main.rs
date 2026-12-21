@@ -123,7 +123,12 @@ fn check(index: usize) {
                 continue;
             }
             assert_eq!(stage, "结果", "{source}");
-            let value = actual.expect(source);
+            if kind == "无返回值" {
+                assert_eq!(expected, "—", "{source}");
+                assert_eq!(actual, Ok(None), "{source}");
+                continue;
+            }
+            let value = actual.expect(source).expect(source);
             let matches = match (kind, &value) {
                 ("null", Value::Null) => expected == "null",
                 ("bool", Value::Bool(b)) => expected.parse::<bool>() == Ok(*b),

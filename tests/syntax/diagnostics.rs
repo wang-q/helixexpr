@@ -20,8 +20,8 @@ use test_case::test_case;
 #[test_case("1 |", " abs()"; "pipe target")]
 #[test_case("1 | abs(", ")"; "pipe arguments")]
 #[test_case("2 as ", "@值"; "binding name")]
-#[test_case("1;", "2"; "next expression")]
-#[test_case("1; // 🧭\r\n  ", "2"; "after comment and blanks")]
+#[test_case("1; 2 +", "3"; "unfinished next expression")]
+#[test_case("1; 2 + // 🧭\r\n  ", "3"; "after comment and blanks")]
 #[test_case("@1 and // 说明", "\ntrue"; "comment without newline")]
 #[test_case("'未闭合", "'"; "single quote")]
 #[test_case("\"𝄞", "\""; "double quote")]
@@ -57,7 +57,18 @@ fn incomplete(prefix: &str, suffix: &str) {
 #[test_case("()", 1..2; "empty group")]
 #[test_case("(1,2)", 2..3; "comma outside argument list")]
 #[test_case("(1;2)", 2..3; "semicolon in group")]
+#[test_case("(1;)", 2..3; "trailing semicolon in group")]
+#[test_case("is_null((1;))", 10..11; "a statement cannot supply an argument")]
+#[test_case("abs(1;)", 5..6; "trailing semicolon in call")]
+#[test_case("[1;]", 2..3; "trailing semicolon in array")]
+#[test_case("// 🧭;\r\n ", 11..11; "comment alone is an empty program")]
+#[test_case(";", 0..1; "semicolon without expression")]
+#[test_case(";1", 0..1; "leading semicolon")]
+#[test_case("1;;", 2..3; "second trailing semicolon")]
 #[test_case("1;;2", 2..3; "empty statement")]
+#[test_case("1; // 🧭\r\n  ;", 14..15; "empty statement after comment")]
+#[test_case("1 + ;", 4..5; "semicolon in place of operand")]
+#[test_case("1; 2 3;", 5..6; "missing semicolon between statements")]
 #[test_case("1 // +\n2", 7..8; "newline is not a separator")]
 #[test_case("1; // 中\n @甲 + ** 2", 18..20; "operator after comment")]
 #[test_case("@甲 eq '中' <= '文'", 14..16; "mixed comparison")]
@@ -124,7 +135,7 @@ fn second_template_reference(source: &str, text: &str) {
     for program in [&p, &p.optimized()] {
         assert_eq!(
             program.eval(&[Value::Int(7), Value::Int(9)]),
-            Ok(Value::Text(text.into()))
+            Ok(Some(Value::Text(text.into())))
         );
     }
 }

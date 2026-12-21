@@ -219,9 +219,9 @@ fn external_function(source: &str, id: Option<&str>, optimized: bool) -> Value {
     };
     let p = expr.bind(&[]).unwrap();
     if optimized {
-        p.optimized().eval(&[]).unwrap()
+        p.optimized().eval(&[]).unwrap().expect("function")
     } else {
-        p.eval(&[]).unwrap()
+        p.eval(&[]).unwrap().expect("function")
     }
 }
 
@@ -264,7 +264,8 @@ fn a_nested_function_can_fail_in_a_third_source() {
         .bind(&["inner"])
         .unwrap()
         .eval(&[inner])
-        .unwrap();
+        .unwrap()
+        .expect("outer function");
     let p = parse("map([1,2],@f)")
         .unwrap()
         .with_source_id("caller")
@@ -352,6 +353,7 @@ fn effects_happen_once_before_a_callback_fails() {
 }
 
 #[test_case("range(1000001)",LimitReason::Work,0..5; "range exceeds work budget")]
+#[test_case("'中'; range(1000001);",LimitReason::Work,7..12; "terminated step exceeds work budget")]
 #[test_case("fmt('%(:999996)中中',0)",LimitReason::Work,0..3; "formatter runs out of space")]
 #[test_case("fmt('%(:.65536)',1.0)",LimitReason::Precision,0..3; "independent float precision limit")]
 #[test_case("regex_match('x','a{1000000}')",LimitReason::RegexSize,0..11; "regex compiler size limit")]
@@ -432,7 +434,7 @@ fn a_host_limit_has_no_inferred_reason() {
     assert_eq!(calls, 1);
     assert_eq!(
         p.eval_detailed_with(&[], &mut |_, _| Ok(Bool(true))),
-        Ok(Bool(true))
+        Ok(Some(Bool(true)))
     );
 }
 
@@ -440,6 +442,7 @@ fn a_host_limit_has_no_inferred_reason() {
 #[test_case(999_995, Ok(Int(999_995)); "exact fit")]
 #[test_case(999_996, Err(Error { kind: Kind::Limit, span: 4..8 }); "one byte over")]
 fn host_result_uses_the_remaining_budget(size: usize, expected: Result<Value, Error>) {
+    let expected = expected.map(Some);
     let p = parse_with_functions("len(make(1,2))", &[("make", 2)])
         .unwrap()
         .bind(&[])
@@ -462,9 +465,33 @@ fn host_result_uses_the_remaining_budget(size: usize, expected: Result<Value, Er
     }
 }
 
-#[test]
-fn a_failed_commit_keeps_state_and_does_not_repeat_callbacks() {
-    let expr = parse_with_functions("@1 as @__b; emit(1); 0", &[("emit", 1)])
+#[test_case("'中'; @data", 7..12; "returned input")]
+#[test_case("'中'; @data; // end", 7..12; "discarded input")]
+fn input_budget_errors_point_to_the_last_expression(source: &str, span: Range<usize>) {
+    let p = parse(source).unwrap().bind(&["data"]).unwrap();
+    let inputs = [Text("x".repeat(1_000_000))];
+    for program in [&p, &p.optimized()] {
+        let detail = program.eval_detailed(&inputs).unwrap_err();
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Limit,
+                span: span.clone()
+            }
+        );
+        assert_eq!(detail.limit_reason, Some(LimitReason::Work));
+        assert_eq!(program.eval(&inputs), Err(detail.error));
+    }
+}
+
+#[test_case("@1 as @__b; emit(1); 0", 21..22, Some(Int(0)); "with a result")]
+#[test_case("@1 as @__b; emit(1);", 12..16, None; "without a result")]
+fn a_failed_commit_keeps_state_and_does_not_repeat_callbacks(
+    source: &str,
+    span: Range<usize>,
+    expected: Option<Value>,
+) {
+    let expr = parse_with_functions(source, &[("emit", 1)])
         .unwrap()
         .with_source_id("row");
     let seed = Text("x".repeat(999_997));
@@ -487,7 +514,7 @@ fn a_failed_commit_keeps_state_and_does_not_repeat_callbacks() {
             detail.error,
             Error {
                 kind: Kind::Limit,
-                span: 21..22
+                span: span.clone()
             }
         );
         assert_eq!(detail.source_id.as_deref(), Some("row"));
@@ -516,7 +543,7 @@ fn a_failed_commit_keeps_state_and_does_not_repeat_callbacks() {
                 |_, text| Value::parse_field(text),
                 &mut emit
             ),
-            Ok(Int(0))
+            Ok(expected.clone())
         );
         assert_eq!(calls, 3);
         assert_eq!(session.get("__b"), Some(&Int(3)));
@@ -531,7 +558,7 @@ fn direct_rust_calls_preserve_their_definition_and_callback_frames() {
         .bind(&[])
         .unwrap();
     let closure = p.capture(&[]).unwrap();
-    let Lambda(function) = p.eval_detailed(&[]).unwrap() else {
+    let Some(Lambda(function)) = p.eval_detailed(&[]).unwrap() else {
         panic!()
     };
     let argument = List(vec![Int(1), Text("bad".into())]);

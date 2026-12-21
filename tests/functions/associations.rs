@@ -93,7 +93,11 @@ fn first_match_from_literal_binding_and_host(expr: &str, expected: Value) {
     let p = parse(&source).unwrap().bind(&["row"]).unwrap();
     let inputs = [List(vec![pair("x", Null), pair("x", Int(2))])];
     for program in [&p, &p.optimized()] {
-        assert_eq!(program.eval(&inputs), Ok(expected.clone()), "{source}");
+        assert_eq!(
+            program.eval(&inputs),
+            Ok(Some(expected.clone())),
+            "{source}"
+        );
     }
 }
 
@@ -208,7 +212,7 @@ fn host_can_override_calls_but_not_the_colon() {
             calls.push(name.to_owned());
             Ok(Int(9))
         });
-        assert_eq!(result, Ok(List(vec![Int(9), Int(9), Int(1)])));
+        assert_eq!(result, Ok(Some(List(vec![Int(9), Int(9), Int(1)]))));
         assert_eq!(calls, ["lookup", "assoc"]);
     }
 }
@@ -223,7 +227,7 @@ fn bound_row_copies_only_the_selected_part(expr: &str) {
     ])];
     let p = parse(expr).unwrap().bind(&["r"]).unwrap();
     for program in [&p, &p.optimized()] {
-        assert_eq!(program.eval(&inputs), Ok(Int(2)));
+        assert_eq!(program.eval(&inputs), Ok(Some(Int(2))));
     }
 }
 
@@ -321,6 +325,6 @@ fn sort_rows_once_and_read_only_the_selected_field(access: &str) {
             })
             .unwrap();
         assert_eq!(calls, n);
-        assert_eq!(sorted, List((0..n).map(Int).collect()));
+        assert_eq!(sorted, Some(List((0..n).map(Int).collect())));
     }
 }

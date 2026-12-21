@@ -17,7 +17,7 @@ fn depth_limit_counts_nested_additions_not_list_items() {
     for (source, expected) in [(&chain, 97), (&sum, 98)] {
         let p = parse(source).unwrap().bind(&[]).unwrap();
         for q in [&p, &p.optimized()] {
-            assert_eq!(q.eval(&[]), Ok(Int(expected)));
+            assert_eq!(q.eval(&[]), Ok(Some(Int(expected))));
         }
     }
     let e = parse(&(chain + "+1")).unwrap_err();

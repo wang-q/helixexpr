@@ -25,11 +25,11 @@ use helixexpr::{eval_row, Kind, Value::Int};
 
 fn main() {
     let fields = ["010", "2"];
-    assert_eq!(eval_row("@2", &fields, None), Ok(Int(2)));
+    assert_eq!(eval_row("@2", &fields, None), Ok(Some(Int(2))));
     let headers = Some(["price"].as_slice());
     assert_eq!(eval_row("@2", &fields, headers).unwrap_err().kind, Kind::Bounds);
     assert_eq!(eval_row("@price", &fields, headers).unwrap_err().kind, Kind::Arity);
-    assert_eq!(eval_row("@price*2", &fields[..1], headers), Ok(Int(20)));
+    assert_eq!(eval_row("@price*2", &fields[..1], headers), Ok(Some(Int(20))));
 }
 ```
 
@@ -46,7 +46,7 @@ fn main() {
     let program = tree.bind_row(&["price"], &[]).unwrap();
     for (field, total) in [("010", 20), ("15", 30)] {
         let expected = List(vec![Text(field.into()), Int(total)]);
-        assert_eq!(program.eval_row(&[field]), Ok(expected));
+        assert_eq!(program.eval_row(&[field]), Ok(Some(expected)));
     }
 }
 ```
@@ -70,7 +70,7 @@ fn main() {
     assert_eq!(program.input_indices(), &[1, 2, 3]);
 
     let inputs = [Null, Text("001".into()), Int(13), Int(10)];
-    assert_eq!(program.eval(&inputs), Ok(List(vec![Text("001".into()), Int(3)])));
+    assert_eq!(program.eval(&inputs), Ok(Some(List(vec![Text("001".into()), Int(3)]))));
     assert_eq!(program.eval(&inputs[1..]).unwrap_err().kind, Kind::Arity);
 }
 ```
@@ -93,7 +93,7 @@ fn main() {
         List(vec![Text("x".into()), Int(5)]),
     ]);
     let program = parse("[@row:x,last(item(@row,1))]").unwrap().bind(&["row"]).unwrap();
-    assert_eq!(program.eval(&[row]), Ok(List(vec![Int(2), Int(5)])));
+    assert_eq!(program.eval(&[row]), Ok(Some(List(vec![Int(2), Int(5)]))));
 }
 ```
 
@@ -110,14 +110,14 @@ use helixexpr::{parse, Kind, Session, Value::{Bool, Int, Null}};
 fn main() {
     let tree = parse("default(@__sum,0)+@value as @__sum; @__sum >= 30").unwrap();
     let mut rows = Session::new(&tree, &["id", "value"], &[]).unwrap();
-    assert_eq!(rows.eval_fields(&[b"A", b"10"], 1, "a.tsv"), Ok(Bool(false)));
+    assert_eq!(rows.eval_fields(&[b"A", b"10"], 1, "a.tsv"), Ok(Some(Bool(false))));
     assert_eq!(rows.get("__sum"), Some(&Int(10)));
 
     rows.rebind(&["value", "id"]).unwrap();
     let error = rows.eval_fields(&[b"bad", b"B"], 2, "b.tsv").unwrap_err();
     assert_eq!(error.kind, Kind::Type);
     assert_eq!(rows.get("__sum"), Some(&Int(10)));
-    assert_eq!(rows.eval_fields(&[b"20", b"C"], 3, "b.tsv"), Ok(Bool(true)));
+    assert_eq!(rows.eval_fields(&[b"20", b"C"], 3, "b.tsv"), Ok(Some(Bool(true))));
     assert_eq!(rows.get("__sum"), Some(&Int(30)));
 
     rows.reset();
@@ -133,6 +133,8 @@ fn main() {
 上面的 `Session::new` 用空切片表示不提供初值。如果初值参数是 `&[("__sum", Int(100))]`，第一行累计到 110，判断结果变为真，`reset` 也会恢复到 100。
 传给 `new` 和 `get` 的名字都省略 `@`。[会话的提交规则](../spec/rows.md#会话)规定哪些名字可以保存、何时补初值和更新状态。
 普通 `bind` 和 `bind_row` 不启用会话，也不会为 `default(@__sum,0)` 自动提供 `__sum`。
+
+以分号结束的程序也会提交跨行绑定。例如 `default(@__sum,0)+@price as @__sum;` 每行成功时返回 `Ok(None)`，仍可用 `rows.get("__sum")` 读取累计值。
 
 字段已定型时，用 `Session::eval` 依次传入整行原文、按表头排列的值、行号和文件名。`eval_with` 还可接收宿主回调。
 行号和文件名分别传给 `@__index` 和 `@__file`。表头里有同名列时，以 `@"__index"` 读取原始列，详见[查找顺序](../spec/rows.md#列名和会话变量重名时)。
@@ -152,10 +154,10 @@ use helixexpr::{parse, Kind, Session, Value::Int};
 fn main() {
     let tree = parse("default(@__sum,0) + @2 as @__sum").unwrap();
     let mut rows = Session::new_with_width(&tree, &["id"], 2, &[]).unwrap();
-    assert_eq!(rows.eval_fields(&[b"A", b"4"], 1, "a.tsv"), Ok(Int(4)));
+    assert_eq!(rows.eval_fields(&[b"A", b"4"], 1, "a.tsv"), Ok(Some(Int(4))));
     let error = rows.rebind_with_width(&["id"], 1).unwrap_err();
     assert_eq!(error.kind, Kind::Bounds);
-    assert_eq!(rows.eval_fields(&[b"C", b"6"], 3, "a.tsv"), Ok(Int(10)));
+    assert_eq!(rows.eval_fields(&[b"C", b"6"], 3, "a.tsv"), Ok(Some(Int(10))));
 }
 ```
 
@@ -176,7 +178,7 @@ fn main() {
     let fields: &[&[u8]] = &[b"\xff", b"42"];
     let headers = ["id", "value"];
     let mut column = Session::new(&parse("@value").unwrap(), &headers, &[]).unwrap();
-    assert_eq!(column.eval_fields(fields, 1, "a.tsv"), Ok(Int(42)));
+    assert_eq!(column.eval_fields(fields, 1, "a.tsv"), Ok(Some(Int(42))));
 
     let mut row = Session::new(&parse("@0").unwrap(), &headers, &[]).unwrap();
     let error = row.eval_fields(fields, 1, "a.tsv").unwrap_err();
@@ -201,5 +203,5 @@ let result = rows.eval_fields_with_parser(
     },
     &mut |_, _| unreachable!(),
 );
-assert_eq!(result, Ok(List(vec![Text("001".into()), Int(31)])));
+assert_eq!(result, Ok(Some(List(vec![Text("001".into()), Int(31)]))));
 ```

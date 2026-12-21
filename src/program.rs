@@ -114,14 +114,15 @@ impl Term {
     }
 }
 
-/// A parsed expression with checked calls. Bind it to an input layout with
+/// A nonempty program of statements and an optional result expression.
+/// Static calls have been checked. Bind it to an input layout with
 /// [Self::bind] or [Self::bind_row], or start a [crate::Session] for ordered rows.
 #[derive(Clone, Debug)]
 pub struct Expression<'s> {
     pub(super) terms: Arc<Code>,
-    pub(super) steps: Vec<Id>,
+    pub(super) statements: Vec<Id>,
+    pub(super) result: Option<Id>,
     pub(super) persistent: Vec<(Id, &'s str, Range<usize>)>,
-    pub(super) result: Id,
     pub(super) locals: usize,
     pub(super) source: &'s str,
 }
@@ -140,9 +141,9 @@ impl<'s> Expression<'s> {
     pub(super) fn new(source: &'s str) -> Self {
         Self {
             terms: Arc::default(),
-            steps: Vec::new(),
+            statements: Vec::new(),
+            result: None,
             persistent: Vec::new(),
-            result: 0,
             locals: 0,
             source,
         }
@@ -199,12 +200,25 @@ impl<'s> Expression<'s> {
         0..self.source.len()
     }
 
+    /// Whether the program has a result expression. Its value can be [Value::Null].
+    /// A program containing only statements still runs, but returns no value.
+    pub fn returns_value(&self) -> bool {
+        self.result.is_some()
+    }
+
+    pub(super) fn last_term(&self) -> &Term {
+        let id = self
+            .result
+            .or_else(|| self.statements.last().copied())
+            .expect("nonempty program");
+        &self.terms[id]
+    }
+
     pub(super) fn root_mask(&self) -> Vec<bool> {
         let mut roots = vec![false; self.terms.len()];
-        for &id in &self.steps {
+        for &id in self.statements.iter().chain(&self.result) {
             roots[id] = true;
         }
-        roots[self.result] = true;
         roots
     }
 
@@ -291,6 +305,11 @@ impl<'s> Expression<'s> {
 }
 
 impl Program<'_> {
+    /// See [Expression::returns_value]. Binding and optimization preserve this flag.
+    pub fn returns_value(&self) -> bool {
+        self.expr.returns_value()
+    }
+
     /// Sorted, distinct input slots referenced by any branch of the program.
     /// Keep the full input length and pass Null for unused slots.
     pub fn input_indices(&self) -> &[usize] {

@@ -134,13 +134,10 @@ impl Stream<'_> {
         if let Some(name) = &self.script.mutation {
             layout.resolve_target(name)?;
         }
-        if self.first_header.is_none() {
-            mode.write_header(
-                &layout.names,
-                self.script.tree.as_ref().expect("named header"),
-                &mut self.buffer,
-                dest,
-            )?;
+        if self.first_header.is_none()
+            && let Some(tree) = &self.script.tree
+        {
+            mode.write_header(&layout.names, tree, &mut self.buffer, dest)?;
             self.first_header = Some(layout.names.clone());
         }
         Ok(layout)
@@ -151,7 +148,8 @@ impl Stream<'_> {
         lines: &[Vec<u8>],
         dest: &mut Output,
     ) -> Result<(), String> {
-        if self.metadata_written || lines.is_empty() {
+        if !self.script.expr.returns_value() || self.metadata_written || lines.is_empty()
+        {
             return Ok(());
         }
         for bytes in lines {
@@ -233,7 +231,7 @@ impl Stream<'_> {
         };
         self.script
             .mode
-            .write_result(&value, Some(row), &mut self.buffer, dest)
+            .write_result(value.as_ref(), Some(row), &mut self.buffer, dest)
     }
 }
 

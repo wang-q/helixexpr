@@ -106,6 +106,27 @@ assert.deepEqual(evaluate(wasm, "😀"), {error:"Syntax", start:0, end:2});
 assert.deepEqual(evaluate(wasm, "\uFEFF1"), {error:"Syntax", start:0, end:1});
 assert.equal(evaluate(wasm, "@missing").error, "UnknownName");
 assert.equal(evaluate(wasm, "null").type, "Null");
+assert.deepEqual(evaluate(wasm, "null;"), {noResult:true});
+assert.deepEqual(evaluate(wasm, "print(42); // 🧭"), {
+  noResult:true, events:[["stdout","42\n"]]
+});
+assert.deepEqual(evaluate(wasm, "print(42); null // ;"), {
+  type:"Null", value:"null", events:[["stdout","42\n"]]
+});
+assert.deepEqual(evaluate(wasm, "print('🧭'); int('bad');"), {
+  error:"Type", start:13, end:16, events:[["stdout","🧭\n"]]
+});
+assert.deepEqual(evaluate(wasm, "'🧭';;"), {error:"Syntax", start:5, end:6});
+assert.deepEqual(evaluate(wasm, "// rows:\n@value;"), {noResult:true});
+assert.deepEqual(evaluate(wasm, "// rows: 1 2\ndefault(@__s,0)+@value as @__s; print(@__s);"), {
+  noResult:true, events:[["stdout","1\n"],["stdout","3\n"]]
+});
+for (const source of ["print(42);", "// rows: 42\nprint(@value);"]) {
+  const run = spawnSync(process.argv[4], [], {input:source, encoding:"utf8"});
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, "42\nNoResult\n");
+  assert.equal(run.stderr, "");
+}
 assert.equal(evaluate(wasm, "1+2").value, "3");
 assert.deepEqual(evaluate(wasm, "{x:2} as @r; @r:x"), {error:"Syntax", start:0, end:1});
 assert.deepEqual(evaluate(wasm, "q(😀); {}"), {error:"Syntax", start:7, end:8});

@@ -1,6 +1,6 @@
 # HelixExpr 文档
 
-HelixExpr 用一段表达式把输入数据转换成一个值。可以在浏览器里试算，用 `hxe` 逐行处理表格，或在 Rust 程序中复用同一条规则。
+用 HelixExpr 可以计算并返回一个值，也可以[只写语句](spec/syntax.md#多步计算和注释)，打印消息或更新跨行状态。可以在浏览器里试算，用 `hxe` 逐行处理表格，或在 Rust 程序中复用同一条规则。
 
 [入门教程](examples/tutorial.md) · [在线试算](https://wang-q.github.io/helixexpr/#map-positions) · [函数索引](functions/README.md) · [单行速查](examples/quick.md) · [hxe 参数](cli/options.md) · [按错误名查找](examples/troubleshooting.md#按错误名查找)
 

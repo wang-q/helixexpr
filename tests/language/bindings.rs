@@ -64,9 +64,36 @@ fn name_resolution(source: &str, expected: Value) {
 #[test_case("1 as", 4..4; "missing target")]
 #[test_case("1 as @", 6..6; "incomplete reference")]
 #[test_case("1 as @@x", 6..7; "double at sign")]
-#[test_case("1 as @x;", 8..8; "trailing semicolon")]
 fn invalid_binding_syntax(source: &str, span: Range<usize>) {
     fails_at(source, Grammar, Syntax, span);
+}
+
+#[test_case("1 as @x;", None; "terminated binding")]
+#[test_case("1 as @x; @x + 2;", None; "all steps terminated")]
+#[test_case("null; // 🧭\r\n", None; "terminated null and trailing comment")]
+#[test_case("null // ;", Some(Null); "comment does not terminate null")]
+#[test_case("';'", Some(Text(";".into())); "quoted semicolon")]
+#[test_case("q(;)", Some(Text(";".into())); "raw semicolon")]
+#[test_case("(return=>@return)(42)", Some(Int(42)); "return stays an identifier")]
+fn program_result(source: &str, expected: Option<Value>) {
+    let expr = parse(source).unwrap();
+    assert_eq!(expr.returns_value(), expected.is_some());
+    let p = expr.bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(program.returns_value(), expected.is_some());
+        assert_eq!(program.eval(&[]), Ok(expected.clone()));
+        assert_eq!(program.eval_detailed(&[]), Ok(expected.clone()));
+    }
+}
+
+#[test]
+fn terminated_lambda_is_not_a_returned_closure() {
+    let p = parse("x=>@x;").unwrap().bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(program.eval(&[]), Ok(None));
+        let error = program.capture(&[]).err().unwrap();
+        assert_eq!((error.kind, error.span), (Kind::Type, 0..1));
+    }
 }
 
 #[test_case("@x as @x", 0..2; "read before binding")]
@@ -105,7 +132,7 @@ fn intermediate_value_runs_once() {
                 calls += 1;
                 Ok(Int(-2))
             }),
-            Ok(Int(0))
+            Ok(Some(Int(0)))
         );
         assert_eq!(calls, 1);
     }
@@ -151,7 +178,7 @@ fn host_and_function_variable_share_a_name() {
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval_with(&[], &mut |_, _| Ok(Int(10))),
-            Ok(List(vec![Int(10), Int(6)]))
+            Ok(Some(List(vec![Int(10), Int(6)])))
         );
     }
 }

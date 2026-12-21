@@ -8,7 +8,7 @@
 
 ### [Hello World](https://wang-q.github.io/helixexpr/#hello)
 
-最后一个表达式就是返回值。
+只写一个文本表达式，不加分号，就能返回这段文本。
 
 ```helixexpr
 "Hello world!"

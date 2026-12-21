@@ -319,8 +319,9 @@ const HEADERS: &str = r#"Choose one header mode per command:
 
 Both hash modes recognize # only at the start of a line. After the header,
 all lines are data. Metadata provides no names and cannot be used with mutate.
-Read headers per file and output once. Duplicate names resolve to the first
-occurrence. Filter, extend and mutate restore the order of the first header.
+Read headers per file. Write them once for scripts that return a result.
+Duplicate names resolve to the first occurrence. Filter, extend and mutate
+restore the order of the first header.
 Use --text-column @id or --text-column @2 to keep nonempty fields as text.
 Names follow each file's header. Positions follow the current input order."#;
 const SYNTAX: &str = r#"HelixExpr syntax
@@ -331,6 +332,9 @@ Text comparisons: eq ne lt le gt ge
 Columns: @0 (whole row), @1 (first field), @price (named field)
 Stream: @__index (one-based), @__file (source), @__sum (bound state)
 Bind and reuse: 2 as @x; @x * 3
+Each semicolon ends a statement and discards its value.
+A final top-level expression without a semicolon supplies the result.
+Print without a result: print(@1);
 Functions: if(@1 > 0, @1, 0), map([1,2], x => @x * 2)
 Pipeline: @1 | upper()
 Environment: version(), platform(), now(), cwd(), env("HOME")
@@ -350,6 +354,8 @@ Output:
   u mutate     Replace the first matching column using the final as @name.
                With input, the column must exist in the names and each row.
   s skip-null  Skip null results only.
+  A script of statements alone writes no result rows or headers.
+  Filter, extend and mutate require a result.
   Null result fields are written as empty TSV fields.
   Tabs and newlines in text are written literally. Results are buffered.
   print writes directly to stdout, even with -o. Use --line-buffered for order.

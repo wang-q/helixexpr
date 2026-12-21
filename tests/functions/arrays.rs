@@ -86,7 +86,7 @@ fn invalid_statistics(source: &str, kind: Kind) {
 fn sum_bound_list() {
     let p = parse("sum(@xs)").unwrap().bind(&["xs"]).unwrap();
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[List(vec![Int(1), Int(2)])]), Ok(Int(3)));
+        assert_eq!(q.eval(&[List(vec![Int(1), Int(2)])]), Ok(Some(Int(3))));
     }
 }
 
@@ -100,7 +100,7 @@ fn check_array_sources(
     for input in ["@xs", "@row:xs", literal] {
         let source = expr.replace("@xs", input);
         let p = parse(&source).unwrap().bind(&["xs", "row"]).unwrap();
-        let want = expected(&source);
+        let want = expected(&source).map(Some);
         for q in [&p, &p.optimized()] {
             values::same(&q.eval(&args), &want, &source);
         }
@@ -182,7 +182,7 @@ fn array_access_rejects_fractional_bound_indices(
                 span: span.clone(),
             })
         );
-        assert_eq!(q.eval(&[xs.clone(), Float(1.0)]), Ok(Int(20)));
+        assert_eq!(q.eval(&[xs.clone(), Float(1.0)]), Ok(Some(Int(20))));
     }
 }
 
@@ -274,7 +274,7 @@ fn relative_indices_and_slice_endpoints(expr: &str, expected: Value) {
     for q in [&p, &p.optimized()] {
         values::same(
             &q.eval(std::slice::from_ref(&xs)),
-            &Ok(expected.clone()),
+            &Ok(Some(expected.clone())),
             expr,
         );
     }
@@ -426,6 +426,6 @@ fn sort_once_per_row_and_borrow_columns() {
             })
             .unwrap();
         assert_eq!(calls, n);
-        assert_eq!(sorted, args[1]);
+        assert_eq!(sorted.as_ref(), Some(&args[1]));
     }
 }

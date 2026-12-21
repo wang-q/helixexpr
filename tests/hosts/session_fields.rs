@@ -4,7 +4,10 @@ use helixexpr::{Kind, Session, Value, parse};
 fn conversion_is_selective_and_atomic() {
     let tree = parse("@1 as @__x").unwrap();
     let mut s = Session::new(&tree, &["x", "y"], &[]).unwrap();
-    assert_eq!(s.eval_fields(&[b"3", b"\xff"], 1, "a"), Ok(Value::Int(3)));
+    assert_eq!(
+        s.eval_fields(&[b"3", b"\xff"], 1, "a"),
+        Ok(Some(Value::Int(3)))
+    );
     let err = s
         .eval_fields(&[b"9223372036854775808", b""], 2, "a")
         .unwrap_err();
@@ -40,13 +43,13 @@ fn custom_parser_sees_referenced_columns_once_in_physical_order() {
         assert_eq!(seen, [(1, "01".to_owned()), (2, "3".to_owned())]);
         assert_eq!(
             result,
-            Ok(List(vec![
+            Ok(Some(List(vec![
                 Text("01\t3\tignored".into()),
                 Text("01".into()),
                 Int(3),
                 Text("01".into()),
                 Int(7)
-            ]))
+            ])))
         );
     }
 }
@@ -76,11 +79,11 @@ fn field_parser_failure_does_not_run_the_program_or_commit(bad: &[u8], kind: Kin
             },
         )
     };
-    let first = evaluate(&mut s, b"001").unwrap();
+    let first = evaluate(&mut s, b"001").unwrap().expect("initial result");
     let err = evaluate(&mut s, bad).unwrap_err();
     assert_eq!((err.kind, err.span), (kind, 6..13));
     assert_eq!(s.get("__id"), Some(&first));
-    let retry = evaluate(&mut s, b"002").unwrap();
+    let retry = evaluate(&mut s, b"002").unwrap().expect("retry result");
     assert_eq!(s.get("__id"), Some(&retry));
     assert_eq!(events, [first, retry]);
 }

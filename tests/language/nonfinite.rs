@@ -116,7 +116,7 @@ fn format_nonfinite_fields() {
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval_row(&["Infinity", "-inf", "nan"]),
-            Ok(Text("Inf -Inf NaN".into()))
+            Ok(Some(Text("Inf -Inf NaN".into())))
         );
     }
 }
@@ -138,7 +138,7 @@ fn non_finite_table_fields_propagate(source: &str) {
     let p = parse(source).unwrap().bind(&["x"]).unwrap();
     for x in [INF, NAN] {
         for q in [&p, &p.optimized()] {
-            values::same(&q.eval(&[Float(x)]), &Ok(Float(x)), source);
+            values::same(&q.eval(&[Float(x)]), &Ok(Some(Float(x))), source);
         }
     }
 }
@@ -147,7 +147,7 @@ fn non_finite_table_fields_propagate(source: &str) {
 fn bound_nan_remains_nan() {
     let p = parse("@note").unwrap().bind(&["note"]).unwrap();
     for q in [&p, &p.optimized()] {
-        assert!(q.eval(&[Float(NAN)]).unwrap().is_nan());
+        assert!(q.eval(&[Float(NAN)]).unwrap().expect("float").is_nan());
     }
 }
 
@@ -155,7 +155,7 @@ fn bound_nan_remains_nan() {
 fn item_preserves_bound_infinity() {
     let p = parse("item(@values,0)").unwrap().bind(&["values"]).unwrap();
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[List(vec![Float(INF)])]), Ok(Float(INF)));
+        assert_eq!(q.eval(&[List(vec![Float(INF)])]), Ok(Some(Float(INF))));
     }
 }
 
@@ -172,7 +172,7 @@ fn distinct_nan_payloads_match_only_in_collections() {
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval(&args),
-            Ok(List(vec![Bool(false), Bool(true), Int(1)]))
+            Ok(Some(List(vec![Bool(false), Bool(true), Int(1)])))
         );
     }
 }

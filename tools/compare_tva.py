@@ -245,6 +245,12 @@ def redirected(root):
 
 
 def boundaries():
+    yield Case(["-E", "1 as @x; @x+1"])
+    for expr, stdout in [("1 as @x; @x+1;", b""), ("null;", b""), ("print(42);", b"42\n")]:
+        yield Case(
+            ["-E", expr],
+            expected=((1, b"", None, "syntax"), (0, stdout, None, b"")),
+        )
     for expr, old in [("1++2", b"12\n"), ("1--2", b"3\n")]:
         yield Case(
             ["-E", expr],

@@ -71,7 +71,7 @@ carat	cut	price	unit	rounded
 
 ### mutate 替换已有列
 
-最后一项必须绑定到一个列名，不能写 `as @3`。原文件保持不变，替换后的行写到输出。
+结果表达式必须绑定到一个列名，不能写 `as @3`。原文件保持不变，替换后的行写到输出。
 
 ```console
 $ hxe -HuE '@price / @carat as @price' docs/data/diamonds.tsv

@@ -2,12 +2,17 @@
 //!
 //! Bind with `as @name` and read with `@name`. Pass input names
 //! without the prefix to [Expression::bind] in the order used by [Program::eval].
+//! Each semicolon ends a statement. A program runs its [statements](ast::Expr::statements)
+//! in order, then evaluates its optional [result expression](ast::Expr::result_expr).
 //!
 //! ```
 //! use helixexpr::{parse, Value::Int};
 //! let tree = parse("[['x',@start]] as @row; reduce([2,3],@row:x,(s,x)=>@s+@x)").unwrap();
 //! let program = tree.bind(&["start"]).unwrap();
-//! assert_eq!(program.eval(&[Int(10)]), Ok(Int(15)));
+//! assert_eq!(program.eval(&[Int(10)]), Ok(Some(Int(15))));
+//! let steps = parse("1 as @x; @x + 2;").unwrap().bind(&[]).unwrap();
+//! assert!(!steps.returns_value());
+//! assert_eq!(steps.eval(&[]), Ok(None));
 //! ```
 #![forbid(unsafe_code)]
 

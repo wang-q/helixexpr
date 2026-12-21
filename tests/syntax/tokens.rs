@@ -52,7 +52,7 @@ fn quoted_expression_does_not_call_a_host_function(source: &str, text: &str) {
         .unwrap();
     for program in [&p, &p.optimized()] {
         let result = program.eval_with(&[], &mut |_, _| panic!("called q for {source}"));
-        assert_eq!(result, Ok(Value::Text(text.into())));
+        assert_eq!(result, Ok(Some(Value::Text(text.into()))));
     }
 }
 
@@ -95,7 +95,7 @@ fn quoted_names(name: &str) {
     assert_eq!(parse(&source).unwrap(), Expr::col_name(name));
     let program = helixexpr::parse(&source).unwrap().bind(&[name]).unwrap();
     for p in [&program, &program.optimized()] {
-        assert_eq!(p.eval(&[Value::Int(33)]), Ok(Value::Int(33)));
+        assert_eq!(p.eval(&[Value::Int(33)]), Ok(Some(Value::Int(33))));
     }
     value(&format!("[['{name}',88]]:\"{name}\""), Value::Int(88));
 }

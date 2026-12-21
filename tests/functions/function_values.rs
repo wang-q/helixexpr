@@ -53,14 +53,15 @@ fn dynamic_errors(source: &str, kind: Kind, span: std::ops::Range<usize>) {
 fn function_outlives_source_and_can_be_passed_to_another_program() {
     let value = {
         let src = String::from("a=>(x=>@x+@a)");
-        let Lambda(make) = parse(&src).unwrap().bind(&[]).unwrap().eval(&[]).unwrap()
+        let Some(Lambda(make)) =
+            parse(&src).unwrap().bind(&[]).unwrap().eval(&[]).unwrap()
         else {
             panic!()
         };
         make.call(vec![Int(9)]).unwrap()
     };
     let p = parse("@f(3)").unwrap().bind(&["f"]).unwrap();
-    assert_eq!(p.eval(&[value]), Ok(Int(12)));
+    assert_eq!(p.eval(&[value]), Ok(Some(Int(12))));
 }
 
 #[test]
@@ -75,7 +76,7 @@ fn successive_calls_do_not_capture_previous_arguments(definition: &str, value: &
     let source = format!("{definition}; count(map(range(100),i=>@f({value})))");
     let p = parse(&source).unwrap().bind(&[]).unwrap();
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[]), Ok(Int(100)));
+        assert_eq!(q.eval(&[]), Ok(Some(Int(100))));
     }
 }
 
@@ -88,7 +89,7 @@ fn capturing_a_used_function_keeps_external_values_only() {
         let arg = List(vec![Int(7)]);
         let borrowed = q.capture(&inputs).unwrap();
         assert_eq!(borrowed.call(arg.clone()), Ok(Int(10)));
-        let Lambda(owned) = q.eval(&inputs).unwrap() else {
+        let Some(Lambda(owned)) = q.eval(&inputs).unwrap() else {
             panic!()
         };
         assert_eq!(owned.call(vec![arg]), Ok(Int(10)));
@@ -102,7 +103,7 @@ fn borrowed_and_owned_captures_charge_the_same_nodes() {
         // Charge the input and its copy, the lambda and both body nodes.
         let fits = [Text("x".repeat(499_997))];
         let borrowed = q.capture(&fits).unwrap();
-        let Lambda(owned) = q.eval(&fits).unwrap() else {
+        let Some(Lambda(owned)) = q.eval(&fits).unwrap() else {
             panic!()
         };
         assert_eq!(borrowed.call(Null), Ok(Int(499_997)));
@@ -126,7 +127,7 @@ fn borrowed_and_owned_captures_limit_the_same_chain() {
         for _ in 0..96 {
             let input = std::slice::from_ref(&f);
             assert_eq!(q.capture(input).unwrap().call(Null), Ok(f.clone()));
-            f = q.eval(input).unwrap();
+            f = q.eval(input).unwrap().expect("function");
         }
         let expected = Err(Error {
             kind: Limit,
@@ -150,7 +151,7 @@ fn borrowed_and_owned_calls_charge_the_whole_argument(
     let expected = result.map_err(|kind| Error { kind, span: 3..6 });
     for q in [&p, &p.optimized()] {
         let borrowed = q.capture(&[]).unwrap();
-        let Lambda(owned) = q.eval(&[]).unwrap() else {
+        let Some(Lambda(owned)) = q.eval(&[]).unwrap() else {
             panic!()
         };
         let arg = List(vec![Text("x".repeat(bytes)), Int(42)]);
@@ -166,7 +167,7 @@ fn argument_limits_precede_host_effects() {
         .bind(&[])
         .unwrap();
     let borrowed = p.capture(&[]).unwrap();
-    let Lambda(owned) = p.eval(&[]).unwrap() else {
+    let Some(Lambda(owned)) = p.eval(&[]).unwrap() else {
         panic!()
     };
     let mut calls = 0;
@@ -221,7 +222,7 @@ fn postfix_call_evaluates_the_condition_once() {
                 calls += 1;
                 Ok(Bool(true))
             }),
-            Ok(Int(7))
+            Ok(Some(Int(7)))
         );
         assert_eq!(calls, 1);
     }
@@ -253,10 +254,13 @@ fn explicit_function_text(expr: &str, expected: &str) {
     let p = parse(&src).unwrap().bind(&[]).unwrap();
     let convert = parse("str(@v)").unwrap().bind(&["v"]).unwrap();
     for program in [&p, &p.optimized()] {
-        let v = program.eval(&[]).unwrap();
+        let v = program.eval(&[]).unwrap().expect("value");
         assert_eq!(v.expression_text().as_deref(), Ok(expected));
         for q in [&convert, &convert.optimized()] {
-            assert_eq!(q.eval(std::slice::from_ref(&v)), Ok(Text(expected.into())));
+            assert_eq!(
+                q.eval(std::slice::from_ref(&v)),
+                Ok(Some(Text(expected.into())))
+            );
         }
     }
 }
@@ -293,7 +297,7 @@ fn session_keeps_definition_row() {
         s.rebind(&["b", "a"]).unwrap();
         assert_eq!(
             s.eval("", &[Int(0), Int(120)], 2, "b"),
-            Ok(List(vec![Int(20), Int(1), Text("a".into())]))
+            Ok(Some(List(vec![Int(20), Int(1), Text("a".into())])))
         );
         s.reset();
         assert_eq!(s.get("__fs"), Some(&Null));
@@ -307,7 +311,8 @@ fn session_capture_limits_are_atomic() {
         .bind(&[])
         .unwrap()
         .eval(&[])
-        .unwrap();
+        .unwrap()
+        .expect("seed function");
     let e = parse("@__index as @__n; (x=>@__f(@x)+1) as @__f; 0").unwrap();
     let mut s = helixexpr::Session::new(&e, &[], &[("__f", seed.clone())]).unwrap();
     for i in 1..96 {
@@ -334,7 +339,7 @@ fn session_capture_limits_are_atomic() {
 fn dynamic_arity() {
     let p = parse("x=>@x").unwrap().bind(&[]).unwrap();
     for q in [&p, &p.optimized()] {
-        let Lambda(f) = q.eval(&[]).unwrap() else {
+        let Some(Lambda(f)) = q.eval(&[]).unwrap() else {
             panic!()
         };
         assert_eq!(

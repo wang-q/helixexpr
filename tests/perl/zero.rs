@@ -15,7 +15,7 @@ use test_case::test_case;
 fn signed_bits(src: &str, want: f64) {
     let p = parse(src).unwrap().bind(&[]).unwrap();
     for q in [&p, &p.optimized()] {
-        let Float(v) = q.eval(&[]).unwrap() else {
+        let Some(Float(v)) = q.eval(&[]).unwrap() else {
             panic!("expected float for {src}")
         };
         assert_eq!(v.to_bits(), want.to_bits(), "{src}");
@@ -40,7 +40,7 @@ fn reciprocal_reuses_program() {
             (Int(0), f64::INFINITY),
             (Float(0.0), f64::INFINITY),
         ] {
-            assert_eq!(q.eval(&[x]), Ok(Float(want)));
+            assert_eq!(q.eval(&[x]), Ok(Some(Float(want))));
         }
     }
 }

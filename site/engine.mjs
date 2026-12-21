@@ -59,7 +59,9 @@ export function evaluate(module, source) {
     offset = end;
   }
   const extra = events.length ? {events} : {};
-  const [header, value] = output.slice(offset).split("\n");
+  const response = output.slice(offset);
+  if (response === "NoResult\n") return {noResult:true, ...extra};
+  const [header, value] = response.split("\n");
   if (header.startsWith("Error ")) {
     const [, error, a, b] = header.split(" ");
     // Rust spans count bytes. DOM text selections count UTF-16 code units.

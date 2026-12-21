@@ -99,11 +99,15 @@ fn captures(
 
 impl Program<'_> {
     /// Capture a statically known unary lambda. For a dynamically selected
-    /// function, evaluate the program and match [Value::Lambda] instead.
+    /// function, evaluate the program and match `Some(Value::Lambda(_))`.
+    /// A program with no result returns [Kind::Type].
     pub fn capture(&self, inputs: &[Value]) -> Result<Closure<'_>, Error> {
+        let t = self.expr.last_term();
+        if !self.returns_value() {
+            return Err(t.error(Kind::Type));
+        }
         let mut budget = EvalState::new(LIMIT);
-        let slots = self.prepare(inputs, &mut no_host, &mut budget)?;
-        let t = &self.expr.terms[self.expr.result];
+        let slots = self.eval_statements(inputs, &mut no_host, &mut budget)?;
         let Node::Lambda(slot, 1, body) = t.node else {
             return Err(t.error(Kind::Type));
         };

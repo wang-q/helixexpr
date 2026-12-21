@@ -180,7 +180,9 @@ fn replace_counts_utf8_bytes_around_empty_matches(
 ) {
     let source = format!("len(replace('{ch}','',fmt('%(:333330)',0)))");
     let p = parse(&source).unwrap().bind(&[]).unwrap();
-    let expected = expected.map_err(|kind| helixexpr::Error { kind, span: 4..11 });
+    let expected = expected
+        .map(Some)
+        .map_err(|kind| helixexpr::Error { kind, span: 4..11 });
     for p in [&p, &p.optimized()] {
         assert_eq!(p.eval(&[]), expected);
     }
@@ -208,7 +210,9 @@ fn value_concat_agrees_with_the_builtin(
     assert_eq!(left.concat(&right), expected);
     let p = parse("concat(@a,@b)").unwrap().bind(&["a", "b"]).unwrap();
     let args = [left, right];
-    let expected = expected.map_err(|kind| helixexpr::Error { kind, span: 0..6 });
+    let expected = expected
+        .map(Some)
+        .map_err(|kind| helixexpr::Error { kind, span: 0..6 });
     for p in [&p, &p.optimized()] {
         assert_eq!(p.eval(&args), expected);
     }
@@ -350,11 +354,11 @@ fn text_ordering_requires_word_operators(op: &str, word: &str, expected: bool) {
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval(&[Text("10".into()), Text("2".into())]),
-            Ok(Bool(expected))
+            Ok(Some(Bool(expected)))
         );
         assert_eq!(
             q.eval(&[Text("中".into()), Text("中".into())]),
-            Ok(Bool(op.ends_with('=')))
+            Ok(Some(Bool(op.ends_with('='))))
         );
     }
 }
@@ -390,7 +394,7 @@ fn null_bound_as_an_input() {
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval(&[Null]),
-            Ok(List(vec![
+            Ok(Some(List(vec![
                 Null,
                 Text("null".into()),
                 Bool(false),
@@ -401,7 +405,7 @@ fn null_bound_as_an_input() {
                 Text("".into()),
                 Text("b".into()),
                 Null
-            ]))
+            ])))
         );
     }
 }

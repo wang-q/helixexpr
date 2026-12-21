@@ -13,6 +13,7 @@
 
 | 要核对的问题 | 从哪里查 |
 | --- | --- |
+| 怎样区分语句和结果表达式？ | [解析器](../../src/parser.rs)的 `Reader::program` 把每个分号前的顶层表达式记入 `statements`，只有未加分号的表达式进入 `result`。[求值器](../../src/eval.rs)先执行语句，再求可选的结果。对照[语法树](../../tests/syntax/grouping.rs)和[调用顺序](../../tests/conformance/evaluation.rs)。 |
 | `replace` 如何限制扩展后的输出？ | `text::replace` 在分配前计算 UTF-8 字节数，空模式也要计入替换次数。 |
 | `take` 怎样处理负数？ | `sequences::cut` 对文本按字符、对数组按元素计数，共用 `clamped_index`。文本、数组和正则的整数下标检查都在 [`value::exact_index`](../../src/value.rs)。 |
 | 内置 `if` 为何跳过一个分支？ | [求值器](../../src/eval.rs)的 `Call::If` 先算条件，再求选中的一支。`and` 和 `or` 也各按条件短路。普通实参由 `eval_args` 依次求值，遇到首个错误即停止。 |

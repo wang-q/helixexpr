@@ -10,13 +10,15 @@ use crate::{
 pub fn parse(source: &str) -> Result<Expr, Error> {
     let mut tree = Builder::default();
     let expr = crate::parser::read_program(source, &|_| None, Some(&mut tree))?;
-    let result = tree.take(expr.result);
-    if expr.steps.is_empty() {
-        return Ok(result);
+    let mut items: Vec<_> = expr.statements.into_iter().map(|i| tree.take(i)).collect();
+    match expr.result {
+        None => Ok(Expr::Statements(items)),
+        Some(id) if items.is_empty() => Ok(tree.take(id)),
+        Some(id) => {
+            items.push(tree.take(id));
+            Ok(Expr::Block(items))
+        }
     }
-    let mut steps: Vec<_> = expr.steps.into_iter().map(|i| tree.take(i)).collect();
-    steps.push(result);
-    Ok(Expr::Block(steps))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -87,8 +89,10 @@ pub enum Expr {
         params: Vec<String>,
         body: Box<Expr>,
     },
-    /// Multiple expressions separated by semicolons
+    /// Statements followed by a result expression.
     Block(Vec<Expr>),
+    /// One or more semicolon-terminated expressions with no program result.
+    Statements(Vec<Expr>),
 }
 
 /// Right-hand side of a pipe expression
@@ -244,21 +248,45 @@ impl Expr {
         }
     }
 
-    /// Get the last expression from a Block, or return self if not a Block
-    pub fn last_expr(&self) -> &Expr {
+    fn program_parts(&self) -> (&[Expr], Option<&Expr>) {
         match self {
-            Expr::Block(exprs) => exprs.last().unwrap_or(self),
-            _ => self,
+            Expr::Statements(items) => (items, None),
+            Expr::Block(items) => items
+                .split_last()
+                .map_or((&[], None), |(result, statements)| {
+                    (statements, Some(result))
+                }),
+            _ => (&[], Some(self)),
         }
     }
 
-    /// Derive a label from the last expression, without evaluating it.
+    /// The expressions terminated by semicolons, in source order.
+    /// Appending a [result expression](Self::result_expr) leaves this slice unchanged.
+    pub fn statements(&self) -> &[Expr] {
+        self.program_parts().0
+    }
+
+    /// The expression that supplies the program result, if any.
+    pub fn result_expr(&self) -> Option<&Expr> {
+        self.program_parts().1
+    }
+
+    /// The last expression in source order, including a terminated statement.
+    pub fn last_expr(&self) -> &Expr {
+        let (statements, result) = self.program_parts();
+        result.or_else(|| statements.last()).unwrap_or(self)
+    }
+
+    /// Derive a label from the result expression, or an empty string if absent.
     /// A binding uses its target name. A direct `@__file` keeps the `@`,
     /// while `@"__file"` uses the physical column name `__file`.
     /// Positive column numbers use the corresponding header when available.
     /// `@0`, unnamed positions and other expressions use [Self::format].
     pub fn header_name(&self, headers: &[String]) -> String {
-        match self.last_expr() {
+        let Some(result) = self.result_expr() else {
+            return String::new();
+        };
+        match result {
             Expr::Bind { name, .. } => name.clone(),
             Expr::Variable(name) if name.starts_with("__") => format!("@{name}"),
             Expr::ColumnRef(ColumnRef::Name(name)) | Expr::Variable(name) => {
@@ -273,26 +301,22 @@ impl Expr {
     }
 
     /// Return one [Self::header_name] per item of a final list literal
-    /// (none for `[]`), or one label for any other final expression.
+    /// (none for `[]` or no result), or one label for any other result.
     /// A computed list can therefore have more elements than labels.
     pub fn header_names(&self, headers: &[String]) -> Vec<String> {
-        match self.last_expr() {
-            Expr::List(items) => {
-                // For list expressions, generate header for each item
+        match self.result_expr() {
+            None => Vec::new(),
+            Some(Expr::List(items)) => {
                 items.iter().map(|item| item.header_name(headers)).collect()
             }
-            _ => {
-                // For non-list expressions, use the original header_name logic
-                vec![self.header_name(headers)]
-            }
+            Some(result) => vec![result.header_name(headers)],
         }
     }
 
     /// Get the target column name for mutate mode.
-    /// Returns the binding name if the last expression is a binding,
-    /// Returns None otherwise.
+    /// Only a returned binding supplies a mutation target.
     pub fn get_mutate_target(&self) -> Option<String> {
-        match self.last_expr() {
+        match self.result_expr()? {
             Expr::Bind { name, .. } => Some(name.clone()),
             _ => None,
         }
@@ -391,6 +415,10 @@ impl Expr {
                 }
             }
             Expr::Block(items) => items.last().map(Expr::format).unwrap_or_default(),
+            Expr::Statements(items) => items
+                .last()
+                .map(|expr| format!("{};", expr.format()))
+                .unwrap_or_default(),
         }
     }
 }

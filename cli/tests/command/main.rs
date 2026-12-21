@@ -12,6 +12,7 @@ mod mutate;
 mod options;
 mod output;
 mod session;
+mod statements;
 mod text_columns;
 
 fn run(args: &[&str]) -> Output {

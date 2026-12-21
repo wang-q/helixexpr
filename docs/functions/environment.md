@@ -32,7 +32,7 @@
 
 `print` 和 `eprint` 至少接受一个参数，各参数按 `str` 的规则[转成文本](../spec/values.md#文本表示)，用一个空格分隔，末尾追加 LF。消息按调用顺序交付。
 返回最后一个参数的原值。
-[打印函数值](../spec/functions.md#匿名函数值)后也能继续调用它。hxe 会对返回值另行[分列输出](../cli/output.md#输出文本和各模式)。
+[打印函数值](../spec/functions.md#匿名函数值)后也能继续调用它。程序返回这个值时，hxe 会另行[分列输出](../cli/output.md#输出文本和各模式)。
 输出失败报 `Io`，两个通道共用一份[输出额度](../spec/diagnostics.md#工作量和容量)，额度不足报 `Limit`，先前写出的内容保留。
 
 要在求和前查看每次翻倍的结果，把 `print` 放进回调。第一步用 `eprint` 写一条提示，之后 `print` 依次写出 2、4、6，`sum` 仍然得到这三个整数，返回 12。[试算](https://wang-q.github.io/helixexpr/#trace-values)
@@ -44,10 +44,12 @@ eprint("Doubling each value");
   | sum()
 ```
 
-在 hxe 中，下面的命令会先输出一行，再写出返回的整数 42。如何单独保存结果见[输出通道](../cli/output.md#标准环境与输出通道)。
+第一条命令先打印一行，再写出返回的整数 42。第二条把 `print` 调用写成[语句](../spec/syntax.md#多步计算和注释)，丢弃返回的整数，只保留打印的那一行。如何单独保存结果见[输出通道](../cli/output.md#标准环境与输出通道)。
 
 ```console
 $ hxe -E 'print("x",42)'
 x 42
 42
+$ hxe -E 'print("x",42);'
+x 42
 ```

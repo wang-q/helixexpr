@@ -8,7 +8,7 @@
 [一致性测试](../../tests/conformance/main.rs)编译时直接读入附录，测试名中的 `ch05` 对应求值组。例如只核对[求值用例](../spec/cases.md#05-求值)，运行 `cargo test --locked -p helixexpr --test conformance ch05`。
 
 按[一致性判据](../spec/README.md#如何判定一致)独立写出预期。附录使用无额外函数、无输入的核心环境。
-例如 `2 | pow(3,_)` 在 hxe 中显示为 `9`，核验表要写出 `float` 和 `9.0`。表中的管道符写成 `\|`。
+例如 `2 | pow(3,_)` 在 hxe 中显示为 `9`，核验表要写出 `float` 和 `9.0`。成功但没有返回值时，类型和值两栏填“无返回值”和 `—`。表中的管道符写成 `\|`。
 错误用例须注明首次失败的阶段以及原始源码中的 UTF-8 字节范围。
 进入求值的用例会在优化前后分别调用 `eval` 和 `eval_detailed`，两者核对同一份预期。调用路径、源码标识和超限原因另见[详细诊断测试](../../tests/hosts/diagnostics.rs)。
 
@@ -31,7 +31,7 @@
 | [07 函数](../spec/functions.md#调用约定)、[函数库](../functions/README.md)、[集合比较](../spec/operators.md#集合比较) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../src/handbook.rs)、[数组](../../tests/functions/arrays.rs)、[序列与文本](../../tests/functions/sequences.rs)、[内置函数](../../tests/functions/builtins.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
 | [08 错误](../spec/diagnostics.md#失败阶段) | 32 | [语法诊断](../../tests/syntax/diagnostics.rs)、[失败阶段和范围](../../tests/language/diagnostics.rs) | 分开检查语法树、静态调用、输入绑定和求值，保留字节范围 |
 | [09 限制](../spec/diagnostics.md#资源限制) | 9.4、19 | [深度和容量](../../tests/language/limits.rs)、[状态与捕获](../../tests/functions/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
-| [10 宿主](../spec/functions.md#核心和注册表)、[表格与会话](../spec/rows.md)、[标准环境](../functions/environment.md) | 10、14、30 | [标准环境](../../tests/hosts/standard.rs)、[会话](../../tests/hosts/session.rs)、[字节输入](../../tests/hosts/session_fields.rs) | 注册与覆盖、重绑与回滚、空列名、只读输入 |
+| [10 宿主](../spec/functions.md#核心和注册表)、[表格与会话](../spec/rows.md)、[标准环境](../functions/environment.md) | 10、14、30 | [标准环境](../../tests/hosts/standard.rs)、[会话](../../tests/hosts/session.rs)、[字节输入](../../tests/hosts/session_fields.rs) | 有无返回值、注册与覆盖、重绑与回滚、空列名、只读输入 |
 
 ## 反查实现
 

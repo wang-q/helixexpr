@@ -26,7 +26,7 @@ fn main() {
         ("shift", _) => Err(Kind::Type),
         _ => Err(Kind::UnknownName),
     };
-    assert_eq!(program.eval_with(&[Int(10)], &mut shift), Ok(Int(13)));
+    assert_eq!(program.eval_with(&[Int(10)], &mut shift), Ok(Some(Int(13))));
     let error = program.eval_with(&[Int(i64::MAX)], &mut shift).unwrap_err();
     assert_eq!(error.kind, Kind::Overflow);
     assert_eq!(&source[error.span], "shift");
@@ -60,7 +60,7 @@ fn main() {
         };
         n.checked_add(offset).map(Int).ok_or(Kind::Overflow)
     };
-    assert_eq!(program.eval_with(&[Int(10)], &mut shift), Ok(List(vec![Int(13), Int(15)])));
+    assert_eq!(program.eval_with(&[Int(10)], &mut shift), Ok(Some(List(vec![Int(13), Int(15)]))));
     let error = parse_with_registry("shift()", registry).unwrap_err();
     assert_eq!(error.kind, Kind::Arity);
 }
@@ -80,7 +80,7 @@ use helixexpr::{parse, Value::{Int, Lambda}};
 fn main() {
     let tree = parse("x => @x + @offset").unwrap();
     let program = tree.bind(&["offset"]).unwrap();
-    let Lambda(add) = program.eval(&[Int(3)]).unwrap() else {
+    let Some(Lambda(add)) = program.eval(&[Int(3)]).unwrap() else {
         panic!("expected a function");
     };
     drop(program);
@@ -89,8 +89,9 @@ fn main() {
 }
 ```
 
-程序末项是一元 Lambda 或直接指向它的普通局部名字，且调用期间能保留 `Program` 时，也可以通过 `capture` 取得借用程序的 `Closure`。
-例如 `(x=>@x+1) as @f; @f` 可以用 `capture`。通过条件、容器或跨行变量取得的函数要用 `eval`，直接 `capture` 会报 `Type`。
+结果表达式是一元 Lambda 或直接指向它的普通局部名字，且调用期间能保留 `Program` 时，也可以通过 `capture` 取得借用程序的 `Closure`。
+`Function::call`、`Closure::call` 和宿主回调成功时始终返回一个 `Value`。只有[整段程序](README.md#判断程序有没有返回值)可以没有返回值。
+例如 `(x=>@x+1) as @f; @f` 可以用 `capture`。末尾再加分号就没有可取出的函数，`capture` 直接报 `Type`。通过条件、容器或跨行变量取得的函数要用 `eval`，直接 `capture` 会报 `Type`。
 `Closure::call` 直接接受一个值。下例用同一个程序创建两个闭包，各自保留自己的偏移量。
 
 ```rust
@@ -107,7 +108,7 @@ fn main() {
 
 对同一个静态可知的一元 Lambda，`capture` 和 `eval` 按相同的规则计算创建闭包的开销，只保存函数体可能读取的外部值。
 若函数体内还要调用宿主函数，使用 `call_with` 在调用时提供回调。
-`capture` 会先运行末项之前的步骤，期间没有宿主回调。若这些步骤也需要宿主函数，用 `eval_with` 取得 `Value::Lambda`。
+程序有结果表达式时，`capture` 会先执行所有语句，期间没有宿主回调。若这些语句也需要宿主函数，用 `eval_with` 取得 `Value::Lambda`。
 
 每次从 Rust 调用 `call` 或 `call_with` 都会获得[新的求值额度](../spec/diagnostics.md#工作量和容量)，先检查完整实参。
 例如 `x=>nth(@x,1)` 只读第二项，但数组中的大文本也计入输入。实参超限时返回 `Limit`，函数体内的回调不会执行。
@@ -124,7 +125,7 @@ use helixexpr::{parse, parse_with_functions, Kind, Value::Int};
 fn main() {
     let definition = "值 => shift(@值)";
     let tree = parse_with_functions(definition, &[("shift", 1)]).unwrap();
-    let inputs = [tree.bind(&[]).unwrap().eval(&[]).unwrap()];
+    let inputs = [tree.bind(&[]).unwrap().eval(&[]).unwrap().expect("function")];
     let caller = parse("@f(10)").unwrap().bind(&["f"]).unwrap();
 
     let error = caller.eval(&inputs).unwrap_err();
@@ -135,7 +136,7 @@ fn main() {
         ("shift", [Int(n)]) => n.checked_add(3).map(Int).ok_or(Kind::Overflow),
         _ => Err(Kind::UnknownName),
     });
-    assert_eq!(result, Ok(Int(13)));
+    assert_eq!(result, Ok(Some(Int(13))));
 }
 ```
 
@@ -152,7 +153,7 @@ use helixexpr::{parse, Kind};
 fn main() {
     let definition = "x=>int(@x)";
     let convert = parse(definition).unwrap().with_source_id("convert")
-        .bind(&[]).unwrap().eval(&[]).unwrap();
+        .bind(&[]).unwrap().eval(&[]).unwrap().expect("function");
     let source = r#"map(["1","bad"],@f)"#;
     let prices = parse(source).unwrap().with_source_id("prices")
         .bind(&["f"]).unwrap();
@@ -200,7 +201,7 @@ fn main() {
     let program = expr.bind(&[]).unwrap();
     let mut env = standard::Environment::native("demo");
     let result = program.eval_with(&[], &mut |name, args| env.call(name, args));
-    assert_eq!(result, Ok(Value::Text("demo".into())));
+    assert_eq!(result, Ok(Some(Value::Text("demo".into()))));
 }
 ```
 
@@ -230,7 +231,7 @@ fn main() {
     });
     let result = program.eval_with(&[], &mut |name, args| env.call(name, args));
     drop(env);
-    assert_eq!(result, Ok(Int(42)));
+    assert_eq!(result, Ok(Some(Int(42))));
     assert_eq!(messages, [(Stderr, "start\n".into()), (Stdout, "21\n".into())]);
 }
 ```

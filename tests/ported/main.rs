@@ -40,7 +40,7 @@ fn evaluate(src: &str, inputs: &[Value], names: &[&str]) -> Result<Value, Kind> 
         .map_err(|e| e.kind)?;
     let v = p.eval(inputs);
     values::same(&v, &p.optimized().eval(inputs), src);
-    v.map_err(|e| e.kind)
+    v.map(|value| value.expect(src)).map_err(|e| e.kind)
 }
 
 fn eval_expr(
@@ -57,5 +57,5 @@ fn eval_expr(
         .map_err(|e| e.kind)?;
     let result = program.eval_row(&fields);
     values::same(&result, &program.optimized().eval_row(&fields), src);
-    result.map_err(|e| e.kind)
+    result.map(|value| value.expect(src)).map_err(|e| e.kind)
 }

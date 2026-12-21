@@ -45,10 +45,25 @@ use test_case::test_case;
 #[test_case("any([emit(1),emit(2)],last([emit(3),x=>emit(@x+3)]))", Bool(true),vec![1,2,3,4]; "any evaluates all arguments before the first callback")]
 #[test_case("all(null,emit(1))", Null,vec![1]; "all with null input evaluates callback argument")]
 fn events(source: &str, expected: Value, order: Vec<i64>) {
-    check_events(source, Ok(expected), &order);
+    check_events(source, Ok(Some(expected)), &order);
 }
 
-fn check_events(source: &str, expected: Result<Value, Error>, order: &[i64]) {
+#[test_case("emit(1); emit(2);", &[1,2]; "execute every statement once")]
+#[test_case("emit(3) as @x; if(true,emit(@x+1),emit(5));", &[3,4]; "discarded conditional remains lazy")]
+#[test_case("emit(6) as @x;", &[6]; "discarded binding still runs")]
+fn statements_without_a_result(source: &str, order: &[i64]) {
+    check_events(source, Ok(None), order);
+}
+
+#[test_case("", None; "no result")]
+#[test_case("null", Some(Null); "explicit null")]
+#[test_case("@x", Some(Int(2)); "read the new binding")]
+fn statements_run_the_same_with_or_without_a_result(tail: &str, result: Option<Value>) {
+    let source = format!("emit(1) as @x; emit(@x+1) as @x; // 🧭\n{tail}");
+    check_events(&source, Ok(result), &[1, 2]);
+}
+
+fn check_events(source: &str, expected: Result<Option<Value>, Error>, order: &[i64]) {
     let p = parse_with_functions(source, &[("emit", 1), ("unreached", 3)])
         .unwrap()
         .bind(&[])
@@ -76,6 +91,8 @@ fn check_events(source: &str, expected: Result<Value, Error>, order: &[i64]) {
 }
 
 #[test_case("max(emit(1),int('bad'),emit(3))"; "ordinary built-in")]
+#[test_case("'中'; emit(1); int('bad');"; "discarded last expression can fail")]
+#[test_case("emit(1); int('bad'); emit(3);"; "failure stops later statements")]
 #[test_case("unreached(emit(1),int('bad'),emit(3))"; "host function")]
 #[test_case("[emit(1),int('bad'),emit(3)]"; "array literal")]
 #[test_case("fmt('%()',emit(1),int('bad'),emit(3))"; "format arguments")]
@@ -176,7 +193,7 @@ fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
     for program in [&p, &p.optimized()] {
         assert_eq!(
             program.eval(&[]),
-            Ok(List(vec![Bool(false), Bool(true)])),
+            Ok(Some(List(vec![Bool(false), Bool(true)]))),
             "{source}"
         );
     }
@@ -286,6 +303,7 @@ fn folded_calls_obey_runtime_depth(outer: usize, expected: Result<Value, Error>)
         "- ".repeat(outer)
     );
     let p = parse(&source).unwrap().bind(&[]).unwrap();
+    let expected = expected.map(Some);
     for program in [&p, &p.optimized()] {
         assert_eq!(program.eval(&[]), expected);
     }

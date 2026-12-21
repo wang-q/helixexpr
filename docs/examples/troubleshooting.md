@@ -127,7 +127,7 @@ $ hxe -E '"8,13,N/A" | split(",") | filter(x => @x ne "N/A") | map(x => int(@x))
 ## 输出与错误
 
 想在乘法前看两个实参，可以用 [`print`](../functions/environment.md#输出和返回值) 打印标签和值。
-如果最后一步也是 `print`，会看到两行相同的结果。第一行来自函数，第二行来自 hxe 输出的返回值。[网页](https://wang-q.github.io/helixexpr/#output-channels)把这两部分分列在 Output 和 Result 区。
+`print(3)` 会显示两行 3。第一行来自函数，第二行来自 hxe 输出的返回值。只想打印一次就写 `print(3);`。[网页](https://wang-q.github.io/helixexpr/#output-channels)把这两部分分列在 Output 和 Result 区。
 
 ```console
 $ hxe -n price,qty -r 10,5 -E '@price | print("price:", _); print("qty:",@qty); @price * @qty'
@@ -136,6 +136,8 @@ qty: 5
 50
 $ hxe -E 'print(3)'
 3
+3
+$ hxe -E 'print(3);'
 3
 ```
 
@@ -233,7 +235,7 @@ $ hxe -E 'sum(range(1,101))'
 
 | 报错 | 先检查什么 | 可以怎样改 |
 | --- | --- | --- |
-| `Syntax` | `@01`、`1 +` 或末尾多了分号 | 列号写 `@1`，列名为 01 时写 `@"01"`。补齐[表达式](../spec/syntax.md#多步计算和注释) |
+| `Syntax` | `@01`、`1 +` 或 `1;;` | 列号写 `@1`，列名为 01 时写 `@"01"`。补齐操作数或删去多余的[分号](../spec/syntax.md#多步计算和注释) |
 | `UnknownName` | `unknown()`、缺少列名或读不到变量 | 查[函数名](../functions/README.md)和[作用域](../spec/evaluation.md#引入绑定)。Rust 默认没有[标准环境](../host/functions.md#注册标准环境) |
 | `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](../spec/rows.md#跨行变量)保存计数 |
 | `Arity` | `substr("a")` 少了起点，或管道已传入一个参数 | 按[签名](../functions/README.md#内置函数)核对个数，计入[管道传值](../spec/functions.md#管道) |
@@ -251,7 +253,7 @@ $ hxe -E 'sum(range(1,101))'
 - 除以零没有报错。`10 / 0` 得到 `Inf`，`0 / 0` 得到 `NaN`。只接受有限数时用 [is_finite](../spec/values.md#非有限浮点数)。
 - 多了一层数组。要把每次映射得到的数组合成一层，用 [flat_map](../functions/higher-order.md#flat_map)。要把数组写入 TSV 的一列，先[转成文本](../cli/output.md#输出文本和各模式)。
 - 表头只有一列，有些行却有两列。查看[最外层数组和条件的位置](../cli/output.md#让结果列数和表头一致)。如果两列同名，改用[列号分别读取](fields.md#保留同名列)。
-- 同一个值打印了两次，查[末项的返回值](#输出与错误)。
+- 计算成功但没有结果，或同一个值打印了两次，查[末项的返回值](#输出与错误)。
 - 把网页示例粘到 hxe 以后读不到 `@value`。检查是否[另外提供了输入记录](#模拟逐行输入)。
 - 管道传了两行却只执行一次。在命令末尾[显式指定 stdin](../cli/input.md#命令参数与输入)。
 - 输出里看不到第二行，累计却包含了它。对照[两种累计写法](totals.md#只累计达标行)，检查条件放在什么位置。

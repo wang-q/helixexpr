@@ -9,7 +9,9 @@ use crate::{
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-/// One input stream. Each successful evaluation commits all persistent bindings.
+/// One input stream. Each successful evaluation commits all persistent bindings,
+/// even when the program contains only statements and returns `Ok(None)`.
+/// See [Program::eval] for the distinction between no result and `null`.
 pub struct Session<'s> {
     source: Expression<'s>,
     program: Program<'s>,
@@ -27,7 +29,7 @@ impl<'s> Session<'s> {
     pub fn eval_once_with(
         source: &Expression<'s>,
         host: &mut Host<'_>,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         Self::eval_once_in(source, host, &mut EvalState::new(LIMIT))
     }
 
@@ -36,7 +38,7 @@ impl<'s> Session<'s> {
     pub fn eval_once_with_reason(
         source: &Expression<'s>,
         host: &mut Host<'_>,
-    ) -> Result<Value, EvaluationError> {
+    ) -> Result<Option<Value>, EvaluationError> {
         EvalState::with_reason(|state| Self::eval_once_in(source, host, state))
     }
 
@@ -44,7 +46,7 @@ impl<'s> Session<'s> {
         source: &Expression<'s>,
         host: &mut Host<'_>,
         state: &mut EvalState,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         let session = Self::new(source, &[], &[])?;
         let mut inputs = vec![Value::Null; session.program.arity];
         inputs[0] = Value::Text("".into());
@@ -199,7 +201,7 @@ impl<'s> Session<'s> {
         fields: &[&[u8]],
         index: i64,
         file: &str,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         self.eval_fields_with(fields, index, file, &mut no_host)
     }
 
@@ -212,7 +214,7 @@ impl<'s> Session<'s> {
         index: i64,
         file: &str,
         host: &mut Host<'_>,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         self.eval_fields_with_parser(
             fields,
             index,
@@ -234,7 +236,7 @@ impl<'s> Session<'s> {
         file: &str,
         parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
         host: &mut Host<'_>,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         self.eval_fields_in(
             fields,
             index,
@@ -254,7 +256,7 @@ impl<'s> Session<'s> {
         file: &str,
         parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
         host: &mut Host<'_>,
-    ) -> Result<Value, EvaluationError> {
+    ) -> Result<Option<Value>, EvaluationError> {
         EvalState::with_reason(|state| {
             self.eval_fields_in(fields, index, file, parse_field, host, state)
         })
@@ -268,7 +270,7 @@ impl<'s> Session<'s> {
         mut parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
         host: &mut Host<'_>,
         state: &mut EvalState,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         let p = &self.program;
         if fields.len() + 1 + self.names.len() != p.arity {
             return Err(Error {
@@ -320,7 +322,7 @@ impl<'s> Session<'s> {
         fields: &[Value],
         index: i64,
         file: &str,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         self.eval_with(row, fields, index, file, &mut no_host)
     }
 
@@ -333,7 +335,7 @@ impl<'s> Session<'s> {
         index: i64,
         file: &str,
         host: &mut Host<'_>,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         self.eval_in(row, fields, index, file, host, &mut EvalState::new(LIMIT))
     }
 
@@ -344,7 +346,7 @@ impl<'s> Session<'s> {
         fields: &[Value],
         index: i64,
         file: &str,
-    ) -> Result<Value, DetailedError> {
+    ) -> Result<Option<Value>, DetailedError> {
         self.eval_detailed_with(row, fields, index, file, &mut no_host)
     }
 
@@ -357,7 +359,7 @@ impl<'s> Session<'s> {
         index: i64,
         file: &str,
         host: &mut Host<'_>,
-    ) -> Result<Value, DetailedError> {
+    ) -> Result<Option<Value>, DetailedError> {
         let terms = self.program.expr.terms.clone();
         EvalState::detailed(&terms, |state| {
             self.eval_in(row, fields, index, file, host, state)
@@ -372,7 +374,7 @@ impl<'s> Session<'s> {
         file: &str,
         host: &mut Host<'_>,
         budget: &mut EvalState,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         let p = &self.program;
         let e = &p.expr;
         let base = fields.len() + 1;
@@ -392,7 +394,7 @@ impl<'s> Session<'s> {
         let raw = text(0, row);
         let index = Value::Int(index);
         let file = text(base + 1, file);
-        let mut slots = p.prepare_with(
+        let mut slots = p.eval_statements_from(
             |i| match i {
                 0 => &raw,
                 i if i < base => &fields[i - 1],
@@ -413,7 +415,7 @@ impl<'s> Session<'s> {
                 None => old,
             };
             charge_value(value, 0, &mut retained, true)
-                .map_err(|reason| e.terms[e.result].error(budget.limit(reason)))?;
+                .map_err(|reason| e.last_term().error(budget.limit(reason)))?;
         }
         // Move completed locals out before releasing the borrowed input state.
         let updates = self

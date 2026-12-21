@@ -9,7 +9,7 @@
 
 | 语言 | 适合从什么任务入手 | 输入和结果怎样交接 |
 | --- | --- | --- |
-| [HelixExpr](../host/README.md) | 在应用里计算一个值，或用 [hxe](../cli/README.md) 给 TSV 筛行、添列、做累计 | 核心接收命名输入，每次成功求值返回一个值。hxe 负责表头、逐行调用和写出，顶层数组可拆成多列 |
+| [HelixExpr](../host/README.md) | 在应用里计算一个值，或用 [hxe](../cli/README.md) 给 TSV 筛行、添列、做累计 | 核心接收命名输入，按顺序执行语句，有结果表达式时返回它的值。hxe 负责表头、逐行调用和写出，顶层数组可拆成多列 |
 | [CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#evaluation-environment) | 在多个应用中复用校验或准入规则 | 宿主声明变量和函数，可提前检查类型。每次传入一组值，例如把一条请求交给返回布尔值的规则 |
 | [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#overview) | 用配置脚本描述构建目标和依赖 | 脚本可定义函数、加载模块、构造列表和字典。应用提供创建目标等领域操作，决定如何使用脚本建立的配置 |
 | [Luau](https://luau.org/) | 让脚本响应事件、更新应用中的状态 | 宿主把对象和函数暴露给虚拟机，可以保存脚本函数并在事件到来时调用。脚本可修改表，也可返回多个值 |

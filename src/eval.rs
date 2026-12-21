@@ -79,8 +79,11 @@ impl Program<'_> {
     }
 
     /// Pass one value per bound slot, even for [unused inputs](Self::input_indices).
+    /// Run the statements in order, then evaluate the optional result expression.
+    /// A program of statements alone gives `Ok(None)`. A returned `null` gives
+    /// `Ok(Some(Value::Null))`. The first error stops evaluation.
     /// An executed host call returns [Kind::UnknownName] without a callback.
-    pub fn eval(&self, inputs: &[Value]) -> Result<Value, Error> {
+    pub fn eval(&self, inputs: &[Value]) -> Result<Option<Value>, Error> {
         self.eval_with(inputs, &mut no_host)
     }
 
@@ -90,13 +93,16 @@ impl Program<'_> {
         &self,
         inputs: &[Value],
         host: &mut Host<'_>,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         self.eval_in(inputs, host, &mut EvalState::new(LIMIT))
     }
 
     /// Evaluate once and report the source, call path and known resource limits
     /// on failure. Ordinary [Self::eval] returns the same value or first error.
-    pub fn eval_detailed(&self, inputs: &[Value]) -> Result<Value, DetailedError> {
+    pub fn eval_detailed(
+        &self,
+        inputs: &[Value],
+    ) -> Result<Option<Value>, DetailedError> {
         self.eval_detailed_with(inputs, &mut no_host)
     }
 
@@ -105,7 +111,7 @@ impl Program<'_> {
         &self,
         inputs: &[Value],
         host: &mut Host<'_>,
-    ) -> Result<Value, DetailedError> {
+    ) -> Result<Option<Value>, DetailedError> {
         EvalState::detailed(&self.expr.terms, |state| self.eval_in(inputs, host, state))
     }
 
@@ -114,8 +120,8 @@ impl Program<'_> {
         inputs: &[Value],
         host: &mut Host<'_>,
         state: &mut EvalState,
-    ) -> Result<Value, Error> {
-        let mut slots = self.prepare(inputs, host, state)?;
+    ) -> Result<Option<Value>, Error> {
+        let mut slots = self.eval_statements(inputs, host, state)?;
         self.eval_result(&mut slots, state, host)
     }
 
@@ -124,12 +130,15 @@ impl Program<'_> {
         slots: &mut [Cow<'_, Value>],
         budget: &mut EvalState,
         host: &mut Host<'_>,
-    ) -> Result<Value, Error> {
-        evaluate(&self.expr.terms, self.expr.result, slots, budget, host)
+    ) -> Result<Option<Value>, Error> {
+        self.expr
+            .result
+            .map(|id| evaluate(&self.expr.terms, id, slots, budget, host))
+            .transpose()
     }
 
     #[inline]
-    pub(super) fn prepare<'a>(
+    pub(super) fn eval_statements<'a>(
         &self,
         inputs: &'a [Value],
         host: &mut Host<'_>,
@@ -142,10 +151,11 @@ impl Program<'_> {
                 span: e.source_span(),
             });
         }
-        self.prepare_with(|i| &inputs[i], host, budget)
+        self.eval_statements_from(|i| &inputs[i], host, budget)
     }
 
-    pub(super) fn prepare_with<'a>(
+    // Initialize input slots and keep each statement's bindings for later use.
+    pub(super) fn eval_statements_from<'a>(
         &self,
         input: impl Fn(usize) -> &'a Value,
         host: &mut Host<'_>,
@@ -157,11 +167,11 @@ impl Program<'_> {
             let input = input(i);
             budget
                 .charge(input)
-                .map_err(|kind| self.expr.terms[e.result].error(kind))?;
+                .map_err(|kind| e.last_term().error(kind))?;
             slots[e.locals + i] = Cow::Borrowed(input);
         }
 
-        for &root in &e.steps {
+        for &root in &e.statements {
             match e.terms[root].node {
                 Node::Lambda(..) => {}
                 // A discarded binding needs no second copy of its value.
@@ -361,6 +371,7 @@ fn run_composite(
 }
 
 /// Evaluate one table row, inferring only referenced fields.
+/// As with [Program::eval], a program of statements alone gives `Ok(None)`.
 /// With `None` the field count determines the width. With `Some(headers)`
 /// binding uses the header count, then a different field count returns
 /// [Kind::Arity]. For many rows of the same width, bind once with
@@ -369,7 +380,7 @@ pub fn eval_row(
     source: &str,
     fields: &[&str],
     headers: Option<&[&str]>,
-) -> Result<Value, Error> {
+) -> Result<Option<Value>, Error> {
     let expr = parse(source)?;
     let program = match headers {
         Some(names) => expr.bind_row(names, &[])?,
@@ -382,7 +393,7 @@ impl Program<'_> {
     /// Supply exactly one field per header to a program bound with
     /// [crate::Expression::bind_row] without extra inputs. Slot zero contains
     /// the tab-joined row. Other layouts or field counts return [Kind::Arity].
-    pub fn eval_row(&self, fields: &[&str]) -> Result<Value, Error> {
+    pub fn eval_row(&self, fields: &[&str]) -> Result<Option<Value>, Error> {
         self.eval_row_with(fields, &mut no_host)
     }
 
@@ -391,7 +402,7 @@ impl Program<'_> {
         &self,
         fields: &[&str],
         host: &mut Host<'_>,
-    ) -> Result<Value, Error> {
+    ) -> Result<Option<Value>, Error> {
         if self.row_width != Some(fields.len()) {
             return Err(Error {
                 kind: Kind::Arity,
@@ -427,7 +438,7 @@ mod folding {
         let source = format!("len({call})");
         let p = parse(&source).unwrap().bind(&[]).unwrap();
         let opt = p.optimized();
-        assert_eq!(opt.expr.terms[opt.expr.result].folded.is_some(), fold);
+        assert_eq!(opt.expr.last_term().folded.is_some(), fold);
         assert_eq!(p.eval(&[]), opt.eval(&[]));
     }
 }

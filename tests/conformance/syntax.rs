@@ -14,7 +14,7 @@ fn pipe_depth_before_and_after_lowering(suffix: &str, steps: usize) {
     ast::parse(&source).unwrap();
     let program = parse(&source).unwrap().bind(&[]).unwrap();
     for p in [&program, &program.optimized()] {
-        assert_eq!(p.eval(&[]), Ok(Int(1)));
+        assert_eq!(p.eval(&[]), Ok(Some(Int(1))));
     }
     let longer = source + suffix;
     let start = longer.rfind("abs").unwrap();
@@ -43,7 +43,7 @@ fn syntax_tree_preserves_a_direct_lambda_binding() {
     );
     let program = parse(&source).unwrap().bind(&[]).unwrap();
     for p in [&program, &program.optimized()] {
-        assert_eq!(p.eval(&[]), Ok(Int(0)));
+        assert_eq!(p.eval(&[]), Ok(Some(Int(0))));
     }
 }
 
@@ -77,7 +77,7 @@ fn valid_signed_operands(source: &str, expected: Value) {
     ast::parse(source).unwrap();
     let p = parse(source).unwrap().bind(&[]).unwrap();
     for program in [&p, &p.optimized()] {
-        assert_eq!(program.eval(&[]), Ok(expected.clone()));
+        assert_eq!(program.eval(&[]), Ok(Some(expected.clone())));
     }
 }
 
@@ -122,7 +122,7 @@ fn spaced_q_can_still_be_called(source: &str) {
             assert_eq!(args, [Int(3)]);
             Ok(Int(7))
         });
-        assert_eq!(result, Ok(Int(7)));
+        assert_eq!(result, Ok(Some(Int(7))));
         assert_eq!(count, 1);
     }
 }
