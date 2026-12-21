@@ -25,6 +25,21 @@ fn terminated_program_commits_only_successful_rows_including_the_last_binding() 
 }
 
 #[test]
+fn binding_inside_the_result_list_is_local_to_the_row() {
+    let expr = parse("[@__x,@1 as @__x]").unwrap();
+    let session = || Session::new(&expr, &["v"], &[("__x", Int(0))]).unwrap();
+    for mut s in [session(), session().optimized()] {
+        for (line, field, n) in [(1, b"7", 7), (2, b"8", 8)] {
+            assert_eq!(
+                s.eval_fields(&[field], line, "f"),
+                Ok(Some(List(vec![Int(0), Int(n)])))
+            );
+            assert_eq!(s.get("__x"), Some(&Int(0)));
+        }
+    }
+}
+
+#[test]
 fn commit_last_bindings_only_after_success() {
     let e = parse("default(@__sum,0)+@v as @__sum; @__sum+1 as @__sum; default(@__n,0)+1 as @__n; if(@v<0,int('bad'),@__sum/@__n)").unwrap();
     for optimized in [false, true] {

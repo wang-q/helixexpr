@@ -38,6 +38,17 @@ fn external_references_preserve_spelling_and_lookup_mode() {
 }
 
 #[test]
+fn repeated_references_share_one_bound_input() {
+    let expr = parse("@x+@x").unwrap();
+    let refs = expr.references();
+    assert_eq!(refs.len(), 2);
+    for (r, span) in refs.iter().zip([0..2, 3..5]) {
+        assert_eq!((r.kind, r.spelling, &r.span), (Name("x"), "@x", &span));
+    }
+    assert_eq!(expr.bind(&["x"]).unwrap().input_indices(), &[0]);
+}
+
+#[test]
 fn scope_is_resolved_before_reporting_dependencies() {
     let source = r#"@'unit cost' as @price; (x => @x+@price+@tax) as @f;
         map(@items, @f); 1 as @__s; if(true,1 as @__inner,0);
@@ -192,6 +203,26 @@ fn named_format_fields_skip_other_at_signs_in_the_source() {
             program.eval(&[Value::Int(1), Value::Int(2)]),
             Ok(Some(Value::Text("中%(@忽略)\n@@1 2 8 7".into())))
         );
+    }
+}
+
+#[test]
+fn invalid_position_does_not_hide_the_next_capture_in_a_skipped_branch() {
+    let expr = parse(r#"if(true,1,fmt("%(0)%(@missing)"))"#).unwrap();
+    let warnings = expr.format_warnings();
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0].problem, FormatError::InvalidPosition);
+    assert_eq!(warnings[0].error.kind, Kind::Bounds);
+    assert_eq!(warnings[0].error.span, 14..31);
+    let refs = expr.references();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].kind, Name("missing"));
+    assert_eq!(refs[0].span, 21..29);
+    let err = expr.bind(&[]).unwrap_err();
+    assert_eq!((err.kind, err.span), (Kind::UnknownName, 21..29));
+    let program = expr.bind(&["missing"]).unwrap();
+    for p in [&program, &program.optimized()] {
+        assert_eq!(p.eval(&[Value::Null]), Ok(Some(Value::Int(1))));
     }
 }
 

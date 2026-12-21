@@ -88,6 +88,18 @@ fn row_positions_are_independent_of_shadowing_and_headers() {
 }
 
 #[test]
+fn quoted_stream_name_requires_a_physical_column_even_without_headers() {
+    let expr = parse(r#"@"__x""#).unwrap();
+    let err = expr.bind_row(&[], &["__x"]).unwrap_err();
+    assert_eq!((err.kind, err.span), (helixexpr::Kind::UnknownName, 0..6));
+    let row = expr.bind_row(&["__x"], &["__x"]).unwrap();
+    for p in [&row, &row.optimized()] {
+        assert_eq!(p.input_indices(), &[1]);
+        assert_eq!(p.eval(&[Null, Int(7), Int(42)]), Ok(Some(Int(7))));
+    }
+}
+
+#[test]
 fn invalid_column_references() {
     use helixexpr::Kind::*;
     for s in ["1 as @1", "1 as @'name'", "@1abc", "@-1"] {

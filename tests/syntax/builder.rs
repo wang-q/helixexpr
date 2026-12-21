@@ -411,6 +411,20 @@ fn test_parse_pipe() {
 }
 
 #[test]
+fn placeholder_in_a_list_marks_the_enclosing_pipe_call() {
+    assert_eq!(
+        parse("3 | count([_])").unwrap(),
+        Expr::Pipe {
+            left: Box::new(Expr::Int(3)),
+            right: Box::new(PipeRight::CallWithPlaceholder {
+                name: "count".into(),
+                args: vec![Expr::List(vec![Expr::Underscore])],
+            }),
+        }
+    );
+}
+
+#[test]
 fn test_parse_pipe_with_placeholder() {
     let expr = parse("@desc | substr(_, 0, 50)").unwrap();
     match expr {
@@ -452,6 +466,31 @@ fn test_parse_errors() {
     assert!(parse("@").is_err());
     // @0 is now valid (refers to whole row)
     assert!(parse("").is_err());
+}
+
+#[test]
+fn quoted_stream_name_bypasses_a_local_binding() {
+    let tree = parse(r#"1 as @__x; @"__x""#).unwrap();
+    assert_eq!(tree.result_expr(), Some(&Expr::col_name("__x")));
+}
+
+#[test]
+fn quoted_parameter_is_still_a_lambda_parameter() {
+    assert_eq!(
+        parse(r#"x=>@"x""#).unwrap(),
+        Expr::Lambda {
+            params: vec!["x".into()],
+            body: Box::new(Expr::LambdaParam("x".into())),
+        }
+    );
+}
+
+#[test]
+fn quoted_callee_preserves_the_name_delimiters() {
+    assert_eq!(
+        parse(r#"@"a b"(1)"#).unwrap(),
+        Expr::call(r#"@"a b""#, vec![Expr::Int(1)])
+    );
 }
 
 #[test]

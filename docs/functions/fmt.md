@@ -82,6 +82,18 @@ $ hxe -E '1 as @x; 2 | fmt("%(@x) %()",_)'
 例如 `if(true,1,fmt("%(@missing)"))` 在没有 `missing` 输入时绑定失败，报 `UnknownName`。
 换成 `if(true,1,fmt("%(0)",2))` 可返回 1。位置编号 0 只有在真正执行 `fmt` 时才会引发 `Bounds`。
 
+查找引用时，`%z` 无法确定占位符的边界，扫描到此为止。`%(0)` 的位置编号虽然无效，右括号却很明确，扫描会继续找到 `@missing`。
+两条命令都不会执行 `fmt`，第二条仍须绑定这个名字。
+
+```console
+$ hxe -E 'if(true,1,fmt("%z%(@missing)"))'
+1
+$ hxe -E 'if(true,1,fmt("%(0)%(@missing)"))'
+hxe: UnknownName at bytes 21..29
+```
+
+给这两条命令加上 [`--inspect`](../cli/options.md#查看引用和检查列名)，可分别看到 `Syntax` 和 `Bounds` 提示。只有第二条会列出 `@missing`。
+
 ## 格式模板
 
 `fmt` 的模板必须是文本。从左到右识别[占位符](#占位符) `%%`、

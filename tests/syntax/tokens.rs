@@ -12,6 +12,21 @@ fn decimal(source: &str, tree: Expr, expected: Value) {
     value(source, expected);
 }
 
+#[test_case("1and true", "1 and true", Value::Bool(true); "logical operator")]
+#[test_case(r#"1eq "1""#, r#"1 eq "1""#, Value::Bool(true); "text comparison")]
+#[test_case("1as @a; @a", "1 as @a; @a", Value::Int(1); "binding")]
+fn a_number_can_end_before_a_word(source: &str, spaced: &str, expected: Value) {
+    assert_eq!(parse(source).unwrap(), parse(spaced).unwrap());
+    value(source, expected);
+}
+
+#[test_case("trueand 1", 0..7; "longest name")]
+#[test_case("1or0", 1..4; "digit continues a name")]
+#[test_case("@1and 0", 2..5; "column number needs a separator")]
+fn word_boundaries(source: &str, span: Range<usize>) {
+    reject(source, Kind::Syntax, span);
+}
+
 #[test_case("1.abs()", 1; "integer")]
 #[test_case("1.5.abs()", 3; "fraction")]
 #[test_case("1e-2.abs()", 4; "exponent")]
@@ -50,12 +65,24 @@ fn quoted_expression_does_not_call_a_host_function(source: &str, text: &str) {
     }
 }
 
+#[test]
+fn q_text_after_a_colon_is_not_a_field_call() {
+    reject(r#"[["q",x=>@x]]:q(2)"#, Kind::Syntax, 14..18);
+    let quoted = r#"[["q",x=>@x]]:"q"(2)"#;
+    let spaced = r#"[["q",x=>@x]]:q (2)"#;
+    assert_eq!(parse(quoted).unwrap(), parse(spaced).unwrap());
+    for source in [quoted, spaced] {
+        value(source, Value::Int(2));
+    }
+}
+
 // JSONata comments 000-004 use block comments. Use our line comments in
 // the same positions, including between arguments and beside delimiters.
 #[test_case("// @ ) => ' \n1　+　1", "1+1", Value::Int(2); "leading comment and wide blanks")]
 #[test_case("substr('Hello',0// start\n,2// length\n)", "substr('Hello',0,2)", Value::Text("He".into()); "between arguments")]
 #[test_case("8 / // ignored /\r\n2", "8/2", Value::Float(4.0); "division before comment")]
 #[test_case("1// no closing quote '", "1", Value::Int(1); "comment through eof")]
+#[test_case("2//3", "2", Value::Int(2); "no whitespace before comment")]
 #[test_case("((x // ) => ;\n) => @x)(4)", "(x=>@x)(4)", Value::Int(4); "parentheses in comment")]
 #[test_case("8 / // ** 3\r\n 2 ** 2", "8/(2**2)", Value::Float(2.0); "power after commented division")]
 #[test_case("4- // --\n-4.5", "4-(-4.5)", Value::Float(8.5); "separated signs before float")]

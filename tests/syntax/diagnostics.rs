@@ -127,6 +127,12 @@ fn reject_standalone_dot(source: &str, dot: usize) {
     reject(source, Kind::Syntax, dot..dot + 1);
 }
 
+#[test]
+fn underscore_parameter_in_a_pipe_needs_parentheses() {
+    reject("[1] | map(_=>@_)", Kind::Syntax, 11..13);
+    value("[1] | map((_)=>@_)", Value::List(vec![Value::Int(1)]));
+}
+
 #[test_case("(x,甲,甲)=>@x", 7..10; "repeated parameter")]
 fn duplicate_points_to_the_second_declaration(source: &str, span: Range<usize>) {
     reject(source, Kind::Duplicate, span);
