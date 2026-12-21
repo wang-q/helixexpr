@@ -127,8 +127,24 @@ fn explicit_if_is_an_ordinary_host_call() {
     }
 }
 
+#[test_case("3.q ()", "q", 1, 1; "registered name")]
+#[test_case("'%(@missing)'.fmt(7)", "fmt", 2, 13; "overridden builtin")]
+fn registering_a_function_does_not_enable_dot_calls(
+    source: &str,
+    name: &str,
+    arity: usize,
+    dot: usize,
+) {
+    assert_eq!(
+        parse_with_functions(source, &[(name, arity)]).unwrap_err(),
+        Error {
+            kind: Kind::Syntax,
+            span: dot..dot + 1,
+        }
+    );
+}
+
 #[test_case("fmt('%(@missing)',7)"; "ordinary")]
-#[test_case("'%(@missing)'.fmt(7)"; "method")]
 #[test_case("'%(@missing)' | fmt(7)"; "implicit pipe")]
 #[test_case("7 | fmt('%(@missing)',_)"; "explicit pipe")]
 fn overridden_fmt_receives_the_literal_without_capture(source: &str) {

@@ -43,7 +43,7 @@ fn main() {
                 Text("hello world".into()),
             ]),
         ),
-        ("method_call", "@3.trim()", Text("hello world".into())),
+        ("pipe_trim", "@3 | trim()", Text("hello world".into())),
         ("variable_bind", "@1+@5 as @total; @total*2", Int(284)),
         ("constant_folded", "2+3*4-5", Int(9)),
         ("constant_folded_mixed", "@1+100*2", Int(300)),

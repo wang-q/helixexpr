@@ -4,7 +4,7 @@
 
 ## 核心实现
 
-`ast::parse` 和 `parse` 共用[解析器](../../src/parser.rs)。前者保留源码中的方法、管道等写法，后者检查调用并生成 `Expression`。
+`ast::parse` 和 `parse` 共用[解析器](../../src/parser.rs)。前者保留源码中的调用、管道和绑定，后者检查调用并生成 `Expression`。
 命名调用先查宿主声明。宿主覆盖 `if` 或 `fmt` 时，按普通宿主函数求值。运算符、数组字面量、管道和函数值调用各有自己的表示。
 [绑定输入](../../src/program.rs)后得到可重复求值的 `Program`。深度检查和[闭包捕获](../../src/function.rs)共用 `Node::children` 遍历子项。[会话](../../src/session.rs)负责跨行初值、重绑和成功后的状态提交。
 

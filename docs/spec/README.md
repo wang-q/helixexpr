@@ -20,7 +20,7 @@ HelixExpr 按顺序执行[语句](syntax.md#多步计算和注释)，再求可�
 | [值、类型与转换](values.md) | [判断类型](values.md#类型判断)、[转换数字](values.md#输入和数值转换)、[文本表示](values.md#文本表示)、[按键取值](values.md#关联列表) |
 | [运算符、优先级与条件选择](operators.md) | [优先级表](operators.md#分组规则)、[算术](operators.md#算术)、[比较](operators.md#比较)、[真假](operators.md#真假)、[条件与短路](operators.md#条件选择与短路) |
 | [绑定与求值](evaluation.md) | [名字的来源](evaluation.md#名字空间)、[变量和作用域](evaluation.md#引入绑定)、[执行顺序](evaluation.md#一次求值)、[未选分支的错误](evaluation.md#为什么没选中的分支也会报错) |
-| [函数调用、管道与闭包](functions.md) | [三种调用写法](functions.md#调用约定)、[管道占位符](functions.md#管道)、[匿名函数](functions.md#lambda-参数)、[捕获](functions.md#闭包)、[递归](functions.md#用匿名函数递归) |
+| [函数调用、管道与闭包](functions.md) | [普通调用与管道](functions.md#调用约定)、[管道占位符](functions.md#管道)、[匿名函数](functions.md#lambda-参数)、[捕获](functions.md#闭包)、[递归](functions.md#用匿名函数递归) |
 | [表格输入与会话](rows.md) | [列名和列号](rows.md#表格输入)、[字段转换](rows.md#字段什么时候变成值)、[同名列与变量](rows.md#列名和会话变量重名时)、[跨行状态](rows.md#会话)、[保存闭包](rows.md#跨行保存闭包) |
 | [错误与资源限制](diagnostics.md) | [失败阶段](diagnostics.md#失败阶段)、[错误位置](diagnostics.md#位置)、[递归深度](diagnostics.md#深度)、[工作量与容量](diagnostics.md#工作量和容量) |
 | [函数库](../functions/README.md) | [数值与统计](../functions/numbers.md)、[文本与编码](../functions/text.md)、[正则](../functions/regex.md)、[日期](../functions/datetime.md)、[截取和拼接](../functions/sequences.md)、[数组操作](../functions/collections.md)、[回调](../functions/higher-order.md#实参和回调何时执行)、[模板](../functions/fmt.md#格式模板)、[环境与输出](../functions/environment.md) |

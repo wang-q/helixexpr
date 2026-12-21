@@ -78,7 +78,7 @@ fn resolve_column_references() {
         ("@a+1", Int(5)),
         ("-@a", Int(-4)),
         ("trim(@b)", Text("ab".into())),
-        ("@b.trim()", Text("ab".into())),
+        ("@b | trim(_)", Text("ab".into())),
         ("[@a,@1]", List(vec![Int(4), Int(4)])),
     ] {
         assert_eq!(evaluate(src, &row, &["a", "b"]), Ok(expected), "{src}");
@@ -161,8 +161,8 @@ fn fold_calls_and_pipelines() {
         ("1+2 | abs()", Int(3)),
         ("2 | pow(_,1+2)", Float(8.)),
         ("2 | max(1+3)", Int(4)),
-        ("(-3).abs()", Int(3)),
-        ("2.pow(1+2)", Float(8.)),
+        ("abs(-3)", Int(3)),
+        ("pow(2,1+2)", Float(8.)),
         ("map([1],x=>@x+(1+2))", List(vec![Int(4)])),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
@@ -178,12 +178,8 @@ fn fold_numeric_boundaries() {
 }
 
 #[test]
-fn fold_keeps_dynamic_receivers() {
-    let p = parse("@x.trim()")
-        .unwrap()
-        .bind(&["x"])
-        .unwrap()
-        .optimized();
+fn fold_keeps_dynamic_arguments() {
+    let p = parse("trim(@x)").unwrap().bind(&["x"]).unwrap().optimized();
     for text in [" a ", " b "] {
         assert_eq!(
             p.eval(&[Text(text.into())]),
@@ -237,12 +233,12 @@ fn pipe_in_nested_operations() {
 }
 
 #[test]
-fn pipe_in_calls_and_methods() {
+fn placeholder_in_nested_calls() {
     for (src, expected) in [
         ("'x' | fmt('%()',fmt('%()',_))", Text("x".into())),
-        ("'x' | fmt('%()',_.upper())", Text("X".into())),
+        ("'x' | fmt('%()',upper(_))", Text("X".into())),
         (
-            "'e' | first(['hello'.replace(_,'a')])",
+            "'e' | first([replace('hello',_,'a')])",
             Text("hallo".into()),
         ),
     ] {
@@ -561,10 +557,10 @@ fn list_expressions() {
 }
 
 #[test]
-fn method_calls() {
+fn calls_on_named_fields() {
     check_row(&[
-        ("@name.trim().upper()", Text("HELLO".into())),
-        ("@name.replace('h','H')", Text(" Hello ".into())),
+        ("upper(trim(@name))", Text("HELLO".into())),
+        ("replace(@name,'h','H')", Text(" Hello ".into())),
     ]);
 }
 

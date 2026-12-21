@@ -8,7 +8,7 @@ import {indexFunctions, indexManual, manualLink, resolveChapter, topicsFor} from
 
 const wasm = await WebAssembly.compile(await readFile(process.argv[2]));
 const colors = source => Array.from(highlights(source), token => [token.kind, token.text]);
-const commentedCall = '" a ".trim // ignore (\n // next\n()';
+const commentedCall = '" a " | trim // ignore (\n // next\n()';
 assert.deepEqual(colors(commentedCall), [
   ["text", '" a "'], ["word", "trim"], ["comment", "// ignore ("], ["comment", "// next"]
 ]);
@@ -106,6 +106,9 @@ assert.deepEqual(evaluate(wasm, "😀"), {error:"Syntax", start:0, end:2});
 assert.deepEqual(evaluate(wasm, "\uFEFF1"), {error:"Syntax", start:0, end:1});
 assert.equal(evaluate(wasm, "@missing").error, "UnknownName");
 assert.equal(evaluate(wasm, "null").type, "Null");
+assert.deepEqual(evaluate(wasm, "-1.abs()"), {error:"Syntax", start:2, end:3});
+assert.deepEqual(evaluate(wasm, "'🧭'.len()"), {error:"Syntax", start:4, end:5});
+assert.deepEqual(evaluate(wasm, "[abs(-1), -1 | abs()]"), {type:"List", value:"[1, 1]"});
 assert.deepEqual(evaluate(wasm, "null;"), {noResult:true});
 assert.deepEqual(evaluate(wasm, "print(42); // 🧭"), {
   noResult:true, events:[["stdout","42\n"]]
@@ -147,6 +150,8 @@ assert.equal(evaluate(wasm, "map([1,2], first([x=>@x*2]))").value, "[2, 4]");
 assert.equal(evaluate(wasm, "(a=>(x=>@a+@x)) as @make; @make(10)(5)").value, "15");
 assert.equal(evaluate(wasm, "[['f',x=>@x*2]] as @r; @r:f(3)").value, "6");
 const catalog = JSON.parse(await readFile(process.argv[3], "utf8"));
+assert.equal(catalog.find(e => e.id === "quick-9c365b414e").expected, '"ABC"');
+assert.equal(catalog.find(e => e.id === "quick-9682d813e3").expected, '[[1, "a"], [2, "b"], [3, "c"]]');
 for (const {name, source, section} of examples) {
   assert.ok(catalog.some(e => e.source === source && e.section === section),
     name + " should use the program from its handbook section");

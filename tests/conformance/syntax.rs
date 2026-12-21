@@ -49,7 +49,6 @@ fn syntax_tree_preserves_a_direct_lambda_binding() {
 
 #[test_case("**0"; "power")]
 #[test_case(" // next line\n **2"; "comment before power")]
-#[test_case(".str()"; "method")]
 #[test_case(" :key"; "field")]
 #[test_case("()"; "postfix call")]
 fn postfix_or_power_binds_before_minimum_integer(suffix: &str) {
@@ -70,7 +69,7 @@ fn postfix_or_power_binds_before_minimum_integer(suffix: &str) {
 #[test_case("-9223372036854775808+1", Int(i64::MIN + 1); "addition")]
 #[test_case("-9223372036854775808%(-1)", Int(0); "remainder")]
 #[test_case("-9223372036854775808 | str()", Text(i64::MIN.to_string()); "pipe")]
-#[test_case("(-9223372036854775808).str()", Text(i64::MIN.to_string()); "grouped receiver")]
+#[test_case("str(-9223372036854775808)", Text(i64::MIN.to_string()); "ordinary call")]
 #[test_case("-9223372036854775807**0", Int(-1); "ordinary negation")]
 #[test_case("2**-9223372036854775808", Float(0.); "minimum exponent")]
 fn valid_signed_operands(source: &str, expected: Value) {
@@ -89,7 +88,7 @@ fn valid_signed_operands(source: &str, expected: Value) {
 #[test_case(r"q(x\)", 5..5; "last parenthesis escaped")]
 #[test_case("[]:q(key)", 3..9; "fixed key")]
 #[test_case("(q(a))=>3", 1..5; "formal parameter")]
-#[test_case("1.q(x)(2)", 2..6; "method name")]
+#[test_case("1.q(x)(2)", 1..2; "dot before q text")]
 #[test_case("1 | q(x)(2)", 4..8; "pipe name")]
 fn q_text_never_falls_back_to_a_name(source: &str, span: Range<usize>) {
     let expected = Error {
@@ -106,7 +105,7 @@ fn q_text_never_falls_back_to_a_name(source: &str, span: Range<usize>) {
 
 #[test_case("q (1+(2))"; "space")]
 #[test_case("q// comment\n(1+2)"; "comment")]
-#[test_case("3.q ()"; "method")]
+#[test_case("3 | q (_)"; "explicit pipe")]
 #[test_case("3 | q ()"; "pipe")]
 fn spaced_q_can_still_be_called(source: &str) {
     ast::parse(source).unwrap();

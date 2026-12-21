@@ -4,8 +4,7 @@ use test_case::test_case;
 // JSONata test/parser-recovery.js and Perl t/comp/parser.t. Check the
 // unfinished source and a valid completion, without error recovery.
 #[test_case("@订单:", "价格"; "field")]
-#[test_case("@订单.", "len()"; "method")]
-#[test_case("@订单.len", "()"; "method arguments")]
+#[test_case("@订单 | len", "()"; "pipe argument list")]
 #[test_case("first([@订单", "])"; "nested list")]
 #[test_case("[1,", "2]"; "list element")]
 #[test_case("[['列',", "1]]"; "pair value")]
@@ -98,6 +97,23 @@ fn unexpected_token(source: &str, span: Range<usize>) {
     reject(source, Kind::Syntax, span);
 }
 
+#[test_case("-1.abs()", 2; "negative operand")]
+#[test_case("(-1).abs()", 4; "parenthesized operand")]
+#[test_case("-9223372036854775808.str()", 20; "minimum integer")]
+#[test_case("@订单.", 7; "incomplete after a column")]
+#[test_case("@订单.len", 7; "missing arguments")]
+#[test_case("@订单.len()", 7; "unicode column")]
+#[test_case("1 . abs()", 2; "spaces around dot")]
+#[test_case("1 // .abs()\r\n .abs()", 14; "dot after comment")]
+#[test_case("if(true,1,2.abs())", 11; "skipped branch")]
+#[test_case("1 | max(_.abs(),2)", 9; "placeholder")]
+#[test_case("[['x',1]]:x.abs()", 11; "field value")]
+#[test_case("1.2.3", 3; "second decimal point")]
+#[test_case("1.", 1; "trailing decimal point")]
+fn reject_standalone_dot(source: &str, dot: usize) {
+    reject(source, Kind::Syntax, dot..dot + 1);
+}
+
 #[test_case("(x,甲,甲)=>@x", 7..10; "repeated parameter")]
 fn duplicate_points_to_the_second_declaration(source: &str, span: Range<usize>) {
     reject(source, Kind::Duplicate, span);
@@ -105,7 +121,7 @@ fn duplicate_points_to_the_second_declaration(source: &str, span: Range<usize>) 
 
 // A complete call can be inspected before the host registers its functions.
 #[test_case("未注册(1)", Kind::UnknownName, 0..9; "host function")]
-#[test_case("@甲.abs(2)", Kind::Arity, 5..8; "method receiver")]
+#[test_case("@甲 | abs(2)", Kind::Arity, 7..10; "unicode pipe input")]
 #[test_case("1 | pow(2,3)", Kind::Arity, 4..7; "implicit pipe argument")]
 #[test_case("map([], (x,y)=>@x)", Kind::Arity, 0..3; "callback on empty list")]
 fn well_formed_call(source: &str, kind: Kind, span: Range<usize>) {

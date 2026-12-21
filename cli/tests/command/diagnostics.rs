@@ -1,6 +1,27 @@
 use super::{piped, run};
 use test_case::test_case;
 
+#[test_case("-1.abs()", "2..3"; "negative literal")]
+#[test_case("abs(-1); -1.abs(); -1 | abs();", "11..12"; "between statements")]
+#[test_case("print(1); -1.abs();", "12..13"; "no effects before syntax error")]
+#[test_case("@价格.abs()", "7..8"; "unicode column")]
+fn dot_calls_fail_before_execution(source: &str, range: &str) {
+    for args in [
+        &["-E", source][..],
+        &["-cE", source],
+        &["--inspect", "-E", source],
+    ] {
+        let out = run(args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+        assert_eq!(
+            out.stderr,
+            format!("hxe: Syntax at bytes {range}\n").as_bytes(),
+            "{args:?}"
+        );
+    }
+}
+
 #[test_case(r#"fmt("%(",1)"#, "Syntax at bytes 0..3 (Missing ')' to close the fmt placeholder at template byte 0)"; "unclosed placeholder")]
 #[test_case(r#"fmt("中%z",1)"#, "Syntax at bytes 0..3 (Expected '(', '[', '{', or '%' after '%' at template byte 3)"; "invalid delimiter after Unicode text")]
 #[test_case(r#"fmt("\n中%[",1)"#, "Syntax at bytes 0..3 (Missing ']' to close the fmt placeholder at template byte 4)"; "offset in evaluated template")]

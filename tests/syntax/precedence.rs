@@ -102,7 +102,8 @@ fn sign_and_power(exponent: i64, magnitude: i64) {
 }
 
 #[test_case("-9223372036854775807**0", "-(9223372036854775807**0)", Value::Int(-1); "largest positive base")]
-#[test_case("-3.abs()", "-(3.abs())", Value::Int(-3); "method before sign")]
+#[test_case("-abs(3)", "-(abs(3))", Value::Int(-3); "call before sign")]
+#[test_case("abs(-3)", "abs((-3))", Value::Int(3); "sign inside argument")]
 #[test_case("-[['n',3]]:n**2", "-(([['n',3]]:n)**2)", Value::Int(-9); "field before power")]
 #[test_case("-(x=>@x)(3)**2", "-(((x=>@x)(3))**2)", Value::Int(-9); "call before power")]
 #[test_case("-3**2**2", "-(3**(2**2))", Value::Int(-81); "power chain")]

@@ -22,7 +22,7 @@
 
 | 用例组与现行规则 | 决定编号 | 相关测试 | 核对重点 |
 | --- | --- | --- | --- |
-| [01 词法](../spec/syntax.md#源码与分词) | 27 | [分词](../../tests/syntax/tokens.rs)、[诊断](../../tests/syntax/diagnostics.rs) | 转义、关键字边界、列号后缀、同名宿主函数 |
+| [01 词法](../spec/syntax.md#源码与分词) | 27 | [分词](../../tests/syntax/tokens.rs)、[诊断](../../tests/syntax/diagnostics.rs) | 小数点与非法点号、转义、关键字边界、列号后缀、同名宿主函数 |
 | [02 文法](../spec/syntax.md#程序) | 26 | [运算符组合](../../tests/syntax/precedence.rs)、[显式分组](../../tests/syntax/grouping.rs) | 前缀和后缀、负号与乘方、分号和管道分组 |
 | [03 值与类型](../spec/values.md#值的集合) | 5、8、9.3、17、22 | [数值](../../tests/language/numeric.rs)、[函数值](../../tests/functions/function_values.rs)、[Unicode](../../tests/perl/unicode.rs) | 空值和显示、真假、标量计数、精确整数 |
 | [04 名称与绑定](../spec/evaluation.md#名字空间) | 12、28、29 | [名字](../../tests/language/bindings.rs)、[闭包](../../tests/perl/closures.rs) | 形参、外部值、模板和跨行引用 |

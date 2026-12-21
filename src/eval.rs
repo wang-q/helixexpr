@@ -432,7 +432,7 @@ mod folding {
     #[test_case("regex_replace('a','a','b')", true; "literal replacement")]
     #[test_case("regex_replace('a','a','$0')", false; "capture expansion bound")]
     #[test_case("fmt(concat('%','()'),1)", true; "constant computed template")]
-    #[test_case("'%(:03)'.fmt(1)", true; "format method")]
+    #[test_case("'%(:03)' | fmt(1)", true; "piped literal template")]
     #[test_case("fmt('%%(@x)')", true; "escaped capture marker")]
     fn replayable_text_calls(call: &str, fold: bool) {
         let source = format!("len({call})");

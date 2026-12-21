@@ -15,7 +15,11 @@
 
 迁入的命令行用例保留在 [cli/tests/tva_cli](../../cli/tests/tva_cli) 的七份 `cli_expr*.rs` 中，用 `cargo test --locked -p hxe --test tva_cli` 复跑。当前 hxe 的[进程行为](../../cli/tests/command/main.rs)和[手册命令](../../cli/tests/handbook.rs)各有独立入口。
 
-[通用表](../../tests/fixtures/tva_cases.rs)有 896 条，[按行表](../../tests/fixtures/tva_rows.rs)有 487 条。编号从零开始，重复表达式按来源保留。用 `cargo test --locked --test tva_cases case_0000_` 单独运行第一条。短名只用于筛选，[生成器](../../tests/support/entries.rs)同时核对完整源码，按行表还核对表头和带类型的输入值。改动用例后[刷新测试入口](../../AGENTS.md#测试与迁移)。
+[通用表](../../tests/fixtures/tva_cases.rs)有 896 条，[按行表](../../tests/fixtures/tva_rows.rs)有 505 条。编号从零开始，重复表达式按来源保留。用 `cargo test --locked --test tva_cases case_0000_` 单独运行第一条。短名只用于筛选，[生成器](../../tests/support/entries.rs)同时核对完整源码，按行表还核对表头和带类型的输入值。改动用例后[刷新测试入口](../../AGENTS.md#测试与迁移)。
+
+[取消点号调用](tva.md#取消点号调用)后，按行表保留原 487 条的编号和输入。原来用点号调用的 18 条现在检查 `Syntax` 和点号位置。
+编号 0487 至 0504 用相同的行和表头核对改写结果，其中 16 条返回原值，另两条仍因 `to_string` 未注册而报 `UnknownName`。
+原先在多处重复的解析用例合并到[后缀测试](../../tests/syntax/postfix.rs)，同时核对原输入的报错和改写后的语法树。原有的格式化用例改查[普通调用与管道的表头](../../tests/syntax/ast.rs)，对应关系保留在迁移对应表。
 
 ### 重跑命令行对照
 
@@ -26,7 +30,7 @@ cargo build --locked -p hxe
 python3 tools/compare_tva.py --tva ../tva/target/debug/tva
 ```
 
-[对照脚本](../../tools/compare_tva.py)检查退出码、标准输出、结果文件和诊断。已知差异包括[末尾分号](tva.md#程序末尾的分号)、嵌套数组的显示方式、缺列时 `print` 是否执行，以及[浮点数、空结果字段和替换目标的修正](tva.md#命令行输出修正)。新差异按[兼容性决定](tva.md)和[进程测试](../../cli/tests/command/main.rs)复核。
+[对照脚本](../../tools/compare_tva.py)检查退出码、标准输出、结果文件和诊断。已知差异包括[点号调用](tva.md#取消点号调用)、[末尾分号](tva.md#程序末尾的分号)、嵌套数组的显示方式、缺列时 `print` 是否执行，以及[浮点数、空结果字段和替换目标的修正](tva.md#命令行输出修正)。新差异按[兼容性决定](tva.md)和[进程测试](../../cli/tests/command/main.rs)复核。
 
 缺失值规则复核完成后，使用原版基线执行了 1,334 项命令行对照，172 处差异符合预期。工作区 5,291 项测试通过，原生和 WASI 的 1,383 项逐条回归结果一致。对照覆盖缺失子串、缺失数组及无效的其他参数，以及表格处理中出错前已写出的记录。[现行规则](tva.md#文本截取和查找中的缺失值)和[当前复测命令](README.md#复核命令)分开维护。
 
@@ -110,8 +114,8 @@ JSONata 的相应用例没有结果，HelixExpr 报 `Type`。
 | 测试 | 新增 | 参考用例 | 在 HelixExpr 中检查什么 |
 | --- | ---: | --- | --- |
 | [优先级与结合方向](../../tests/syntax/precedence.rs) | 417 | Perl `t/op/cmpchain.t`、`t/op/pow.t`，JSONata `numeric-operators`、`parentheses` | 20 种二元运算符两两组合，另查一元运算、乘方与后缀调用 |
-| [分词](../../tests/syntax/tokens.rs) | 38 | Perl `t/base/lex.t`、`t/base/num.t`、`t/comp/multiline.t`，JSONata `literals`、`comments`、`boolean-expresssions`、`token-conversion` | 区分小数点与方法调用、引号内外的注释、转义与原文、保留字与带引号的名字 |
-| [分组与作用域](../../tests/syntax/grouping.rs) | 15 | Perl `t/op/closure.t`，JSONata `blocks`、`variables`、`function-applications`、`lambdas` | 核对括号改变的绑定范围、返回函数的调用顺序、字段与方法的结合，以及管道占位符的归属 |
+| [分词](../../tests/syntax/tokens.rs) | 38 | Perl `t/base/lex.t`、`t/base/num.t`、`t/comp/multiline.t`，JSONata `literals`、`comments`、`boolean-expresssions`、`token-conversion` | 区分数字中的小数点与单独出现的点号、引号内外的注释、转义与原文、保留字与带引号的名字 |
+| [分组与作用域](../../tests/syntax/grouping.rs) | 15 | Perl `t/op/closure.t`，JSONata `blocks`、`variables`、`function-applications`、`lambdas` | 核对括号改变的绑定范围、返回函数的调用顺序、字段与调用的结合，以及管道占位符的归属 |
 | [错误定位](../../tests/syntax/diagnostics.rs) | 58 | Perl `t/comp/parser.t`，JSONata `errors`、`test/parser-recovery.js`、`test/implementation-tests.js` | 截断后再补全、错用定界符、重复声明、检查调用，以及模板中第二次插值的 UTF-8 字节范围 |
 
 400 组二元运算符都检查显式左、右分组。去掉括号后，12 个比较符之间的 144 组组合须在第二个比较符处报 `Syntax`，

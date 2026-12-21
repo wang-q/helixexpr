@@ -58,7 +58,7 @@ fn quoted_at_sign_is_text() {
 #[test_case("lookup([['x',[1,2,3]]],'x')",List(vec![Int(1),Int(2),Int(3)]); "values need not be pairs")]
 #[test_case("item([[1,2],[3,4]],1)",List(vec![Int(3),Int(4)]); "ordinary matrix")]
 #[test_case("lookup([[upper('x'),3]],'X')",Int(3); "computed key in pair")]
-#[test_case("[['x',1]] as @r; lookup(@r,'x' as @k) + @r.lookup(@k)",Int(2); "visible key binding")]
+#[test_case("[['x',1]] as @r; lookup(@r,'x' as @k) + lookup(@r,@k)",Int(2); "visible key binding")]
 #[test_case("[['x',1]] as @r; lookup(@r,last([[['x',2]] as @r,'x'])) + @r:x",Int(3); "new binding cannot overwrite earlier argument")]
 #[test_case("fmt('%{1}',q({x:1}))",Text("{x:1}".into()); "braces in text and format template")]
 fn association_values(source: &str, expected: Value) {
@@ -70,12 +70,10 @@ fn pair(key: &str, value: Value) -> Value {
 }
 
 #[test_case("lookup(ROW,'x')",Null; "lookup")]
-#[test_case("ROW.lookup('x')",Null; "method")]
 #[test_case("ROW | lookup('x')",Null; "implicit pipe")]
 #[test_case("'x' | lookup(ROW,_)",Null; "explicit pipe")]
 #[test_case("ROW:x",Null; "field")]
 #[test_case("assoc(ROW,'x')",pair("x",Null); "pair")]
-#[test_case("ROW.assoc('x')",pair("x",Null); "pair method")]
 #[test_case("ROW | assoc('x')",pair("x",Null); "pair implicit pipe")]
 #[test_case("'x' | assoc(ROW,_)",pair("x",Null); "pair explicit pipe")]
 #[test_case("assoc(ROW,'missing')",Null; "missing pair")]
@@ -119,7 +117,7 @@ fn malformed_associations_fail_at_the_access(row: &str) {
         ("ROW:x", "x"),
         ("ROW:'单价'", "'单价'"),
         ("lookup(ROW,'x')", "lookup"),
-        ("ROW.assoc('x')", "assoc"),
+        ("assoc(ROW,'x')", "assoc"),
         ("ROW | lookup('x')", "lookup"),
     ] {
         for source in [
@@ -142,7 +140,7 @@ fn malformed_associations_fail_at_the_access(row: &str) {
 #[test_case("lookup([],null)",Type,0..6)]
 #[test_case("assoc([],false)",Type,0..5)]
 #[test_case("assoc([['1',1]],1)",Type,0..5)]
-#[test_case("[['x',1]] as @r; @r.lookup([])",Type,20..26)]
+#[test_case("[['x',1]] as @r; @r | lookup([])",Type,22..28)]
 #[test_case("null:x",Type,5..6)]
 #[test_case("[['x',null]]:x:y",Type,15..16)]
 #[test_case("[]:missing:值",Type,11..14)]
@@ -151,7 +149,7 @@ fn malformed_associations_fail_at_the_access(row: &str) {
 #[test_case("[1] as @r; assoc(@r,int('bad'))",Type,20..23)]
 #[test_case("lookup([])",Arity,0..6)]
 #[test_case("assoc([],'x',1)",Arity,0..5)]
-#[test_case("if(false,[].lookup(),2)",Arity,12..18)]
+#[test_case("if(false,[] | lookup(),2)",Arity,14..20)]
 #[test_case("[] | assoc()",Arity,5..10)]
 #[test_case("@r:x",UnknownName,0..2)]
 fn errors(source: &str, kind: helixexpr::Kind, span: std::ops::Range<usize>) {
@@ -200,7 +198,7 @@ fn capture_row_inputs() {
 
 #[test]
 fn host_can_override_calls_but_not_the_colon() {
-    let source = "[['x',1]] as @r; [lookup(@r),@r.assoc(),@r:x]";
+    let source = "[['x',1]] as @r; [lookup(@r),@r | assoc(),@r:x]";
     let p = helixexpr::parse_with_functions(source, &[("lookup", 1), ("assoc", 1)])
         .unwrap()
         .bind(&[])

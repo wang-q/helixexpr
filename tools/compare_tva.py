@@ -245,6 +245,21 @@ def redirected(root):
 
 
 def boundaries():
+    # TVA displayed both signed forms with the same header, despite their
+    # different values. Check the old grouping and the two supported rewrites.
+    data = b"x\n abc \n"
+    for expr, output in [
+        ("-1.abs()", b"-1.abs()\n-1\n"),
+        ("(-1).abs()", b"-1.abs()\n1\n"),
+        ("@x.trim().upper()", b"@x.trim().upper()\nABC\n"),
+    ]:
+        yield Case(
+            ["-H", f"-E={expr}", "stdin"], data,
+            expected=((0, output, None, b""), (1, b"", None, "syntax")),
+        )
+    for expr in ["-abs(1)", "abs(-1)", "-1 | abs()", "upper(trim(@x))",
+                 "@x | trim() | upper()", "0.25 | abs()"]:
+        yield Case(["-H", f"-E={expr}", "stdin"], data)
     yield Case(["-E", "1 as @x; @x+1"])
     for expr, stdout in [("1 as @x; @x+1;", b""), ("null;", b""), ("print(42);", b"42\n")]:
         yield Case(

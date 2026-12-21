@@ -21,7 +21,7 @@ fn standard_calls_are_lazy_and_ordered() {
         ("if(false,eprint(1),version())", Text("test".into()), vec![]),
         ("print(3) | pow(_,_)", Float(27.), vec![(Stdout, "3\n")]),
         (
-            "print(1).max(print(2),print(3))",
+            "print(1) | max(print(2),print(3))",
             Int(3),
             vec![(Stdout, "1\n"), (Stdout, "2\n"), (Stdout, "3\n")],
         ),

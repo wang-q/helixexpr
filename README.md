@@ -9,6 +9,10 @@ supplies the program's result. A row can travel as an ordered array of
 key-value pairs, such as `[["id","001"],["x",2]]`.
 Read a value with `@row:x` or `lookup(@row,"x")`.
 
+Call a function directly with `abs(-1)` or pass a value through a pipe
+with `-1 | abs()`. Both return `1`. For multiple steps, try
+`@name | trim() | upper()`.
+
 Embed the engine in Rust to evaluate a rule against many inputs, or use the
 `hxe` command to filter TSV rows, add columns and keep running totals.
 

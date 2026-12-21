@@ -217,14 +217,14 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("-3.14", Ok(Float(-3.14))),
             ("!true", Err((Syntax, 0..1))),
             ("", Err((Syntax, 0..0))),
-            ("\"hello\".upper()", Ok(Text("HELLO".into()))),
-            ("\"hello\".replace(\"l\", \"x\")", Ok(Text("hexxo".into()))),
-            ("\"hello\".upper().len()", Ok(Int(5))),
+            ("\"hello\".upper()", Err((Syntax, 7..8))),
+            ("\"hello\".replace(\"l\", \"x\")", Err((Syntax, 7..8))),
+            ("\"hello\".upper().len()", Err((Syntax, 7..8))),
             ("abs(min(1, 2))", Ok(Int(1))),
             ("abs(1 + 2)", Ok(Int(3))),
-            ("\"hello\".upper().trim().len()", Ok(Int(5))),
-            ("[1, 2, 3].len()", Ok(Int(3))),
-            ("(1 + 2).to_string()", Err((UnknownName, 8..17))),
+            ("\"hello\".upper().trim().len()", Err((Syntax, 7..8))),
+            ("[1, 2, 3].len()", Err((Syntax, 9..10))),
+            ("(1 + 2).to_string()", Err((Syntax, 7..8))),
             ("@-1", Err((Syntax, 1..2))),
             ("--5", Err((Syntax, 0..2))), // tva: Ok(Int(5))
             ("not not true", Ok(Bool(true))),
@@ -422,11 +422,8 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("1 | first([_ | first([_+2])])", Ok(Int(3))),
             ("3 | first([-_])", Ok(Int(-3))),
             ("2 | first([_ * _])", Ok(Int(4))),
-            ("'abc' | first([_.upper()])", Ok(Text("ABC".into()))),
-            (
-                "'abc' | first([_.replace('b',_)])",
-                Ok(Text("aabcc".into())),
-            ),
+            ("'abc' | first([_.upper()])", Err((Syntax, 16..17))),
+            ("'abc' | first([_.replace('b',_)])", Err((Syntax, 16..17))),
             ("2 | first([[_+1,_+2]])", Ok(List(vec![Int(3), Int(4)]))),
             ("'abc' | first([concat(_,_)])", Ok(Text("abcabc".into()))),
             ("'abc' | first([_ eq 'abc'])", Ok(Bool(true))),
@@ -456,8 +453,8 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("3.0/1.5", Ok(Float(2.0))),
             ("[1+2,3*4]", Ok(List(vec![Int(3), Int(12)]))),
             ("abs(1-3)", Ok(Int(2))),
-            ("(1+2).abs()", Ok(Int(3))),
-            ("(1+2).pow(2+1)", Ok(Float(27.0))),
+            ("(1+2).abs()", Err((Syntax, 5..6))),
+            ("(1+2).pow(2+1)", Err((Syntax, 5..6))),
             ("1+2 | abs()", Ok(Int(3))),
             ("1+2 | pow(_,2+1)", Ok(Float(27.0))),
             ("1+2 | pow(2+1)", Ok(Float(27.0))),
@@ -669,19 +666,19 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
         &[
             ("trim(@name)", Ok(Text("Alice".into()))),
             ("substr(@name, 0, 5)", Ok(Text("  Ali".into()))),
-            ("@name.upper()", Ok(Text("  ALICE  ".into()))),
-            ("\"hello\".concat(@name)", Ok(Text("hello  Alice  ".into()))),
+            ("@name.upper()", Err((Syntax, 5..6))),
+            ("\"hello\".concat(@name)", Err((Syntax, 7..8))),
             ("substr(@name, 1 + 2, 3 * 4)", Ok(Text("lice  ".into()))),
-            ("@name.trim().upper()", Ok(Text("ALICE".into()))),
-            ("@name.trim()", Ok(Text("Alice".into()))),
-            ("@name.substr(0, 5)", Ok(Text("  Ali".into()))),
+            ("@name.trim().upper()", Err((Syntax, 5..6))),
+            ("@name.trim()", Err((Syntax, 5..6))),
+            ("@name.substr(0, 5)", Err((Syntax, 5..6))),
             ("@name", Ok(Text("  Alice  ".into()))),
         ],
     );
     group(
         &["x"],
         &[Text("3".into()), Int(3)],
-        &[("abs(@x).to_string()", Err((UnknownName, 8..17)))],
+        &[("abs(@x).to_string()", Err((Syntax, 7..8)))],
     );
     group(
         &["total"],
@@ -786,8 +783,8 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("[@price,@qty]", Ok(List(vec![Int(10), Int(3)]))),
             ("@price+@qty", Ok(Int(13))),
             ("abs(@price)", Ok(Int(10))),
-            ("@price.abs()", Ok(Int(10))),
-            ("@price.abs() + @qty", Ok(Int(13))),
+            ("@price.abs()", Err((Syntax, 6..7))),
+            ("@price.abs() + @qty", Err((Syntax, 6..7))),
             ("@price | abs()", Ok(Int(10))),
             ("@price | max(_, @qty)", Ok(Int(10))),
             ("@price | first([_+@qty*2])", Ok(Int(16))),
@@ -812,6 +809,53 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("@price + 1", Ok(Int(11))),
             ("@price | abs()", Ok(Int(10))),
             ("@price as @v; @v + 1", Ok(Int(11))),
+        ],
+    );
+
+    // Keep each original dot call at its TVA index with a Syntax expectation.
+    // The same inputs below check the corresponding calls and pipes, including
+    // both references to the unregistered function to_string.
+    group(
+        &[],
+        &[Text("".into())],
+        &[
+            ("upper(\"hello\")", Ok(Text("HELLO".into()))),
+            ("replace(\"hello\", \"l\", \"x\")", Ok(Text("hexxo".into()))),
+            ("\"hello\" | upper() | len()", Ok(Int(5))),
+            ("\"hello\" | upper() | trim() | len()", Ok(Int(5))),
+            ("[1, 2, 3] | len()", Ok(Int(3))),
+            ("to_string(1 + 2)", Err((UnknownName, 0..9))),
+            ("'abc' | first([upper(_)])", Ok(Text("ABC".into()))),
+            (
+                "'abc' | first([replace(_,'b',_)])",
+                Ok(Text("aabcc".into())),
+            ),
+            ("abs(1+2)", Ok(Int(3))),
+            ("pow(1+2,2+1)", Ok(Float(27.0))),
+        ],
+    );
+    group(
+        &["name"],
+        &[Text("  Alice  ".into()), Text("  Alice  ".into())],
+        &[
+            ("upper(@name)", Ok(Text("  ALICE  ".into()))),
+            ("concat(\"hello\",@name)", Ok(Text("hello  Alice  ".into()))),
+            ("@name | trim() | upper()", Ok(Text("ALICE".into()))),
+            ("@name | trim()", Ok(Text("Alice".into()))),
+            ("@name | substr(0, 5)", Ok(Text("  Ali".into()))),
+        ],
+    );
+    group(
+        &["x"],
+        &[Text("3".into()), Int(3)],
+        &[("to_string(abs(@x))", Err((UnknownName, 0..9)))],
+    );
+    group(
+        &["price", "qty"],
+        &[Text("10\t3".into()), Int(10), Int(3)],
+        &[
+            ("@price | abs(_)", Ok(Int(10))),
+            ("abs(@price) + @qty", Ok(Int(13))),
         ],
     );
 }

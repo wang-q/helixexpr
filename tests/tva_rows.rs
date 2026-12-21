@@ -58,6 +58,6 @@ fn entry_list_matches_fixtures() {
             .map(|case| (&case.source, (&case.headers, &case.inputs, &case.source))),
         include_str!("fixtures/tva_rows_entries.rs"),
     );
-    assert_eq!(CASES.len(), 487);
+    assert_eq!(CASES.len(), 505);
 }
 include!("fixtures/tva_rows_entries.rs");

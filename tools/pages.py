@@ -151,6 +151,11 @@ functions = {
     name: urljoin(function_index, href)
     for name, href in re.findall(r"^\| \[`(\w+)\([^`]+`\]\(([^)]+)\)", reference[function_index]["text"], re.M)
 }
+# Preserve published links when replacing dot calls in the quick reference.
+published_ids = {
+    "quick-0b5ef53dee": "quick-9c365b414e",  # upper on a pipe placeholder
+    "quick-2f498b18e9": "quick-9682d813e3",  # sort_by with the first field
+}
 for topic, body in sections(quick_index, 2):
     section = None
     for line in body.splitlines():
@@ -168,7 +173,8 @@ for topic, body in sections(quick_index, 2):
         source = source.replace(r"\|", "|")
         name = source.partition("(")[0]
         explanation = section if "|" in source or name == "fmt" else functions.get(name, section)
-        examples.append(dict(topic=topic, id="quick-" + hashlib.sha256(source.encode()).hexdigest()[:10],
+        slug = "quick-" + hashlib.sha256(source.encode()).hexdigest()[:10]
+        examples.append(dict(topic=topic, id=published_ids.get(slug, slug),
                              name=kind, source=source, expected=value, section=explanation))
 by_id = {example["id"]: example for example in examples}
 for path, body in sources.items():

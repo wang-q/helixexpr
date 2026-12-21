@@ -74,7 +74,7 @@
 
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
-| [用三种方式调用同一个函数](../spec/functions.md#调用约定) | [Three call styles](https://wang-q.github.io/helixexpr/#calls) |
+| [普通调用和管道传参](../spec/functions.md#调用约定) | [Function calls and pipes](https://wang-q.github.io/helixexpr/#calls) |
 | [保留管道的中间结果](../spec/evaluation.md#绑定与分号) | [Bind in a pipeline](https://wang-q.github.io/helixexpr/#bind) |
 | [筛选、翻倍，再用逗号拼接](../spec/functions.md#表达式组合) | [Filter and map](https://wang-q.github.io/helixexpr/#pipeline) |
 

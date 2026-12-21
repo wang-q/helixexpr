@@ -165,7 +165,7 @@ fn invalid_format_arguments(source: &str, stage: Stage, kind: Kind) {
 }
 
 #[test_case("item(@xs,@i)", 7..11; "item call")]
-#[test_case("@xs.nth(@i)", 11..14; "nth method")]
+#[test_case("nth(@xs,@i)", 7..10; "nth call")]
 #[test_case("@xs | nth(@i)", 13..16; "piped nth")]
 fn array_access_rejects_fractional_bound_indices(
     expr: &str,
@@ -208,7 +208,7 @@ fn array_positions_and_sizes_reject_fractions(expr: &str, token: &str) {
 #[test_case("nth(@xs,null)", Type, "nth"; "nth null index")]
 #[test_case("nth(@xs,0.5)", Domain, "nth"; "nth fractional index")]
 #[test_case("@xs | nth('2')", Type, "nth"; "piped nth text index")]
-#[test_case("@xs.nth(NaN)", Domain, "nth"; "nth method nan index")]
+#[test_case("nth(@xs,NaN)", Domain, "nth"; "nth nan index")]
 #[test_case("nth(@xs,9223372036854775808.0)", Overflow, "nth"; "nth index overflow")]
 #[test_case("replace_nth(@xs,'2',42)", Type, "replace_nth"; "replace nth text index")]
 #[test_case("replace_nth(@xs,1.1,42)", Domain, "replace_nth"; "replace nth fractional index")]
@@ -388,7 +388,7 @@ fn invalid_sequence_boundaries(source: &str, kind: Kind) {
 #[test_case("item([\"001\"],0)", Text("001".into()); "item keeps leading zeros")]
 #[test_case("first([])", Null; "first empty list")]
 #[test_case("last([1,2])", Int(2); "last element")]
-#[test_case("[3,2,1].sort().first()", Int(1); "first after sort method")]
+#[test_case("[3,2,1] | sort() | first()", Int(1); "first after piped sort")]
 #[test_case(
     "sort([2,1.0,1])",
     List(vec![Float(1.), Int(1), Int(2)]);

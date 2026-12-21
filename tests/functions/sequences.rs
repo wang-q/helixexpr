@@ -110,7 +110,7 @@ fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
 )]
 #[test_case("take([1],-1)", List(vec![]); "take negative count")]
 #[test_case("take('甲乙丙',-1)", Text("甲乙".into()); "negative cut counts characters")]
-#[test_case("[1,2,3].take(-1)", List(vec![Int(1), Int(2)]); "negative cut counts list items")]
+#[test_case("take([1,2,3],-1)", List(vec![Int(1), Int(2)]); "negative cut counts list items")]
 #[test_case("drop([1],9223372036854775807)", List(vec![]); "drop maximum count")]
 #[test_case("take('中😀a',2)", Text("中😀".into()); "take unicode scalars")]
 #[test_case("drop('中😀a',2)", Text("a".into()); "drop unicode scalars")]
@@ -163,7 +163,6 @@ fn sequence_transforms(source: &str, expected: Value) {
 }
 
 #[test_case("replace('甲乙甲','甲','丙')"; "ordinary")]
-#[test_case("'甲乙甲'.replace('甲','丙')"; "method")]
 #[test_case("'甲乙甲' | replace('甲','丙')"; "implicit pipe")]
 #[test_case("'甲乙甲' | replace(_,'甲','丙')"; "explicit pipe")]
 fn replace_keeps_argument_order(source: &str) {
@@ -189,7 +188,6 @@ fn replace_counts_utf8_bytes_around_empty_matches(
 }
 
 #[test_case("take('甲乙丙',1.5)", 0..4; "ordinary")]
-#[test_case("'甲乙丙'.take(1.5)", 12..16; "method")]
 #[test_case("'甲乙丙' | take(1.5)", 14..18; "implicit pipe")]
 #[test_case("'甲乙丙' | take(_,1.5)", 14..18; "explicit pipe")]
 fn fractional_cut_points_report_the_call_name(
@@ -222,7 +220,7 @@ fn value_concat_agrees_with_the_builtin(
 #[test_case("take(null,-1)"; "take at a negative position")]
 #[test_case("drop(null,2)"; "drop at a positive position")]
 #[test_case("drop(null,-1)"; "drop at a negative position")]
-#[test_case("null.take(0)"; "take method at zero")]
+#[test_case("take(null,0)"; "take at zero")]
 #[test_case("null | drop(-1)"; "drop in a pipe")]
 fn missing_sequence_remains_null(source: &str) {
     check(source, Null);
@@ -232,7 +230,7 @@ fn missing_sequence_remains_null(source: &str) {
 #[test_case("'中'; take(null,'2')", Type, 7..11; "invalid cut point after multibyte source")]
 #[test_case("'中'; take(null,1.5)", Domain, 7..11; "fractional cut point after multibyte source")]
 #[test_case("drop(null,NaN)", Domain, 0..4; "nonfinite cut point")]
-#[test_case("'中'; null.take(0.5)", Domain, 12..16; "fractional cut point in method")]
+#[test_case("'中'; null | take(0.5)", Domain, 14..18; "fractional cut point after unicode text")]
 #[test_case("null | drop(-1.9)", Domain, 7..11; "fractional cut point in pipe")]
 #[test_case("drop(null,1e30)", Overflow, 0..4; "out of range cut point")]
 #[test_case("contains(null,[])", Type, 0..8; "array is not a text pattern")]
@@ -250,7 +248,7 @@ fn missing_sequence_preserves_other_argument_errors(
 #[test_case("contains(null,'')", 0..8; "empty pattern against missing text")]
 #[test_case("contains('null',null)", 0..8; "missing pattern")]
 #[test_case("contains(null,null)", 0..8; "both text arguments are missing")]
-#[test_case("null.contains('ul')", 5..13; "method on missing text")]
+#[test_case("'ul' | contains(null,_)", 7..15; "piped pattern on missing text")]
 #[test_case("null | contains('ul')", 7..15; "missing text in an implicit pipe")]
 #[test_case("'null' | contains(_,null)", 9..17; "missing pattern in an explicit pipe")]
 #[test_case("'中'; contains(null,'ul')", 7..15; "missing text after multibyte source")]
@@ -303,7 +301,7 @@ fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
 #[test_case("substr('abc',-9223372036854775808,1)", Text("".into()); "substr minimum start")]
 #[test_case("substr('abc',9223372036854775807,1)", Text("".into()); "substr maximum start")]
 #[test_case("substr('a中😀b',-3.0,-1.0)", Text("中😀".into()); "substr negative integer valued floats")]
-#[test_case("'abcdef'.substr(-3)", Text("def".into()); "substr method")]
+#[test_case("substr('abcdef',-3)", Text("def".into()); "substr with omitted length")]
 #[test_case("'abcdef' | substr(_,1,-2)", Text("bcd".into()); "substr piped placeholder")]
 #[test_case("substr('a中😀b',1,2)", Text("中😀".into()); "substr unicode scalars")]
 #[test_case("substr('abc',1,9223372036854775807)", Text("bc".into()); "substr maximum length")]

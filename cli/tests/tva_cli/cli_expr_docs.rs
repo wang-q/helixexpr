@@ -129,18 +129,14 @@ fn test_operator_precedence(expr: &str, expected: &str) {
     );
 }
 
-// Method calls
-#[test_case("\"hello\".upper()", "HELLO" ; "method_call")]
-#[test_case("\"  hello  \".trim().upper()", "HELLO" ; "method_chaining")]
-fn test_syntax_method(expr: &str, expected: &str) {
-    let (stdout, _) = run(&["-E", expr]);
-    assert!(
-        stdout.contains(expected),
-        "Expected '{}' for {}, got: {}",
-        expected,
-        expr,
-        stdout
-    );
+// Preserve the TVA inputs alongside the calls that replace them.
+#[test_case(r#""hello".upper()"#, "7..8", r#"upper("hello")"#; "method_call")]
+#[test_case(r#""  hello  ".trim().upper()"#, "11..12", r#""  hello  " | trim() | upper()"#; "method_chaining")]
+fn test_syntax_method(old: &str, span: &str, source: &str) {
+    let (stdout, stderr) = crate::common::fail(&["-E", old]);
+    assert!(stdout.is_empty());
+    assert_eq!(stderr, format!("hxe: Syntax at bytes {span}\n"));
+    assert_eq!(run(&["-E", source]), ("HELLO\n".into(), String::new()));
 }
 
 // Pipe syntax
@@ -241,7 +237,7 @@ fn test_variable_binding() {
 }
 
 #[test_case("[1, 2, 3] as @list; @list | len()", "3" ; "binding_reuse")]
-#[test_case("(\"hello\" as @s).upper()", "HELLO" ; "binding_chain")]
+#[test_case("\"hello\" as @s | upper()", "HELLO" ; "binding_chain")]
 fn test_variable_binding_simple(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -360,7 +356,7 @@ fn test_complex_nested_lambda() {
 fn test_complex_type_checking() {
     let (stdout, _) = run(&[
         "-E",
-        "[[1,2], \"string\", true, null, -5].map(x => type(@x)).join(\",\")",
+        "[[1,2], \"string\", true, null, -5] | map(x => type(@x)) | join(\",\")",
     ]);
     assert!(
         stdout.contains("list,string,bool,null,int"),

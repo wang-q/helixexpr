@@ -133,7 +133,7 @@ fn skip_null_keeps_blank_records_from_non_null_results() {
     let out = piped(
         &[
             "-sE",
-            "[null,[null],'','null',false] as @values; @values.nth(@__index-1)",
+            "[null,[null],'','null',false] as @values; nth(@values,@__index-1)",
         ],
         b"a\nb\nc\nd\ne\n",
     );

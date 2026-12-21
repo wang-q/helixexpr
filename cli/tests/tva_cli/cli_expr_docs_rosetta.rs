@@ -114,7 +114,7 @@ fn rosetta_factorial_tests(expr: &str, expected: &str) {
 // -----------------------------------------------------------------------------
 
 #[test_case(
-    "reduce(range(2, 11), [0, 1], (acc, _) => [@acc.nth(1), @acc.nth(0) + @acc.nth(1)]).nth(1)",
+    "reduce(range(2, 11), [0, 1], (acc, _) => [nth(@acc, 1), nth(@acc, 0) + nth(@acc, 1)]) | nth(1)",
     "55"
     ; "fibonacci_10th"
 )]
@@ -134,7 +134,7 @@ fn rosetta_fibonacci_tests(expr: &str, expected: &str) {
 // Palindrome Detection
 // -----------------------------------------------------------------------------
 // Demonstrates: lower(), variable binding (as @var),
-//               method chaining (split().reverse().join())
+//               a pipeline through split, reverse and join
 // -----------------------------------------------------------------------------
 
 #[test_case(
@@ -196,7 +196,7 @@ fn rosetta_word_frequency_tests(expr: &str, expected: &str) {
 // -----------------------------------------------------------------------------
 
 #[test_case(
-    "map(range(0, 11), n => @n >= 2) as @is_prime; reduce(range(2, 4), @is_prime, (primes, p) => if(@primes.nth(@p), reduce(range(@p * @p, 11, @p), @primes, (acc, m) => @acc.replace_nth(@m, false)), @primes)) as @sieved; filter(range(2, 11), n => @sieved.nth(@n)) | join(_, \", \")",
+    "map(range(0, 11), n => @n >= 2) as @is_prime; reduce(range(2, 4), @is_prime, (primes, p) => if(nth(@primes, @p), reduce(range(@p * @p, 11, @p), @primes, (acc, m) => replace_nth(@acc, @m, false)), @primes)) as @sieved; filter(range(2, 11), n => nth(@sieved, @n)) | join(_, \", \")",
     "2, 3, 5, 7"
     ; "primes_up_to_10"
 )]

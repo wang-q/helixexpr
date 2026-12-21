@@ -6,7 +6,7 @@ use crate::{
     program::{Call, Node},
 };
 
-/// Inspect the source before lowering bindings, methods and pipes to slots and calls.
+/// Inspect the source before lowering bindings and pipes to slots and calls.
 pub fn parse(source: &str) -> Result<Expr, Error> {
     let mut tree = Builder::default();
     let expr = crate::parser::read_program(source, &|_| None, Some(&mut tree))?;
@@ -65,12 +65,6 @@ pub enum Expr {
     },
     Apply {
         callee: Box<Expr>,
-        args: Vec<Expr>,
-    },
-    /// Method call: expr.method(arg1, arg2) - syntactic sugar for method(expr, arg1, arg2)
-    MethodCall {
-        object: Box<Expr>,
-        name: String,
         args: Vec<Expr>,
     },
     /// A pipe passes the left value as the first argument when there is
@@ -375,10 +369,9 @@ impl Expr {
             }
             Expr::Apply { callee, args } => {
                 let target = match callee.as_ref() {
-                    Expr::Call { .. }
-                    | Expr::Apply { .. }
-                    | Expr::MethodCall { .. }
-                    | Expr::Field(..) => callee.format(),
+                    Expr::Call { .. } | Expr::Apply { .. } | Expr::Field(..) => {
+                        callee.format()
+                    }
                     _ => format!("({})", callee.format()),
                 };
                 format!(
@@ -389,14 +382,6 @@ impl Expr {
             Expr::Call { name, args } => {
                 let args_str: Vec<String> = args.iter().map(|e| e.format()).collect();
                 format!("{}({})", name, args_str.join(", "))
-            }
-            Expr::MethodCall { object, name, args } => {
-                let args_str: Vec<String> = args.iter().map(|e| e.format()).collect();
-                if args_str.is_empty() {
-                    format!("{}.{}()", object.format(), name)
-                } else {
-                    format!("{}.{}({})", object.format(), name, args_str.join(", "))
-                }
             }
             Expr::Pipe { left, right } => {
                 let (PipeRight::Call { name, args }
@@ -490,7 +475,6 @@ pub(super) struct Builder {
 pub(super) enum CallStyle {
     #[default]
     Ordinary,
-    Method,
     Pipe(bool),
 }
 
@@ -550,11 +534,6 @@ impl Builder {
                 match style {
                     CallStyle::Ordinary if name == "[" => Expr::List(items.collect()),
                     CallStyle::Ordinary => Expr::Call {
-                        name,
-                        args: items.collect(),
-                    },
-                    CallStyle::Method => Expr::MethodCall {
-                        object: Box::new(items.next().unwrap()),
                         name,
                         args: items.collect(),
                     },

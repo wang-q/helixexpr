@@ -158,7 +158,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `"  hello  " \| trim() \| upper()` | Text | `"HELLO"` |
 | `2 \| pow(3,_)` | Float | `9.0` |
 | `2 \| max(_+1,_*3)` | Int | `6` |
-| `"abc" \| first([_.upper()])` | Text | `"ABC"` |
+| `"abc" \| first([upper(_)])` | Text | `"ABC"` |
 | `10 \| max(2 \| pow(_,_))` | Int | `10` |
 | `[1, 2, 3] \| reverse()` | List | `[3, 2, 1]` |
 
@@ -393,5 +393,5 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | --- | --- | --- |
 | `sort(["10",2,"1",null,true])` | List | `[null, true, 2, "1", "10"]` |
 | `sort([[1,10],[],[1,2],[1]])` | List | `[[], [1], [1, 2], [1, 10]]` |
-| `sort_by([[3, "c"], [1, "a"], [2, "b"]], r => @r.first())` | List | `[[1, "a"], [2, "b"], [3, "c"]]` |
+| `sort_by([[3, "c"], [1, "a"], [2, "b"]], r => first(@r))` | List | `[[1, "a"], [2, "b"], [3, "c"]]` |
 | `sort_by(["Banana", "apple", "Cherry"], s => lower(@s))` | List | `["apple", "Banana", "Cherry"]` |

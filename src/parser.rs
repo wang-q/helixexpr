@@ -127,8 +127,16 @@ pub(super) fn read_program<'s>(
     tokens.retain(|(word, _)| !word.starts_with("//"));
     let mut pairs = vec![0; tokens.len()];
     let mut opens = Vec::new();
-    for (i, (word, _)) in tokens.iter().enumerate() {
+    for (i, (word, span)) in tokens.iter().enumerate() {
         match *word {
+            // Recognize a stray dot as a whole token so a failed fractional
+            // part points to the dot, not the character after it.
+            "." => {
+                return Err(Error {
+                    kind: Kind::Syntax,
+                    span: span.clone(),
+                });
+            }
             "(" => opens.push(i),
             ")" => {
                 if let Some(start) = opens.pop() {
@@ -248,12 +256,10 @@ impl<'s> Reader<'s, '_> {
         &mut self,
         name: &'s str,
         span: Range<usize>,
-        mut args: Vec<Id>,
-        pipeline: bool,
+        pipe_input: Option<Id>,
         depth: usize,
     ) -> Result<Id, Error> {
         // Arguments may shadow the callee for subsequent expressions.
-        let method = !args.is_empty() && !pipeline;
         let scope = self.scope.len();
         let callee = if name.starts_with('@') {
             Some(self.reference(name, span.clone(), scope)?)
@@ -261,8 +267,10 @@ impl<'s> Reader<'s, '_> {
             None
         };
         let outer = self.pipe;
-        if pipeline {
-            self.pipe = Pipe::Implicit
+        let mut args = Vec::new();
+        if let Some(left) = pipe_input {
+            args.push(left);
+            self.pipe = Pipe::Implicit;
         }
         let close = if name == "[" {
             "]"
@@ -275,7 +283,7 @@ impl<'s> Reader<'s, '_> {
             name == Special::If.name() && (self.host_arity)(name).is_none();
         // In a piped if, two written arguments are branches. With three, the
         // first is the condition even when the placeholder occurs later.
-        let written_condition = conditional && pipeline && {
+        let written_condition = conditional && pipe_input.is_some() && {
             let mut nesting = 0i32;
             let mut commas = 0;
             for &(token, _) in &self.tokens[self.i..] {
@@ -295,29 +303,23 @@ impl<'s> Reader<'s, '_> {
             depth,
             conditional.then_some(1 + usize::from(written_condition)),
         )?;
+        let pipe = pipe_input.map(|_| std::mem::replace(&mut self.pipe, outer));
         if let Some(tree) = &mut self.tree {
             // Retain the written arguments and call style before lowering.
-            tree.call = if pipeline {
-                let explicit = matches!(self.pipe, Pipe::Explicit(_));
-                self.pipe = outer;
-                ast::CallStyle::Pipe(explicit)
-            } else if method {
-                ast::CallStyle::Method
-            } else {
-                ast::CallStyle::Ordinary
+            tree.call = match pipe {
+                Some(pipe) => ast::CallStyle::Pipe(matches!(pipe, Pipe::Explicit(_))),
+                None => ast::CallStyle::Ordinary,
             };
             return self.push(Node::Host(name.into(), args), span);
         }
-        if pipeline
-            && let Pipe::Explicit(slot) = std::mem::replace(&mut self.pipe, outer)
-        {
+        if let Some(Pipe::Explicit(slot)) = pipe {
             let left = args.remove(0);
             let binding = self.push(Node::Bind(slot, left), span.clone())?;
             let call =
                 self.finish_call(name, span.clone(), args, callee, scope, false)?;
             return self.push(Node::Call(Call::Pipe, vec![binding, call]), span);
         }
-        self.finish_call(name, span, args, callee, scope, pipeline)
+        self.finish_call(name, span, args, callee, scope, pipe_input.is_some())
     }
 
     fn arguments(
@@ -585,14 +587,14 @@ impl<'s> Reader<'s, '_> {
                 }
                 inner
             }
-            "[" => self.call(word, span, vec![], false, depth)?,
+            "[" => self.call(word, span, None, depth)?,
             // Only a direct operand of unary minus can spell i64::MIN.
             // Power and postfix operations need the positive operand first.
             "-" if self.word().trim_start_matches('0') == "9223372036854775808"
                 && !self
                     .tokens
                     .get(self.i + 1)
-                    .is_some_and(|next| matches!(next.0, "**" | "." | ":" | "(")) =>
+                    .is_some_and(|next| matches!(next.0, "**" | ":" | "(")) =>
             {
                 let end = self.span().end;
                 self.i += 1;
@@ -663,13 +665,13 @@ impl<'s> Reader<'s, '_> {
                 self.push(Node::Literal(v), span)?
             }
             _ if word.starts_with('@') && self.word() == "(" => {
-                self.call(word, span, vec![], false, depth)?
+                self.call(word, span, None, depth)?
             }
             _ if word.starts_with('@') => {
                 self.reference(word, span, self.scope.len())?
             }
             _ if ident(word) => match self.word() {
-                "(" => self.call(word, span, vec![], false, depth)?,
+                "(" => self.call(word, span, None, depth)?,
                 "=>" => {
                     self.i += 1;
                     let before = self.scope.len();
@@ -705,7 +707,7 @@ impl<'s> Reader<'s, '_> {
                 "+" | "-" => 6,
                 "*" | "/" | "%" => 7,
                 "**" => 9,
-                "." | ":" | "(" => 10,
+                ":" | "(" => 10,
                 _ => break,
             };
             if prec < min {
@@ -752,14 +754,14 @@ impl<'s> Reader<'s, '_> {
                 let key = self.field_name()?;
                 left = self.push(Node::Field(left, key.into()), self.span())?;
                 self.i += 1;
-            } else if matches!(op, "|" | ".") {
+            } else if op == "|" {
                 let name = self.word();
                 let loc = self.span();
-                if !(ident(name) || op == "|" && name.starts_with('@')) {
+                if !(ident(name) || name.starts_with('@')) {
                     return Err(self.err(Kind::Syntax));
                 }
                 self.i += 1;
-                left = self.call(name, loc, vec![left], op == "|", depth)?;
+                left = self.call(name, loc, Some(left), depth)?;
             } else {
                 let before = self.scope.len();
                 let rhs =

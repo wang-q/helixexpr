@@ -78,7 +78,7 @@ fn source_order_and_binding_order_can_differ() {
 
 #[test]
 fn literal_pattern_warnings_preserve_source_order_and_spans() {
-    let source = r#"["".regex_match("["), "x" | regex_extract("("), regex_replace("x","[",""), regex_match("","ok")]"#;
+    let source = r#"[regex_match("","["), "x" | regex_extract("("), regex_replace("x","[",""), regex_match("","ok")]"#;
     let expr = parse(source).unwrap();
     let warnings = [16..19, 42..45, 66..69].map(|span| Error {
         kind: Kind::Domain,
@@ -90,7 +90,7 @@ fn literal_pattern_warnings_preserve_source_order_and_spans() {
             p.eval(&[]),
             Err(Error {
                 kind: Kind::Domain,
-                span: 4..15
+                span: 1..12
             })
         );
     }
@@ -136,7 +136,6 @@ fn inspect_only_builtin_calls_with_literal_patterns() {
 }
 
 #[test_case(r#"fmt(("%("),1)"#, 5..9; "grouped template")]
-#[test_case(r#""%(".fmt(1)"#, 0..4; "method")]
 #[test_case(r#""%(" | fmt(1)"#, 0..4; "implicit pipe")]
 #[test_case(r#"1 | fmt("%(",_)"#, 8..12; "explicit pipe with literal template")]
 fn format_warnings_follow_the_resolved_template_argument(

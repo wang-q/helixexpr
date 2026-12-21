@@ -71,12 +71,12 @@ range(11) | map(n =>
 
 正整数 n 的阶乘是 1 到 n 的乘积。`range(1,1)` 为空，`reduce` 返回初值，恰好给出 0!。输出依次为 `[1,1,2,6,24,120,720,5040,40320,362880,3628800]`。
 
-单算 5! 或改写为方法调用时，可以在终端这样验证。
+第一条命令单算 5!，第二条用管道把 0! 到 5! 拼成一行。
 
 ```console
 $ hxe -E 'reduce(range(1,6),1,(acc,n) => @acc * @n)'
 120
-$ hxe -E 'range(6).map(n => reduce(range(1,@n+1),1,(acc,x) => @acc * @x)).join(", ")'
+$ hxe -E 'range(6) | map(n => reduce(range(1,@n+1),1,(acc,x) => @acc * @x)) | join(", ")'
 1, 1, 2, 6, 24, 120
 ```
 
@@ -106,7 +106,7 @@ join(@chars,"") eq join(reverse(@chars),"")
 规范化后的文本是 `amanaplanacanalpanama`，与反转结果相同，返回 `true`。`reverse` 接受数组，因此先将文本拆开。也可以用正则一次删除所有非目标字符。
 
 ```console
-$ hxe -E '"A man, a plan, a canal: Panama" | lower() | regex_replace("[^a-z0-9]","") as @s; @s eq @s.split("").reverse().join("")'
+$ hxe -E '"A man, a plan, a canal: Panama" | lower() | regex_replace("[^a-z0-9]","") as @s; @s eq (@s | split("") | reverse() | join(""))'
 true
 ```
 

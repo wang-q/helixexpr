@@ -78,7 +78,7 @@ const EXTREMA_DATES: &str = "\
 #[test_case("max(@early,@late)", "2024-02-29T18:00:00Z"; "maximum follows UTC across dates")]
 #[test_case("min([@late,null,@early],[])", "2024-02-29T17:00:00Z"; "array minimum skips null")]
 #[test_case("max([],[@early],null,[@late])", "2024-02-29T18:00:00Z"; "maximum across arrays")]
-#[test_case("[@late,@early].min()", "2024-02-29T17:00:00Z"; "array method")]
+#[test_case("min([@late,@early])", "2024-02-29T17:00:00Z"; "minimum of an array")]
 #[test_case("[@late,@early] | max()", "2024-02-29T18:00:00Z"; "implicit pipe")]
 #[test_case("@early | min(@late,_)", "2024-02-29T17:00:00Z"; "explicit pipe")]
 #[test_case("max(null,@early)", "2024-02-29T17:00:00Z"; "single datetime")]
@@ -236,7 +236,7 @@ fn codec_and_pattern_errors(source: &str, kind: Kind, token: &str) {
 fn regex_capture_group_from_column(group: Value, expected: Result<Value, Kind>) {
     for source in [
         "'前'; regex_extract('中😀','(中)(😀)',@g)",
-        "'前'; '中😀'.regex_extract('(中)(😀)',@g)",
+        "'前'; @g | regex_extract('中😀','(中)(😀)',_)",
         "'前'; '中😀' | regex_extract('(中)(😀)',@g)",
     ] {
         let start = source.find("regex_extract").unwrap();
@@ -446,7 +446,7 @@ fn format_limit_in_an_unused_branch() {
 }
 
 #[test_case("fmt(('%(@x)'))", "1"; "grouped literal")]
-#[test_case("'%(@x)'.fmt()", "1"; "method")]
+#[test_case("fmt('%(@x)')", "1"; "ordinary call")]
 #[test_case("'%(@x)' | fmt()", "1"; "implicit pipe")]
 #[test_case("2 | fmt('%(@x) %()',_)", "1 2"; "piped data")]
 #[test_case("fmt('ok',x=>1)", "ok"; "unused function argument")]
@@ -540,7 +540,7 @@ fn template_row_input_indices() {
 #[test_case("2 | map([1,2],x=>@x+_)", List(vec![Int(3), Int(4)]); "map captures pipe input")]
 #[test_case("2 | max(_,3 | min(_,4))", Int(3); "nested explicit pipes")]
 #[test_case("[1,2] | join(',')", Text("1,2".into()); "join implicit input")]
-#[test_case("'abc' | first([_.upper()])", Text("ABC".into()); "method on placeholder")]
+#[test_case("'abc' | first([upper(_)])", Text("ABC".into()); "call on placeholder")]
 #[test_case("10 | max(2 | pow(_,_))", Int(10); "outer implicit input")]
 #[test_case("2 | pow(3 | max(_,4),_)", Float(16.); "restore outer placeholder")]
 fn pipe_positions(source: &str, expected: Value) {
@@ -587,7 +587,7 @@ fn branch_and_pipeline_errors(source: &str, stage: Stage, kind: Kind, token: &st
 
 #[test_case("1 | pow(2,3)", "pow"; "pow implicit input")]
 #[test_case("truncate('abc',1,'!','?')", "truncate"; "truncate extra argument")]
-#[test_case("[1,2].slice(0,1,2)", "slice"; "slice method receiver")]
+#[test_case("[1,2] | slice(0,1,2)", "slice"; "slice piped input")]
 #[test_case("'ab' | regex_extract('(a)',1,2)", "regex_extract"; "regex_extract piped input")]
 #[test_case("if(true,1,map([],(a,b)=>@a))", "map"; "map callback in unused branch")]
 #[test_case("map(null,(a,b)=>@a)", "map"; "map callback on null")]

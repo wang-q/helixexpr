@@ -196,24 +196,6 @@ fn test_parse_pipe_with_placeholder() {
 }
 
 #[test]
-fn test_parse_method_call() {
-    let result = parse("@name.trim()");
-    assert!(result.is_ok());
-}
-
-#[test]
-fn test_parse_method_call_chain() {
-    let result = parse("@name.trim().upper()");
-    assert!(result.is_ok());
-}
-
-#[test]
-fn test_parse_method_call_with_args() {
-    let result = parse("@name.substr(0, 5)");
-    assert!(result.is_ok());
-}
-
-#[test]
 fn test_parse_lambda_single_param() {
     let result = parse("map([1,2,3], x => @x * 2)");
     assert!(result.is_ok());

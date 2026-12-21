@@ -6,7 +6,6 @@ use helixexpr::{Kind::*, Value, Value::*, parse, parse_with_functions};
 use test_case::test_case;
 
 #[test_case(r#"group_by(@xs,x=>first(@x))"#; "ordinary")]
-#[test_case(r#"@xs.group_by(x=>first(@x))"#; "method")]
 #[test_case(r#"@xs | group_by(x=>first(@x))"#; "implicit pipe")]
 #[test_case(r#"@xs | group_by(_,first([x=>first(@x)]))"#; "explicit pipe with function value")]
 fn groups_retain_records_duplicates_and_first_seen_order(call: &str) {
@@ -40,7 +39,7 @@ fn group_values(source: &str, expected: Value) {
 }
 
 #[test_case("group_by([1],x=>@x)", Eval, Type, "group_by"; "numeric key")]
-#[test_case("['中',null].group_by(x=>@x)", Eval, Type, "group_by"; "null key after a valid one")]
+#[test_case("['中',null] | group_by(x=>@x)", Eval, Type, "group_by"; "null key after a valid one")]
 #[test_case("group_by([],1)", Eval, Type, "group_by"; "empty validates callback type")]
 #[test_case("group_by([],first([(x,y)=>@x]))", Eval, Arity, "group_by"; "dynamic key arity")]
 #[test_case("if(true,1,group_by(null,(x,y)=>@x))", Check, Arity, "group_by"; "static key arity")]
@@ -87,7 +86,6 @@ fn grouping_error_leaves_the_last_committed_state() {
 }
 
 #[test_case("scan(@xs,18,(a,x)=>@a/@x)"; "ordinary")]
-#[test_case("@xs.scan(18,(a,x)=>@a/@x)"; "method")]
 #[test_case("@xs | scan(18,(a,x)=>@a/@x)"; "implicit pipe")]
 #[test_case("@xs | scan(_,18,first([(a,x)=>@a/@x]))"; "explicit pipe and function value")]
 fn scan_keeps_each_new_accumulator(call: &str) {
@@ -142,7 +140,7 @@ fn ten_thousand_integer_prefixes_fit_the_work_budget() {
 }
 
 #[test_case("any([1,'bad'],x=>int(@x)>0)",Bool(true); "any stops at first true")]
-#[test_case("[0,'bad'].all(x=>int(@x)>0)",Bool(false); "all stops at first false")]
+#[test_case("[0,'bad'] | all(x=>int(@x)>0)",Bool(false); "all stops at first false")]
 #[test_case("[0,null,'0'] | any(first([x=>@x]))",Bool(true); "any uses truthiness and a function value")]
 #[test_case("['0',[0],1] | all(_,first([x=>@x]))",Bool(true); "all accepts non boolean values")]
 #[test_case("any([0,[],false,'',null],x=>@x)",Bool(false); "no matches")]
@@ -176,7 +174,6 @@ fn predicate_errors(
 }
 
 #[test_case("any([1],2,3)"; "ordinary")]
-#[test_case("[1].any(2,3)"; "method")]
 #[test_case("[1] | any(2,3)"; "implicit pipe")]
 #[test_case("2 | any([1],_,3)"; "explicit pipe")]
 fn host_override_uses_its_own_signature_for_an_array_function(source: &str) {

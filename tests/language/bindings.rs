@@ -17,7 +17,7 @@ use crate::support::check;
     List(vec![Int(1), Int(2), Int(2)]);
     "list elements see earlier bindings"
 )]
-#[test_case("('hi' as @s).upper(); @s", Text("hi".into()); "receiver binding")]
+#[test_case("upper('hi' as @s); @s", Text("hi".into()); "argument binding")]
 #[test_case("3 as @a; @a as @b; @a+@b", Int(6); "alias keeps original name")]
 #[test_case(
     "10 as @x; (n=>@n+@x) as @f; 'text' as @x; @f(1)",
@@ -139,9 +139,9 @@ fn intermediate_value_runs_once() {
 }
 
 #[test_case(
-    "(x=>@x*2) as @abs; [abs(-3),@abs(-3),(-3).abs(),-3 | abs()]",
-    List(vec![Int(3), Int(-6), Int(3), Int(3)]);
-    "abs function variable and method"
+    "(x=>@x*2) as @abs; [abs(-3),@abs(-3),-3 | abs(),-3 | @abs()]",
+    List(vec![Int(3), Int(-6), Int(3), Int(-6)]);
+    "abs and its namesake in direct calls and pipes"
 )]
 #[test_case("((c,a,b)=>@a) as @if; if(true,1,int('bad'))", Int(1); "if remains lazy")]
 #[test_case("(x=>@x*2) as @f; @f as @g; 3 | @g()", Int(6); "pipe to function alias")]
@@ -152,7 +152,7 @@ fn lambda_variables_never_replace_named_functions(source: &str, expected: Value)
 
 #[test_case("(x=>@x) as @f; f(3)", Check, UnknownName, "f"; "bare call")]
 #[test_case("(x=>@x) as @f; 3 | f()", Check, UnknownName, "f"; "piped call")]
-#[test_case("(x=>@x) as @f; (3).f()", Check, UnknownName, "f"; "method call")]
+#[test_case("(x=>@x) as @f; (3).f()", Grammar, Syntax, "."; "dot cannot call a bound name")]
 #[test_case("(x=>@x) as @倍; @倍()", Check, Arity, "@倍"; "unicode callee arity")]
 #[test_case("@missing(3)", Bind, UnknownName, "@missing"; "unbound callee")]
 #[test_case("1 as @f; @f(3)", Eval, Type, "@f"; "integer callee")]

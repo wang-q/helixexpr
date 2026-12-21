@@ -1,5 +1,18 @@
 use super::{piped, run};
 
+#[test_case::test_case("abs(@amount)"; "ordinary call")]
+#[test_case::test_case("@amount | abs()"; "pipe")]
+fn result_label_uses_the_call_unless_a_name_is_given(source: &str) {
+    let input = b"amount\n-3\n";
+    let out = piped(&["-HE", source], input);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, format!("{source}\n3\n").as_bytes());
+    let named = format!("{source} as @magnitude");
+    let out = piped(&["-HE", &named], input);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"magnitude\n3\n");
+}
+
 #[test]
 fn reordered_files_share_session() {
     let dir = std::env::temp_dir().join(format!("hxe-files-{}", std::process::id()));

@@ -31,7 +31,7 @@ subprocess.run(
 )
 native = transcript("")
 wasm = transcript("wasm32-wasip1")
-for suite, count in [("pure",896),("row",487)]:
+for suite, count in [("pure",896),("row",505)]:
     keys = [line.rsplit("\t",1)[0] for line in native if line.startswith(suite+"\t")]
     print(suite, len(keys), "cases,",len(set(keys)), "distinct inputs")
     if len(keys) != count:

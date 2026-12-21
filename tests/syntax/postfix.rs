@@ -38,86 +38,6 @@ fn test_func_call_multiple_args() {
 }
 
 #[test]
-fn test_method_call_simple() {
-    let expr = parse("\"hello\".upper()").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert!(matches!(object.as_ref(), Expr::String(s) if s == "hello"));
-            assert_eq!(name, "upper");
-            assert!(args.is_empty());
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
-fn test_method_call_with_args() {
-    let expr = parse("\"hello\".replace(\"l\", \"x\")").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert!(matches!(object.as_ref(), Expr::String(s) if s == "hello"));
-            assert_eq!(name, "replace");
-            assert_eq!(args.len(), 2);
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
-fn test_method_chain() {
-    let expr = parse("\"hello\".upper().len()").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert_eq!(name, "len");
-            assert!(args.is_empty());
-            // object should be "hello".upper()
-            match object.as_ref() {
-                Expr::MethodCall {
-                    object: inner_obj,
-                    name: inner_name,
-                    args: inner_args,
-                } => {
-                    assert!(
-                        matches!(inner_obj.as_ref(), Expr::String(s) if s == "hello")
-                    );
-                    assert_eq!(inner_name, "upper");
-                    assert!(inner_args.is_empty());
-                }
-                _ => panic!("Expected nested MethodCall expression"),
-            }
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
-fn test_method_call_on_column() {
-    let expr = parse("@name.upper()").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert!(matches!(object.as_ref(), Expr::ColumnRef(_)));
-            assert_eq!(name, "upper");
-            assert!(args.is_empty());
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
-fn test_method_call_on_func_result() {
-    let expr = parse("abs(@x).to_string()").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert_eq!(name, "to_string");
-            assert!(args.is_empty());
-            // object should be abs(@x)
-            assert!(matches!(object.as_ref(), Expr::Call { .. }));
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
 fn test_nested_func_calls() {
     let expr = parse("abs(min(1, 2))").unwrap();
     match expr {
@@ -144,131 +64,6 @@ fn test_func_call_with_expr_arg() {
 }
 
 #[test]
-fn test_method_chain_three_levels() {
-    // Test three-level method chain: "hello".upper().trim().len()
-    let expr = parse("\"hello\".upper().trim().len()").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert_eq!(name, "len");
-            assert!(args.is_empty());
-            // Second level: "hello".upper().trim()
-            match object.as_ref() {
-                Expr::MethodCall {
-                    object: inner_obj,
-                    name: inner_name,
-                    args: inner_args,
-                } => {
-                    assert_eq!(inner_name, "trim");
-                    assert!(inner_args.is_empty());
-                    // First level: "hello".upper()
-                    match inner_obj.as_ref() {
-                        Expr::MethodCall {
-                            object: innermost_obj,
-                            name: innermost_name,
-                            args: innermost_args,
-                        } => {
-                            assert_eq!(innermost_name, "upper");
-                            assert!(innermost_args.is_empty());
-                            assert!(
-                                matches!(innermost_obj.as_ref(), Expr::String(s) if s == "hello")
-                            );
-                        }
-                        _ => panic!("Expected innermost MethodCall"),
-                    }
-                }
-                _ => panic!("Expected nested MethodCall at level 2"),
-            }
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
-fn test_method_call_with_complex_args() {
-    // Method call with expression arguments
-    let expr = parse("\"hello\".replace(\"l\", \"x\")").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert!(matches!(object.as_ref(), Expr::String(s) if s == "hello"));
-            assert_eq!(name, "replace");
-            assert_eq!(args.len(), 2);
-            assert!(matches!(args[0], Expr::String(ref s) if s == "l"));
-            assert!(matches!(args[1], Expr::String(ref s) if s == "x"));
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
-fn test_method_call_with_column_arg() {
-    // Method call with column reference as argument
-    let expr = parse("\"hello\".concat(@name)").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert!(matches!(object.as_ref(), Expr::String(s) if s == "hello"));
-            assert_eq!(name, "concat");
-            assert_eq!(args.len(), 1);
-            assert!(matches!(args[0], Expr::ColumnRef(_)));
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
-fn test_func_call_followed_by_method_chain() {
-    // Function call followed by method chain: now().to_string().upper()
-    let expr = parse("now().to_string().upper()").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert_eq!(name, "upper");
-            assert!(args.is_empty());
-            match object.as_ref() {
-                Expr::MethodCall {
-                    object: inner_obj,
-                    name: inner_name,
-                    args: inner_args,
-                } => {
-                    assert_eq!(inner_name, "to_string");
-                    assert!(inner_args.is_empty());
-                    // Innermost should be the function call
-                    assert!(matches!(inner_obj.as_ref(), Expr::Call { .. }));
-                }
-                _ => panic!("Expected nested MethodCall"),
-            }
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
-fn test_method_call_on_list_literal() {
-    // Method call on list literal: [1, 2, 3].len()
-    let expr = parse("[1, 2, 3].len()").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert!(matches!(object.as_ref(), Expr::List(_)));
-            assert_eq!(name, "len");
-            assert!(args.is_empty());
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
-fn test_method_call_on_binary_expr() {
-    // Method call on parenthesized binary expression: (1 + 2).to_string()
-    let expr = parse("(1 + 2).to_string()").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert_eq!(name, "to_string");
-            assert!(args.is_empty());
-            assert!(matches!(object.as_ref(), Expr::Binary { .. }));
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
-}
-
-#[test]
 fn test_func_call_with_multiple_expr_args() {
     // Function with multiple expression arguments
     let expr = parse("substr(@name, 1 + 2, 3 * 4)").unwrap();
@@ -284,27 +79,149 @@ fn test_func_call_with_multiple_expr_args() {
     }
 }
 
+// The original TVA inputs now fail on the first dot. Check the argument
+// order and grouping of the corresponding call or pipeline as well.
+fn pipe(left: Expr, name: &str) -> Expr {
+    Expr::Pipe {
+        left: Box::new(left),
+        right: Box::new(PipeRight::Call {
+            name: name.into(),
+            args: vec![],
+        }),
+    }
+}
+
+#[test]
+fn test_method_call_simple() {
+    reject(r#""hello".upper()"#, Kind::Syntax, 7..8);
+    assert_eq!(
+        parse(r#"upper("hello")"#).unwrap(),
+        Expr::call("upper", vec![Expr::string("hello")])
+    );
+}
+
+#[test]
+fn test_method_call_with_args() {
+    reject(r#""hello".replace("l", "x")"#, Kind::Syntax, 7..8);
+    assert_eq!(
+        parse(r#"replace("hello", "l", "x")"#).unwrap(),
+        Expr::call(
+            "replace",
+            vec![Expr::string("hello"), Expr::string("l"), Expr::string("x")]
+        )
+    );
+}
+
+#[test]
+fn test_method_chain() {
+    reject(r#""hello".upper().len()"#, Kind::Syntax, 7..8);
+    assert_eq!(
+        parse(r#""hello" | upper() | len()"#).unwrap(),
+        pipe(pipe(Expr::string("hello"), "upper"), "len")
+    );
+}
+
+#[test]
+fn test_method_call_on_column() {
+    reject("@name.upper()", Kind::Syntax, 5..6);
+    assert_eq!(
+        parse("upper(@name)").unwrap(),
+        Expr::call("upper", vec![Expr::col_name("name")])
+    );
+}
+
+#[test]
+fn test_method_call_on_func_result() {
+    reject("abs(@x).to_string()", Kind::Syntax, 7..8);
+    assert_eq!(
+        parse("to_string(abs(@x))").unwrap(),
+        Expr::call(
+            "to_string",
+            vec![Expr::call("abs", vec![Expr::col_name("x")])]
+        )
+    );
+}
+
+#[test]
+fn test_method_chain_three_levels() {
+    reject(r#""hello".upper().trim().len()"#, Kind::Syntax, 7..8);
+    assert_eq!(
+        parse(r#""hello" | upper() | trim() | len()"#).unwrap(),
+        pipe(pipe(pipe(Expr::string("hello"), "upper"), "trim"), "len")
+    );
+}
+
+#[test]
+fn test_method_call_with_column_arg() {
+    reject(r#""hello".concat(@name)"#, Kind::Syntax, 7..8);
+    assert_eq!(
+        parse(r#"concat("hello", @name)"#).unwrap(),
+        Expr::call(
+            "concat",
+            vec![Expr::string("hello"), Expr::col_name("name")]
+        )
+    );
+}
+
+#[test]
+fn test_func_call_followed_by_method_chain() {
+    reject("now().to_string().upper()", Kind::Syntax, 5..6);
+    assert_eq!(
+        parse("now() | to_string() | upper()").unwrap(),
+        pipe(pipe(Expr::call("now", vec![]), "to_string"), "upper")
+    );
+}
+
+#[test]
+fn test_method_call_on_list_literal() {
+    reject("[1, 2, 3].len()", Kind::Syntax, 9..10);
+    assert_eq!(
+        parse("len([1, 2, 3])").unwrap(),
+        Expr::call(
+            "len",
+            vec![Expr::List(vec![Expr::int(1), Expr::int(2), Expr::int(3)])]
+        )
+    );
+}
+
+#[test]
+fn test_method_call_on_binary_expr() {
+    reject("(1 + 2).to_string()", Kind::Syntax, 7..8);
+    assert_eq!(
+        parse("1 + 2 | to_string()").unwrap(),
+        pipe(
+            Expr::binary(BinaryOp::Add, Expr::int(1), Expr::int(2)),
+            "to_string"
+        )
+    );
+}
+
 #[test]
 fn test_method_call_chained_on_column() {
-    // Method chain starting from column: @name.trim().upper()
-    let expr = parse("@name.trim().upper()").unwrap();
-    match expr {
-        Expr::MethodCall { object, name, args } => {
-            assert_eq!(name, "upper");
-            assert!(args.is_empty());
-            match object.as_ref() {
-                Expr::MethodCall {
-                    object: inner_obj,
-                    name: inner_name,
-                    args: inner_args,
-                } => {
-                    assert_eq!(inner_name, "trim");
-                    assert!(inner_args.is_empty());
-                    assert!(matches!(inner_obj.as_ref(), Expr::ColumnRef(_)));
-                }
-                _ => panic!("Expected nested MethodCall"),
-            }
-        }
-        _ => panic!("Expected MethodCall expression"),
-    }
+    reject("@name.trim().upper()", Kind::Syntax, 5..6);
+    assert_eq!(
+        parse("@name | trim() | upper()").unwrap(),
+        pipe(pipe(Expr::col_name("name"), "trim"), "upper")
+    );
+}
+
+#[test]
+fn test_parse_method_call() {
+    reject("@name.trim()", Kind::Syntax, 5..6);
+    assert_eq!(
+        parse("trim(@name)").unwrap(),
+        Expr::call("trim", vec![Expr::col_name("name")])
+    );
+}
+
+#[test]
+fn test_parse_method_call_with_args() {
+    reject("@name.substr(0, 5)", Kind::Syntax, 5..6);
+    assert_eq!(
+        parse("substr(@name, 0, 5)").unwrap(),
+        Expr::call(
+            "substr",
+            vec![Expr::col_name("name"), Expr::int(0), Expr::int(5)]
+        )
+    );
 }

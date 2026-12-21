@@ -193,7 +193,7 @@ fn argument_limits_precede_host_effects() {
 #[test_case("first([x=>@x+1])(5)**2", 36; "first then power")]
 #[test_case("[['forward',x=>@x*2+100]] as @scale; @scale:forward(10)", 120; "function field")]
 #[test_case("if(true,x=>@x+1,x=>@x-1)(5)", 6; "selected lambda")]
-#[test_case("[()=>3].first()()", 3; "zero argument result of method")]
+#[test_case("([()=>3] | first())()", 3; "zero argument function from pipe")]
 fn postfix_calls(source: &str, expected: i64) {
     helixexpr::ast::parse(source).expect(source);
     check(source, Int(expected));
@@ -280,7 +280,7 @@ fn explicit_function_text(expr: &str, expected: &str) {
 #[test_case("sort_by([1],x=>@f)", "sort_by"; "sort_by key")]
 #[test_case("min(@f,2)", "min"; "minimum with function variable")]
 #[test_case("max([@f,2])", "max"; "maximum with function variable in list")]
-#[test_case("[@f,2].min()", "min"; "minimum method with function variable")]
+#[test_case("min([@f,2])", "min"; "minimum with function variable in list")]
 #[test_case("[@f,2] | max()", "max"; "maximum pipe with function variable")]
 #[test_case("max(first([@f]),2)", "max"; "maximum with computed function")]
 fn function_conversion_and_comparison_errors(expr: &str, token: &str) {

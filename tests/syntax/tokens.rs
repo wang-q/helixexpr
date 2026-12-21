@@ -12,19 +12,11 @@ fn decimal(source: &str, tree: Expr, expected: Value) {
     value(source, expected);
 }
 
-#[test_case("1.abs()", Expr::Int(1), Value::Int(1); "integer")]
-#[test_case("1.5.abs()", Expr::Float(1.5), Value::Float(1.5); "fraction")]
-#[test_case("1e-2.abs()", Expr::Float(0.01), Value::Float(0.01); "exponent")]
-fn dot_starts_a_method(source: &str, receiver: Expr, expected: Value) {
-    assert_eq!(
-        parse(source).unwrap(),
-        Expr::MethodCall {
-            object: Box::new(receiver),
-            name: "abs".into(),
-            args: vec![],
-        }
-    );
-    value(source, expected);
+#[test_case("1.abs()", 1; "integer")]
+#[test_case("1.5.abs()", 3; "fraction")]
+#[test_case("1e-2.abs()", 4; "exponent")]
+fn stray_dot_after_number(source: &str, dot: usize) {
+    reject(source, Kind::Syntax, dot..dot + 1);
 }
 
 // Perl t/base/lex.t, t/comp/multiline.t and JSONata literals 009-015.
@@ -37,6 +29,8 @@ fn dot_starts_a_method(source: &str, receiver: Expr, expected: Value) {
 #[test_case("'中\n\n𝄞'", "中\n\n𝄞"; "multiline string")]
 #[test_case(r#""// @x; [1] => {2}""#, "// @x; [1] => {2}"; "quoted syntax")]
 #[test_case("q(s3://bucket/文件)", "s3://bucket/文件"; "slash in q")]
+#[test_case("'-1.abs()'", "-1.abs()"; "dot inside text")]
+#[test_case(r"q(1.abs\(\))", "1.abs()"; "dot inside q")]
 fn quoted_text(source: &str, text: &str) {
     assert_eq!(parse(source).unwrap(), Expr::string(text));
     value(source, Value::Text(text.into()));
@@ -90,6 +84,7 @@ fn reserved_word_by_context(word: &str) {
 #[test_case("007"; "padded digits")]
 #[test_case("and"; "logical operator")]
 #[test_case("中//文"; "comment marker")]
+#[test_case("unit.price"; "dot in column and key")]
 fn quoted_names(name: &str) {
     let source = format!("@'{name}'");
     assert_eq!(parse(&source).unwrap(), Expr::col_name(name));

@@ -46,7 +46,7 @@
   "roots": [42, 4.0, 1.0, 0.0],
   "fmt": "中文 001 001 %",
   "labels": ["Ada: 2", "Lin: 3"],
-  "calls": [6, 6, 6],
+  "calls": [6, 6],
   "pipeline": "6, 8",
   "return-closure": [11, 21],
   "lambda": 81,
