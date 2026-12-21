@@ -1,5 +1,7 @@
 //! Owned syntax trees for expression inspection and display, adapted from tva 5cd509f.
 //! Function lookup and arity checking are deferred to the executable parser.
+mod display;
+
 use crate::{
     Error, Value,
     diagnostic::MAX_DEPTH,
@@ -117,6 +119,14 @@ pub enum UnaryOp {
 }
 
 impl UnaryOp {
+    // A prefix can start any operand, even the exponent of a power.
+    pub(super) fn operand_min(self) -> Precedence {
+        match self {
+            Self::Pos | Self::Neg => Precedence::Power,
+            Self::Not => Precedence::Comparison,
+        }
+    }
+
     pub(super) fn symbol(self) -> &'static str {
         match self {
             Self::Pos => "+",
@@ -161,6 +171,28 @@ pub enum BinaryOp {
     // Logical
     And, // and
     Or,  // or
+}
+
+/// From a delimiter through the tightest operation following an operand.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Precedence {
+    End,
+    Pipeline,
+    Or,
+    And,
+    Comparison,
+    Sum,
+    Product,
+    Power,
+    Postfix,
+}
+
+impl Precedence {
+    // Restrictions beyond ordinary associativity, within one expression.
+    pub(super) fn requires_group_before(self, next: Self) -> bool {
+        (self == Self::Comparison && next == Self::Comparison)
+            || (self == Self::Pipeline && next > Self::Pipeline)
+    }
 }
 
 impl Expr {
@@ -276,11 +308,12 @@ impl Expr {
     /// while `@"__file"` uses the physical column name `__file`.
     /// Positive column numbers use the corresponding header when available.
     /// `@0`, unnamed positions and other expressions use [Self::format].
+    /// Control characters in a label are escaped so the label fits one TSV field.
     pub fn header_name(&self, headers: &[String]) -> String {
         let Some(result) = self.result_expr() else {
             return String::new();
         };
-        match result {
+        let label = match result {
             Expr::Bind { name, .. } => name.clone(),
             Expr::Variable(name) if name.starts_with("__") => format!("@{name}"),
             Expr::ColumnRef(ColumnRef::Name(name)) | Expr::Variable(name) => {
@@ -289,9 +322,21 @@ impl Expr {
             Expr::ColumnRef(ColumnRef::Index(idx)) if *idx > 0 => headers
                 .get(idx - 1)
                 .cloned()
-                .unwrap_or_else(|| self.format()),
-            _ => self.format(),
+                .unwrap_or_else(|| result.format()),
+            _ => result.format(),
+        };
+        if !label.contains(char::is_control) {
+            return label;
         }
+        let mut escaped = String::with_capacity(label.len());
+        for ch in label.chars() {
+            if ch.is_control() {
+                escaped.extend(ch.escape_debug());
+            } else {
+                escaped.push(ch);
+            }
+        }
+        escaped
     }
 
     /// Return one [Self::header_name] per item of a final list literal
@@ -315,100 +360,34 @@ impl Expr {
             _ => None,
         }
     }
-
-    /// Format a display label. This does not preserve grouping or literal spelling.
-    pub fn format(&self) -> String {
-        match self {
-            Expr::ColumnRef(ColumnRef::Index(idx)) => format!("@{}", idx),
-            Expr::ColumnRef(ColumnRef::Name(name))
-                if !name.starts_with("__")
-                    && name.starts_with(|c: char| c.is_alphabetic() || c == '_')
-                    && name.chars().all(|c| c.is_alphanumeric() || c == '_') =>
-            {
-                format!("@{name}")
-            }
-            Expr::ColumnRef(ColumnRef::Name(name)) => format!("@\"{name}\""),
-            Expr::ColumnRef(ColumnRef::WholeRow) => "@0".to_string(),
-            Expr::Variable(name) => format!("@{}", name),
-            Expr::GlobalVar(name) => format!("@{}", name),
-            Expr::Underscore => "_".to_string(),
-            Expr::LambdaParam(name) => format!("@{name}"),
-            Expr::Int(n) => n.to_string(),
-            Expr::Float(n) => Value::Float(*n).to_string(),
-            Expr::String(s) => format!("\"{}\"", s),
-            Expr::Bool(b) => b.to_string(),
-            Expr::Null => "null".to_string(),
-            Expr::List(items) => {
-                let items_str: Vec<String> = items.iter().map(|e| e.format()).collect();
-                format!("[{}]", items_str.join(", "))
-            }
-            Expr::Field(obj, key) => {
-                let base = obj.format();
-                if crate::parser::ident(key)
-                    && key.chars().all(|c| c.is_alphanumeric() || c == '_')
-                    && key != "q"
-                {
-                    format!("{base}:{key}")
-                } else {
-                    let quote = if key.contains('"') { '\'' } else { '"' };
-                    format!("{base}:{quote}{key}{quote}")
-                }
-            }
-            Expr::Unary { op, expr } => {
-                let operand = expr.format();
-                let symbol = op.symbol();
-                let space = if *op == UnaryOp::Not || operand.starts_with(symbol) {
-                    " "
-                } else {
-                    ""
-                };
-                format!("{symbol}{space}{operand}")
-            }
-            Expr::Binary { op, left, right } => {
-                format!("{} {} {}", left.format(), op.symbol(), right.format())
-            }
-            Expr::Apply { callee, args } => {
-                let target = match callee.as_ref() {
-                    Expr::Call { .. } | Expr::Apply { .. } | Expr::Field(..) => {
-                        callee.format()
-                    }
-                    _ => format!("({})", callee.format()),
-                };
-                format!(
-                    "{target}({})",
-                    args.iter().map(Expr::format).collect::<Vec<_>>().join(", ")
-                )
-            }
-            Expr::Call { name, args } => {
-                let args_str: Vec<String> = args.iter().map(|e| e.format()).collect();
-                format!("{}({})", name, args_str.join(", "))
-            }
-            Expr::Pipe { left, right } => {
-                let (PipeRight::Call { name, args }
-                | PipeRight::CallWithPlaceholder { name, args }) = right.as_ref();
-                let args = args.iter().map(Expr::format).collect::<Vec<_>>().join(", ");
-                format!("{} | {name}({args})", left.format())
-            }
-            Expr::Bind { expr, name } => {
-                format!("{} as @{}", expr.format(), name)
-            }
-            Expr::Lambda { params, body } => {
-                if params.len() == 1 {
-                    format!("{} => {}", params[0], body.format())
-                } else {
-                    format!("({}) => {}", params.join(", "), body.format())
-                }
-            }
-            Expr::Block(items) => items.last().map(Expr::format).unwrap_or_default(),
-            Expr::Statements(items) => items
-                .last()
-                .map(|expr| format!("{};", expr.format()))
-                .unwrap_or_default(),
-        }
-    }
 }
 
 impl BinaryOp {
+    // The operator's level and the minimum level consumed on its right.
+    // Only power accepts its own level on the right. Comparisons cannot chain.
+    pub(super) fn binding_power(self) -> (Precedence, Precedence) {
+        use Precedence::*;
+        match self {
+            Self::Or => (Or, And),
+            Self::And => (And, Comparison),
+            Self::Eq
+            | Self::Ne
+            | Self::Le
+            | Self::Lt
+            | Self::Ge
+            | Self::Gt
+            | Self::StrEq
+            | Self::StrNe
+            | Self::StrLe
+            | Self::StrLt
+            | Self::StrGe
+            | Self::StrGt => (Comparison, Sum),
+            Self::Add | Self::Sub => (Sum, Product),
+            Self::Mul | Self::Div | Self::Mod => (Product, Power),
+            Self::Pow => (Power, Power),
+        }
+    }
+
     pub(super) fn symbol(self) -> &'static str {
         match self {
             Self::Add => "+",
@@ -434,8 +413,8 @@ impl BinaryOp {
         }
     }
 
-    pub(super) fn from_symbol(symbol: &str) -> Self {
-        match symbol {
+    pub(super) fn from_symbol(symbol: &str) -> Option<Self> {
+        Some(match symbol {
             "+" => Self::Add,
             "-" => Self::Sub,
             "*" => Self::Mul,
@@ -456,8 +435,8 @@ impl BinaryOp {
             "ge" => Self::StrGe,
             "and" => Self::And,
             "or" => Self::Or,
-            _ => unreachable!(),
-        }
+            _ => return None,
+        })
     }
 }
 

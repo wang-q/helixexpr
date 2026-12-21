@@ -17,6 +17,7 @@ mod binary;
 mod builder;
 mod chains;
 mod diagnostics;
+mod display;
 mod expr;
 mod grouping;
 mod lambda;

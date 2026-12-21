@@ -22,6 +22,7 @@ fn left_chain_stops_at_the_next_operator(
         Expr::binary(op, left, Expr::Int(term))
     });
     assert_eq!(parse(&source).unwrap(), tree);
+    display::round_trip(&tree);
     value(&source, expected);
     let start = source.len() + 1;
     reject(&(source + &step), Kind::Limit, start..start + token.len());
@@ -34,6 +35,7 @@ fn right_associated_powers_reach_the_last_operand_first() {
         Expr::binary(Pow, Expr::Int(1), right)
     });
     assert_eq!(parse(&source).unwrap(), tree);
+    display::round_trip(&tree);
     value(&source, Int(1));
     let longer = source + " ** 1";
     reject(&longer, Kind::Limit, longer.len() - 1..longer.len());
@@ -46,6 +48,7 @@ fn prefix_chain_counts_every_operator(token: &str, op: UnaryOp, expected: Value)
     let source = token.repeat(DEPTH) + "1";
     let tree = (0..DEPTH).fold(Expr::Int(1), |operand, _| Expr::unary(op, operand));
     assert_eq!(parse(&source).unwrap(), tree);
+    display::round_trip(&tree);
     value(&source, expected);
     let longer = token.repeat(DEPTH + 1) + "1";
     reject(&longer, Kind::Limit, longer.len() - 1..longer.len());
@@ -57,7 +60,7 @@ fn prefix_chain_counts_every_operator(token: &str, op: UnaryOp, expected: Value)
 #[test_case("():键", 2, "()", "("; "call then field")]
 fn postfix_chain_counts_each_suffix(step: &str, nodes: usize, extra: &str, token: &str) {
     let source = format!("(@值){}", step.repeat(DEPTH / nodes));
-    parse(&source).unwrap();
+    display::round_trip(&parse(&source).unwrap());
     helixexpr::parse(&source).unwrap();
     let start = source.len() + extra.find(token).unwrap();
     reject(&(source + extra), Kind::Limit, start..start + token.len());
@@ -70,7 +73,7 @@ fn postfix_chain_counts_each_suffix(step: &str, nodes: usize, extra: &str, token
 fn enclosing_node_counts_the_deepest_child(start: &str, end: &str, expected: Value) {
     let sum = "1+".repeat(DEPTH - 1) + "1";
     let source = format!("{start}{sum}{end}");
-    parse(&source).unwrap();
+    display::round_trip(&parse(&source).unwrap());
     value(&source, expected);
     let width = if start == "[" { 1 } else { 3 };
     reject(&format!("{start}{sum}+1{end}"), Kind::Limit, 0..width);
@@ -93,7 +96,9 @@ fn redundant_parentheses_keep_the_innermost_group(
     let group = format!("{}{inner}{}", "(".repeat(512), ")".repeat(512));
     let plain = format!("({inner}){suffix}");
     let wrapped = format!("{group}{suffix}");
-    assert_eq!(parse(&wrapped).unwrap(), parse(&plain).unwrap());
+    let tree = parse(&wrapped).unwrap();
+    assert_eq!(tree, parse(&plain).unwrap());
+    display::round_trip(&tree);
     value(&wrapped, expected);
 
     let incomplete = &group[..group.len() - 1];

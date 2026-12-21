@@ -16,7 +16,9 @@ use test_case::test_case;
 #[test_case("2-3 | abs() as @v; @v", "((2-3) | abs()) as @v; @v", 1; "pipe then bind")]
 #[test_case("[1,2] | map(x=>@x**2) | sum()", "([1,2] | map(x=>@x**2)) | sum()", 5; "left associated pipeline")]
 fn grouping_preserves_tree(source: &str, grouped: &str, expected: i64) {
-    assert_eq!(parse(source).unwrap(), parse(grouped).unwrap());
+    let tree = parse(source).unwrap();
+    assert_eq!(tree, parse(grouped).unwrap());
+    display::round_trip(&tree);
     value(source, Value::Int(expected));
     value(grouped, Value::Int(expected));
 }
@@ -68,6 +70,7 @@ fn group_before_postfix(left: &str, suffix: &str, expected: i64) {
     );
     let grouped = format!("({left}){suffix}");
     let tree = parse(&grouped).unwrap();
+    display::round_trip(&tree);
     match tree {
         Expr::Field(base, _) | Expr::Apply { callee: base, .. } => {
             assert_eq!(*base, parse(left).unwrap());
@@ -160,14 +163,15 @@ fn program_parts(source: &str, statements: &[Expr], result: Option<Expr>) {
     );
 }
 
-// JSONata parentheses/case007. Display labels omit grouping, so comparing
-// labels cannot catch a reader that drops a necessary pair of parentheses.
+// JSONata parentheses/case007. Check the roots independently of the labels.
 #[test]
 fn grouping_changes_the_root_operator() {
     let left = "(4 + 2) / 2";
     let right = "4 + 2 / 2";
     let a = parse(left).unwrap();
     let b = parse(right).unwrap();
+    assert_eq!(a.format(), left);
+    assert_eq!(b.format(), right);
     assert!(matches!(
         a,
         Expr::Binary {

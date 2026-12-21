@@ -245,6 +245,12 @@ fn main() {
     assert_eq!(tree.get_mutate_target(), None);
     assert_eq!(parse(source).unwrap_err().kind, Kind::UnknownName);
 
+    let grouped = ast::parse("(-@x)**2").unwrap();
+    assert_eq!(grouped.format(), "(-@x) ** 2");
+    assert_eq!(ast::parse(&grouped.format()).unwrap(), grouped);
+    let size = ast::parse(r#"len("\n")"#).unwrap();
+    assert_eq!(size.header_name(&[]), r#"len("\n")"#);
+
     let update = ast::parse("@position + 1 as @position").unwrap();
     assert_eq!(update.get_mutate_target().as_deref(), Some("position"));
 
@@ -265,7 +271,10 @@ fn main() {
 只有语句时，语法树是 `Expr::Statements`。语句后还有结果表达式时是 `Expr::Block`。只有结果表达式时，直接返回它的语法树。
 `header_names` 和 hxe 一样[按结果表达式生成列名](../cli/output.md#表头怎样生成)，[实际结果的列数](../cli/output.md#让结果列数和表头一致)仍取决于值。
 `get_mutate_target` 要求返回的表达式本身是绑定，所以数组中的 `as @offset` 只提供列名。
-`format` 用于显示，可能省略分组括号和原始字面量写法。要重新执行或标出错误位置，请保留原始源码。
+
+`format()` 显示最后一个表达式，保留影响分组的括号。例如 `1+(2*3)` 显示为 `1 + 2 * 3`，`(1+2)*3` 则显示为 `(1 + 2) * 3`。
+若最后一项是语句，显示时保留末尾分号。`header_name()` 和 `header_names()` 还会转义列名里的控制字符。
+显示文本不保留此前的语句、注释和字面量的原始写法。要重新执行或标出错误位置，请保留原始源码。
 
 要让刚才的 `shift` 真正参与计算，继续[注册自己的函数](functions.md#宿主调用)。需要按表头读取位置时，见[表格输入](rows.md#表格输入)。
 要查完整的类型和方法签名，在 HelixExpr 仓库根目录运行 `cargo doc --locked -p helixexpr --no-deps --open`。

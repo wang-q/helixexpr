@@ -51,6 +51,11 @@ def appended_empty_field(header, rows):
     )
 
 
+def label_difference(old, new, rows):
+    # Only the label changes. Check both outputs down to the final data byte.
+    return (0, old + b"\n" + rows, None, b""), (0, new + b"\n" + rows, None, b"")
+
+
 def null_field_difference(layout, *, redirected=False):
     # Only explicit placeholders in the expected output represent null values.
     # Text fields, column names, and nested values may contain the same letters.
@@ -134,6 +139,7 @@ MISSING_MUTATION_HEADER = ((0, b"", None, b""), (1, b"", None, "missing_header")
 
 
 def expressions():
+    controls = {r'"a\tb"': b"a\tb", r'"a\nb"': b"a\nb"}
     empty_labels = {
         "@0": b"@0", "@0 as @x": b"x", "@0 as @z; @z": b"z",
         'if(true,@0,"")': b'if(true, @0, "")',
@@ -155,6 +161,16 @@ def expressions():
             ]:
                 layout = expression_null_layout(opts, data, mode, expr)
                 expected = null_field_difference(layout) if layout is not None else None
+                if data and mode in "eas" and expr in controls:
+                    value = controls[expr]
+                    prefix = b"x\ty\t" if mode == "a" else b""
+                    rows = b"".join(
+                        (line + b"\t" if mode == "a" else b"") + value + b"\n"
+                        for line in data.decode("utf-8", errors="replace").encode().splitlines()[1:]
+                    )
+                    expected = label_difference(
+                        prefix + b'"' + value + b'"', prefix + expr.encode(), rows
+                    )
                 if mode == "u":
                     expr += " as @x"
                 if data == b"x\ty\n1\n\n3\t4\n" and mode == "a" and expr in empty_labels:
@@ -245,6 +261,27 @@ def redirected(root):
 
 
 def boundaries():
+    # Generated labels must preserve grouping and occupy one TSV field.
+    # The result bytes after the header stay identical.
+    for expr, old, new, row in [
+        ("[-@x**2,(-@x)**2]", b"-@x ** 2\t-@x ** 2", b"-@x ** 2\t(-@x) ** 2", b"-9\t9"),
+        ("[(1+2)*3,1+2*3]", b"1 + 2 * 3\t1 + 2 * 3", b"(1 + 2) * 3\t1 + 2 * 3", b"9\t7"),
+        ("1-(2-3)", b"1 - 2 - 3", b"1 - (2 - 3)", b"2"),
+        ("(5 | abs()) + 1", b"5 | abs() + 1", b"(5 | abs()) + 1", b"6"),
+        ("(1<2)==true", b"1 < 2 == true", b"(1 < 2) == true", b"true"),
+        (r'len("\n")', b'len("\n")', rb'len("\n")', b"1"),
+        (r'len("\r")', b'len("\r")', rb'len("\r")', b"1"),
+        (r'len("\t")', b'len("\t")', rb'len("\t")', b"1"),
+    ]:
+        yield Case(
+            ["-H", "-E", expr, "stdin"], b"x\n3\n",
+            expected=label_difference(old, new, row + b"\n"),
+        )
+    yield Case(["-H", "-E", r'[(-@x)**2 as @square,len("\n") as @n]', "stdin"], b"x\n3\n")
+    yield Case(
+        ["-H", "-E", r'[(1+2)*3,len("\t")]', "stdin"], b"x\n",
+        expected=label_difference(b'1 + 2 * 3\tlen("\t")', b'(1 + 2) * 3\tlen("\\t")', b""),
+    )
     # TVA displayed both signed forms with the same header, despite their
     # different values. Check the old grouping and the two supported rewrites.
     data = b"x\n abc \n"

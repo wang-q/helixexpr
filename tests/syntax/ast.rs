@@ -315,8 +315,6 @@ fn test_logical_operators() {
 
 #[test]
 fn test_complex_nested_expr() {
-    // Test deeply nested expression
-    // Note: format() doesn't add parentheses for precedence, it just formats linearly
     let expr = Expr::binary(
         BinaryOp::Add,
         Expr::binary(
@@ -326,8 +324,9 @@ fn test_complex_nested_expr() {
         ),
         Expr::binary(BinaryOp::Div, Expr::col_idx(2), Expr::int(5)),
     );
-    // format() produces linear output without parentheses for precedence
-    assert_eq!(expr.format(), "@1 * 10 + 20 + @2 / 5");
+    // TVA omitted the group and changed the right operand of multiplication.
+    assert_eq!(expr.format(), "@1 * (10 + 20) + @2 / 5");
+    display::round_trip(&expr);
 }
 
 #[test]
@@ -615,7 +614,8 @@ fn test_lambda_with_complex_body() {
             ),
         )),
     };
-    assert_eq!(lambda.format(), "x => @x * @x + 1");
+    assert_eq!(lambda.format(), "x => @x * (@x + 1)");
+    display::round_trip(&lambda);
 }
 
 #[test]

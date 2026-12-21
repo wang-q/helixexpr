@@ -1,6 +1,6 @@
 use crate::{
     Error, Expression, Kind, Value,
-    ast::{self, BinaryOp, UnaryOp},
+    ast::{self, BinaryOp, Precedence, UnaryOp},
     builtin::{Resolved, Special},
     diagnostic::MAX_DEPTH,
     format,
@@ -181,6 +181,35 @@ enum Pipe {
     Explicit(usize),
 }
 
+// The infix and postfix operators that can follow a complete operand.
+enum Operator {
+    Binary(BinaryOp),
+    Apply,
+    Field,
+    Pipe,
+    Bind,
+}
+
+impl Operator {
+    fn from_symbol(symbol: &str) -> Option<Self> {
+        Some(match symbol {
+            "(" => Self::Apply,
+            ":" => Self::Field,
+            "|" => Self::Pipe,
+            "as" => Self::Bind,
+            _ => Self::Binary(BinaryOp::from_symbol(symbol)?),
+        })
+    }
+
+    fn precedence(&self) -> Precedence {
+        match self {
+            Self::Apply | Self::Field => Precedence::Postfix,
+            Self::Pipe | Self::Bind => Precedence::Pipeline,
+            Self::Binary(op) => op.binding_power().0,
+        }
+    }
+}
+
 struct Reader<'s, 'f> {
     tree: Option<&'f mut ast::Builder>,
     host_arity: &'f dyn Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
@@ -197,7 +226,7 @@ impl<'s> Reader<'s, '_> {
             return Err(self.err(Kind::Syntax));
         }
         while self.i < self.tokens.len() {
-            let root = self.read(0, 0)?;
+            let root = self.read(Precedence::End, 0)?;
             match self.word() {
                 ";" => {
                     self.expr.statements.push(root);
@@ -332,7 +361,7 @@ impl<'s> Reader<'s, '_> {
         if self.word() != close {
             loop {
                 let before = self.scope.len();
-                args.push(self.read(0, depth + 1)?);
+                args.push(self.read(Precedence::End, depth + 1)?);
                 if branches.is_some_and(|n| args.len() > n) {
                     self.scope.truncate(before);
                 }
@@ -520,7 +549,7 @@ impl<'s> Reader<'s, '_> {
         if let Some(tree) = &mut self.tree {
             tree.parameters.extend(slot..self.expr.locals);
         }
-        let body = self.read(0, depth + 1)?;
+        let body = self.read(Precedence::End, depth + 1)?;
         if let Some(tree) = &mut self.tree {
             tree.params = self.scope[before..end]
                 .iter()
@@ -531,7 +560,7 @@ impl<'s> Reader<'s, '_> {
         self.push(Node::Lambda(slot, arity, body), span)
     }
 
-    fn read(&mut self, min: u8, depth: usize) -> Result<Id, Error> {
+    fn read(&mut self, min: Precedence, depth: usize) -> Result<Id, Error> {
         if depth > MAX_DEPTH {
             return Err(self.err(Kind::Limit));
         }
@@ -581,7 +610,7 @@ impl<'s> Reader<'s, '_> {
                     n += 1;
                     self.i += 1
                 }
-                let inner = self.read(0, depth + 1)?;
+                let inner = self.read(Precedence::End, depth + 1)?;
                 for _ in 0..n {
                     self.expect(")")?
                 }
@@ -594,18 +623,17 @@ impl<'s> Reader<'s, '_> {
                 && !self
                     .tokens
                     .get(self.i + 1)
-                    .is_some_and(|next| matches!(next.0, "**" | ":" | "(")) =>
+                    .and_then(|next| Operator::from_symbol(next.0))
+                    .is_some_and(|op| op.precedence() >= UnaryOp::Neg.operand_min()) =>
             {
                 let end = self.span().end;
                 self.i += 1;
                 self.push(Node::Literal(Value::Int(i64::MIN)), span.start..end)?
             }
             "-" | "+" | "not" => {
-                let x = self.read(if word == "not" { 4 } else { 8 }, depth + 1)?;
-                self.push(
-                    Node::Call(Call::Unary(UnaryOp::from_symbol(word)), vec![x]),
-                    span,
-                )?
+                let op = UnaryOp::from_symbol(word);
+                let x = self.read(op.operand_min(), depth + 1)?;
+                self.push(Node::Call(Call::Unary(op), vec![x]), span)?
             }
             "Inf" => self.push(Node::Literal(Value::Float(f64::INFINITY)), span)?,
             "NaN" => self.push(Node::Literal(Value::Float(f64::NAN)), span)?,
@@ -693,88 +721,83 @@ impl<'s> Reader<'s, '_> {
                 });
             }
         };
-        let mut pipeline = false;
+        let mut previous = Precedence::End;
         let mut bound = false;
-        let mut compared = false;
-        loop {
-            let op = self.word();
-            let prec = match op {
-                "|" | "as" => 1,
-                "or" => 2,
-                "and" => 3,
-                "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "==" | "!=" | "<" | ">"
-                | "<=" | ">=" => 4,
-                "+" | "-" => 6,
-                "*" | "/" | "%" => 7,
-                "**" => 9,
-                ":" | "(" => 10,
-                _ => break,
-            };
-            if prec < min {
+        while let Some(op) = Operator::from_symbol(self.word()) {
+            let level = op.precedence();
+            if level < min {
                 break;
             }
-            if (pipeline && prec > 1) || (prec == 4 && compared) || (op == "as" && bound)
+            if previous.requires_group_before(level)
+                || (bound && matches!(op, Operator::Bind))
             {
                 return Err(self.err(Kind::Syntax));
             }
-            pipeline = prec == 1;
-            compared = prec == 4;
+            previous = level;
             let at = self.span();
             self.i += 1;
-            if op == "(" {
-                let mut args = vec![];
-                self.arguments(&mut args, ")", depth, None)?;
-                left =
-                    self.finish_call("", at, args, Some(left), self.scope.len(), false)?;
-            } else if op == "as" {
-                bound = true;
-                let name = self
-                    .word()
-                    .strip_prefix('@')
-                    .filter(|s| s.starts_with(|c: char| c.is_alphabetic() || c == '_'))
-                    .ok_or_else(|| self.err(Kind::Syntax))?;
-                let target = self.span();
-                self.i += 1;
-                let binding = if self.tree.is_none()
-                    && !name.starts_with("__")
-                    && matches!(self.expr.terms[left].node, Node::Lambda(..))
-                {
-                    Binding::Lambda(left)
-                } else {
-                    let slot = self.expr.locals;
-                    self.expr.locals += 1;
-                    left = self.push(Node::Bind(slot, left), at)?;
-                    Binding::Slot(slot)
-                };
-                if name.starts_with("__") {
-                    self.expr.persistent.push((left, name, target));
+            left = match op {
+                Operator::Binary(binary) => {
+                    let before = self.scope.len();
+                    let (_, right_min) = binary.binding_power();
+                    let rhs = self.read(right_min, depth + 1)?;
+                    if matches!(binary, BinaryOp::And | BinaryOp::Or) {
+                        self.scope.truncate(before);
+                    }
+                    self.push(Node::Call(Call::Binary(binary), vec![left, rhs]), at)?
                 }
-                self.scope.push((name, binding));
-            } else if op == ":" {
-                let key = self.field_name()?;
-                left = self.push(Node::Field(left, key.into()), self.span())?;
-                self.i += 1;
-            } else if op == "|" {
-                let name = self.word();
-                let loc = self.span();
-                if !(ident(name) || name.starts_with('@')) {
-                    return Err(self.err(Kind::Syntax));
+                Operator::Apply => {
+                    let mut args = vec![];
+                    self.arguments(&mut args, ")", depth, None)?;
+                    self.finish_call("", at, args, Some(left), self.scope.len(), false)?
                 }
-                self.i += 1;
-                left = self.call(name, loc, Some(left), depth)?;
-            } else {
-                let before = self.scope.len();
-                let rhs =
-                    self.read(if op == "**" { prec } else { prec + 1 }, depth + 1)?;
-                if matches!(op, "and" | "or") {
-                    self.scope.truncate(before);
+                Operator::Field => {
+                    let key = self.field_name()?;
+                    let id = self.push(Node::Field(left, key.into()), self.span())?;
+                    self.i += 1;
+                    id
                 }
-                left = self.push(
-                    Node::Call(Call::Binary(BinaryOp::from_symbol(op)), vec![left, rhs]),
-                    at,
-                )?;
-            }
+                Operator::Pipe => {
+                    let name = self.word();
+                    let loc = self.span();
+                    if !(ident(name) || name.starts_with('@')) {
+                        return Err(self.err(Kind::Syntax));
+                    }
+                    self.i += 1;
+                    self.call(name, loc, Some(left), depth)?
+                }
+                Operator::Bind => {
+                    bound = true;
+                    self.bind(left, at)?
+                }
+            };
         }
+        Ok(left)
+    }
+
+    fn bind(&mut self, mut left: Id, at: Range<usize>) -> Result<Id, Error> {
+        let name = self
+            .word()
+            .strip_prefix('@')
+            .filter(|s| s.starts_with(|c: char| c.is_alphabetic() || c == '_'))
+            .ok_or_else(|| self.err(Kind::Syntax))?;
+        let target = self.span();
+        self.i += 1;
+        let binding = if self.tree.is_none()
+            && !name.starts_with("__")
+            && matches!(self.expr.terms[left].node, Node::Lambda(..))
+        {
+            Binding::Lambda(left)
+        } else {
+            let slot = self.expr.locals;
+            self.expr.locals += 1;
+            left = self.push(Node::Bind(slot, left), at)?;
+            Binding::Slot(slot)
+        };
+        if name.starts_with("__") {
+            self.expr.persistent.push((left, name, target));
+        }
+        self.scope.push((name, binding));
         Ok(left)
     }
 }

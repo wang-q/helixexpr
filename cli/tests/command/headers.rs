@@ -1,5 +1,53 @@
 use super::{piped, run};
 
+#[test_case::test_case("-HE", "", ""; "eval")]
+#[test_case::test_case("-HaE", "x\t", "3\t"; "extend")]
+#[test_case::test_case("-HsE", "", ""; "skip null")]
+fn grouped_result_labels(flag: &str, columns: &str, fields: &str) {
+    let source = "[-@x**2,(-@x)**2,(1+2)*3,1+2*3,(5 | abs())+1,(-@x)**2 as @square]";
+    let out = piped(&[flag, source], b"x\n3\n");
+    let header = "-@x ** 2\t(-@x) ** 2\t(1 + 2) * 3\t1 + 2 * 3\t(5 | abs()) + 1\tsquare";
+    let expected = format!("{columns}{header}\n{fields}-9\t9\t9\t7\t6\t9\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, expected.as_bytes());
+
+    let read_back = r#"[@"(-@x) ** 2" as @base,@"-@x ** 2" as @result]"#;
+    let next = piped(&["-HE", read_back], &out.stdout);
+    assert!(next.status.success() && next.stderr.is_empty(), "{next:?}");
+    assert_eq!(next.stdout, b"base\tresult\n9\t-9\n");
+}
+
+#[test_case::test_case(&["-H"], b"x\na\n"; "named columns")]
+#[test_case::test_case(&["--header-hash1"], b"# comment\nx\na\n"; "after comments")]
+fn controls_in_labels_do_not_create_rows_or_fields(flags: &[&str], data: &[u8]) {
+    let source = r#"[replace(@x,"\n",""),len("\t"),len("\r"),len("\n") as @n]"#;
+    let args = [flags, &["-E", source]].concat();
+    let out = piped(&args, data);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"replace(@x, \"\\n\", \"\")\tlen(\"\\t\")\tlen(\"\\r\")\tn\na\t1\t1\t1\n"
+    );
+
+    let next = piped(&["-HE", "[@__index as @row,@1 as @value,@n]"], &out.stdout);
+    assert!(next.status.success() && next.stderr.is_empty(), "{next:?}");
+    assert_eq!(next.stdout, b"row\tvalue\tn\n1\ta\t1\n");
+}
+
+#[test]
+fn escaping_is_limited_to_the_label() {
+    let out = piped(&["-HE", r#""a\tb\r\nc""#], b"x\n1\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"\"a\\tb\\r\\nc\"\na\tb\r\nc\n");
+}
+
+#[test]
+fn header_only_input_formats_labels_without_evaluating_the_expressions() {
+    let out = piped(&["-HE", r#"[(1+2)*3,print("\t"),len("\n")]"#], b"x\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"(1 + 2) * 3\tprint(\"\\t\")\tlen(\"\\n\")\n");
+}
+
 #[test_case::test_case("abs(@amount)"; "ordinary call")]
 #[test_case::test_case("@amount | abs()"; "pipe")]
 fn result_label_uses_the_call_unless_a_name_is_given(source: &str) {

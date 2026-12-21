@@ -104,7 +104,7 @@ JSONata 的相应用例没有结果，HelixExpr 报 `Type`。
 
 补充语法测试前，借鉴 Perl 的测试有 295 项，借鉴 JSONata 的有 34 项，多从求值结果检查行为。
 有些分组错误不改变结果，例如 `-3**3` 和 `(-3)**3` 都得到 −27。前者的语法树根节点是一元负号，后者是乘方。
-测试直接比较 `ast::parse` 返回的语法树。用于显示表头的 `Expr::format()` 会省略分组括号。
+测试直接比较 `ast::parse` 返回的语法树。[表达式显示](../../tests/syntax/display.rs)另查必要的括号和表头。
 
 当时的语法测试保留原来 234 项的全部测试名，新增 528 项，合计 762 项。
 下表只统计当时新增的语法测试。
@@ -163,10 +163,16 @@ JSONata 的两个 JavaScript 文件在前述 2030 条 JSON 用例之外。HelixE
 二元运算符两两排列有 400 项，再插入一个运算符得到 8,000 项。每项可单独运行。三运算符组合中，3,104 项按四个操作数的五种分组之一显式加括号对照，4,896 项在同一层的第二个比较符处报 `Syntax`。
 例如 `5 < 3 + 2 < 1` 仍有两个同层比较，`5 < 3 and 2 < 1` 则是两个独立比较。前缀 `not` 也能引入新的比较层，另查 12 × 12 种内外比较符。
 
+参考 CEL-Go 的 `parser/unparser_test.go`，在上述组合中加入显示后重新解析的检查。400 对运算符各检查两种分组和所需的括号。8,000 组三运算符各检查五种分组，共 40,000 棵树。对每棵树，先检查显示后能否解析回原树，再逐对去掉显示中的括号。每去掉一对，分组必须改变或表达式必须变成非法。
+[单独的显示用例](../../tests/syntax/display.rs)覆盖负号、`not`、后缀、管道、重复绑定和 Lambda。[命令行测试](../../cli/tests/command/headers.rs)把生成的 TSV 交给第二个 hxe，检查行数和按名取列。
+
+迁入的 `test_complex_nested_expr` 和 `test_lambda_with_complex_body` 保留原树和测试名。原预期省略了乘号右侧加法的括号，现按[已确认的列名规则](tva.md#自动生成的结果列名)保留，并重新解析核对语法树。
+
 ```sh
 cargo test --locked -p helixexpr --test syntax precedence::
 cargo test --locked -p helixexpr --test syntax _lt_add_lt_expects
-cargo test --locked -p helixexpr --test syntax -- grouping:: chains:: tokens:: diagnostics::
+cargo test --locked -p helixexpr --test syntax -- display:: grouping:: chains:: tokens:: diagnostics::
+cargo test --locked -p hxe --test command headers::
 cargo test --locked -p helixexpr --test conformance -- grouping_and_ nested_prefix_pairs
 ```
 

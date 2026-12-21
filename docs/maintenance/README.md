@@ -14,6 +14,7 @@
 | 要核对的问题 | 从哪里查 |
 | --- | --- |
 | 怎样区分语句和结果表达式？ | [解析器](../../src/parser.rs)的 `Reader::program` 把每个分号前的顶层表达式记入 `statements`，只有未加分号的表达式进入 `result`。[求值器](../../src/eval.rs)先执行语句，再求可选的结果。对照[语法树](../../tests/syntax/grouping.rs)和[调用顺序](../../tests/conformance/evaluation.rs)。 |
+| 表达式显示时哪些括号必须保留？ | [解析器](../../src/parser.rs)和[显示代码](../../src/ast/display.rs)共用[运算符定义](../../src/ast.rs)中的优先级和结合方向。[优先级测试](test-sources.md#怎样复测组合)独立给出预期，检查显示后重新解析的分组。 |
 | `replace` 如何限制扩展后的输出？ | `text::replace` 在分配前计算 UTF-8 字节数，空模式也要计入替换次数。 |
 | `take` 怎样处理负数？ | `sequences::cut` 对文本按字符、对数组按元素计数，共用 `clamped_index`。文本、数组和正则的整数下标检查都在 [`value::exact_index`](../../src/value.rs)。 |
 | 内置 `if` 为何跳过一个分支？ | [求值器](../../src/eval.rs)的 `Call::If` 先算条件，再求选中的一支。`and` 和 `or` 也各按条件短路。普通实参由 `eval_args` 依次求值，遇到首个错误即停止。 |
@@ -94,5 +95,7 @@ python3 tools/regressions.py
 
 目前没有待决定的规范问题。新增条目时记下最小输入、版本、两边的结果、对已有脚本的影响和改写方法。
 已经确认的修改、旧 TVA 的缺陷、HelixLang 的兼容要求和复核后照旧的行为归入 [TVA 兼容性决定](tva.md)。历史差异保留[逐项确认进度](tva.md#逐项确认进度)。
+
+**显示接口还有一项兼容性取舍。** TVA `5cd509f`、HelixExpr `ceef7c9` 和现版对 `[type(1.0),type(1)]` 都生成两个 `type(1)`，实际结果分别为 `float` 和 `int`。`len('a"b')` 也都显示为 `len("a"b")`。此外，[表头转义](../cli/output.md#表头怎样生成)后，`len("\n")` 和 `len("\\n")` 的列名相同，实际结果分别为 1 和 2。若让显示保留浮点类型、选择合适的引号并转义反斜杠，按旧列名取值的脚本需要更新。可先用 `as @name` 固定列名。
 
 可选访问可以在有具体用例时另行评估。现有脚本可以[用 `assoc` 或 `item` 区分缺项与空值](../design/README.md#区分缺失数据与失败)，用 `if` 跳过缺失输入。

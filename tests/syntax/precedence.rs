@@ -101,7 +101,11 @@ fn check_pair(first: BinaryOp, second: BinaryOp) {
     );
     assert_eq!(parse(&left).unwrap(), left_tree, "{left}");
     assert_eq!(parse(&right).unwrap(), right_tree, "{right}");
+    let left_label = display::round_trip(&left_tree);
+    let right_label = display::round_trip(&right_tree);
     if left_level == COMPARISON && right_level == COMPARISON {
+        assert_eq!(left_label, left);
+        assert_eq!(right_label, right);
         let start = plain.rfind(b).unwrap();
         reject(&plain, Kind::Syntax, start..start + b.len());
         // Both grouped forms parse. The inner comparison produces a
@@ -112,8 +116,12 @@ fn check_pair(first: BinaryOp, second: BinaryOp) {
     }
     let (grouped, tree) = if left_level < right_level || (first == Pow && second == Pow)
     {
+        assert_eq!(left_label, left);
+        assert_eq!(right_label, plain);
         (right, right_tree)
     } else {
+        assert_eq!(left_label, plain);
+        assert_eq!(right_label, right);
         (left, left_tree)
     };
     assert_eq!(parse(&plain).unwrap(), tree, "{plain}");
@@ -140,11 +148,12 @@ fn compare_boolean(source: &str, outer: BinaryOp, boolean_on_left: bool) {
     }
 }
 
-// Compare with explicit parentheses, not the formatter, which can omit them.
+// Establish the expected grouping independently before checking the display.
 #[track_caller]
 fn same_tree(plain: &str, explicit: &str) {
     let tree = parse(explicit).expect(explicit);
     assert_eq!(parse(plain).expect(plain), tree, "{plain} vs {explicit}");
+    display::round_trip(&tree);
 }
 
 #[track_caller]
@@ -171,6 +180,30 @@ fn type_error_at(source: &str, start: usize, width: usize) {
     );
 }
 
+// The matrix contains only numbers and binary operators. Every pair in the
+// label must be essential: dropping it must change the tree or fail to parse.
+fn check_binary_label(source: &str) {
+    let tree = parse(source).expect(source);
+    let label = display::round_trip(&tree);
+    let mut opens = Vec::new();
+    for (i, ch) in label.char_indices() {
+        match ch {
+            '(' => opens.push(i),
+            ')' => {
+                let mut shorter = label.clone();
+                shorter.remove(i);
+                shorter.remove(opens.pop().unwrap());
+                assert_ne!(
+                    parse(&shorter).as_ref().ok(),
+                    Some(&tree),
+                    "{label} vs {shorter}"
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
 // Perl's cmpchain.t also inserts a third operator. Try every middle operator
 // for each outer pair, including a comparison hidden behind arithmetic.
 fn check_triple(first: BinaryOp, middle: BinaryOp, last: BinaryOp) {
@@ -179,6 +212,18 @@ fn check_triple(first: BinaryOp, middle: BinaryOp, last: BinaryOp) {
     let (c, z) = operator(last);
     let start = format!("5 {a} 3 ");
     let plain = format!("{start}{b} 2 {c} 1");
+    // All five trees can be written with groups, even when the ungrouped
+    // expression is illegal. Check that the label preserves each tree.
+    let groups = [
+        format!("((5 {a} 3) {b} 2) {c} 1"),
+        format!("(5 {a} 3) {b} (2 {c} 1)"),
+        format!("5 {a} (3 {b} (2 {c} 1))"),
+        format!("(5 {a} (3 {b} 2)) {c} 1"),
+        format!("5 {a} ((3 {b} 2) {c} 1)"),
+    ];
+    for group in &groups {
+        check_binary_label(group);
+    }
     // Only 'and' and 'or' can separate two unparenthesized relations.
     if x == COMPARISON && y == COMPARISON {
         let at = start.len();
@@ -190,17 +235,17 @@ fn check_triple(first: BinaryOp, middle: BinaryOp, last: BinaryOp) {
         reject(&plain, Kind::Syntax, at..at + c.len());
         return;
     }
-    // There are five possible binary trees for four leaves. At equal
-    // strength only exponentiation groups the pair on the right.
+    // At equal strength only exponentiation groups the pair on the right.
     let left_first = |p, q| p > q || p == q && p != POWER;
+    let [left, balanced, right, middle_left, middle_right] = &groups;
     let explicit = match (left_first(x, y), left_first(y, z)) {
-        (true, true) => format!("((5 {a} 3) {b} 2) {c} 1"),
-        (true, false) => format!("(5 {a} 3) {b} (2 {c} 1)"),
-        (false, false) => format!("5 {a} (3 {b} (2 {c} 1))"),
-        (false, true) if left_first(x, z) => format!("(5 {a} (3 {b} 2)) {c} 1"),
-        (false, true) => format!("5 {a} ((3 {b} 2) {c} 1)"),
+        (true, true) => left,
+        (true, false) => balanced,
+        (false, false) => right,
+        (false, true) if left_first(x, z) => middle_left,
+        (false, true) => middle_right,
     };
-    grouped(&plain, &explicit);
+    grouped(&plain, explicit);
 }
 
 fn prefix(op: UnaryOp) -> &'static str {
@@ -316,6 +361,7 @@ fn check_pipe_or_binding(binary: BinaryOp, left: &str) {
     let valid = format!("({left}) {op} 2");
     let tree = Expr::binary(binary, parse(left).unwrap(), Expr::Int(2));
     assert_eq!(parse(&valid).unwrap(), tree, "{valid}");
+    display::round_trip(&tree);
     value(&valid, five_and_two(binary));
 }
 
