@@ -109,17 +109,17 @@ fn test_io_functions_registered() {
 }
 #[test]
 fn test_call_trim() {
-    let result = call("trim", &[Value::Text("  hello  ".to_string())]).unwrap();
-    assert_eq!(result, Value::Text("hello".to_string()));
+    let result = call("trim", &[Value::Text("  hello  ".into())]).unwrap();
+    assert_eq!(result, Value::Text("hello".into()));
 }
 #[test]
 fn test_call_upper() {
-    let result = call("upper", &[Value::Text("hello".to_string())]).unwrap();
-    assert_eq!(result, Value::Text("HELLO".to_string()));
+    let result = call("upper", &[Value::Text("hello".into())]).unwrap();
+    assert_eq!(result, Value::Text("HELLO".into()));
 }
 #[test]
 fn test_call_len() {
-    let result = call("len", &[Value::Text("hello".to_string())]).unwrap();
+    let result = call("len", &[Value::Text("hello".into())]).unwrap();
     assert_eq!(result, Value::Int(5));
 }
 #[test]
@@ -139,48 +139,51 @@ fn test_call_max() {
 }
 #[test]
 fn test_call_join() {
-    let list = Value::List(vec![
-        Value::Text("a".to_string()),
-        Value::Text("b".to_string()),
-        Value::Text("c".to_string()),
-    ]);
-    let result = call("join", &[list, Value::Text(",".to_string())]).unwrap();
-    assert_eq!(result, Value::Text("a,b,c".to_string()));
+    let list = Value::List(
+        [
+            Value::Text("a".into()),
+            Value::Text("b".into()),
+            Value::Text("c".into()),
+        ]
+        .into(),
+    );
+    let result = call("join", &[list, Value::Text(",".into())]).unwrap();
+    assert_eq!(result, Value::Text("a,b,c".into()));
 }
 #[test]
 fn test_call_type() {
     let result = call("type", &[Value::Int(42)]).unwrap();
-    assert_eq!(result, Value::Text("int".to_string()));
+    assert_eq!(result, Value::Text("int".into()));
 }
 #[test]
 fn test_call_md5() {
-    let result = call("md5", &[Value::Text("hello".to_string())]).unwrap();
+    let result = call("md5", &[Value::Text("hello".into())]).unwrap();
     assert_eq!(
         result,
-        Value::Text("5d41402abc4b2a76b9719d911017c592".to_string())
+        Value::Text("5d41402abc4b2a76b9719d911017c592".into())
     );
 }
 #[test]
 fn test_polymorphic_len_with_list() {
-    let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
+    let list = Value::List([Value::Int(1), Value::Int(2), Value::Int(3)].into());
     let result = call("len", &[list]).unwrap();
     assert_eq!(result, Value::Int(3));
 }
 #[test]
 fn test_polymorphic_is_empty_with_string() {
-    let result = call("is_empty", &[Value::Text("".to_string())]).unwrap();
+    let result = call("is_empty", &[Value::Text("".into())]).unwrap();
     assert_eq!(result, Value::Bool(true));
 
-    let result = call("is_empty", &[Value::Text("hello".to_string())]).unwrap();
+    let result = call("is_empty", &[Value::Text("hello".into())]).unwrap();
     assert_eq!(result, Value::Bool(false));
 }
 #[test]
 fn test_polymorphic_is_empty_with_list() {
-    let empty_list = Value::List(vec![]);
+    let empty_list = Value::List([].into());
     let result = call("is_empty", &[empty_list]).unwrap();
     assert_eq!(result, Value::Bool(true));
 
-    let non_empty_list = Value::List(vec![Value::Int(1)]);
+    let non_empty_list = Value::List([Value::Int(1)].into());
     let result = call("is_empty", &[non_empty_list]).unwrap();
     assert_eq!(result, Value::Bool(false));
 }
@@ -189,8 +192,8 @@ fn test_polymorphic_contains_with_string() {
     let result = call(
         "contains",
         &[
-            Value::Text("hello world".to_string()),
-            Value::Text("world".to_string()),
+            Value::Text("hello world".into()),
+            Value::Text("world".into()),
         ],
     )
     .unwrap();
@@ -198,28 +201,23 @@ fn test_polymorphic_contains_with_string() {
 }
 #[test]
 fn test_polymorphic_contains_with_list() {
-    let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
+    let list = Value::List([Value::Int(1), Value::Int(2), Value::Int(3)].into());
     let result = call("contains", &[list, Value::Int(2)]).unwrap();
     assert_eq!(result, Value::Bool(true));
 
-    let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
+    let list = Value::List([Value::Int(1), Value::Int(2), Value::Int(3)].into());
     let result = call("contains", &[list, Value::Int(5)]).unwrap();
     assert_eq!(result, Value::Bool(false));
 }
 #[test]
 fn test_polymorphic_take_with_string() {
-    let result =
-        call("take", &[Value::Text("hello".to_string()), Value::Int(3)]).unwrap();
-    assert_eq!(result, Value::Text("hel".to_string()));
+    let result = call("take", &[Value::Text("hello".into()), Value::Int(3)]).unwrap();
+    assert_eq!(result, Value::Text("hel".into()));
 }
 #[test]
 fn test_polymorphic_take_with_list() {
-    let list = Value::List(vec![
-        Value::Int(1),
-        Value::Int(2),
-        Value::Int(3),
-        Value::Int(4),
-    ]);
+    let list =
+        Value::List([Value::Int(1), Value::Int(2), Value::Int(3), Value::Int(4)].into());
     let result = call("take", &[list, Value::Int(2)]).unwrap();
     match result {
         Value::List(vals) => {
@@ -232,18 +230,13 @@ fn test_polymorphic_take_with_list() {
 }
 #[test]
 fn test_polymorphic_drop_with_string() {
-    let result =
-        call("drop", &[Value::Text("hello".to_string()), Value::Int(2)]).unwrap();
-    assert_eq!(result, Value::Text("llo".to_string()));
+    let result = call("drop", &[Value::Text("hello".into()), Value::Int(2)]).unwrap();
+    assert_eq!(result, Value::Text("llo".into()));
 }
 #[test]
 fn test_polymorphic_drop_with_list() {
-    let list = Value::List(vec![
-        Value::Int(1),
-        Value::Int(2),
-        Value::Int(3),
-        Value::Int(4),
-    ]);
+    let list =
+        Value::List([Value::Int(1), Value::Int(2), Value::Int(3), Value::Int(4)].into());
     let result = call("drop", &[list, Value::Int(2)]).unwrap();
     match result {
         Value::List(vals) => {
@@ -259,18 +252,18 @@ fn test_polymorphic_concat_with_strings() {
     let result = call(
         "concat",
         &[
-            Value::Text("hello".to_string()),
-            Value::Text(" ".to_string()),
-            Value::Text("world".to_string()),
+            Value::Text("hello".into()),
+            Value::Text(" ".into()),
+            Value::Text("world".into()),
         ],
     )
     .unwrap();
-    assert_eq!(result, Value::Text("hello world".to_string()));
+    assert_eq!(result, Value::Text("hello world".into()));
 }
 #[test]
 fn test_polymorphic_concat_with_lists() {
-    let list1 = Value::List(vec![Value::Int(1), Value::Int(2)]);
-    let list2 = Value::List(vec![Value::Int(3), Value::Int(4)]);
+    let list1 = Value::List([Value::Int(1), Value::Int(2)].into());
+    let list2 = Value::List([Value::Int(3), Value::Int(4)].into());
     let result = call("concat", &[list1, list2]).unwrap();
     match result {
         Value::List(vals) => {

@@ -4,10 +4,10 @@ use test_case::test_case;
 use crate::errors::{Stage, Stage::*, fails_at, fails_on};
 use crate::support::check;
 
-#[test_case("map([1,2],first([x=>@x*2]))", List(vec![Int(2), Int(4)]); "map function from list")]
+#[test_case("map([1,2],first([x=>@x*2]))", List([Int(2), Int(4)].into()); "map function from list")]
 #[test_case(
     "map([1,2],if(true,x=>@x*2,x=>@x+1))",
-    List(vec![Int(2), Int(4)]);
+    List([Int(2), Int(4)].into());
     "map conditional callback"
 )]
 #[test_case("((f,x)=>@f(@x)) as @apply; @apply((n=>@n+1),3)", Int(4); "apply function argument")]
@@ -18,7 +18,7 @@ use crate::support::check;
 )]
 #[test_case(
     "map([10,20],a=>(x=>@x+@a)) as @fs; [['add',first(@fs)]] as @ops; @ops:add as @f; [@f(1),map([1,2],last(@fs))]",
-    List(vec![Int(11), List(vec![Int(21), Int(22)])]);
+    List([Int(11), List([Int(21), Int(22)].into())].into());
     "store closures in list and association"
 )]
 #[test_case(
@@ -32,7 +32,7 @@ use crate::support::check;
     Text("lambda".into());
     "type leaves function body unevaluated"
 )]
-#[test_case("filter([1,2],first([x=>@x>1]))", List(vec![Int(2)]); "filter function from list")]
+#[test_case("filter([1,2],first([x=>@x>1]))", List([Int(2)].into()); "filter function from list")]
 fn pass_return_select_and_store_functions(source: &str, expected: Value) {
     check(source, expected);
 }
@@ -84,9 +84,12 @@ fn successive_calls_do_not_capture_previous_arguments(definition: &str, value: &
 fn capturing_a_used_function_keeps_external_values_only() {
     let source = "(x=>nth(@x,0)+@offset) as @f; @f(@large); @f";
     let p = parse(source).unwrap().bind(&["offset", "large"]).unwrap();
-    let inputs = [Int(3), List(vec![Int(1), Text("x".repeat(400_000))])];
+    let inputs = [
+        Int(3),
+        List([Int(1), Text("x".repeat(400_000).into())].into()),
+    ];
     for q in [&p, &p.optimized()] {
-        let arg = List(vec![Int(7)]);
+        let arg = List([Int(7)].into());
         let borrowed = q.capture(&inputs).unwrap();
         assert_eq!(borrowed.call(arg.clone()), Ok(Int(10)));
         let Some(Lambda(owned)) = q.eval(&inputs).unwrap() else {
@@ -100,16 +103,17 @@ fn capturing_a_used_function_keeps_external_values_only() {
 fn borrowed_and_owned_captures_charge_the_same_nodes() {
     let p = parse("x=>len(@a)").unwrap().bind(&["a"]).unwrap();
     for q in [&p, &p.optimized()] {
-        // Charge the input and its copy, the lambda and both body nodes.
-        let fits = [Text("x".repeat(499_997))];
-        let borrowed = q.capture(&fits).unwrap();
-        let Some(Lambda(owned)) = q.eval(&fits).unwrap() else {
-            panic!()
-        };
-        assert_eq!(borrowed.call(Null), Ok(Int(499_997)));
-        assert_eq!(owned.call(vec![Null]), Ok(Int(499_997)));
-
-        let large = [Text("x".repeat(499_998))];
+        // Input bytes plus one value, the lambda, two body nodes and one capture.
+        for n in [499_997, 499_998, 999_995] {
+            let fits = [Text("x".repeat(n).into())];
+            let borrowed = q.capture(&fits).unwrap();
+            let Some(Lambda(owned)) = q.eval(&fits).unwrap() else {
+                panic!()
+            };
+            assert_eq!(borrowed.call(Null), Ok(Int(n as i64)));
+            assert_eq!(owned.call(vec![Null]), Ok(Int(n as i64)));
+        }
+        let large = [Text("x".repeat(999_996).into())];
         let expected = Err(Error {
             kind: Limit,
             span: 3..6,
@@ -139,22 +143,23 @@ fn borrowed_and_owned_captures_limit_the_same_chain() {
     }
 }
 
-// Three value units plus one slot, three nodes and the selected value.
-#[test_case(999_992, Ok(Int(42)); "exact fit")]
-#[test_case(999_993, Err(Limit); "selected value exceeds remaining budget")]
-#[test_case(1_000_000, Err(Limit); "argument alone exceeds budget")]
+// Three value units plus one slot and three nodes. Selection shares the value.
+#[test_case(999_992, Ok(Int(42)); "one unit to spare")]
+#[test_case(999_993, Ok(Int(42)); "exact fit")]
+#[test_case(999_994, Err(10..11); "index literal exceeds remaining budget")]
+#[test_case(1_000_000, Err(3..6); "argument alone exceeds budget")]
 fn borrowed_and_owned_calls_charge_the_whole_argument(
     bytes: usize,
-    result: Result<Value, Kind>,
+    result: Result<Value, std::ops::Range<usize>>,
 ) {
     let p = parse("x=>nth(@x,1)").unwrap().bind(&[]).unwrap();
-    let expected = result.map_err(|kind| Error { kind, span: 3..6 });
+    let expected = result.map_err(|span| Error { kind: Limit, span });
     for q in [&p, &p.optimized()] {
         let borrowed = q.capture(&[]).unwrap();
         let Some(Lambda(owned)) = q.eval(&[]).unwrap() else {
             panic!()
         };
-        let arg = List(vec![Text("x".repeat(bytes)), Int(42)]);
+        let arg = List([Text("x".repeat(bytes).into()), Int(42)].into());
         assert_eq!(owned.call(vec![arg.clone()]), expected);
         assert_eq!(borrowed.call(arg), expected);
     }
@@ -175,8 +180,8 @@ fn argument_limits_precede_host_effects() {
         calls += 1;
         Ok(Int(1))
     };
-    let fits = (0..96).fold(Null, |v, _| List(vec![v]));
-    let arg = List(vec![fits.clone()]);
+    let fits = (0..96).fold(Null, |v, _| List([v].into()));
+    let arg = List([fits.clone()].into());
     let expected = Err(Error {
         kind: Limit,
         span: 3..7,
@@ -233,7 +238,7 @@ fn postfix_call_evaluates_the_condition_once() {
 #[test_case("@f and @f", Bool(true); "and")]
 #[test_case("not @f", Bool(false); "not")]
 #[test_case("type(default(@f,0))", Text("lambda".into()); "default keeps function")]
-#[test_case("filter([1],x=>@f)", List(vec![Int(1)]); "filter predicate")]
+#[test_case("filter([1],x=>@f)", List([Int(1)].into()); "filter predicate")]
 #[test_case("str(@f)", Text("<lambda>".into()); "str rendering")]
 #[test_case(
     "first(sort_by([[['k',2],['f',@f]],[['k',1],['f',@f]]],r=>@r:k)):k",
@@ -297,7 +302,7 @@ fn session_keeps_definition_row() {
         s.rebind(&["b", "a"]).unwrap();
         assert_eq!(
             s.eval("", &[Int(0), Int(120)], 2, "b"),
-            Ok(Some(List(vec![Int(20), Int(1), Text("a".into())])))
+            Ok(Some(List([Int(20), Int(1), Text("a".into())].into())))
         );
         s.reset();
         assert_eq!(s.get("__fs"), Some(&Null));
@@ -324,7 +329,7 @@ fn session_capture_limits_are_atomic() {
     assert_eq!(s.get("__f"), Some(&seed));
     let e = parse("@__index as @__n; (x=>[@1,@__f]) as @__f; 0").unwrap();
     let mut s = helixexpr::Session::new(&e, &["a"], &[]).unwrap();
-    let fields = [Text("a".repeat(150000))];
+    let fields = [Text("a".repeat(150000).into())];
     for i in 1..=6 {
         s.eval("", &fields, i, "").unwrap();
     }
@@ -357,6 +362,6 @@ fn dynamic_arity() {
 fn type_and_is_list_leave_the_function_body_unevaluated() {
     check(
         "(x=>1%false) as @f; [type(@f),is_list(@f)]",
-        List(vec![Text("lambda".into()), Bool(false)]),
+        List([Text("lambda".into()), Bool(false)].into()),
     );
 }

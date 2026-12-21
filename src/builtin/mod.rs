@@ -179,10 +179,6 @@ impl Builtin {
         )
     }
 
-    pub fn can_borrow_receiver(self) -> bool {
-        matches!(self, Self::Item | Self::Nth | Self::Assoc | Self::Lookup)
-    }
-
     // These queries can answer without materializing a lexically known lambda.
     pub fn on_known_lambda(self) -> Option<Value> {
         match self {
@@ -198,31 +194,6 @@ impl Builtin {
             | Self::IsList
             | Self::IsBool => Some(Bool(false)),
             _ => None,
-        }
-    }
-
-    // A borrowed receiver skipped input cloning and charging at its use site.
-    pub fn select(
-        self,
-        input: &Value,
-        index: &Value,
-        budget: &mut EvalState,
-        borrowed: bool,
-    ) -> Result<Value, Kind> {
-        match self {
-            Self::Lookup | Self::Assoc => {
-                let Text(key) = index else {
-                    return Err(Kind::Type);
-                };
-                lookup(input, key, self == Self::Assoc, budget)
-            }
-            Self::Item | Self::Nth => sequences::item(
-                input,
-                index,
-                self == Self::Item,
-                borrowed.then_some(budget),
-            ),
-            _ => unreachable!("not a selection operation"),
         }
     }
 
@@ -252,58 +223,68 @@ impl Builtin {
             Self::Ceil => numeric::convert(Conversion::Ceil, &args[0], budget),
             Self::Floor => numeric::convert(Conversion::Floor, &args[0], budget),
             Self::Round => numeric::convert(Conversion::Round, &args[0], budget),
-            Self::Abs => numeric::abs(&args[0]),
-            Self::Sqrt => numeric::unary_float(&args[0], f64::sqrt),
-            Self::Sin | Self::SinRad => numeric::unary_float(&args[0], f64::sin),
-            Self::SinDeg => numeric::unary_float(&args[0], numeric::sin_deg),
-            Self::Cos => numeric::unary_float(&args[0], f64::cos),
-            Self::Tan => numeric::unary_float(&args[0], f64::tan),
-            Self::Exp => numeric::unary_float(&args[0], f64::exp),
-            Self::Ln => numeric::unary_float(&args[0], f64::ln),
-            Self::Log10 => numeric::unary_float(&args[0], f64::log10),
-            Self::Pow => numeric::pow(&args[0], &args[1]),
+            Self::Abs => numeric::abs(&args[0], budget),
+            Self::Sqrt => numeric::unary_float(&args[0], budget, f64::sqrt),
+            Self::Sin | Self::SinRad => numeric::unary_float(&args[0], budget, f64::sin),
+            Self::SinDeg => numeric::unary_float(&args[0], budget, numeric::sin_deg),
+            Self::Cos => numeric::unary_float(&args[0], budget, f64::cos),
+            Self::Tan => numeric::unary_float(&args[0], budget, f64::tan),
+            Self::Exp => numeric::unary_float(&args[0], budget, f64::exp),
+            Self::Ln => numeric::unary_float(&args[0], budget, f64::ln),
+            Self::Log10 => numeric::unary_float(&args[0], budget, f64::log10),
+            Self::Pow => numeric::pow(&args[0], &args[1], budget),
             Self::IsInf => Ok(Bool(matches!(args[0], Float(n) if n.is_infinite()))),
             Self::IsNaN => Ok(Bool(args[0].is_nan())),
             Self::IsFinite => Ok(Bool(
                 matches!(args[0], Int(_))
                     || matches!(args[0], Float(n) if n.is_finite()),
             )),
-            Self::Sum | Self::Mean => numeric::aggregate(values, self == Self::Mean),
-            Self::Min => numeric::extrema(values, Ordering::Less),
-            Self::Max => numeric::extrema(values, Ordering::Greater),
+            Self::Sum | Self::Mean => {
+                numeric::aggregate(&args[0], self == Self::Mean, budget)
+            }
+            Self::Min => numeric::extrema(args, Ordering::Less, budget),
+            Self::Max => numeric::extrema(args, Ordering::Greater, budget),
             Self::Range => numeric::range(args, budget),
             Self::Count | Self::Len => sequences::length(&args[0], self == Self::Count),
             Self::First | Self::Last => {
                 sequences::endpoint(&args[0], self == Self::First)
             }
-            Self::Lookup | Self::Assoc | Self::Item | Self::Nth => {
-                self.select(&args[0], &args[1], budget, false)
+            Self::Lookup | Self::Assoc => {
+                let Text(key) = &args[1] else {
+                    return Err(Kind::Type);
+                };
+                lookup(&args[0], key, self == Self::Assoc, budget)
             }
-            Self::ReplaceNth => sequences::replace_nth(args),
+            Self::Item | Self::Nth => {
+                sequences::item(&args[0], &args[1], self == Self::Item)
+            }
+            Self::ReplaceNth => sequences::replace_nth(args, budget),
             Self::Grouped => sequences::grouped(&args[0], &args[1], budget),
-            Self::Slice => sequences::slice(args),
+            Self::Slice => sequences::slice(args, budget),
             Self::Take | Self::Drop => {
-                sequences::cut(&args[0], &args[1], self == Self::Take)
+                sequences::cut(&args[0], &args[1], self == Self::Take, budget)
             }
-            Self::Unique => sequences::unique(&args[0]),
-            Self::Contains => sequences::contains(&args[0], &args[1]),
-            Self::Flatten => sequences::flatten(&args[0]),
-            Self::Reverse | Self::Sort => sequences::reorder(values, self == Self::Sort),
+            Self::Unique => sequences::unique(&args[0], budget),
+            Self::Contains => sequences::contains(&args[0], &args[1], budget),
+            Self::Flatten => sequences::flatten(&args[0], budget),
+            Self::Reverse | Self::Sort => {
+                sequences::reorder(values, self == Self::Sort, budget)
+            }
             Self::Concat => sequences::concat(args, budget),
             Self::Zip => sequences::zip(args, budget),
-            Self::Str => stringify(&args[0], budget).map(Text),
+            Self::Str => stringify(&args[0], budget).map(|s| Text(s.into())),
             Self::Upper => text::map_scalar(&args[0], str::to_uppercase, budget),
             Self::Lower => text::map_scalar(&args[0], str::to_lowercase, budget),
             Self::Trim => text::map_scalar(&args[0], text::trim, budget),
             Self::CharLen => text::char_len(&args[0]),
-            Self::Wordcount => text::wordcount(&args[0]),
+            Self::Wordcount => text::wordcount(&args[0], budget),
             Self::Split => text::split(args, budget),
             Self::Join => text::join(args, budget),
             Self::StartsWith | Self::EndsWith => {
-                text::has_affix(args, self == Self::StartsWith)
+                text::has_affix(args, self == Self::StartsWith, budget)
             }
-            Self::Substr => text::substr(args),
-            Self::Truncate => text::truncate(args),
+            Self::Substr => text::substr(args, budget),
+            Self::Truncate => text::truncate(args, budget),
             Self::Replace => text::replace(args, budget),
             Self::RegexMatch => {
                 transform::pattern(RegexOp::Match, args, budget, pattern)
@@ -314,7 +295,7 @@ impl Builtin {
             Self::RegexReplace => {
                 transform::pattern(RegexOp::Replace, args, budget, pattern)
             }
-            Self::Strptime => transform::strptime(args),
+            Self::Strptime => transform::strptime(args, budget),
             Self::Strftime => transform::strftime(args, budget),
             Self::Base64 => transform::base64(&args[0], budget),
             Self::Unbase64 => transform::unbase64(&args[0], budget),

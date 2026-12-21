@@ -185,14 +185,27 @@ $ hxe -E 'q(1+\(2\))'
 
 ### 接近求值上限的调用
 
-早期版本的 `fmt` 只计入替换字段。现在[模板正文和转义后的百分号](../functions/fmt.md#格式说明符)也占用额度。
-下例第一条命令原来返回 999998。两个汉字占 6 字节，把宽度减小 6 就能通过。也可以把输出拆到多次求值中。
+把文本或数组先绑定再读取，不再为相同内容反复付出复制成本。现在每次扫描、构造或重排都会计入[工作量](../spec/diagnostics.md#工作量和容量)。
+
+- 回调反复对同一文本分词时，把 `map(@xs,i=>wordcount(@s))` 改成 `wordcount(@s) as @n; map(@xs,i=>@n)`。先确认输入非空，或允许提前执行分词。
+- 要按降序生成序列，直接指定起点、终点和负步长，省去一次重排。
+- 循环中不断给累计值套一层数组，会在构造第 97 层时超限。若只需收集各步结果，改用 `map` 或 `scan` 保存并列的项。
+
+```console
+$ hxe -E 'len(reverse(range(600000)))'
+hxe: Limit at bytes 4..11 (Evaluation work budget exceeded)
+$ hxe -E 'len(range(599999,-1,-1))'
+600000
+```
+
+早期版本的 `fmt` 只计入替换字段。现在[扫描模板和写出结果](../functions/fmt.md#格式说明符)都按 UTF-8 字节计量。
+下例第一条命令曾返回 999998。两次调用和两个字面量占 4 单位，扫描模板占 16 单位，输出中的两个汉字占 6 单位。字段宽度最多为 999974。也可以把输出拆到多次求值中。
 
 ```console
 $ hxe -E 'len(fmt("%(:999996)中中",0))'
 hxe: Limit at bytes 4..7 (Evaluation work budget exceeded)
-$ hxe -E 'len(fmt("%(:999990)中中",0))'
-999992
+$ hxe -E 'len(fmt("%(:999974)中中",0))'
+999976
 ```
 
 Rust 的 [`optimized()`](../host/README.md#预先计算常量) 现在也会在调用处检查格式精度和[正则替换的展开上界](../functions/regex.md#替换模板)。
@@ -200,6 +213,7 @@ Rust 的 [`optimized()`](../host/README.md#预先计算常量) 现在也会在�
 
 Rust 的 [`Closure` 和 `Function`](../host/functions.md#调用函数值) 在创建时都计入 Lambda 节点，调用时都检查完整实参。
 若只用到大数组中的一项，可以在捕获或传参前先取出它。
+Rust 的文本和数组改用[只读共享类型](../host/README.md#构造和共享文本与数组)。传入已有的 `String` 或 `Vec<Value>` 时，用 `Value::Text(s.into())` 或 `Value::List(items.into())`。
 
 ## 核对输出和错误
 

@@ -4,12 +4,12 @@ use test_case::test_case;
 use crate::errors::{Stage, Stage::*, fails_at, fails_at_call};
 use crate::support::check;
 
-#[test_case("range(3)", List(vec![Int(0), Int(1), Int(2)]); "range from zero")]
-#[test_case("range(3,1)", List(vec![]); "range empty ascending")]
-#[test_case("range(4,-1,-2)", List(vec![Int(4), Int(2), Int(0)]); "range descending by two")]
+#[test_case("range(3)", List([Int(0), Int(1), Int(2)].into()); "range from zero")]
+#[test_case("range(3,1)", List([].into()); "range empty ascending")]
+#[test_case("range(4,-1,-2)", List([Int(4), Int(2), Int(0)].into()); "range descending by two")]
 #[test_case(
     "range(9223372036854775806,9223372036854775807,2)",
-    List(vec![Int(i64::MAX - 1)]);
+    List([Int(i64::MAX - 1)].into());
     "range final step beyond i64"
 )]
 #[test_case(
@@ -25,23 +25,23 @@ use crate::support::check;
 #[test_case("split('中😀','') | reverse() | join('')", Text("😀中".into()); "reverse unicode scalars")]
 #[test_case(
     "split('a,,b,',',')",
-    List(vec![
+    List([
         Text("a".into()),
         Text("".into()),
         Text("b".into()),
         Text("".into()),
-    ]);
+    ].into());
     "split keeps empty fields"
 )]
 #[test_case(
     "split('中😀','')",
-    List(vec![Text("中".into()), Text("😀".into())]);
+    List([Text("中".into()), Text("😀".into())].into());
     "split unicode scalars"
 )]
-#[test_case("split('','')", List(vec![]); "split empty text")]
+#[test_case("split('','')", List([].into()); "split empty text")]
 #[test_case(
     "map(range(1,4),n=>@n**2)",
-    List(vec![Int(1), Int(4), Int(9)]);
+    List([Int(1), Int(4), Int(9)].into());
     "map squares over range"
 )]
 fn sequences_and_text(source: &str, expected: Value) {
@@ -105,55 +105,55 @@ fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
 #[test_case("nth([1],-1)", Int(1); "nth last element")]
 #[test_case(
     "[1] as @a; [replace_nth(@a,0,2),@a]",
-    List(vec![List(vec![Int(2)]), List(vec![Int(1)])]);
+    List([List([Int(2)].into()), List([Int(1)].into())].into());
     "replace_nth preserves input"
 )]
-#[test_case("take([1],-1)", List(vec![]); "take negative count")]
+#[test_case("take([1],-1)", List([].into()); "take negative count")]
 #[test_case("take('甲乙丙',-1)", Text("甲乙".into()); "negative cut counts characters")]
-#[test_case("take([1,2,3],-1)", List(vec![Int(1), Int(2)]); "negative cut counts list items")]
-#[test_case("drop([1],9223372036854775807)", List(vec![]); "drop maximum count")]
+#[test_case("take([1,2,3],-1)", List([Int(1), Int(2)].into()); "negative cut counts list items")]
+#[test_case("drop([1],9223372036854775807)", List([].into()); "drop maximum count")]
 #[test_case("take('中😀a',2)", Text("中😀".into()); "take unicode scalars")]
 #[test_case("drop('中😀a',2)", Text("a".into()); "drop unicode scalars")]
 #[test_case("is_empty([])", Bool(true); "is_empty list")]
 #[test_case("is_empty(' ')", Bool(false); "is_empty space")]
 #[test_case("concat('中','a')", Text("中a".into()); "concat unicode text")]
-#[test_case("concat([1],[],[2])", List(vec![Int(1), Int(2)]); "concat lists")]
-#[test_case("flatten([1,[],[[2]]])", List(vec![Int(1), List(vec![Int(2)])]); "flatten one level")]
+#[test_case("concat([1],[],[2])", List([Int(1), Int(2)].into()); "concat lists")]
+#[test_case("flatten([1,[],[[2]]])", List([Int(1), List([Int(2)].into())].into()); "flatten one level")]
 #[test_case(
     "zip([1,2],[3],[4])",
-    List(vec![List(vec![Int(1), Int(3), Int(4)])]);
+    List([List([Int(1), Int(3), Int(4)].into())].into());
     "zip stops at shortest"
 )]
-#[test_case("zip([], [1])", List(vec![]); "zip empty input")]
+#[test_case("zip([], [1])", List([].into()); "zip empty input")]
 #[test_case(
     "grouped([1,2,3],2)",
-    List(vec![List(vec![Int(1), Int(2)]), List(vec![Int(3)])]);
+    List([List([Int(1), Int(2)].into()), List([Int(3)].into())].into());
     "grouped partial tail"
 )]
-#[test_case("grouped([1],1)", List(vec![List(vec![Int(1)])]); "grouped single element")]
+#[test_case("grouped([1],1)", List([List([Int(1)].into())].into()); "grouped single element")]
 #[test_case(
     "partition([2,1,3],x=>@x>1)",
-    List(vec![List(vec![Int(2), Int(3)]), List(vec![Int(1)])]);
+    List([List([Int(2), Int(3)].into()), List([Int(1)].into())].into());
     "partition preserves order"
 )]
 #[test_case(
     "partition([],x=>true)",
-    List(vec![List(vec![]), List(vec![])]);
+    List([List([].into()), List([].into())].into());
     "partition empty list"
 )]
 #[test_case(
     "[1,0,2] | take_while(x=>if(@x==2,1/0,true) and @x>0)",
-    List(vec![Int(1)]);
+    List([Int(1)].into());
     "take_while stops before error"
 )]
 #[test_case(
     "1 as @n; filter_index([2,1,3],x=>@x>@n)",
-    List(vec![Int(0), Int(2)]);
+    List([Int(0), Int(2)].into());
     "filter_index captures threshold"
 )]
 #[test_case(
     "flat_map([1,2],x=>if(@x==1,@x,[@x,@x]))",
-    List(vec![Int(1), Int(2), Int(2)]);
+    List([Int(1), Int(2), Int(2)].into());
     "flat_map scalar and list results"
 )]
 #[test_case("is_empty(strptime('2024-02-29 12:00:00','%F %T'))", Bool(false); "datetime is not empty")]
@@ -169,15 +169,15 @@ fn replace_keeps_argument_order(source: &str) {
     check(source, Text("丙乙丙".into()));
 }
 
-// Seven nodes, the formatted text, then two copies around a single scalar.
-// 7 + 3 * 333330 leaves exactly three bytes for the original character.
-#[test_case("中", Ok(Int(666_661)); "exact fit")]
+// Seven nodes, 12 template bytes, the formatted field and its two copies.
+// 7 + 12 + 3 * 333325 leaves six bytes to scan and emit the original scalar.
+#[test_case("中", Ok(Int(666_651)); "exact fit")]
 #[test_case("😀", Err(Limit); "one extra byte")]
 fn replace_counts_utf8_bytes_around_empty_matches(
     ch: &str,
     expected: Result<Value, Kind>,
 ) {
-    let source = format!("len(replace('{ch}','',fmt('%(:333330)',0)))");
+    let source = format!("len(replace('{ch}','',fmt('%(:0>333325)',0)))");
     let p = parse(&source).unwrap().bind(&[]).unwrap();
     let expected = expected
         .map(Some)
@@ -198,8 +198,8 @@ fn fractional_cut_points_report_the_call_name(
 }
 
 #[test_case(Text("甲".into()), Null, Ok(Text("甲".into())); "missing text")]
-#[test_case(List(vec![Int(1)]), Null, Ok(List(vec![Int(1)])); "missing list")]
-#[test_case(List(vec![Int(1)]), Text("甲".into()), Err(Type); "mixed inputs")]
+#[test_case(List([Int(1)].into()), Null, Ok(List([Int(1)].into())); "missing list")]
+#[test_case(List([Int(1)].into()), Text("甲".into()), Err(Type); "mixed inputs")]
 fn value_concat_agrees_with_the_builtin(
     left: Value,
     right: Value,
@@ -258,10 +258,10 @@ fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
 
 #[test_case(
     "unique([1,1.0,'1',true,null,null,1])",
-    List(vec![Int(1), Text("1".into()), Bool(true), Null]);
+    List([Int(1), Text("1".into()), Bool(true), Null].into());
     "unique mixed types"
 )]
-#[test_case("unique([0.0,-0.0,0])", List(vec![Float(0.0)]); "unique retains first zero sign")]
+#[test_case("unique([0.0,-0.0,0])", List([Float(0.0)].into()); "unique retains first zero sign")]
 #[test_case(
     "unique([9007199254740993,9007199254740992.0]) | len()",
     Int(2);
@@ -322,18 +322,18 @@ fn membership_and_text(source: &str, expected: Value) {
     List(
         ["null", "bool", "int", "float", "string", "list", "list"]
             .map(|s| Text(s.into()))
-            .to_vec(),
+            .to_vec().into(),
     );
     "type names"
 )]
 #[test_case(
     "[is_list([['x',1]]),is_null(null),is_bool(true),is_int(1),is_float(1.0),is_string('001'),is_list([]),is_numeric(1),is_numeric(1.0)]",
-    List(vec![Bool(true); 9]);
+    List(vec![Bool(true); 9].into());
     "predicates accept matching types"
 )]
 #[test_case(
     "[is_null(''),is_bool(1),is_int(1.0),is_float(1),is_string(1),is_list(null),is_numeric('001'),is_numeric(false)]",
-    List(vec![Bool(false); 8]);
+    List(vec![Bool(false); 8].into());
     "predicates reject other types"
 )]
 fn inspect_types_without_coercion(source: &str, expected: Value) {
@@ -392,18 +392,21 @@ fn null_bound_as_an_input() {
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval(&[Null]),
-            Ok(Some(List(vec![
-                Null,
-                Text("null".into()),
-                Bool(false),
-                Bool(false),
-                Bool(true),
-                Text("a".into()),
-                Text("1,,3".into()),
-                Text("".into()),
-                Text("b".into()),
-                Null
-            ])))
+            Ok(Some(List(
+                [
+                    Null,
+                    Text("null".into()),
+                    Bool(false),
+                    Bool(false),
+                    Bool(true),
+                    Text("a".into()),
+                    Text("1,,3".into()),
+                    Text("".into()),
+                    Text("b".into()),
+                    Null
+                ]
+                .into()
+            )))
         );
     }
 }

@@ -11,8 +11,8 @@ fn test_value_div() {
 fn test_value_compare_list() {
     // Empty list comparison
     let empty: Vec<Value> = vec![];
-    let list1 = Value::List(vec![Value::Int(1)]);
-    let list_empty = Value::List(empty.clone());
+    let list1 = Value::List([Value::Int(1)].into());
+    let list_empty = Value::List(empty.clone().into());
     assert_eq!(
         list_empty.compare(&list_empty),
         Some(std::cmp::Ordering::Equal)
@@ -24,28 +24,34 @@ fn test_value_compare_list() {
     );
 
     // List with same elements
-    let a = Value::List(vec![Value::Int(1), Value::Int(2)]);
-    let b = Value::List(vec![Value::Int(1), Value::Int(2)]);
+    let a = Value::List([Value::Int(1), Value::Int(2)].into());
+    let b = Value::List([Value::Int(1), Value::Int(2)].into());
     assert_eq!(a.compare(&b), Some(std::cmp::Ordering::Equal));
 
     // List with different elements
-    let c = Value::List(vec![Value::Int(1), Value::Int(3)]);
+    let c = Value::List([Value::Int(1), Value::Int(3)].into());
     assert_eq!(a.compare(&c), Some(std::cmp::Ordering::Less));
 
     // List with different lengths
-    let d = Value::List(vec![Value::Int(1)]);
+    let d = Value::List([Value::Int(1)].into());
     assert_eq!(d.compare(&a), Some(std::cmp::Ordering::Less));
     assert_eq!(a.compare(&d), Some(std::cmp::Ordering::Greater));
 
     // Nested list comparison
-    let nested1 = Value::List(vec![
-        Value::List(vec![Value::Int(1), Value::Int(2)]),
-        Value::Int(3),
-    ]);
-    let nested2 = Value::List(vec![
-        Value::List(vec![Value::Int(1), Value::Int(2)]),
-        Value::Int(4),
-    ]);
+    let nested1 = Value::List(
+        [
+            Value::List([Value::Int(1), Value::Int(2)].into()),
+            Value::Int(3),
+        ]
+        .into(),
+    );
+    let nested2 = Value::List(
+        [
+            Value::List([Value::Int(1), Value::Int(2)].into()),
+            Value::Int(4),
+        ]
+        .into(),
+    );
     assert_eq!(nested1.compare(&nested2), Some(std::cmp::Ordering::Less));
 }
 #[test]
@@ -59,7 +65,7 @@ fn test_comparison_with_non_numeric() {
         ("<", Text("a".into())),
         ("<", Null),
         ("<=", Text("a".into())),
-        (">", List(vec![])),
+        (">", List([].into())),
         (">=", Bool(true)),
     ] {
         assert_eq!(
@@ -71,10 +77,7 @@ fn test_comparison_with_non_numeric() {
 #[test]
 fn test_arithmetic_with_non_numeric() {
     // Add with non-numeric should report a type error
-    assert_eq!(
-        Value::Text("a".to_string()) + Value::Int(1),
-        Err(Kind::Type)
-    );
+    assert_eq!(Value::Text("a".into()) + Value::Int(1), Err(Kind::Type));
 
     // Sub with non-numeric should report a type error
     assert_eq!(Value::Null - Value::Int(1), Err(Kind::Type));
@@ -83,7 +86,7 @@ fn test_arithmetic_with_non_numeric() {
     assert_eq!(Value::Bool(true) * Value::Int(1), Err(Kind::Type));
 
     // Div with non-numeric should report a type error
-    assert_eq!(Value::List(vec![]) / Value::Int(1), Err(Kind::Type));
+    assert_eq!(Value::List([].into()) / Value::Int(1), Err(Kind::Type));
 }
 #[test]
 fn test_division_by_zero() {
@@ -110,14 +113,8 @@ fn test_modulo_float() {
 }
 #[test]
 fn test_pow_with_non_numeric() {
-    assert_eq!(
-        Value::Text("a".to_string()).pow(&Value::Int(2)),
-        Err(Kind::Type)
-    );
-    assert_eq!(
-        Value::Int(2).pow(&Value::Text("b".to_string())),
-        Err(Kind::Type)
-    );
+    assert_eq!(Value::Text("a".into()).pow(&Value::Int(2)), Err(Kind::Type));
+    assert_eq!(Value::Int(2).pow(&Value::Text("b".into())), Err(Kind::Type));
 }
 #[test]
 fn test_compare_datetime() {
@@ -173,14 +170,14 @@ fn test_eq_comparison() {
 #[test]
 fn test_value_concat() {
     // Test string concatenation
-    let a = Value::Text("hello".to_string());
-    let b = Value::Text("world".to_string());
-    assert_eq!(a.concat(&b).unwrap(), Value::Text("helloworld".to_string()));
+    let a = Value::Text("hello".into());
+    let b = Value::Text("world".into());
+    assert_eq!(a.concat(&b).unwrap(), Value::Text("helloworld".into()));
 
     // Test concatenation with non-strings (should convert to string)
     let a = Value::Int(42);
-    let b = Value::Text("test".to_string());
-    assert_eq!(a.concat(&b).unwrap(), Value::Text("42test".to_string()));
+    let b = Value::Text("test".into());
+    assert_eq!(a.concat(&b).unwrap(), Value::Text("42test".into()));
 }
 #[test]
 fn test_value_modulo() {
@@ -211,7 +208,7 @@ fn test_value_modulo_by_zero() {
 }
 #[test]
 fn test_value_modulo_type_error() {
-    let a = Value::Text("hello".to_string());
+    let a = Value::Text("hello".into());
     let b = Value::Int(3);
     assert!(matches!(a.modulo(&b), Err(Kind::Type)));
 }
@@ -221,22 +218,22 @@ fn test_as_f64_various_types() {
     assert_eq!(Value::Float(3.14).as_f64(), Some(3.14));
     assert_eq!(Value::Null.as_f64(), None);
     assert_eq!(Value::Bool(true).as_f64(), None);
-    assert_eq!(Value::Text("hello".to_string()).as_f64(), None);
-    assert_eq!(Value::List(vec![]).as_f64(), None);
+    assert_eq!(Value::Text("hello".into()).as_f64(), None);
+    assert_eq!(Value::List([].into()).as_f64(), None);
 }
 #[test]
 fn test_as_int_various_types() {
     assert_eq!(Value::Int(42).as_int(), Some(42));
     assert_eq!(Value::Float(3.7).as_int(), Some(3)); // Truncates
-    assert_eq!(Value::Text("123".to_string()).as_int(), Some(123));
-    assert_eq!(Value::Text("abc".to_string()).as_int(), None);
+    assert_eq!(Value::Text("123".into()).as_int(), Some(123));
+    assert_eq!(Value::Text("abc".into()).as_int(), None);
     assert_eq!(Value::Bool(true).as_int(), Some(1));
     assert_eq!(Value::Bool(false).as_int(), Some(0));
     assert_eq!(Value::Null.as_int(), None);
 }
 #[test]
 fn test_as_string_various_types() {
-    assert_eq!(Value::Text("hello".to_string()).to_string(), "hello");
+    assert_eq!(Value::Text("hello".into()).to_string(), "hello");
     assert_eq!(Value::Int(42).to_string(), "42");
     assert_eq!(Value::Float(3.14).to_string(), "3.14");
     assert_eq!(Value::Bool(true).to_string(), "true");
@@ -248,24 +245,21 @@ fn test_value_equality() {
     assert_eq!(Value::Int(42), Value::Int(42));
     assert_ne!(Value::Int(42), Value::Int(43));
     assert_eq!(Value::Float(3.14), Value::Float(3.14));
-    assert_eq!(
-        Value::Text("hello".to_string()),
-        Value::Text("hello".to_string())
-    );
+    assert_eq!(Value::Text("hello".into()), Value::Text("hello".into()));
     assert_eq!(Value::Bool(true), Value::Bool(true));
     assert_eq!(Value::Null, Value::Null);
 
     // Different types
     assert_ne!(Value::Int(42), Value::Float(42.0));
-    assert_ne!(Value::Int(42), Value::Text("42".to_string()));
+    assert_ne!(Value::Int(42), Value::Text("42".into()));
     assert_ne!(Value::Bool(true), Value::Int(1));
 }
 #[test]
 fn test_list_equality() {
-    let a = Value::List(vec![Value::Int(1), Value::Int(2)]);
-    let b = Value::List(vec![Value::Int(1), Value::Int(2)]);
-    let c = Value::List(vec![Value::Int(1), Value::Int(3)]);
-    let d = Value::List(vec![Value::Int(1)]);
+    let a = Value::List([Value::Int(1), Value::Int(2)].into());
+    let b = Value::List([Value::Int(1), Value::Int(2)].into());
+    let c = Value::List([Value::Int(1), Value::Int(3)].into());
+    let d = Value::List([Value::Int(1)].into());
 
     assert_eq!(a, b);
     assert_ne!(a, c);
@@ -273,18 +267,27 @@ fn test_list_equality() {
 }
 #[test]
 fn test_nested_list_equality() {
-    let a = Value::List(vec![
-        Value::List(vec![Value::Int(1), Value::Int(2)]),
-        Value::Int(3),
-    ]);
-    let b = Value::List(vec![
-        Value::List(vec![Value::Int(1), Value::Int(2)]),
-        Value::Int(3),
-    ]);
-    let c = Value::List(vec![
-        Value::List(vec![Value::Int(1), Value::Int(3)]),
-        Value::Int(3),
-    ]);
+    let a = Value::List(
+        [
+            Value::List([Value::Int(1), Value::Int(2)].into()),
+            Value::Int(3),
+        ]
+        .into(),
+    );
+    let b = Value::List(
+        [
+            Value::List([Value::Int(1), Value::Int(2)].into()),
+            Value::Int(3),
+        ]
+        .into(),
+    );
+    let c = Value::List(
+        [
+            Value::List([Value::Int(1), Value::Int(3)].into()),
+            Value::Int(3),
+        ]
+        .into(),
+    );
 
     assert_eq!(a, b);
     assert_ne!(a, c);
@@ -334,32 +337,35 @@ fn test_float_special_values() {
 fn test_compare_empty_lists() {
     let empty1: Vec<Value> = vec![];
     let empty2: Vec<Value> = vec![];
-    let non_empty = Value::List(vec![Value::Int(1)]);
+    let non_empty = Value::List([Value::Int(1)].into());
 
     assert_eq!(
-        Value::List(empty1.clone()).compare(&Value::List(empty2)),
+        Value::List(empty1.clone().into()).compare(&Value::List(empty2.into())),
         Some(std::cmp::Ordering::Equal)
     );
     assert_eq!(
-        Value::List(empty1).compare(&non_empty),
+        Value::List(empty1.into()).compare(&non_empty),
         Some(std::cmp::Ordering::Less)
     );
 }
 #[test]
 fn test_compare_lists_different_lengths() {
-    let a = Value::List(vec![Value::Int(1), Value::Int(2)]);
-    let b = Value::List(vec![Value::Int(1)]);
+    let a = Value::List([Value::Int(1), Value::Int(2)].into());
+    let b = Value::List([Value::Int(1)].into());
 
     assert_eq!(a.compare(&b), Some(std::cmp::Ordering::Greater));
     assert_eq!(b.compare(&a), Some(std::cmp::Ordering::Less));
 }
 #[test]
 fn test_value_clone() {
-    let original = Value::List(vec![
-        Value::Int(1),
-        Value::Text("hello".to_string()),
-        Value::Bool(true),
-    ]);
+    let original = Value::List(
+        [
+            Value::Int(1),
+            Value::Text("hello".into()),
+            Value::Bool(true),
+        ]
+        .into(),
+    );
     let cloned = original.clone();
 
     assert_eq!(original, cloned);
@@ -388,7 +394,7 @@ fn test_add_trait() {
     let b = Value::Float(2.5);
     assert_eq!(a + b, Ok(Value::Float(4.0)));
 
-    let a = Value::Text("hello".to_string());
+    let a = Value::Text("hello".into());
     let b = Value::Int(1);
     assert_eq!(a + b, Err(Kind::Type));
 }
@@ -452,8 +458,8 @@ fn test_compare_bool_with_int() {
 }
 #[test]
 fn test_compare_string_with_list() {
-    let string_val = Value::Text("hello".to_string());
-    let list_val = Value::List(vec![]);
+    let string_val = Value::Text("hello".into());
+    let list_val = Value::List([].into());
 
     assert_eq!(
         string_val.compare(&list_val),
@@ -469,8 +475,8 @@ fn test_is_null_various_types() {
     assert!(Value::Null.is_null());
     assert!(!Value::Int(0).is_null());
     assert!(!Value::Bool(false).is_null());
-    assert!(!Value::Text("".to_string()).is_null());
-    assert!(!Value::List(vec![]).is_null());
+    assert!(!Value::Text("".into()).is_null());
+    assert!(!Value::List([].into()).is_null());
 }
 #[test]
 fn test_as_bool_edge_cases() {
@@ -485,16 +491,16 @@ fn test_as_bool_edge_cases() {
 
     // Empty/null is falsy
     assert!(!Value::Null.as_bool());
-    assert!(!Value::Text("".to_string()).as_bool());
-    assert!(!Value::List(vec![]).as_bool());
+    assert!(!Value::Text("".into()).as_bool());
+    assert!(!Value::List([].into()).as_bool());
 
     // Non-empty is truthy
-    assert!(Value::Text(" ".to_string()).as_bool());
-    assert!(Value::List(vec![Value::Null]).as_bool());
+    assert!(Value::Text(" ".into()).as_bool());
+    assert!(Value::List([Value::Null].into()).as_bool());
 }
 #[test]
 fn test_list_to_string() {
-    let list = Value::List(vec![Value::Int(1), Value::Int(2)]);
+    let list = Value::List([Value::Int(1), Value::Int(2)].into());
     let str = list.to_string();
     assert!(str.contains("Int(1)"));
     assert!(str.contains("Int(2)"));
@@ -527,8 +533,8 @@ fn test_float_to_string() {
 }
 #[test]
 fn test_string_to_string() {
-    assert_eq!(Value::Text("hello".to_string()).to_string(), "hello");
-    assert_eq!(Value::Text("".to_string()).to_string(), "");
+    assert_eq!(Value::Text("hello".into()).to_string(), "hello");
+    assert_eq!(Value::Text("".into()).to_string(), "");
 }
 #[test]
 fn test_display_trait() {
@@ -539,7 +545,7 @@ fn test_display_trait() {
     assert_eq!(buf, "42");
 
     buf.clear();
-    write!(&mut buf, "{}", Value::Text("test".to_string())).unwrap();
+    write!(&mut buf, "{}", Value::Text("test".into())).unwrap();
     assert_eq!(buf, "test");
 
     buf.clear();
@@ -604,7 +610,7 @@ fn test_compare_same_type_different_values() {
 
     // String
     assert_eq!(
-        Value::Text("apple".to_string()).compare(&Value::Text("banana".to_string())),
+        Value::Text("apple".into()).compare(&Value::Text("banana".into())),
         Some(std::cmp::Ordering::Less)
     );
 }
@@ -627,11 +633,11 @@ fn test_compare_null_with_others() {
         Some(std::cmp::Ordering::Less)
     );
     assert_eq!(
-        Value::Null.compare(&Value::Text("".to_string())),
+        Value::Null.compare(&Value::Text("".into())),
         Some(std::cmp::Ordering::Less)
     );
     assert_eq!(
-        Value::Null.compare(&Value::List(vec![])),
+        Value::Null.compare(&Value::List([].into())),
         Some(std::cmp::Ordering::Less)
     );
 }
@@ -640,15 +646,18 @@ fn sort_by_mixed_and_nested_keys() {
     use Value::*;
     assert_eq!(
         eval_expr("sort_by(['a',true,1,null,[2],[1,2],[1]],x=>@x)", &[], None),
-        Ok(List(vec![
-            Null,
-            Bool(true),
-            Int(1),
-            Text("a".into()),
-            List(vec![Int(1)]),
-            List(vec![Int(1), Int(2)]),
-            List(vec![Int(2)])
-        ]))
+        Ok(List(
+            [
+                Null,
+                Bool(true),
+                Int(1),
+                Text("a".into()),
+                List([Int(1)].into()),
+                List([Int(1), Int(2)].into()),
+                List([Int(2)].into())
+            ]
+            .into()
+        ))
     );
     assert_eq!(
         Int(9007199254740993).compare(&Float(9007199254740992.)),
@@ -656,10 +665,12 @@ fn sort_by_mixed_and_nested_keys() {
     );
     assert_eq!(
         eval_expr("sort_by([[[['a',1]]]],x=>@x)", &[], None),
-        Ok(List(vec![List(vec![List(vec![List(vec![
-            Text("a".into()),
-            Int(1)
-        ])])])]))
+        Ok(List(
+            [List(
+                [List([List([Text("a".into()), Int(1)].into())].into())].into()
+            )]
+            .into()
+        ))
     );
     assert_eq!(
         eval_expr("sort_by([[[['a',v=>@v]]]],x=>@x)", &[], None),
@@ -673,9 +684,9 @@ fn test_type_name_all_types() {
         (Int(1), "int"),
         (Float(2.), "float"),
         (Bool(false), "bool"),
-        (Text(String::new()), "string"),
-        (List(vec![]), "list"),
-        (List(vec![List(vec![Text("a".into()), Null])]), "list"),
+        (Text(String::new().into()), "string"),
+        (List([].into()), "list"),
+        (List([List([Text("a".into()), Null].into())].into()), "list"),
         (Null, "null"),
         (
             DateTime("2024-01-01T00:00:00Z".parse().unwrap()),

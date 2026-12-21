@@ -255,3 +255,71 @@ fn text_output(expr: &str, want: &str) {
         assert_eq!(out.stdout, want.as_bytes());
     }
 }
+
+#[test_case::test_case("-E", "", ""; "evaluate")]
+#[test_case::test_case("-aE", "A\told\tZ\t", ""; "extend")]
+#[test_case::test_case("-uE", "A\t", "\tZ"; "mutate")]
+fn a_large_result_can_reuse_text_and_nested_arrays(
+    mode: &str,
+    before: &str,
+    after: &str,
+) {
+    let code = r#"fmt("%(:x>260000)","") as @s; [@s,[@s],null,[@s],@s] as @b"#;
+    let out = run(&[
+        "-n",
+        "a,b,c",
+        "-r",
+        "A,old,Z",
+        "--line-buffered",
+        mode,
+        code,
+    ]);
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{:?}",
+        out.stderr
+    );
+    let text = "x".repeat(260_000);
+    let expected =
+        format!("{before}{text}\t[\"{text}\"]\t\t[\"{text}\"]\t{text}{after}\n");
+    assert!(out.stdout == expected.as_bytes());
+}
+
+#[test_case::test_case(b"0\n", b"keep\n", 1; "failure before opening destination")]
+#[test_case::test_case(b"1\n0\n", b"1\n", 2; "failure after a complete record")]
+fn a_late_field_error_never_writes_a_partial_record(
+    data: &[u8],
+    want: &[u8],
+    line: usize,
+) {
+    let path = std::env::temp_dir()
+        .join(format!("hxe-late-field-{line}-{}", std::process::id()));
+    std::fs::write(&path, b"keep\n").unwrap();
+    let code = r#"fmt("%(:500000)",0) as @s; if(@1,1,[@s,@s,@s,[@s,@s]])"#;
+    let out = piped(&["-E", code, "-o", path.to_str().unwrap()], data);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, format!("hxe: stdin:{line}: Limit\n").as_bytes());
+    assert_eq!(std::fs::read(&path).unwrap(), want);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test_case::test_case(1_000_000; "exact fit")]
+#[test_case::test_case(1_000_001; "one byte over")]
+fn a_shared_text_field_still_obeys_the_byte_limit(bytes: usize) {
+    // Read the literal from a file so OS command line limits do not interfere.
+    let path = std::env::temp_dir()
+        .join(format!("hxe-text-field-{bytes}-{}", std::process::id()));
+    let text = "中".repeat(333_333) + &"x".repeat(bytes - 999_999);
+    std::fs::write(&path, format!(r#"[1,"{text}"]"#)).unwrap();
+    let out = run(&["-F", path.to_str().unwrap()]);
+    std::fs::remove_file(path).unwrap();
+    if bytes == 1_000_000 {
+        assert!(out.status.success() && out.stderr.is_empty());
+        assert!(out.stdout == format!("1\t{text}\n").as_bytes());
+    } else {
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert_eq!(out.stderr, b"hxe: Limit\n");
+    }
+}

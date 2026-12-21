@@ -30,12 +30,12 @@ use test_case::test_case;
 #[test_case("map([],false)", Kind::Type, 0..3, EvaluationReason::NotCallable("bool"); "invalid callback on empty input")]
 #[test_case("map([1],x=>2(@x))", Kind::Type, 12..13, EvaluationReason::NotCallable("int"); "non-callable inside callback")]
 #[test_case(
-    "fmt('%(:999996)中中%[',0)", Kind::Limit, 0..3,
+    "fmt('%(:999979)中中%[',0)", Kind::Limit, 0..3,
     EvaluationReason::Limit(LimitReason::Work);
     "literal output limit precedes malformed field"
 )]
 #[test_case(
-    "fmt('%(:999996)%[',0)", Kind::Syntax, 0..3,
+    "fmt('%(:999979)%[',0)", Kind::Syntax, 0..3,
     EvaluationReason::Format { problem: FormatError::MissingClose(']'), template_offset: Some(10) };
     "malformed field after affordable output"
 )]
@@ -219,10 +219,13 @@ fn nested_callback_frames_start_with_the_failed_item_and_omit_values() {
         .with_source_id("invoice")
         .bind(&["xs"])
         .unwrap();
-    let fields = [List(vec![
-        List(vec![Int(1)]),
-        List(vec![Int(2), Int(3), Text("private-field".into())]),
-    ])];
+    let fields = [List(
+        [
+            List([Int(1)].into()),
+            List([Int(2), Int(3), Text("private-field".into())].into()),
+        ]
+        .into(),
+    )];
     for program in [&p, &p.optimized()] {
         let detail = program.eval_detailed(&fields).unwrap_err();
         assert_eq!(
@@ -390,9 +393,9 @@ fn effects_happen_once_before_a_callback_fails() {
 #[test_case("fmt('%(:999996)中中',0)",LimitReason::Work,0..3; "formatter runs out of space")]
 #[test_case("fmt('%(:.65536)',1.0)",LimitReason::Precision,0..3; "independent float precision limit")]
 #[test_case("regex_match('x','a{1000000}')",LimitReason::RegexSize,0..11; "regex compiler size limit")]
-#[test_case("len(fmt('%(:999994)',0)); len(fmt('%(:03)',1))",LimitReason::Work,34..42; "replay stops at the template literal")]
-#[test_case("len(fmt('%(:999993)',0)); len(fmt('%(:03)',1))",LimitReason::Work,43..44; "replay stops at the format argument")]
-#[test_case("len(fmt('%(:999992)',0)); len(fmt('%(:03)',1))",LimitReason::Work,30..33; "replay reaches the renderer")]
+#[test_case("len(fmt('%(:999984)',0)); len(fmt('%(:03)',1))",LimitReason::Work,34..42; "replay stops at the template literal")]
+#[test_case("len(fmt('%(:999983)',0)); len(fmt('%(:03)',1))",LimitReason::Work,43..44; "replay stops at the format argument")]
+#[test_case("len(fmt('%(:999982)',0)); len(fmt('%(:03)',1))",LimitReason::Work,30..33; "replay reaches the renderer")]
 fn limits_keep_the_original_span_and_record_only_the_known_reason(
     source: &str,
     reason: LimitReason,
@@ -486,7 +489,7 @@ fn host_result_uses_the_remaining_budget(size: usize, expected: Result<Value, Er
             assert_eq!(name, "make");
             assert_eq!(args, [Int(1), Int(2)]);
             calls += 1;
-            Ok(Text("x".repeat(size)))
+            Ok(Text("x".repeat(size).into()))
         };
         let detail = program.eval_detailed_with(&[], &mut make);
         if let Err(error) = &detail {
@@ -502,7 +505,7 @@ fn host_result_uses_the_remaining_budget(size: usize, expected: Result<Value, Er
 #[test_case("'中'; @data; // end", 7..12; "discarded input")]
 fn input_budget_errors_point_to_the_last_expression(source: &str, span: Range<usize>) {
     let p = parse(source).unwrap().bind(&["data"]).unwrap();
-    let inputs = [Text("x".repeat(1_000_000))];
+    let inputs = [Text("x".repeat(1_000_000).into())];
     for program in [&p, &p.optimized()] {
         let detail = program.eval_detailed(&inputs).unwrap_err();
         assert_eq!(
@@ -527,7 +530,7 @@ fn a_failed_commit_keeps_state_and_does_not_repeat_callbacks(
     let expr = parse_with_functions(source, &[("emit", 1)])
         .unwrap()
         .with_source_id("row");
-    let seed = Text("x".repeat(999_997));
+    let seed = Text("x".repeat(999_997).into());
     for optimized in [false, true] {
         let session = Session::new(&expr, &["a"], &[("__a", seed.clone())]).unwrap();
         let mut session = if optimized {
@@ -594,7 +597,7 @@ fn direct_rust_calls_preserve_their_definition_and_callback_frames() {
     let Some(Lambda(function)) = p.eval_detailed(&[]).unwrap() else {
         panic!()
     };
-    let argument = List(vec![Int(1), Text("bad".into())]);
+    let argument = List([Int(1), Text("bad".into())].into());
     let detail = closure.call_detailed(argument.clone()).unwrap_err();
     assert_eq!(detail.source_id.as_deref(), Some("convert"));
     assert_eq!(
@@ -706,10 +709,10 @@ fn the_input_limit_precedes_callback_execution() {
         .with_source_id("row")
         .bind(&["xs"])
         .unwrap();
-    let too_deep = (0..97).fold(Null, |v, _| List(vec![v]));
+    let too_deep = (0..97).fold(Null, |v, _| List([v].into()));
     for (value, reason) in [
         (too_deep, LimitReason::Depth),
-        (Text("x".repeat(1_000_000)), LimitReason::Work),
+        (Text("x".repeat(1_000_000).into()), LimitReason::Work),
     ] {
         let detail = p.eval_detailed(&[value]).unwrap_err();
         assert_eq!(
@@ -725,16 +728,16 @@ fn the_input_limit_precedes_callback_execution() {
 }
 
 #[test]
-fn an_overdeep_value_rejected_at_commit_reports_depth() {
+fn an_overdeep_value_is_rejected_at_construction_before_commit() {
     let expr = parse("[@1] as @__v; 0").unwrap();
     let mut session = Session::new(&expr, &["x"], &[]).unwrap();
-    let value = (0..96).fold(Null, |v, _| List(vec![v]));
+    let value = (0..96).fold(Null, |v, _| List([v].into()));
     let detail = session.eval_detailed("", &[value], 1, "a").unwrap_err();
     assert_eq!(
         detail.error,
         Error {
             kind: Kind::Limit,
-            span: 14..15
+            span: 0..1
         }
     );
     assert_eq!(detail.limit_reason, Some(LimitReason::Depth));

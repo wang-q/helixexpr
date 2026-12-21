@@ -25,7 +25,7 @@ fn invalid_references_and_declarations(source: &str, span: std::ops::Range<usize
 fn unicode_parameter_shadows_the_outer_binding() {
     check(
         "1 as @中文; 2 as @notice; map([3], 中文=>@中文+@notice)",
-        List(vec![Int(5)]),
+        List([Int(5)].into()),
     );
 }
 
@@ -40,8 +40,8 @@ fn quoted_at_sign_is_text() {
 }
 
 #[test_case(r#"[["unit price",3]] as @r; @r:"unit price""#, Int(3); "spaces")]
-#[test_case("[['子',[['值',[[1,2]]]]]] as @r; @r:子:值",List(vec![List(vec![Int(1),Int(2)])]); "nested unicode keys")]
-#[test_case("[['a',null],['b','']] as @r; [@r:a,@r:b]",List(vec![Null,Text(String::new())]); "null and empty text")]
+#[test_case("[['子',[['值',[[1,2]]]]]] as @r; @r:子:值",List([List([Int(1),Int(2)].into())].into()); "nested unicode keys")]
+#[test_case("[['a',null],['b','']] as @r; [@r:a,@r:b]",List([Null,Text(String::new().into())].into()); "null and empty text")]
 #[test_case("[] as @r; @r:空",Null; "absent from empty row")]
 #[test_case("[['',4]]:''",Int(4); "empty key")]
 #[test_case("[['01',7]]:'01'",Int(7); "quoted number")]
@@ -50,13 +50,13 @@ fn quoted_at_sign_is_text() {
 #[test_case(r#"lookup([["\n",1],[q(\n),2]],"\n")"#,Int(1); "dynamic strings interpret escapes")]
 #[test_case("lookup([['é',1]],'e\u{301}')",Null; "no unicode normalization")]
 #[test_case("lookup([['A',1]],'a')",Null; "case sensitive")]
-#[test_case("zip(['x','x'],[1,2]) as @r; [@r:x,last(@r)]",List(vec![Int(1),pair("x",Int(2))]); "duplicate columns remain accessible")]
+#[test_case("zip(['x','x'],[1,2]) as @r; [@r:x,last(@r)]",List([Int(1),pair("x",Int(2))].into()); "duplicate columns remain accessible")]
 #[test_case("lookup([['x',9007199254740993]],'x')",Int(9007199254740993); "preserve large integer")]
 #[test_case("lookup([['id','001']],'id')",Text("001".into()); "preserve identifier")]
 #[test_case("lookup([['f',x=>@x+1]],'f')(2)",Int(3); "dynamic function")]
 #[test_case("last(assoc([['f',x=>@x+1]],'f'))(2)",Int(3); "function in returned pair")]
-#[test_case("lookup([['x',[1,2,3]]],'x')",List(vec![Int(1),Int(2),Int(3)]); "values need not be pairs")]
-#[test_case("item([[1,2],[3,4]],1)",List(vec![Int(3),Int(4)]); "ordinary matrix")]
+#[test_case("lookup([['x',[1,2,3]]],'x')",List([Int(1),Int(2),Int(3)].into()); "values need not be pairs")]
+#[test_case("item([[1,2],[3,4]],1)",List([Int(3),Int(4)].into()); "ordinary matrix")]
 #[test_case("lookup([[upper('x'),3]],'X')",Int(3); "computed key in pair")]
 #[test_case("[['x',1]] as @r; lookup(@r,'x' as @k) + lookup(@r,@k)",Int(2); "visible key binding")]
 #[test_case("[['x',1]] as @r; lookup(@r,last([[['x',2]] as @r,'x'])) + @r:x",Int(3); "new binding cannot overwrite earlier argument")]
@@ -66,7 +66,7 @@ fn association_values(source: &str, expected: Value) {
 }
 
 fn pair(key: &str, value: Value) -> Value {
-    List(vec![Text(key.into()), value])
+    List([Text(key.into()), value].into())
 }
 
 #[test_case("lookup(ROW,'x')",Null; "lookup")]
@@ -89,7 +89,7 @@ fn first_match_from_literal_binding_and_host(expr: &str, expected: Value) {
         Ok(expected.clone())
     );
     let p = parse(&source).unwrap().bind(&["row"]).unwrap();
-    let inputs = [List(vec![pair("x", Null), pair("x", Int(2))])];
+    let inputs = [List([pair("x", Null), pair("x", Int(2))].into())];
     for program in [&p, &p.optimized()] {
         assert_eq!(
             program.eval(&inputs),
@@ -178,7 +178,12 @@ fn stable_row_sort() {
     @rows | sort_by(r => @r:x) | map(r => @r:id)"#;
     assert_eq!(
         both(src),
-        Ok(List(["002", "001", "003"].map(|s| Text(s.into())).to_vec()))
+        Ok(List(
+            ["002", "001", "003"]
+                .map(|s| Text(s.into()))
+                .to_vec()
+                .into()
+        ))
     );
 }
 
@@ -188,11 +193,11 @@ fn capture_row_inputs() {
         .unwrap()
         .bind(&["row"])
         .unwrap();
-    let capture = |x| p.capture(&[List(vec![pair("价格", Int(x))])]).unwrap();
+    let capture = |x| p.capture(&[List([pair("价格", Int(x))].into())]).unwrap();
     let a = capture(10);
     let b = capture(20);
     for (f, n) in [(b, 21), (a, 11)] {
-        assert_eq!(f.call(Int(1)), Ok(List(vec![pair("value", Int(n))])));
+        assert_eq!(f.call(Int(1)), Ok(List([pair("value", Int(n))].into())));
     }
 }
 
@@ -206,11 +211,11 @@ fn host_can_override_calls_but_not_the_colon() {
     for program in [&p, &p.optimized()] {
         let mut calls = Vec::new();
         let result = program.eval_with(&[], &mut |name, args| {
-            assert_eq!(args, [List(vec![pair("x", Int(1))])]);
+            assert_eq!(args, [List([pair("x", Int(1))].into())]);
             calls.push(name.to_owned());
             Ok(Int(9))
         });
-        assert_eq!(result, Ok(Some(List(vec![Int(9), Int(9), Int(1)]))));
+        assert_eq!(result, Ok(Some(List([Int(9), Int(9), Int(1)].into()))));
         assert_eq!(calls, ["lookup", "assoc"]);
     }
 }
@@ -218,11 +223,14 @@ fn host_can_override_calls_but_not_the_colon() {
 #[test_case("@r:x"; "field")]
 #[test_case("lookup(@r,'x')"; "lookup")]
 #[test_case("last(assoc(@r,'x'))"; "assoc")]
-fn bound_row_copies_only_the_selected_part(expr: &str) {
-    let inputs = [List(vec![
-        pair("x", Int(2)),
-        pair("unused", Text("z".repeat(600_000))),
-    ])];
+fn bound_row_shares_the_selected_part(expr: &str) {
+    let inputs = [List(
+        [
+            pair("x", Int(2)),
+            pair("unused", Text("z".repeat(600_000).into())),
+        ]
+        .into(),
+    )];
     let p = parse(expr).unwrap().bind(&["r"]).unwrap();
     for program in [&p, &p.optimized()] {
         assert_eq!(program.eval(&inputs), Ok(Some(Int(2))));
@@ -234,7 +242,7 @@ fn bound_row_copies_only_the_selected_part(expr: &str) {
 #[test_case("assoc(@r,'x')"; "assoc")]
 #[test_case("item(@r,0)"; "item")]
 #[test_case("nth(@r,0)"; "nth")]
-fn borrowed_row_obeys_runtime_depth(access: &str) {
+fn shared_row_obeys_runtime_depth(access: &str) {
     // Both expressions fit the parser limit. The call adds the two depths.
     for outer in [46, 47] {
         let source = format!(
@@ -258,19 +266,25 @@ fn borrowed_row_obeys_runtime_depth(access: &str) {
 #[test_case("@r:x"; "field")]
 #[test_case("lookup(@r,'x')"; "lookup")]
 #[test_case("assoc(@r,'x')"; "assoc")]
-fn selected_values_consume_copy_budget(expr: &str) {
-    let inputs = [List(vec![pair("x", Text("z".repeat(600_000)))])];
+fn selected_values_share_their_storage(expr: &str) {
+    let text = helixexpr::SharedText::from("z".repeat(600_000));
+    let row = pair("x", Text(text.clone()));
+    let inputs = [List([row.clone()].into())];
     let p = parse(expr).unwrap().bind(&["r"]).unwrap();
     for program in [&p, &p.optimized()] {
-        let err = program.eval(&inputs).unwrap_err();
-        let start = if expr == "@r:x" { 3 } else { 0 };
-        assert_eq!(
-            err,
-            Error {
-                kind: Limit,
-                span: start..start + expr[start..].find('(').unwrap_or(1)
-            }
-        );
+        let result = program.eval(&inputs).unwrap().unwrap();
+        let value = if expr.starts_with("assoc") {
+            let (List(result), List(input)) = (&result, &row) else {
+                panic!()
+            };
+            assert_eq!(input.as_ptr(), result.as_ptr());
+            &result[1]
+        } else {
+            &result
+        };
+        let Text(selected) = value else { panic!() };
+        assert_eq!(selected.len(), text.len());
+        assert_eq!(selected.as_ptr(), text.as_ptr());
     }
 }
 
@@ -278,7 +292,7 @@ fn selected_values_consume_copy_budget(expr: &str) {
 #[test_case("lookup(@r,'x')", "lookup")]
 #[test_case("assoc(@r,'x')", "assoc")]
 fn repeated_checks_of_long_rows_share_the_evaluation_budget(expr: &str, token: &str) {
-    let inputs = [List(vec![pair("x", Int(1)); 2000])];
+    let inputs = [List(vec![pair("x", Int(1)); 2000].into())];
     let source = format!("map(range(1000),i=>{expr})");
     let p = parse(&source).unwrap().bind(&["r"]).unwrap();
     let at = source.find(token).unwrap();
@@ -302,10 +316,13 @@ fn sort_rows_once_and_read_only_the_selected_field(access: &str) {
         (0..n)
             .rev()
             .map(|x| {
-                List(vec![
-                    pair("x", Int(x)),
-                    pair("unused", Text("a".repeat(90))),
-                ])
+                List(
+                    [
+                        pair("x", Int(x)),
+                        pair("unused", Text("a".repeat(90).into())),
+                    ]
+                    .into(),
+                )
             })
             .collect(),
     )];

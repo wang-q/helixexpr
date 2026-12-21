@@ -19,6 +19,7 @@ pub(super) fn is_empty(input: &Value) -> Result<Value, Kind> {
 pub(super) fn length(input: &Value, list_only: bool) -> Result<Value, Kind> {
     let len = match input {
         List(items) => items.len(),
+        Text(s) if !list_only => s.char_len(),
         _ if list_only => return Err(Kind::Type),
         Null => 0,
         v => scalar_text(v)?.chars().count(),
@@ -61,12 +62,7 @@ fn element_index(index: i64, size: usize) -> Result<usize, Kind> {
     Ok(i as usize)
 }
 
-pub(super) fn item(
-    input: &Value,
-    index: &Value,
-    strict: bool,
-    copy_budget: Option<&mut EvalState>,
-) -> Result<Value, Kind> {
+pub(super) fn item(input: &Value, index: &Value, strict: bool) -> Result<Value, Kind> {
     let items = optional_list(input)?;
     if strict && items.is_none() {
         return Err(Kind::Type);
@@ -78,21 +74,21 @@ pub(super) fn item(
         Err(Kind::Bounds) if !strict => return Ok(Null),
         Err(kind) => return Err(kind),
     };
-    // Only a borrowed receiver skipped the charge for copying the input.
-    if let Some(budget) = copy_budget {
-        budget.charge(item)?;
-    }
     Ok(item.clone())
 }
 
-pub(super) fn replace_nth(args: &[Value]) -> Result<Value, Kind> {
+pub(super) fn replace_nth(
+    args: &[Value],
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
     let items = optional_list(&args[0])?;
     let index = exact_index(&args[1])?;
     let Some(items) = items else { return Ok(Null) };
     let i = element_index(index, items.len())?;
+    budget.spend(items.len())?;
     let mut out = items.to_vec();
     out[i] = args[2].clone();
-    Ok(List(out))
+    Ok(List(out.into()))
 }
 
 pub(super) fn grouped(
@@ -107,34 +103,52 @@ pub(super) fn grouped(
     }
     let Some(items) = items else { return Ok(Null) };
     let chunks = items.chunks(usize::try_from(size).unwrap_or(usize::MAX));
-    budget.spend(chunks.len())?;
-    Ok(List(chunks.map(|c| List(c.to_vec())).collect()))
+    budget.spend(items.len() + chunks.len())?;
+    Ok(List(chunks.map(|c| List(c.to_vec().into())).collect()))
 }
 
-pub(super) fn slice(args: &[Value]) -> Result<Value, Kind> {
+pub(super) fn slice(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
     let items = optional_list(&args[0])?;
     let start = exact_index(&args[1])?;
     let end = args.get(2).map(exact_index).transpose()?;
     let Some(items) = items else { return Ok(Null) };
     let start = clamped_index(start, items.len());
     let end = end.map_or(items.len(), |i| clamped_index(i, items.len()));
-    Ok(List(items[start..end.max(start)].to_vec()))
+    copy_slice(&items[start..end.max(start)], budget)
 }
 
-pub(super) fn cut(input: &Value, index: &Value, take: bool) -> Result<Value, Kind> {
+fn copy_slice(items: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
+    budget.spend(items.len())?;
+    Ok(List(items.to_vec().into()))
+}
+
+pub(super) fn cut(
+    input: &Value,
+    index: &Value,
+    take: bool,
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
     let split = |size| exact_index(index).map(|i| clamped_index(i, size));
     match input {
         Null => exact_index(index).map(|_| Null),
         List(items) => {
             let (prefix, suffix) = items.split_at(split(items.len())?);
-            Ok(List(if take { prefix } else { suffix }.to_vec()))
+            copy_slice(if take { prefix } else { suffix }, budget)
         }
         v => {
             let s = scalar_text(v)?;
-            let position = split(s.chars().count())?;
+            let size = if let Text(t) = v {
+                t.char_len()
+            } else {
+                s.chars().count()
+            };
+            let position = split(size)?;
+            budget.spend(s.len())?;
             let byte = s.char_indices().nth(position).map_or(s.len(), |(i, _)| i);
             let (prefix, suffix) = s.split_at(byte);
-            Ok(Text(if take { prefix } else { suffix }.to_owned()))
+            let part = if take { prefix } else { suffix };
+            budget.spend(part.len())?;
+            Ok(Text(part.into()))
         }
     }
 }
@@ -168,59 +182,86 @@ fn key(v: &Value) -> Key<'_> {
     }
 }
 
-pub(super) fn unique(input: &Value) -> Result<Value, Kind> {
+pub(super) fn unique(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
     let Some(items) = optional_list(input)? else {
         return Ok(Null);
     };
+    budget.charge(input)?;
     input.check_key()?;
     let mut seen = std::collections::BTreeSet::new();
-    Ok(List(
-        items
-            .iter()
-            .filter(|v| seen.insert(key(v)))
-            .cloned()
-            .collect(),
-    ))
+    let mut out = Vec::new();
+    for item in items {
+        if seen.insert(key(item)) {
+            budget.spend(1)?;
+            out.push(item.clone());
+        }
+    }
+    Ok(List(out.into()))
 }
 
-pub(super) fn contains(input: &Value, target: &Value) -> Result<Value, Kind> {
+pub(super) fn contains(
+    input: &Value,
+    target: &Value,
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
     let List(items) = input else {
-        return Ok(Bool(
-            scalar_text(input)?.contains(scalar_text(target)?.as_ref()),
-        ));
+        let text = scalar_text(input)?;
+        let part = scalar_text(target)?;
+        budget.spend(text.len() + part.len())?;
+        return Ok(Bool(text.contains(part.as_ref())));
     };
     // A match must not hide a function in a later item.
+    budget.charge(input)?;
     input.check_key()?;
+    budget.charge(target)?;
     target.check_key()?;
     let target = key(target);
     Ok(Bool(items.iter().any(|item| key(item) == target)))
 }
 
-pub(super) fn flatten(input: &Value) -> Result<Value, Kind> {
+pub(super) fn flatten(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
     let Some(items) = optional_list(input)? else {
         return Ok(Null);
     };
+    budget.spend(items.len())?;
     let mut out = Vec::new();
     for v in items {
         match v {
-            List(xs) => out.extend_from_slice(xs),
-            other => out.push(other.clone()),
+            List(xs) => {
+                budget.spend(xs.len())?;
+                out.extend_from_slice(xs);
+            }
+            other => {
+                budget.spend(1)?;
+                out.push(other.clone());
+            }
         }
     }
-    Ok(List(out))
+    Ok(List(out.into()))
 }
 
-pub(super) fn reorder(mut args: Vec<Value>, sort: bool) -> Result<Value, Kind> {
+pub(super) fn reorder(
+    mut args: Vec<Value>,
+    sort: bool,
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
     match args.pop() {
         Some(Null) => Ok(Null),
-        Some(List(mut items)) => {
+        Some(List(items)) => {
+            budget.spend(items.len())?;
             if sort {
-                items.iter().try_for_each(Value::check_key)?;
+                for key in &items {
+                    budget.charge(key)?;
+                    key.check_key()?;
+                }
+            }
+            let mut items = items.into_vec();
+            if sort {
                 items.sort_by(Value::key_order);
             } else {
                 items.reverse();
             }
-            Ok(List(items))
+            Ok(List(items.into()))
         }
         _ => Err(Kind::Type),
     }
@@ -229,7 +270,7 @@ pub(super) fn reorder(mut args: Vec<Value>, sort: bool) -> Result<Value, Kind> {
 pub(super) fn zip(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
     let lists = list_arguments(args)?;
     let len = lists.iter().map(|xs| xs.len()).min().unwrap_or(0);
-    budget.spend(len)?;
+    budget.spend(len.saturating_mul(lists.len() + 1))?;
     Ok(List(
         (0..len)
             .map(|i| List(lists.iter().map(|xs| xs[i].clone()).collect()))
@@ -249,21 +290,22 @@ pub(super) fn concat(args: &[Value], budget: &mut EvalState) -> Result<Value, Ki
         for v in args {
             budget.append_text(&mut out, &output_text(v)?)?;
         }
-        return Ok(Text(out));
+        return Ok(Text(out.into()));
     }
-    Ok(List(
-        list_arguments(args)?
-            .into_iter()
-            .flatten()
-            .cloned()
-            .collect(),
-    ))
+    let lists = list_arguments(args)?;
+    for items in &lists {
+        budget.spend(items.len())?;
+    }
+    Ok(List(lists.into_iter().flatten().cloned().collect()))
 }
 
 impl Value {
     /// Apply the two-argument form of `concat` with a fresh work budget.
+    /// As in an expression, the result must fit [crate::MAX_DEPTH].
     pub fn concat(&self, other: &Self) -> Result<Self, Kind> {
         let mut budget = EvalState::new(LIMIT);
-        concat(&[self.clone(), other.clone()], &mut budget)
+        let result = concat(&[self.clone(), other.clone()], &mut budget)?;
+        budget.check_depth(&result)?;
+        Ok(result)
     }
 }

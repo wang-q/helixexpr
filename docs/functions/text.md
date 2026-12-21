@@ -27,7 +27,7 @@
 ### wordcount
 
 `wordcount` 要求输入为文本，把连续的 Unicode 空白当作一个分隔符，不计入开头或末尾的空项。
-`wordcount("中文　English")` 得 2。按字符数计算时用 [`char_len`](sequences.md#lencount-和-char_len)。
+`wordcount("中文　English")` 得 2。每次调用都要[扫描输入](../spec/diagnostics.md#工作量和容量)。只需字符数时用 [`char_len`](sequences.md#lencount-和-char_len)。
 
 ```console
 $ hxe -E '[char_len("中😀"),wordcount("中文　English")]'

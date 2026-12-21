@@ -6,8 +6,8 @@ fn test_strptime() {
     let result = call(
         "strptime",
         &[
-            Value::Text("2024-03-15 14:30:00".to_string()),
-            Value::Text("%Y-%m-%d %H:%M:%S".to_string()),
+            Value::Text("2024-03-15 14:30:00".into()),
+            Value::Text("%Y-%m-%d %H:%M:%S".into()),
         ],
     );
     assert!(result.is_ok(), "strptime failed: {:?}", result);
@@ -27,8 +27,8 @@ fn test_strptime_different_formats() {
     let result = call(
         "strptime",
         &[
-            Value::Text("2024-03-15".to_string()),
-            Value::Text("%Y-%m-%d".to_string()),
+            Value::Text("2024-03-15".into()),
+            Value::Text("%Y-%m-%d".into()),
         ],
     );
     assert_eq!(result, Err(Kind::Domain));
@@ -37,8 +37,8 @@ fn test_strptime_different_formats() {
     let result = call(
         "strptime",
         &[
-            Value::Text("15-Mar-2024 14:30:00".to_string()),
-            Value::Text("%d-%b-%Y %H:%M:%S".to_string()),
+            Value::Text("15-Mar-2024 14:30:00".into()),
+            Value::Text("%d-%b-%Y %H:%M:%S".into()),
         ],
     );
     assert!(result.is_ok());
@@ -58,8 +58,8 @@ fn test_strptime_invalid_date() {
     let result = call(
         "strptime",
         &[
-            Value::Text("not-a-date".to_string()),
-            Value::Text("%Y-%m-%d".to_string()),
+            Value::Text("not-a-date".into()),
+            Value::Text("%Y-%m-%d".into()),
         ],
     );
     assert!(result.is_err());
@@ -71,8 +71,8 @@ fn test_strptime_invalid_format() {
     let result = call(
         "strptime",
         &[
-            Value::Text("2024-03-15".to_string()),
-            Value::Text("%d/%m/%Y".to_string()),
+            Value::Text("2024-03-15".into()),
+            Value::Text("%d/%m/%Y".into()),
         ],
     );
     assert!(result.is_err());
@@ -84,24 +84,24 @@ fn test_strftime() {
     let dt = call(
         "strptime",
         &[
-            Value::Text("2024-03-15 14:30:00".to_string()),
-            Value::Text("%Y-%m-%d %H:%M:%S".to_string()),
+            Value::Text("2024-03-15 14:30:00".into()),
+            Value::Text("%Y-%m-%d %H:%M:%S".into()),
         ],
     )
     .unwrap();
 
-    let result = call("strftime", &[dt, Value::Text("%Y/%m/%d".to_string())]);
-    assert_eq!(result.unwrap(), Value::Text("2024/03/15".to_string()));
+    let result = call("strftime", &[dt, Value::Text("%Y/%m/%d".into())]);
+    assert_eq!(result.unwrap(), Value::Text("2024/03/15".into()));
 
     // Format from string
     let result = call(
         "strftime",
         &[
-            Value::Text("2024-03-15T14:30:00Z".to_string()),
-            Value::Text("%d-%m-%Y".to_string()),
+            Value::Text("2024-03-15T14:30:00Z".into()),
+            Value::Text("%d-%m-%Y".into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("15-03-2024".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("15-03-2024".into()));
 }
 
 #[test]
@@ -109,8 +109,8 @@ fn test_strftime_various_formats() {
     let dt = call(
         "strptime",
         &[
-            Value::Text("2024-03-15 14:30:45".to_string()),
-            Value::Text("%Y-%m-%d %H:%M:%S".to_string()),
+            Value::Text("2024-03-15 14:30:45".into()),
+            Value::Text("%Y-%m-%d %H:%M:%S".into()),
         ],
     )
     .unwrap();
@@ -118,23 +118,17 @@ fn test_strftime_various_formats() {
     // Full datetime format
     let result = call(
         "strftime",
-        &[dt.clone(), Value::Text("%Y-%m-%d %H:%M:%S".to_string())],
+        &[dt.clone(), Value::Text("%Y-%m-%d %H:%M:%S".into())],
     );
-    assert_eq!(
-        result.unwrap(),
-        Value::Text("2024-03-15 14:30:45".to_string())
-    );
+    assert_eq!(result.unwrap(), Value::Text("2024-03-15 14:30:45".into()));
 
     // Time only
-    let result = call("strftime", &[dt.clone(), Value::Text("%H:%M".to_string())]);
-    assert_eq!(result.unwrap(), Value::Text("14:30".to_string()));
+    let result = call("strftime", &[dt.clone(), Value::Text("%H:%M".into())]);
+    assert_eq!(result.unwrap(), Value::Text("14:30".into()));
 
     // Month name
-    let result = call(
-        "strftime",
-        &[dt.clone(), Value::Text("%B %d, %Y".to_string())],
-    );
-    assert_eq!(result.unwrap(), Value::Text("March 15, 2024".to_string()));
+    let result = call("strftime", &[dt.clone(), Value::Text("%B %d, %Y".into())]);
+    assert_eq!(result.unwrap(), Value::Text("March 15, 2024".into()));
 }
 
 #[test]
@@ -143,8 +137,8 @@ fn test_strftime_invalid_datetime_string() {
     let result = call(
         "strftime",
         &[
-            Value::Text("not-a-datetime".to_string()),
-            Value::Text("%Y-%m-%d".to_string()),
+            Value::Text("not-a-datetime".into()),
+            Value::Text("%Y-%m-%d".into()),
         ],
     );
     assert!(result.is_err());
@@ -155,26 +149,23 @@ fn test_strftime_invalid_type() {
     // Non-datetime, non-string types should error
     let result = call(
         "strftime",
-        &[Value::Int(123), Value::Text("%Y-%m-%d".to_string())],
+        &[Value::Int(123), Value::Text("%Y-%m-%d".into())],
     );
     assert!(result.is_err());
 
     let result = call(
         "strftime",
-        &[Value::Float(3.14), Value::Text("%Y-%m-%d".to_string())],
+        &[Value::Float(3.14), Value::Text("%Y-%m-%d".into())],
     );
     assert!(result.is_err());
 
     let result = call(
         "strftime",
-        &[Value::Bool(true), Value::Text("%Y-%m-%d".to_string())],
+        &[Value::Bool(true), Value::Text("%Y-%m-%d".into())],
     );
     assert!(result.is_err());
 
-    let result = call(
-        "strftime",
-        &[Value::Null, Value::Text("%Y-%m-%d".to_string())],
-    );
+    let result = call("strftime", &[Value::Null, Value::Text("%Y-%m-%d".into())]);
     assert!(result.is_err());
 }
 
@@ -183,8 +174,8 @@ fn test_strptime_time_components() {
     let result = call(
         "strptime",
         &[
-            Value::Text("2024-03-15 14:30:45".to_string()),
-            Value::Text("%Y-%m-%d %H:%M:%S".to_string()),
+            Value::Text("2024-03-15 14:30:45".into()),
+            Value::Text("%Y-%m-%d %H:%M:%S".into()),
         ],
     );
     assert!(result.is_ok());
@@ -205,18 +196,15 @@ fn test_roundtrip() {
     let dt = call(
         "strptime",
         &[
-            Value::Text(original.to_string()),
-            Value::Text("%Y-%m-%d %H:%M:%S".to_string()),
+            Value::Text(original.to_string().into()),
+            Value::Text("%Y-%m-%d %H:%M:%S".into()),
         ],
     )
     .unwrap();
 
-    let formatted = call(
-        "strftime",
-        &[dt, Value::Text("%Y-%m-%d %H:%M:%S".to_string())],
-    )
-    .unwrap();
-    assert_eq!(formatted, Value::Text(original.to_string()));
+    let formatted =
+        call("strftime", &[dt, Value::Text("%Y-%m-%d %H:%M:%S".into())]).unwrap();
+    assert_eq!(formatted, Value::Text(original.to_string().into()));
 }
 
 #[test]
@@ -225,24 +213,21 @@ fn test_strftime_with_datetime_value() {
     let dt = call(
         "strptime",
         &[
-            Value::Text("2024-06-15 18:30:00".to_string()),
-            Value::Text("%Y-%m-%d %H:%M:%S".to_string()),
+            Value::Text("2024-06-15 18:30:00".into()),
+            Value::Text("%Y-%m-%d %H:%M:%S".into()),
         ],
     )
     .unwrap();
 
     // Format with various format strings
-    let result = call("strftime", &[dt.clone(), Value::Text("%Y".to_string())]);
-    assert_eq!(result.unwrap(), Value::Text("2024".to_string()));
+    let result = call("strftime", &[dt.clone(), Value::Text("%Y".into())]);
+    assert_eq!(result.unwrap(), Value::Text("2024".into()));
 
-    let result = call(
-        "strftime",
-        &[dt.clone(), Value::Text("%m/%d/%Y".to_string())],
-    );
-    assert_eq!(result.unwrap(), Value::Text("06/15/2024".to_string()));
+    let result = call("strftime", &[dt.clone(), Value::Text("%m/%d/%Y".into())]);
+    assert_eq!(result.unwrap(), Value::Text("06/15/2024".into()));
 
-    let result = call("strftime", &[dt.clone(), Value::Text("%H:%M".to_string())]);
-    assert_eq!(result.unwrap(), Value::Text("18:30".to_string()));
+    let result = call("strftime", &[dt.clone(), Value::Text("%H:%M".into())]);
+    assert_eq!(result.unwrap(), Value::Text("18:30".into()));
 }
 
 #[test]
@@ -251,8 +236,8 @@ fn test_strftime_edge_cases() {
     let result = call(
         "strftime",
         &[
-            Value::Text("2024-03-15T14:30:00Z".to_string()),
-            Value::Text("%Y-%m-%dT%H:%M:%SZ".to_string()),
+            Value::Text("2024-03-15T14:30:00Z".into()),
+            Value::Text("%Y-%m-%dT%H:%M:%SZ".into()),
         ],
     );
     assert!(result.is_ok());
@@ -261,12 +246,12 @@ fn test_strftime_edge_cases() {
     let result = call(
         "strftime",
         &[
-            Value::Text("2024-03-15T14:30:00Z".to_string()),
-            Value::Text("".to_string()),
+            Value::Text("2024-03-15T14:30:00Z".into()),
+            Value::Text("".into()),
         ],
     );
     assert!(result.is_ok());
-    assert_eq!(result.unwrap(), Value::Text("".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("".into()));
 }
 
 #[test]
@@ -275,8 +260,8 @@ fn test_strptime_edge_cases() {
     let result = call(
         "strptime",
         &[
-            Value::Text("2024-03-15 14:30:00 +05:00".to_string()),
-            Value::Text("%Y-%m-%d %H:%M:%S %z".to_string()),
+            Value::Text("2024-03-15 14:30:00 +05:00".into()),
+            Value::Text("%Y-%m-%d %H:%M:%S %z".into()),
         ],
     );
     assert!(result.is_ok());
@@ -285,8 +270,8 @@ fn test_strptime_edge_cases() {
     let result = call(
         "strptime",
         &[
-            Value::Text("2024-03-15 14:30:00.123".to_string()),
-            Value::Text("%Y-%m-%d %H:%M:%S%.3f".to_string()),
+            Value::Text("2024-03-15 14:30:00.123".into()),
+            Value::Text("%Y-%m-%d %H:%M:%S%.3f".into()),
         ],
     );
     assert!(result.is_ok());
@@ -298,8 +283,8 @@ fn test_strftime_list_error() {
     let result = call(
         "strftime",
         &[
-            Value::List(vec![Value::Int(1)]),
-            Value::Text("%Y".to_string()),
+            Value::List([Value::Int(1)].into()),
+            Value::Text("%Y".into()),
         ],
     );
     assert!(result.is_err());

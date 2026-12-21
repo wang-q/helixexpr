@@ -130,7 +130,7 @@ fn reject_standalone_dot(source: &str, dot: usize) {
 #[test]
 fn underscore_parameter_in_a_pipe_needs_parentheses() {
     reject("[1] | map(_=>@_)", Kind::Syntax, 11..13);
-    value("[1] | map((_)=>@_)", Value::List(vec![Value::Int(1)]));
+    value("[1] | map((_)=>@_)", Value::List([Value::Int(1)].into()));
 }
 
 #[test_case("(x,甲,甲)=>@x", 7..10; "repeated parameter")]

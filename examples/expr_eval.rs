@@ -37,11 +37,7 @@ fn main() {
         (
             "list_literal",
             "[@1,@2,@3]",
-            List(vec![
-                Int(100),
-                Float(314. / 100.),
-                Text("hello world".into()),
-            ]),
+            List([Int(100), Float(314. / 100.), Text("hello world".into())].into()),
         ),
         ("pipe_trim", "@3 | trim()", Text("hello world".into())),
         ("variable_bind", "@1+@5 as @total; @total*2", Int(284)),

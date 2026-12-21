@@ -1,13 +1,13 @@
 //! Signatures and evaluation of array functions that take callbacks.
 use crate::{
-    Error, Function, Host, Kind, Value,
+    Error, Function, Host, Kind, SharedList, SharedText, Value,
     Value::*,
     diagnostic::EvalState,
     eval::run,
     program::{Code, Id, Node, Term},
     value,
 };
-use std::{borrow::Cow, ops::RangeInclusive, sync::Arc};
+use std::{ops::RangeInclusive, sync::Arc};
 
 #[derive(Clone, Copy)]
 pub(super) struct Signature {
@@ -104,7 +104,7 @@ impl Call<'_> {
     pub fn eval(
         self,
         args: &[Id],
-        slots: &mut [Cow<'_, Value>],
+        slots: &mut [Value],
         budget: &mut EvalState,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
@@ -140,9 +140,9 @@ impl Call<'_> {
     fn apply(
         self,
         function: Callable<Function>,
-        items: Vec<Value>,
+        items: SharedList,
         mut acc: Value,
-        slots: &mut [Cow<'_, Value>],
+        slots: &mut [Value],
         budget: &mut EvalState,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
@@ -162,91 +162,99 @@ impl Call<'_> {
         };
         let mut out = Vec::new();
         if matches!(operation, Reduce | Scan) {
-            for (index, item) in items.into_iter().enumerate() {
+            for (index, item) in items.iter().enumerate() {
+                budget.spend(1).map_err(|k| item_error(budget, index, k))?;
                 let step = Some((name, index));
                 acc = match function {
                     Callable::Stored(ref f) => f
-                        .invoke(vec![acc, item], budget, host, depth)
+                        .invoke(vec![acc, item.clone()], budget, host, depth)
                         .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
                     Callable::Local { slot, body } => {
-                        slots[slot] = Cow::Owned(acc);
-                        slots[slot + 1] = Cow::Owned(item);
+                        slots[slot] = acc;
+                        slots[slot + 1] = item.clone();
                         run(terms, body, slots, budget, host, depth + 1)
                             .inspect_err(|_| budget.frame(terms, t, terms, step))?
                     }
                 };
                 if operation == Scan {
-                    budget
-                        .charge(&acc)
-                        .map_err(|k| item_error(budget, index, k))?;
+                    budget.spend(1).map_err(|k| item_error(budget, index, k))?;
                     out.push(acc.clone());
                 }
             }
-            return Ok(if operation == Scan { List(out) } else { acc });
+            return Ok(if operation == Scan {
+                List(out.into())
+            } else {
+                acc
+            });
         }
         let short_circuit = matches!(operation, Any | All);
         let mut keyed: Vec<(Value, Value)> = Vec::new();
         let mut rejected = Vec::new();
         let mut groups = Groups::default();
-        for (index, v) in items.into_iter().enumerate() {
+        // Borrow the input so short-circuiting never copies the unused tail.
+        for (index, v) in items.iter().enumerate() {
             let step = Some((name, index));
-            let (result, original) = match function {
-                Callable::Stored(ref f) => {
-                    let original = if short_circuit {
-                        Null
-                    } else {
-                        budget
-                            .charge(&v)
-                            .map_err(|k| item_error(budget, index, k))?;
-                        v.clone()
-                    };
-                    (
-                        f.invoke(vec![v], budget, host, depth)
-                            .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
-                        original,
-                    )
-                }
+            let charge = |state: &mut EvalState, n| {
+                state.spend(n).map_err(|k| item_error(state, index, k))
+            };
+            charge(budget, 1)?;
+            let result = match function {
+                Callable::Stored(ref f) => f
+                    .invoke(vec![v.clone()], budget, host, depth)
+                    .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
                 Callable::Local { slot, body } => {
-                    slots[slot] = Cow::Owned(v);
-                    let result = run(terms, body, slots, budget, host, depth + 1)
-                        .inspect_err(|_| budget.frame(terms, t, terms, step))?;
-                    (
-                        result,
-                        std::mem::replace(&mut slots[slot], Cow::Owned(Null))
-                            .into_owned(),
-                    )
+                    slots[slot] = v.clone();
+                    run(terms, body, slots, budget, host, depth + 1)
+                        .inspect_err(|_| budget.frame(terms, t, terms, step))?
                 }
             };
-            match operation {
+            let item = match operation {
                 SortBy => {
-                    result
-                        .check_key()
+                    budget
+                        .charge(&result)
+                        .and_then(|_| result.check_key())
                         .map_err(|k| item_error(budget, index, k))?;
-                    keyed.push((result, original));
+                    charge(budget, 1)?;
+                    keyed.push((result, v.clone()));
+                    continue;
                 }
-                Map => out.push(result),
+                Map => result,
                 Any | All => {
                     let matched = value::truthy(&result);
                     if matched == (operation == Any) {
                         return Ok(Bool(matched));
                     }
+                    continue;
                 }
-                GroupBy => groups
-                    .push(result, original, budget)
-                    .map_err(|k| item_error(budget, index, k))?,
+                GroupBy => {
+                    groups
+                        .push(result, v.clone(), budget)
+                        .map_err(|k| item_error(budget, index, k))?;
+                    continue;
+                }
                 FlatMap => match result {
-                    List(items) => out.extend(items),
-                    other => out.push(other),
+                    List(items) => {
+                        charge(budget, items.len())?;
+                        out.extend_from_slice(&items);
+                        continue;
+                    }
+                    other => other,
                 },
                 // tva partition accepts only literal true in the first group.
-                Partition if result != Bool(true) => rejected.push(original),
-                Partition => out.push(original),
-                FilterIndex if value::truthy(&result) => out.push(Int(index as i64)),
-                Filter | TakeWhile if value::truthy(&result) => out.push(original),
+                Partition if result != Bool(true) => {
+                    charge(budget, 1)?;
+                    rejected.push(v.clone());
+                    continue;
+                }
+                Partition => v.clone(),
+                FilterIndex if value::truthy(&result) => Int(index as i64),
+                Filter | TakeWhile if value::truthy(&result) => v.clone(),
                 TakeWhile => break,
-                FilterIndex | Filter => {}
+                FilterIndex | Filter => continue,
                 Reduce | Scan => unreachable!(),
-            }
+            };
+            charge(budget, 1)?;
+            out.push(item);
         }
         if short_circuit {
             return Ok(Bool(operation == All));
@@ -255,20 +263,21 @@ impl Call<'_> {
             return Ok(groups.finish());
         }
         if operation == Partition {
-            return Ok(List(vec![List(out), List(rejected)]));
+            budget.spend(2).map_err(|k| t.error(k))?;
+            return Ok(List(vec![List(out.into()), List(rejected.into())].into()));
         }
         if operation == SortBy {
             // Each key was validated once before sorting.
             keyed.sort_by(|a, b| a.0.key_order(&b.0));
             out.extend(keyed.into_iter().map(|(_, v)| v));
         }
-        Ok(List(out))
+        Ok(List(out.into()))
     }
 }
 
 /// Keep one copy of each key and restore first-seen order when emitting pairs.
 #[derive(Default)]
-struct Groups(std::collections::BTreeMap<String, (usize, Vec<Value>)>);
+struct Groups(std::collections::BTreeMap<SharedText, (usize, Vec<Value>)>);
 
 impl Groups {
     fn push(
@@ -282,7 +291,7 @@ impl Groups {
         };
         // Charge the text inspected on each lookup. A new key also creates
         // a text value, a key/value pair and a list of original records.
-        budget.spend(key.len())?;
+        budget.spend(key.len() + 1)?;
         let next = self.0.len();
         let (_, items) = match self.0.entry(key) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
@@ -298,8 +307,8 @@ impl Groups {
     fn finish(self) -> Value {
         let mut out = vec![Null; self.0.len()];
         for (key, (index, items)) in self.0 {
-            out[index] = List(vec![Text(key), List(items)]);
+            out[index] = List(vec![Text(key), List(items.into())].into());
         }
-        List(out)
+        List(out.into())
     }
 }

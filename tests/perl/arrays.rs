@@ -12,10 +12,10 @@ fn join(src: &str, want: &str) {
     check(src, Text(want.into()));
 }
 
-#[test_case("reverse([])",List(vec![]); "empty")]
-#[test_case("reverse([null])",List(vec![Null]); "singleton")]
-#[test_case("reverse([[1,2],null,[3]])",List(vec![List(vec![Int(3)]),Null,List(vec![Int(1),Int(2)])]); "only outer order")]
-#[test_case("[1,2] as @xs; [reverse(@xs),@xs]",List(vec![List(vec![Int(2),Int(1)]),List(vec![Int(1),Int(2)])]); "original remains bound")]
+#[test_case("reverse([])",List([].into()); "empty")]
+#[test_case("reverse([null])",List([Null].into()); "singleton")]
+#[test_case("reverse([[1,2],null,[3]])",List([List([Int(3)].into()),Null,List([Int(1),Int(2)].into())].into()); "only outer order")]
+#[test_case("[1,2] as @xs; [reverse(@xs),@xs]",List([List([Int(2),Int(1)].into()),List([Int(1),Int(2)].into())].into()); "original remains bound")]
 fn reverse(src: &str, want: Value) {
     check(src, want);
 }
@@ -32,21 +32,21 @@ fn invalid_sequence(src: &str, end: usize) {
 }
 
 #[test_case("map([[1,2],[],[3]],x=>len(@x))",vec![Int(2),Int(0),Int(1)]; "map lengths")]
-#[test_case("map([1,null],x=>[@x])",vec![List(vec![Int(1)]),List(vec![Null])]; "map preserves nesting")]
+#[test_case("map([1,null],x=>[@x])",vec![List([Int(1)].into()),List([Null].into())]; "map preserves nesting")]
 #[test_case("map([],x=>int('bad'))",vec![]; "skip empty input")]
 fn map(src: &str, want: Vec<Value>) {
-    check(src, List(want));
+    check(src, List(want.into()));
 }
 
-#[test_case("flat_map([[1],[2]],x=>[@x])",vec![List(vec![Int(1)]),List(vec![Int(2)])]; "one level only")]
+#[test_case("flat_map([[1],[2]],x=>[@x])",vec![List([Int(1)].into()),List([Int(2)].into())]; "one level only")]
 #[test_case("flat_map([1,2,3],x=>if(@x==2,[],@x))",vec![Int(1),Int(3)]; "drop empty result")]
 fn flat_map(src: &str, want: Vec<Value>) {
-    check(src, List(want));
+    check(src, List(want.into()));
 }
 
 #[test_case("filter([0,'0','',null],x=>@x)",vec![Text("0".into())]; "text zero is true")]
-#[test_case("filter([[1],[],[2]],x=>len(@x))",vec![List(vec![Int(1)]),List(vec![Int(2)])]; "keep original arrays")]
+#[test_case("filter([[1],[],[2]],x=>len(@x))",vec![List([Int(1)].into()),List([Int(2)].into())]; "keep original arrays")]
 #[test_case("filter([3,1,3],x=>@x>1)",vec![Int(3),Int(3)]; "duplicates retained")]
 fn filter(src: &str, want: Vec<Value>) {
-    check(src, List(want));
+    check(src, List(want.into()));
 }

@@ -18,14 +18,10 @@ fn test_if_fn_different_types() {
     assert_eq!(
         call(
             "if",
-            &[
-                Value::Bool(true),
-                Value::Text("yes".to_string()),
-                Value::Null
-            ]
+            &[Value::Bool(true), Value::Text("yes".into()), Value::Null]
         )
         .unwrap(),
-        Value::Text("yes".to_string())
+        Value::Text("yes".into())
     );
     assert_eq!(
         call(
@@ -46,12 +42,12 @@ fn test_if_fn_truthy_values() {
             "if",
             &[
                 Value::Int(1),
-                Value::Text("true".to_string()),
-                Value::Text("false".to_string())
+                Value::Text("true".into()),
+                Value::Text("false".into())
             ]
         )
         .unwrap(),
-        Value::Text("true".to_string())
+        Value::Text("true".into())
     );
     // Int zero is false
     assert_eq!(
@@ -59,22 +55,18 @@ fn test_if_fn_truthy_values() {
             "if",
             &[
                 Value::Int(0),
-                Value::Text("true".to_string()),
-                Value::Text("false".to_string())
+                Value::Text("true".into()),
+                Value::Text("false".into())
             ]
         )
         .unwrap(),
-        Value::Text("false".to_string())
+        Value::Text("false".into())
     );
     // Non-empty string is true
     assert_eq!(
         call(
             "if",
-            &[
-                Value::Text("hello".to_string()),
-                Value::Int(1),
-                Value::Int(0)
-            ]
+            &[Value::Text("hello".into()), Value::Int(1), Value::Int(0)]
         )
         .unwrap(),
         Value::Int(1)
@@ -83,7 +75,7 @@ fn test_if_fn_truthy_values() {
     assert_eq!(
         call(
             "if",
-            &[Value::Text("".to_string()), Value::Int(1), Value::Int(0)]
+            &[Value::Text("".into()), Value::Int(1), Value::Int(0)]
         )
         .unwrap(),
         Value::Int(0)
@@ -116,26 +108,26 @@ fn test_if_fn_with_lists() {
         call(
             "if",
             &[
-                Value::List(vec![Value::Int(1), Value::Int(2)]),
-                Value::Text("true".to_string()),
-                Value::Text("false".to_string())
+                Value::List([Value::Int(1), Value::Int(2)].into()),
+                Value::Text("true".into()),
+                Value::Text("false".into())
             ]
         )
         .unwrap(),
-        Value::Text("true".to_string())
+        Value::Text("true".into())
     );
     // Empty list is false
     assert_eq!(
         call(
             "if",
             &[
-                Value::List(vec![]),
-                Value::Text("true".to_string()),
-                Value::Text("false".to_string())
+                Value::List([].into()),
+                Value::Text("true".into()),
+                Value::Text("false".into())
             ]
         )
         .unwrap(),
-        Value::Text("false".to_string())
+        Value::Text("false".into())
     );
 }
 
@@ -157,12 +149,8 @@ fn test_if_fn_nested() {
 fn test_default_fn() {
     // null returns fallback
     assert_eq!(
-        call(
-            "default",
-            &[Value::Null, Value::Text("fallback".to_string())]
-        )
-        .unwrap(),
-        Value::Text("fallback".to_string())
+        call("default", &[Value::Null, Value::Text("fallback".into())]).unwrap(),
+        Value::Text("fallback".into())
     );
     // false returns fallback
     assert_eq!(
@@ -173,13 +161,10 @@ fn test_default_fn() {
     assert_eq!(
         call(
             "default",
-            &[
-                Value::Text("value".to_string()),
-                Value::Text("fallback".to_string()),
-            ]
+            &[Value::Text("value".into()), Value::Text("fallback".into()),]
         )
         .unwrap(),
-        Value::Text("value".to_string())
+        Value::Text("value".into())
     );
 }
 
@@ -189,7 +174,7 @@ fn test_default_fn_with_truthy_values() {
     assert_eq!(
         call(
             "default",
-            &[Value::Bool(true), Value::Text("fallback".to_string())]
+            &[Value::Bool(true), Value::Text("fallback".into())]
         )
         .unwrap(),
         Value::Bool(true)
@@ -226,41 +211,35 @@ fn test_default_fn_with_strings() {
     assert_eq!(
         call(
             "default",
-            &[
-                Value::Text("hello".to_string()),
-                Value::Text("fallback".to_string())
-            ]
+            &[Value::Text("hello".into()), Value::Text("fallback".into())]
         )
         .unwrap(),
-        Value::Text("hello".to_string())
+        Value::Text("hello".into())
     );
     // Empty string returns fallback (treated as falsy)
     assert_eq!(
         call(
             "default",
-            &[
-                Value::Text("".to_string()),
-                Value::Text("fallback".to_string())
-            ]
+            &[Value::Text("".into()), Value::Text("fallback".into())]
         )
         .unwrap(),
-        Value::Text("fallback".to_string())
+        Value::Text("fallback".into())
     );
 }
 
 #[test]
 fn test_default_fn_with_lists() {
     // Non-empty list returns original
-    let list = Value::List(vec![Value::Int(1), Value::Int(2)]);
+    let list = Value::List([Value::Int(1), Value::Int(2)].into());
     assert_eq!(call("default", &[list.clone(), Value::Null]).unwrap(), list);
     // Empty list returns fallback
     assert_eq!(
         call(
             "default",
-            &[Value::List(vec![]), Value::Text("empty".to_string())]
+            &[Value::List([].into()), Value::Text("empty".into())]
         )
         .unwrap(),
-        Value::Text("empty".to_string())
+        Value::Text("empty".into())
     );
 }
 
@@ -271,21 +250,17 @@ fn test_default_fn_chaining() {
         "default",
         &[
             Value::Null,
-            call("default", &[Value::Null, Value::Text("final".to_string())]).unwrap(),
+            call("default", &[Value::Null, Value::Text("final".into())]).unwrap(),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("final".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("final".into()));
 
     // First non-null wins
     let result = call(
         "default",
         &[
             Value::Null,
-            call(
-                "default",
-                &[Value::Int(42), Value::Text("final".to_string())],
-            )
-            .unwrap(),
+            call("default", &[Value::Int(42), Value::Text("final".into())]).unwrap(),
         ],
     );
     assert_eq!(result.unwrap(), Value::Int(42));

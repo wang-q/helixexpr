@@ -41,7 +41,7 @@ fn bound_values_follow_literal_rules() {
             let s = sign as f64;
             assert_eq!(
                 q.eval(&[Float(7.5 * s)]),
-                Ok(Some(List(vec![Int(7 * sign), Float(1.5 * s)])))
+                Ok(Some(List([Int(7 * sign), Float(1.5 * s)].into())))
             );
         }
     }

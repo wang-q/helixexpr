@@ -14,7 +14,7 @@ fn test_min_with_null_and_list() {
             &[
                 Value::Null,
                 Value::Int(5),
-                Value::List(vec![]),
+                Value::List([].into()),
                 Value::Int(3)
             ]
         )
@@ -31,11 +31,7 @@ fn test_max_no_args() {
 #[test]
 fn test_pow_string() {
     assert_eq!(
-        call(
-            "pow",
-            &[Value::Text("2".to_string()), Value::Text("3".to_string())]
-        )
-        .unwrap(),
+        call("pow", &[Value::Text("2".into()), Value::Text("3".into())]).unwrap(),
         Value::Float(8.0)
     );
 }
@@ -88,11 +84,7 @@ fn test_exp_zero() {
 #[test]
 fn test_max_string_values() {
     assert_eq!(
-        call(
-            "max",
-            &[Value::Text("10".to_string()), Value::Text("5".to_string())]
-        )
-        .unwrap(),
+        call("max", &[Value::Text("10".into()), Value::Text("5".into())]).unwrap(),
         Value::Int(10)
     );
 }
@@ -108,7 +100,7 @@ fn test_int_large_number() {
 #[test]
 fn test_float_negative_string() {
     assert_eq!(
-        call("float", &[Value::Text("-3.14".to_string())]).unwrap(),
+        call("float", &[Value::Text("-3.14".into())]).unwrap(),
         Value::Float(-3.14)
     );
 }
@@ -116,7 +108,7 @@ fn test_float_negative_string() {
 #[test]
 fn test_float_scientific_notation() {
     assert_eq!(
-        call("float", &[Value::Text("1e10".to_string())]).unwrap(),
+        call("float", &[Value::Text("1e10".into())]).unwrap(),
         Value::Float(1e10)
     );
 }
@@ -196,19 +188,19 @@ fn test_special_float_values() {
 
 #[test]
 fn test_min_with_list() {
-    let list = Value::List(vec![Value::Int(1), Value::Int(2)]);
+    let list = Value::List([Value::Int(1), Value::Int(2)].into());
     assert_eq!(call("min", &[list, Value::Int(5)]).unwrap(), Value::Int(1));
 }
 
 #[test]
 fn test_max_with_list() {
-    let list = Value::List(vec![Value::Int(1), Value::Int(2)]);
+    let list = Value::List([Value::Int(1), Value::Int(2)].into());
     assert_eq!(call("max", &[list, Value::Int(5)]).unwrap(), Value::Int(5));
 }
 
 #[test]
 fn test_int_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("int", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -216,14 +208,14 @@ fn test_int_with_list_error() {
 
 #[test]
 fn test_float_invalid_string_error() {
-    let result = call("float", &[Value::Text("not-a-number".to_string())]);
+    let result = call("float", &[Value::Text("not-a-number".into())]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
 }
 
 #[test]
 fn test_pow_with_list_base_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("pow", &[list, Value::Int(2)]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -239,7 +231,7 @@ fn test_pow_with_datetime_base_error() {
 
 #[test]
 fn test_pow_with_list_exp_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("pow", &[Value::Int(2), list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -255,7 +247,7 @@ fn test_pow_with_datetime_exp_error() {
 
 #[test]
 fn test_sin_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("sin", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -271,7 +263,7 @@ fn test_sin_with_datetime_error() {
 
 #[test]
 fn test_cos_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("cos", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -287,7 +279,7 @@ fn test_cos_with_datetime_error() {
 
 #[test]
 fn test_tan_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("tan", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -303,7 +295,7 @@ fn test_tan_with_datetime_error() {
 
 #[test]
 fn test_ln_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("ln", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -319,7 +311,7 @@ fn test_ln_with_datetime_error() {
 
 #[test]
 fn test_log10_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("log10", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -335,7 +327,7 @@ fn test_log10_with_datetime_error() {
 
 #[test]
 fn test_exp_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("exp", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -351,7 +343,7 @@ fn test_exp_with_datetime_error() {
 
 #[test]
 fn test_sqrt_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("sqrt", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -375,7 +367,7 @@ fn test_int_with_datetime_error() {
 
 #[test]
 fn test_float_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("float", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -391,7 +383,7 @@ fn test_float_with_datetime_error() {
 
 #[test]
 fn test_ceil_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("ceil", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -407,7 +399,7 @@ fn test_ceil_with_datetime_error() {
 
 #[test]
 fn test_floor_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("floor", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -423,7 +415,7 @@ fn test_floor_with_datetime_error() {
 
 #[test]
 fn test_abs_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("abs", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -439,7 +431,7 @@ fn test_abs_with_datetime_error() {
 
 #[test]
 fn test_round_with_list_error() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     let result = call("round", &[list]);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Type);
@@ -504,7 +496,7 @@ fn test_max_integration() {
 fn test_abs_float_string_integer() {
     // Float string that parses as integer (no decimal)
     assert_eq!(
-        call("abs", &[Value::Text("42.0".to_string())]).unwrap(),
+        call("abs", &[Value::Text("42.0".into())]).unwrap(),
         Value::Float(42.0)
     );
 }
@@ -512,11 +504,11 @@ fn test_abs_float_string_integer() {
 #[test]
 fn test_abs_zero_string() {
     assert_eq!(
-        call("abs", &[Value::Text("0".to_string())]).unwrap(),
+        call("abs", &[Value::Text("0".into())]).unwrap(),
         Value::Int(0)
     );
     assert_eq!(
-        call("abs", &[Value::Text("-0".to_string())]).unwrap(),
+        call("abs", &[Value::Text("-0".into())]).unwrap(),
         Value::Int(0)
     );
 }
@@ -524,7 +516,7 @@ fn test_abs_zero_string() {
 #[test]
 fn test_abs_large_float_string() {
     assert_eq!(
-        call("abs", &[Value::Text("-1.5e10".to_string())]).unwrap(),
+        call("abs", &[Value::Text("-1.5e10".into())]).unwrap(),
         Value::Float(1.5e10)
     );
 }
@@ -561,7 +553,7 @@ fn test_round_zero() {
 #[test]
 fn test_round_string_scientific() {
     assert_eq!(
-        call("round", &[Value::Text("1.5e2".to_string())]).unwrap(),
+        call("round", &[Value::Text("1.5e2".into())]).unwrap(),
         Value::Int(150)
     );
 }
@@ -580,13 +572,13 @@ fn test_min_max_with_only_null() {
 
 #[test]
 fn test_min_max_with_only_lists() {
-    let list = Value::List(vec![Value::Int(1)]);
+    let list = Value::List([Value::Int(1)].into());
     assert_eq!(
-        call("min", &[list.clone(), Value::List(vec![])]).unwrap(),
+        call("min", &[list.clone(), Value::List([].into())]).unwrap(),
         Value::Int(1)
     );
     assert_eq!(
-        call("max", &[list.clone(), Value::List(vec![])]).unwrap(),
+        call("max", &[list.clone(), Value::List([].into())]).unwrap(),
         Value::Int(1)
     );
 }
@@ -601,24 +593,24 @@ fn test_min_max_with_only_datetimes() {
 
 #[test]
 fn test_min_max_mixed_with_invalid_strings() {
-    assert!(call("min", &[Value::Text("abc".to_string()), Value::Int(1)]).is_err());
-    assert!(call("max", &[Value::Text("abc".to_string()), Value::Int(1)]).is_err());
+    assert!(call("min", &[Value::Text("abc".into()), Value::Int(1)]).is_err());
+    assert!(call("max", &[Value::Text("abc".into()), Value::Int(1)]).is_err());
 }
 
 #[test]
 fn test_min_max_empty_string() {
-    assert!(call("min", &[Value::Text("".to_string()), Value::Int(1)]).is_err());
-    assert!(call("max", &[Value::Text("".to_string()), Value::Int(1)]).is_err());
+    assert!(call("min", &[Value::Text("".into()), Value::Int(1)]).is_err());
+    assert!(call("max", &[Value::Text("".into()), Value::Int(1)]).is_err());
 }
 
 #[test]
 fn test_int_scientific_notation() {
     assert_eq!(
-        call("int", &[Value::Text("1e5".to_string())]).unwrap(),
+        call("int", &[Value::Text("1e5".into())]).unwrap(),
         Value::Int(100000)
     );
     assert_eq!(
-        call("int", &[Value::Text("1.5e2".to_string())]).unwrap(),
+        call("int", &[Value::Text("1.5e2".into())]).unwrap(),
         Value::Int(150)
     );
 }
@@ -626,7 +618,7 @@ fn test_int_scientific_notation() {
 #[test]
 fn test_int_negative_string_edge_case() {
     assert_eq!(
-        call("int", &[Value::Text("-42".to_string())]).unwrap(),
+        call("int", &[Value::Text("-42".into())]).unwrap(),
         Value::Int(-42)
     );
 }
@@ -634,30 +626,30 @@ fn test_int_negative_string_edge_case() {
 #[test]
 fn test_int_zero_string() {
     assert_eq!(
-        call("int", &[Value::Text("0".to_string())]).unwrap(),
+        call("int", &[Value::Text("0".into())]).unwrap(),
         Value::Int(0)
     );
 }
 
 #[test]
 fn test_int_empty_string() {
-    assert!(call("int", &[Value::Text("".to_string())]).is_err());
+    assert!(call("int", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
 fn test_int_whitespace_string() {
-    assert!(call("int", &[Value::Text("  ".to_string())]).is_err());
-    assert!(call("int", &[Value::Text(" 42 ".to_string())]).is_err());
+    assert!(call("int", &[Value::Text("  ".into())]).is_err());
+    assert!(call("int", &[Value::Text(" 42 ".into())]).is_err());
 }
 
 #[test]
 fn test_float_scientific_notation_edge_cases() {
     assert_eq!(
-        call("float", &[Value::Text("1e-5".to_string())]).unwrap(),
+        call("float", &[Value::Text("1e-5".into())]).unwrap(),
         Value::Float(1e-5)
     );
     assert_eq!(
-        call("float", &[Value::Text("-1.5e10".to_string())]).unwrap(),
+        call("float", &[Value::Text("-1.5e10".into())]).unwrap(),
         Value::Float(-1.5e10)
     );
 }
@@ -665,23 +657,23 @@ fn test_float_scientific_notation_edge_cases() {
 #[test]
 fn test_float_zero() {
     assert_eq!(
-        call("float", &[Value::Text("0.0".to_string())]).unwrap(),
+        call("float", &[Value::Text("0.0".into())]).unwrap(),
         Value::Float(0.0)
     );
     assert_eq!(
-        call("float", &[Value::Text("-0.0".to_string())]).unwrap(),
+        call("float", &[Value::Text("-0.0".into())]).unwrap(),
         Value::Float(-0.0)
     );
 }
 
 #[test]
 fn test_float_empty_string() {
-    assert!(call("float", &[Value::Text("".to_string())]).is_err());
+    assert!(call("float", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
 fn test_float_whitespace_string() {
-    assert!(call("float", &[Value::Text("  ".to_string())]).is_err());
+    assert!(call("float", &[Value::Text("  ".into())]).is_err());
 }
 
 #[test]
@@ -697,7 +689,7 @@ fn test_float_infinity() {
 #[test]
 fn test_ceil_scientific_notation() {
     assert_eq!(
-        call("ceil", &[Value::Text("1.1e2".to_string())]).unwrap(),
+        call("ceil", &[Value::Text("1.1e2".into())]).unwrap(),
         Value::Int(110)
     );
 }
@@ -710,13 +702,13 @@ fn test_ceil_zero() {
 
 #[test]
 fn test_ceil_empty_string() {
-    assert!(call("ceil", &[Value::Text("".to_string())]).is_err());
+    assert!(call("ceil", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
 fn test_floor_scientific_notation() {
     assert_eq!(
-        call("floor", &[Value::Text("1.9e2".to_string())]).unwrap(),
+        call("floor", &[Value::Text("1.9e2".into())]).unwrap(),
         Value::Int(190)
     );
 }
@@ -729,13 +721,13 @@ fn test_floor_zero() {
 
 #[test]
 fn test_floor_empty_string() {
-    assert!(call("floor", &[Value::Text("".to_string())]).is_err());
+    assert!(call("floor", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
 fn test_sqrt_scientific_notation() {
     assert!(
-        (call("sqrt", &[Value::Text("1e4".to_string())])
+        (call("sqrt", &[Value::Text("1e4".into())])
             .unwrap()
             .as_float()
             .unwrap()
@@ -760,7 +752,7 @@ fn test_sqrt_very_small() {
 
 #[test]
 fn test_sqrt_empty_string() {
-    assert!(call("sqrt", &[Value::Text("".to_string())]).is_err());
+    assert!(call("sqrt", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
@@ -790,7 +782,7 @@ fn test_pow_negative_base_odd_exponent() {
 #[test]
 fn test_pow_scientific_notation() {
     assert!(
-        (call("pow", &[Value::Text("1e2".to_string()), Value::Int(2)])
+        (call("pow", &[Value::Text("1e2".into()), Value::Int(2)])
             .unwrap()
             .as_float()
             .unwrap()
@@ -802,8 +794,8 @@ fn test_pow_scientific_notation() {
 
 #[test]
 fn test_pow_empty_string() {
-    assert!(call("pow", &[Value::Text("".to_string()), Value::Int(2)]).is_err());
-    assert!(call("pow", &[Value::Int(2), Value::Text("".to_string())]).is_err());
+    assert!(call("pow", &[Value::Text("".into()), Value::Int(2)]).is_err());
+    assert!(call("pow", &[Value::Int(2), Value::Text("".into())]).is_err());
 }
 
 #[test]
@@ -821,7 +813,7 @@ fn test_sin_negative() {
 
 #[test]
 fn test_sin_empty_string() {
-    assert!(call("sin", &[Value::Text("".to_string())]).is_err());
+    assert!(call("sin", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
@@ -839,12 +831,12 @@ fn test_cos_negative() {
 
 #[test]
 fn test_cos_empty_string() {
-    assert!(call("cos", &[Value::Text("".to_string())]).is_err());
+    assert!(call("cos", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
 fn test_tan_empty_string() {
-    assert!(call("tan", &[Value::Text("".to_string())]).is_err());
+    assert!(call("tan", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
@@ -862,7 +854,7 @@ fn test_ln_fraction() {
 
 #[test]
 fn test_ln_empty_string() {
-    assert!(call("ln", &[Value::Text("".to_string())]).is_err());
+    assert!(call("ln", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
@@ -880,7 +872,7 @@ fn test_log10_fraction() {
 
 #[test]
 fn test_log10_empty_string() {
-    assert!(call("log10", &[Value::Text("".to_string())]).is_err());
+    assert!(call("log10", &[Value::Text("".into())]).is_err());
 }
 
 #[test]
@@ -906,7 +898,7 @@ fn test_exp_large() {
 
 #[test]
 fn test_exp_empty_string() {
-    assert!(call("exp", &[Value::Text("".to_string())]).is_err());
+    assert!(call("exp", &[Value::Text("".into())]).is_err());
 }
 
 #[test]

@@ -79,7 +79,7 @@ fn resolve_column_references() {
         ("-@a", Int(-4)),
         ("trim(@b)", Text("ab".into())),
         ("@b | trim(_)", Text("ab".into())),
-        ("[@a,@1]", List(vec![Int(4), Int(4)])),
+        ("[@a,@1]", List([Int(4), Int(4)].into())),
     ] {
         assert_eq!(evaluate(src, &row, &["a", "b"]), Ok(expected), "{src}");
     }
@@ -89,11 +89,11 @@ fn resolve_column_references() {
 fn resolve_columns_in_scopes() {
     let row = [Text("4\t ab ".into()), Int(4), Text(" ab ".into())];
     for (src, expected) in [
-        ("map([2],x=>@x+@a)", List(vec![Int(6)])),
+        ("map([2],x=>@x+@a)", List([Int(6)].into())),
         ("@a as @v; @v+@a", Int(8)),
         ("@a as @b", Int(4)),
         ("3 as @a;fmt('%()',@a)", Text("3".into())),
-        ("map([2],x=>fmt('%()',@x))", List(vec![Text("2".into())])),
+        ("map([2],x=>fmt('%()',@x))", List([Text("2".into())].into())),
     ] {
         assert_eq!(evaluate(src, &row, &["a", "b"]), Ok(expected), "{src}");
     }
@@ -147,7 +147,7 @@ fn fold_arithmetic_and_literals() {
         ("-1.25", Float(-1.25)),
         ("concat('a','b')", Text("ab".into())),
         ("(1+2)*3", Int(9)),
-        ("[2*3,1+2]", List(vec![Int(6), Int(3)])),
+        ("[2*3,1+2]", List([Int(6), Int(3)].into())),
         ("2**1000", Float(2f64.powi(1000))),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
@@ -163,7 +163,7 @@ fn fold_calls_and_pipelines() {
         ("2 | max(1+3)", Int(4)),
         ("abs(-3)", Int(3)),
         ("pow(2,1+2)", Float(8.)),
-        ("map([1],x=>@x+(1+2))", List(vec![Int(4)])),
+        ("map([1],x=>@x+(1+2))", List([Int(4)].into())),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
     }
@@ -221,7 +221,7 @@ fn format_bound_values() {
 #[test]
 fn pipe_in_nested_operations() {
     for (src, expected) in [
-        ("1 | concat([_,2,3])", List(vec![Int(1), Int(2), Int(3)])),
+        ("1 | concat([_,2,3])", List([Int(1), Int(2), Int(3)].into())),
         ("5 | first([-_])", Int(-5)),
         ("3 | first([_*2])", Int(6)),
         ("true | first([not _])", Bool(false)),
@@ -261,7 +261,7 @@ fn session_accumulation() {
     for (i, total) in [(1, 10), (2, 30), (3, 60)] {
         assert_eq!(
             session.eval("", &[Int(i * 10)], i, "file.tsv"),
-            Ok(Some(Text(format!("count: {total}"))))
+            Ok(Some(Text(format!("count: {total}").into())))
         );
         assert_eq!(session.get("__sum"), Some(&Int(total)));
     }
@@ -280,12 +280,10 @@ fn explicit_row_metadata() {
             let result = program.eval(&row).unwrap().expect("row result");
             assert_eq!(
                 result,
-                List(vec![Int(want), Int(i), Text("data.tsv".into())])
+                List([Int(want), Int(i), Text("data.tsv".into())].into())
             );
-            let List(mut values) = result else {
-                unreachable!()
-            };
-            total = values.remove(0);
+            let List(values) = result else { unreachable!() };
+            total = values[0].clone();
         }
     }
 }
@@ -305,11 +303,11 @@ fn lambda_capture_and_shadowing() {
         ("type(x=>@x)", Text("lambda".into())),
         (
             "map([1,2],x=>map([10],x=>@x))",
-            List(vec![List(vec![Int(10)]), List(vec![Int(10)])]),
+            List([List([Int(10)].into()), List([Int(10)].into())].into()),
         ),
         (
             "map([1,2],x=>map([10],y=>@x+@y))",
-            List(vec![List(vec![Int(11)]), List(vec![Int(12)])]),
+            List([List([Int(11)].into()), List([Int(12)].into())].into()),
         ),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
@@ -320,7 +318,7 @@ fn lambda_capture_and_shadowing() {
 fn filter_and_reduce() {
     for (src, expected) in [
         ("reduce([2,3],1,(a,x)=>@a*@x)", Int(6)),
-        ("filter([0,1,2],x=>@x)", List(vec![Int(1), Int(2)])),
+        ("filter([0,1,2],x=>@x)", List([Int(1), Int(2)].into())),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
     }
@@ -329,10 +327,10 @@ fn filter_and_reduce() {
 #[test]
 fn take_while_prefix() {
     for (src, expected) in [
-        ("take_while([1,0,2],x=>@x)", List(vec![Int(1)])),
-        ("take_while([],x=>true)", List(vec![])),
-        ("take_while([1,2],x=>true)", List(vec![Int(1), Int(2)])),
-        ("take_while([1,2,3],x=>@x<3)", List(vec![Int(1), Int(2)])),
+        ("take_while([1,0,2],x=>@x)", List([Int(1)].into())),
+        ("take_while([],x=>true)", List([].into())),
+        ("take_while([1,2],x=>true)", List([Int(1), Int(2)].into())),
+        ("take_while([1,2,3],x=>@x<3)", List([Int(1), Int(2)].into())),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
     }
@@ -341,9 +339,12 @@ fn take_while_prefix() {
 #[test]
 fn matching_indices() {
     for (src, expected) in [
-        ("filter_index([3,4,5],x=>@x>3)", List(vec![Int(1), Int(2)])),
-        ("filter_index([],x=>true)", List(vec![])),
-        ("filter_index([1,2],x=>false)", List(vec![])),
+        (
+            "filter_index([3,4,5],x=>@x>3)",
+            List([Int(1), Int(2)].into()),
+        ),
+        ("filter_index([],x=>true)", List([].into())),
+        ("filter_index([1,2],x=>false)", List([].into())),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
     }
@@ -354,13 +355,13 @@ fn flat_map_results() {
     for (src, expected) in [
         (
             "flat_map([1,2],x=>[@x,@x])",
-            List(vec![Int(1), Int(1), Int(2), Int(2)]),
+            List([Int(1), Int(1), Int(2), Int(2)].into()),
         ),
-        ("flat_map([1,2],x=>@x)", List(vec![Int(1), Int(2)])),
-        ("flat_map([],x=>[@x])", List(vec![])),
+        ("flat_map([1,2],x=>@x)", List([Int(1), Int(2)].into())),
+        ("flat_map([],x=>[@x])", List([].into())),
         (
             "flat_map([1,2],x=>[@x,@x*2])",
-            List(vec![Int(1), Int(2), Int(2), Int(4)]),
+            List([Int(1), Int(2), Int(2), Int(4)].into()),
         ),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
@@ -372,15 +373,15 @@ fn partition_by_boolean() {
     for (src, expected) in [
         (
             "partition([true,1],x=>@x)",
-            List(vec![List(vec![Bool(true)]), List(vec![Int(1)])]),
+            List([List([Bool(true)].into()), List([Int(1)].into())].into()),
         ),
         (
             "partition([1,2,3],x=>@x==2)",
-            List(vec![List(vec![Int(2)]), List(vec![Int(1), Int(3)])]),
+            List([List([Int(2)].into()), List([Int(1), Int(3)].into())].into()),
         ),
         (
             "partition([],x=>true)",
-            List(vec![List(vec![]), List(vec![])]),
+            List([List([].into()), List([].into())].into()),
         ),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
@@ -468,11 +469,11 @@ fn raw_fields_only_infer_referenced_columns() {
     let names = ["id", "bad", "missing"];
     assert_eq!(
         helixexpr::eval_row("[@id,@3]", &fields, Some(&names)),
-        Ok(Some(List(vec![Int(9007199254740993), Null])))
+        Ok(Some(List([Int(9007199254740993), Null].into())))
     );
     assert_eq!(
         helixexpr::eval_row("@0", &fields, None),
-        Ok(Some(Text(fields.join("\t"))))
+        Ok(Some(Text(fields.join("\t").into())))
     );
     let err = helixexpr::eval_row("1 + @bad", &fields, Some(&names)).unwrap_err();
     assert_eq!((err.kind, err.span), (Kind::Overflow, 4..8));
@@ -511,7 +512,7 @@ fn template_arguments() {
         ("fmt('value: %(@1)')", Text("value: 100".into())),
         (
             "map([42],x=>fmt('value: %(@x)'))",
-            List(vec![Text("value: 42".into())]),
+            List([Text("value: 42".into())].into()),
         ),
         ("fmt('%()',@1)", Text("100".into())),
         ("2 | first([fmt('%()',_)])", Text("2".into())),
@@ -551,8 +552,8 @@ fn comparisons() {
 #[test]
 fn list_expressions() {
     check_row(&[
-        ("[1,2,3]", List(vec![Int(1), Int(2), Int(3)])),
-        ("[1+1,[3]]", List(vec![Int(2), List(vec![Int(3)])])),
+        ("[1,2,3]", List([Int(1), Int(2), Int(3)].into())),
+        ("[1+1,[3]]", List([Int(2), List([Int(3)].into())].into())),
     ]);
 }
 
@@ -694,7 +695,7 @@ fn lambda_comparisons() {
         .unwrap()
         .expect("function");
     assert_eq!(v.compare(&v), None);
-    for list in [List(vec![v.clone()]), List(vec![List(vec![v])])] {
+    for list in [List([v.clone()].into()), List([List([v].into())].into())] {
         assert_eq!(list.compare(&list.clone()), None);
     }
     assert_eq!(eval_expr("(x=>@x)==(x=>@x)", &[], None), Err(Kind::Type));
@@ -738,7 +739,7 @@ fn sort_by_computed_keys() {
         ),
         (
             "sort_by([3,-1,2],x=>abs(@x))",
-            List(vec![Int(-1), Int(2), Int(3)]),
+            List([Int(-1), Int(2), Int(3)].into()),
         ),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
@@ -768,13 +769,16 @@ fn higher_order_null_and_type_errors() {
 fn datetime_sorting() {
     let early = DateTime("2024-01-01T00:00:00Z".parse().unwrap());
     let late = DateTime("2025-01-01T00:00:00Z".parse().unwrap());
-    let items = List(vec![late.clone(), early.clone()]);
+    let items = List([late.clone(), early.clone()].into());
     assert_eq!(
         evaluate("sort_by(@1,x=>@x)", &[Null, items], &[""]),
-        Ok(List(vec![early.clone(), late.clone()]))
+        Ok(List([early.clone(), late.clone()].into()))
     );
     assert_eq!(Null.compare(&early), Some(std::cmp::Ordering::Less));
-    assert_eq!(List(vec![]).compare(&late), Some(std::cmp::Ordering::Less));
+    assert_eq!(
+        List([].into()).compare(&late),
+        Some(std::cmp::Ordering::Less)
+    );
 }
 
 #[test]
@@ -811,7 +815,7 @@ fn parser_name_resolution() {
 #[test]
 fn test_type_errors() {
     for name in ["abs", "round", "int", "float", "ceil", "floor", "sqrt"] {
-        assert_eq!(call(name, &[List(vec![])]), Err(Kind::Type), "{name}");
+        assert_eq!(call(name, &[List([].into())]), Err(Kind::Type), "{name}");
     }
 }
 #[test]

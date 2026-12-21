@@ -50,7 +50,7 @@ fn invalid_power_token() {
 #[test_case("+2.0", Float(2.0); "unary plus on float")]
 #[test_case("2**+3", Int(8); "positive exponent")]
 #[test_case("-2**2", Int(-4); "minus after power")]
-#[test_case("2 as @x; [+ +@x,@x]", List(vec![Int(2), Int(2)]); "prefix leaves name unchanged")]
+#[test_case("2 as @x; [+ +@x,@x]", List([Int(2), Int(2)].into()); "prefix leaves name unchanged")]
 #[test_case("concat(1,2+3)", Text("15".into()); "addition in concat")]
 #[test_case("'++'", Text("++".into()); "quoted signs")]
 #[test_case("1 - -2", Int(3); "separate minuses")]
@@ -113,7 +113,7 @@ fn equality(source: &str, expected: bool) {
 fn compare_each_element_to_null() {
     check(
         "map([null,1,''],x=>@x==null)",
-        List(vec![Bool(true), Bool(false), Bool(false)]),
+        List([Bool(true), Bool(false), Bool(false)].into()),
     );
 }
 

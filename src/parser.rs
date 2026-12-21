@@ -685,7 +685,7 @@ impl<'s> Reader<'s, '_> {
                         None => s.push('\\'),
                     }
                 }
-                self.push(Node::Literal(Value::Text(s)), span)?
+                self.push(Node::Literal(Value::Text(s.into())), span)?
             }
             "_" if !matches!(self.pipe, Pipe::Outside) => {
                 let slot = if let Pipe::Explicit(slot) = self.pipe {

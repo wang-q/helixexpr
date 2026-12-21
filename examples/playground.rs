@@ -1,23 +1,110 @@
 //! A program on stdin, with a typed value, NoResult or an error range on stdout.
 #![forbid(unsafe_code)]
-use helixexpr::{Value, parse_with_registry, standard, standard::Environment};
-use std::io::{self, Read};
+use helixexpr::{
+    Error, Kind, Value, parse_with_registry, standard, standard::Environment,
+};
+use std::{
+    fmt::{self, Write},
+    io::{self, Read},
+};
 
-fn display(value: &Value) -> String {
-    match value {
-        Value::DateTime(dt) => format!("{:?}", dt.to_rfc3339()),
-        Value::Int(n) => n.to_string(),
-        Value::Float(n) if !n.is_finite() => value.to_string(),
-        Value::Float(n) => format!("{n:?}"),
-        Value::Bool(b) => b.to_string(),
-        Value::Text(s) => format!("{s:?}"),
-        Value::Lambda(_) => "<lambda>".into(),
-        Value::Null => "null".into(),
-        Value::List(xs) => format!(
-            "[{}]",
-            xs.iter().map(display).collect::<Vec<_>>().join(", ")
-        ),
+// The display covers the entire returned value, including quotes and separators.
+// It has a separate limit from evaluation and from print/eprint.
+const DISPLAY_BYTES: usize = 1_000_000;
+
+#[derive(Default)]
+struct DisplayBuffer(String);
+
+impl Write for DisplayBuffer {
+    fn write_str(&mut self, part: &str) -> fmt::Result {
+        if part.len() > DISPLAY_BYTES - self.0.len() {
+            return Err(fmt::Error);
+        }
+        self.0.push_str(part);
+        Ok(())
     }
+}
+
+impl DisplayBuffer {
+    fn value(&mut self, value: &Value) -> fmt::Result {
+        match value {
+            Value::DateTime(dt) => write!(self, "{:?}", dt.to_rfc3339()),
+            Value::Float(n) if n.is_finite() => write!(self, "{n:?}"),
+            Value::Text(s) => write!(self, "{s:?}"),
+            Value::List(items) => {
+                self.write_char('[')?;
+                for (i, item) in items.iter().enumerate() {
+                    self.item(i, item)?;
+                }
+                self.write_char(']')
+            }
+            _ => write!(self, "{value}"),
+        }
+    }
+
+    fn item(&mut self, i: usize, value: &Value) -> fmt::Result {
+        if i > 0 {
+            self.write_str(", ")?;
+        }
+        self.value(value)
+    }
+}
+
+fn evaluate(
+    source: &str,
+    env: &mut Environment<'_>,
+) -> Result<Option<(&'static str, String)>, Error> {
+    let tree = parse_with_registry(source, standard::arity)?;
+    let mut out = DisplayBuffer::default();
+    let too_large = |_| Error {
+        kind: Kind::Limit,
+        span: 0..source.len(),
+    };
+    let first = source.lines().next().unwrap_or_default();
+    let Some(rows) = first.strip_prefix("// rows:") else {
+        let Some(v) = tree.bind(&[])?.eval_with(&[], &mut |n, a| env.call(n, a))? else {
+            return Ok(None);
+        };
+        let kind = match v {
+            Value::DateTime(_) => "DateTime",
+            Value::Int(_) => "Int",
+            Value::Float(_) => "Float",
+            Value::Bool(_) => "Bool",
+            Value::Text(_) => "Text",
+            Value::Lambda(_) => "Lambda",
+            Value::Null => "Null",
+            Value::List(_) => "List",
+        };
+        out.value(&v).map_err(too_large)?;
+        return Ok(Some((kind, out.0)));
+    };
+    let mut session = helixexpr::Session::new(&tree, &["value"], &[])?;
+    // Render as rows arrive without retaining their values. Report a display
+    // error only after all effects and possible evaluation errors.
+    let mut display = out.write_char('[');
+    for (i, field) in rows.split_whitespace().enumerate() {
+        if i >= 1000 {
+            return Err(Error {
+                kind: Kind::Limit,
+                span: 0..first.len(),
+            });
+        }
+        if let Some(value) = session.eval_fields_with(
+            &[field.as_bytes()],
+            i as i64 + 1,
+            "demo",
+            &mut |n, a| env.call(n, a),
+        )? {
+            display = display.and_then(|()| out.item(i, &value));
+        }
+    }
+    if !tree.returns_value() {
+        return Ok(None);
+    }
+    display
+        .and_then(|()| out.write_char(']'))
+        .map_err(too_large)?;
+    Ok(Some(("List", out.0)))
 }
 
 fn main() -> io::Result<()> {
@@ -41,46 +128,9 @@ fn main() -> io::Result<()> {
             line.encode_utf16().count()
         )
     });
-    match parse_with_registry(&source, standard::arity).and_then(|tree| {
-        let Some(rows) = source
-            .lines()
-            .next()
-            .and_then(|line| line.strip_prefix("// rows:"))
-        else {
-            return tree.bind(&[])?.eval_with(&[], &mut |n, a| env.call(n, a));
-        };
-        let mut session = helixexpr::Session::new(&tree, &["value"], &[])?;
-        let mut out = Vec::new();
-        for (i, field) in rows.split_whitespace().enumerate() {
-            if i >= 1000 {
-                return Err(helixexpr::Error {
-                    kind: helixexpr::Kind::Limit,
-                    span: 0..source.lines().next().unwrap().len(),
-                });
-            }
-            out.extend(session.eval_fields_with(
-                &[field.as_bytes()],
-                i as i64 + 1,
-                "demo",
-                &mut |n, a| env.call(n, a),
-            )?);
-        }
-        Ok(tree.returns_value().then_some(Value::List(out)))
-    }) {
+    match evaluate(&source, &mut env) {
         Ok(None) => println!("NoResult"),
-        Ok(Some(v)) => {
-            let kind = match v {
-                Value::DateTime(_) => "DateTime",
-                Value::Int(_) => "Int",
-                Value::Float(_) => "Float",
-                Value::Bool(_) => "Bool",
-                Value::Text(_) => "Text",
-                Value::Lambda(_) => "Lambda",
-                Value::Null => "Null",
-                Value::List(_) => "List",
-            };
-            println!("{kind}\n{}", display(&v));
-        }
+        Ok(Some((kind, text))) => println!("{kind}\n{text}"),
         Err(e) => println!("Error {:?} {} {}", e.kind, e.span.start, e.span.end),
     }
     Ok(())

@@ -2,11 +2,10 @@
 use crate::{
     DetailedError, Error, EvaluationError, EvaluationReason, Expression, Host, Kind,
     Program, Value,
-    diagnostic::{EvalState, LIMIT, charge_value},
+    diagnostic::{EvalState, LIMIT, retain},
     eval::no_host,
     program::Node,
 };
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// One input stream. Each successful evaluation commits all persistent bindings,
@@ -75,7 +74,7 @@ impl<'s> Session<'s> {
         let mut values = BTreeMap::new();
         let mut budget = LIMIT;
         for &(name, ref value) in initial {
-            charge_value(value, 0, &mut budget, true).map_err(|_| Error {
+            retain(value, &mut budget).map_err(|_| Error {
                 kind: Kind::Limit,
                 span: source.source_span(),
             })?;
@@ -394,13 +393,15 @@ impl<'s> Session<'s> {
         let raw = text(0, row);
         let index = Value::Int(index);
         let file = text(base + 1, file);
+        let external_slots = base + 2;
         let mut slots = p.eval_statements_from(
+            external_slots,
             |i| match i {
                 0 => &raw,
                 i if i < base => &fields[i - 1],
                 i if i == base => &index,
                 i if i == base + 1 => &file,
-                _ => &self.state[i - base - 2],
+                _ => &self.state[i - external_slots],
             },
             host,
             budget,
@@ -411,23 +412,14 @@ impl<'s> Session<'s> {
         let mut pending = self.exports.iter().copied().peekable();
         for (i, old) in self.state.iter().enumerate() {
             let value = match pending.next_if(|&(_, index)| index == i) {
-                Some((slot, _)) => slots[slot].as_ref(),
+                Some((slot, _)) => &slots[slot],
                 None => old,
             };
-            charge_value(value, 0, &mut retained, true)
+            retain(value, &mut retained)
                 .map_err(|reason| e.last_term().error(budget.limit(reason)))?;
         }
-        // Move completed locals out before releasing the borrowed input state.
-        let updates = self
-            .exports
-            .iter()
-            .map(|&(slot, _)| {
-                std::mem::replace(&mut slots[slot], Cow::Owned(Value::Null)).into_owned()
-            })
-            .collect::<Vec<_>>();
-        drop(slots);
-        for (&(_, i), value) in self.exports.iter().zip(updates) {
-            self.state[i] = value;
+        for &(slot, i) in &self.exports {
+            self.state[i] = std::mem::replace(&mut slots[slot], Value::Null);
         }
         Ok(result)
     }

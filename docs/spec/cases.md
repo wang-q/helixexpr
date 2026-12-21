@@ -316,10 +316,24 @@
 | `((self,n)=>if(@n==0,0,@self(@self,@n-1))) as @down; @down(@down,100)` | 求值 | Limit | `14..16` |
 | `(x=>@x) as @f; count(map(range(97),i=>@f(@f)))` | 结果 | int | `97` |
 | `len(fmt("%(:999996)中中",0))` | 求值 | Limit | `4..7` |
-| `len(fmt("%(:.999996)","a"))` | 结果 | int | `1` |
+| `len(fmt("%(:.999996)","a"))` | 求值 | Limit | `4..7` |
 | `len(fmt("%(:.999997)","a"))` | 求值 | Limit | `4..7` |
-| `fmt("%(:999990)",0);regex_replace("a","a","$0")` | 结果 | string | `"a"` |
-| `fmt("%(:999991)",0);regex_replace("a","a","$0")` | 求值 | Limit | `20..33` |
+| `fmt("%(:999990)",0);regex_replace("a","a","$0")` | 求值 | Limit | `0..3` |
+| `fmt("%(:999991)",0);regex_replace("a","a","$0")` | 求值 | Limit | `0..3` |
+| `len(fmt("%(:999974)中中",0))` | 结果 | int | `999976` |
+| `len(fmt("%(:999975)中中",0))` | 求值 | Limit | `4..7` |
+| `len(fmt("%(:.999985)","a"))` | 结果 | int | `1` |
+| `len(fmt("%(:.999986)","a"))` | 求值 | Limit | `4..7` |
+| `fmt("%(:999974)",0);regex_replace("a","a","$0")` | 结果 | string | `"a"` |
+| `fmt("%(:999975)",0);regex_replace("a","a","$0")` | 求值 | Limit | `20..33` |
+| `fmt("%(:500001)",0) as @s; len(map([1,2,3],i=>@s))` | 结果 | int | `3` |
+| `fmt("%(:500001)",0) as @s; char_len(@s)` | 结果 | int | `500001` |
+| `fmt("%(:500001)",0) as @s; wordcount(@s)` | 求值 | Limit | `27..36` |
+| `range(600000) as @a; len(@a)` | 结果 | int | `600000` |
+| `len(reverse(range(600000)))` | 求值 | Limit | `4..11` |
+| `len(reduce(range(96),null,(a,x)=>[@a]))` | 结果 | int | `1` |
+| `len(reduce(range(97),null,(a,x)=>[@a]))` | 求值 | Limit | `33..34` |
+| `len(scan(range(96),null,(a,x)=>[@a]))` | 求值 | Limit | `4..8` |
 
 ## 10 宿主与扩展
 

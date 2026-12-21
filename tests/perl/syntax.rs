@@ -14,7 +14,7 @@ fn precedence(src: &str, want: Value) {
 #[test_case("default(false,7)",Int(7); "false")]
 #[test_case("default([],7)",Int(7); "empty array")]
 #[test_case("default(null,7)",Int(7); "null")]
-#[test_case("default([null],7)",List(vec![Null]); "nonempty array")]
+#[test_case("default([null],7)",List([Null].into()); "nonempty array")]
 fn fallback(src: &str, want: Value) {
     check(src, want);
 }

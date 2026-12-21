@@ -27,13 +27,14 @@ mod inspect;
 mod parser;
 mod program;
 mod session;
+mod shared;
 pub mod standard;
 mod transform;
 mod value;
 pub use builtin::builtin_arity;
 pub use diagnostic::{
     CallFrame, Callback, DetailedError, Error, EvaluationError, EvaluationReason,
-    FormatError, Kind, LimitReason, NumericError, NumericTarget,
+    FormatError, Kind, LimitReason, MAX_DEPTH, NumericError, NumericTarget,
 };
 pub use eval::{Host, eval_row};
 pub use function::{Closure, Function};
@@ -41,6 +42,7 @@ pub use inspect::{FormatWarning, Reference, ReferenceKind};
 pub use parser::{ParseCache, parse, parse_with_functions, parse_with_registry};
 pub use program::{Expression, Program};
 pub use session::Session;
+pub use shared::{SharedList, SharedText};
 pub use value::Value;
 pub use value::Value as Number;
 

@@ -1,6 +1,6 @@
 # 在 Rust 中接入和复用 HelixExpr
 
-[文档目录](../README.md) · [第一个程序](#一次绑定多次求值) · [错误处理](#定位输入错误) · [读取结果](#读取和比较值) · [复用与缓存](#语法树和解析缓存) · [表格与会话](rows.md) · [宿主函数](functions.md)
+[文档目录](../README.md) · [第一个程序](#一次绑定多次求值) · [错误处理](#定位输入错误) · [共享值](#构造和共享文本与数组) · [读取结果](#读取和比较值) · [复用与缓存](#语法树和解析缓存) · [表格与会话](rows.md) · [宿主函数](functions.md)
 
 [入门教程](../examples/tutorial.md#第一条表达式)把起点写在表达式里。这里由 Rust 传入起点和位置。先对两组输入复用同一条规则，再试试改变输入顺序、处理错误和预览表头。
 本指南的每个 Rust 代码块都可以单独作为 `src/main.rs` 运行。成功时断言通过，程序没有输出。
@@ -116,6 +116,33 @@ fn main() {
 若实参中含有从另一段程序取得的[函数值](functions.md#把函数传给另一段程序)，函数体内的错误指向定义它的源码。应用要保留相应原文。用 [`with_source_id` 和 `eval_detailed`](functions.md#定位回调和定义源码) 可以定位定义源码和出错的回调下标。
 错误所在的[阶段](../spec/diagnostics.md#失败阶段)由调用的操作确定，需要区分解析、绑定和求值时，在各步分别处理 `Result`。
 
+## 构造和共享文本与数组
+
+`Value::Text` 持有 `SharedText`，`Value::List` 持有 `SharedList`。两种类型都从 `helixexpr` 导出。
+原来把 `String` 或 `Vec<Value>` 直接传给变体的代码，改为 `Value::Text(s.into())` 或 `Value::List(items.into())`。
+字符串切片、定长数组也能用 `.into()`，把迭代器收集为数组可直接用 `.collect()`。
+
+```rust
+use helixexpr::{SharedList, SharedText, Value::{Int, Text}};
+
+fn main() {
+    let label = SharedText::from("中😀");
+    assert_eq!(label.as_str().len(), 7);  // UTF-8 bytes
+    assert_eq!(label.char_len(), 2);      // Unicode scalar values
+    let items: SharedList = [Text(label), Int(2)].into();
+    let mut edited = items.clone().into_vec();
+    edited[1] = Int(3);
+    assert_eq!(items.as_slice()[1], Int(2));
+}
+```
+
+求值结果、闭包和宿主回调都能保留同一份内容。克隆值只复制标量或共享引用，读取用 `as_str()` 或 `as_slice()`。
+要编辑文本，用 `to_string()` 取得独立的 `String`。要编辑数组，用 `to_vec()` 复制外层，或用 `into_vec()` 消费原数组。
+后者在独占时复用已有存储。两种方法都保留元素内部的共享关系。
+
+Rust 的 `.into()` 负责包装数据，可以创建超过求值深度的数组。求值器接收宿主值、构造数组或闭包时，以及 Rust 的 `Value::concat` 产生新数组时，
+都检查 [`helixexpr::MAX_DEPTH` 的 96 层上限](../spec/diagnostics.md#深度)。普通标量占 0 层，每层数组和闭包各加 1，超过上限返回 `Kind::Limit`。
+
 ## 读取和比较值
 
 要确认返回的类型，用 `match` 匹配 `Value` 的变体，或用 `type_name()` 取得和 [`type`](../spec/values.md#类型判断) 相同的名字。
@@ -166,7 +193,8 @@ fn main() {
 ```
 
 Rust 的 `Display` 把空值写成 `null`，对数组使用调试格式。`expression_text()` 把单独的空值写成空文本，遇到函数写成 `<lambda>`，不执行函数体。
-每次调用 `expression_text()` 都有独立的 1,000,000 字节额度，超限返回 `Kind::Limit`。表达式里的 `str` 使用[本次求值的剩余额度](../spec/diagnostics.md#工作量和容量)。
+每次调用 `expression_text()` 都有独立的 1,000,000 字节额度（`Value::EXPRESSION_TEXT_LIMIT`），超限返回 `Kind::Limit`。表达式里的 `str` 使用[本次求值的剩余额度](../spec/diagnostics.md#工作量和容量)。
+多个位置可以引用同一个子数组，完整展开后的文本可能很大。Rust 的 `Display` 和 `Debug` 没有这项输出上限。处理用户脚本返回的数组时，优先用 `expression_text()`。
 如果要模拟 hxe 逐列写出，还要遵循[顶层数组和空值的输出规则](../cli/output.md#输出文本和各模式)。
 
 ## 语法树和解析缓存
@@ -213,7 +241,9 @@ fn main() {
 
 ## 预先计算常量
 
-`Program::optimized()` 返回新程序。可以把它和原程序放在相同的输入下运行，核对结果和错误。
+`Program::optimized()` 返回新程序。预计算时，所有分支的常量共用一份独立的工作量额度。
+额度不足的表达式留到执行时计算。每次 `eval` 仍有完整额度，使用缓存也要扣除原表达式的开销。
+可以把新程序和原程序放在相同的输入下运行，核对结果和错误。
 例如关闭换算时，未选分支中的错误不应提前出现。打开换算后，两种程序都应在 `int` 报错。
 
 ```rust

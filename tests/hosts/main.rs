@@ -6,4 +6,5 @@ mod inputs;
 mod inspection;
 mod session;
 mod session_fields;
+mod sharing;
 mod standard;

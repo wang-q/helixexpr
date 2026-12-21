@@ -8,10 +8,9 @@ use crate::{
     program::{Call, Code, Id, Node, Term},
     value,
 };
-use std::{borrow::Cow, sync::Arc};
+use std::sync::Arc;
 
 impl Term {
-    // Borrowing a slot skips the value copy, but still evaluates the reference.
     pub(super) fn enter(
         &self,
         depth: usize,
@@ -34,12 +33,19 @@ pub(super) fn no_host(_: &str, _: &[Value]) -> Result<Value, Kind> {
 
 impl Program<'_> {
     /// Fold successful constant scalar calls whose recorded cost is sufficient
-    /// to replay them. Keep failures and budget-dependent checks lazy.
+    /// to replay them. All candidates share a work budget, separate from each
+    /// evaluation. Keep failures and budget-dependent checks lazy.
     pub fn optimized(&self) -> Self {
         let mut copy = self.clone();
         let terms = &mut copy.expr.terms;
+        // Even a branch that is never taken can contain many large constants.
+        // Stop caching when the pass runs out of work, leaving the code intact.
+        let mut budget = EvalState::new(LIMIT);
         for i in 0..terms.len() {
-            let mut budget = EvalState::new(LIMIT);
+            let before = budget.remaining;
+            if before == 0 {
+                break;
+            }
             let (args, recheck) = match &terms[i].node {
                 Node::Call(
                     Call::List | Call::Builtin(Builtin::Range | Builtin::Split),
@@ -61,7 +67,7 @@ impl Program<'_> {
                 matches!(terms[a].node, Node::Literal(_)) || terms[a].folded.is_some()
             }) && let Ok(v) = evaluate(terms, i, &mut [], &mut budget, &mut no_host)
             {
-                let cost = LIMIT - budget.remaining;
+                let cost = before - budget.remaining;
                 // Precision and capture expansion can require more work up
                 // front than is ultimately charged. Cache only if the call
                 // also succeeds with the smallest budget that would reuse it.
@@ -127,7 +133,7 @@ impl Program<'_> {
 
     pub(super) fn eval_result(
         &self,
-        slots: &mut [Cow<'_, Value>],
+        slots: &mut [Value],
         budget: &mut EvalState,
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, Error> {
@@ -138,12 +144,12 @@ impl Program<'_> {
     }
 
     #[inline]
-    pub(super) fn eval_statements<'a>(
+    pub(super) fn eval_statements(
         &self,
-        inputs: &'a [Value],
+        inputs: &[Value],
         host: &mut Host<'_>,
         budget: &mut EvalState,
-    ) -> Result<Vec<Cow<'a, Value>>, Error> {
+    ) -> Result<Vec<Value>, Error> {
         let e = &self.expr;
         if inputs.len() != self.arity {
             return Err(Error {
@@ -151,33 +157,38 @@ impl Program<'_> {
                 span: e.source_span(),
             });
         }
-        self.eval_statements_from(|i| &inputs[i], host, budget)
+        self.eval_statements_from(self.arity, |i| &inputs[i], host, budget)
     }
 
     // Initialize input slots and keep each statement's bindings for later use.
     pub(super) fn eval_statements_from<'a>(
         &self,
+        external_slots: usize,
         input: impl Fn(usize) -> &'a Value,
         host: &mut Host<'_>,
         budget: &mut EvalState,
-    ) -> Result<Vec<Cow<'a, Value>>, Error> {
+    ) -> Result<Vec<Value>, Error> {
         let e = &self.expr;
-        let mut slots = vec![Cow::Owned(Value::Null); e.locals + self.arity];
+        let mut slots = vec![Value::Null; e.locals + self.arity];
         for &i in self.input_indices() {
             let input = input(i);
-            budget
-                .charge(input)
-                .map_err(|kind| e.last_term().error(kind))?;
-            slots[e.locals + i] = Cow::Borrowed(input);
+            // Only the prefix arrives from the host. Session state has already
+            // passed the retention check, so loading it just fills a slot.
+            if i < external_slots {
+                budget.charge(input)
+            } else {
+                budget.spend(1)
+            }
+            .map_err(|kind| e.last_term().error(kind))?;
+            slots[e.locals + i] = input.clone();
         }
 
         for &root in &e.statements {
             match e.terms[root].node {
                 Node::Lambda(..) => {}
-                // A discarded binding needs no second copy of its value.
+                // Move a statement's result directly into its binding.
                 Node::Bind(slot, child) => {
-                    slots[slot] =
-                        Cow::Owned(evaluate(&e.terms, child, &mut slots, budget, host)?);
+                    slots[slot] = evaluate(&e.terms, child, &mut slots, budget, host)?;
                 }
                 _ => {
                     evaluate(&e.terms, root, &mut slots, budget, host)?;
@@ -191,7 +202,7 @@ impl Program<'_> {
 fn evaluate(
     terms: &Arc<Code>,
     id: Id,
-    slots: &mut [Cow<'_, Value>],
+    slots: &mut [Value],
     budget: &mut EvalState,
     host: &mut Host<'_>,
 ) -> Result<Value, Error> {
@@ -204,7 +215,7 @@ fn evaluate(
 pub(super) fn run(
     terms: &Arc<Code>,
     id: Id,
-    slots: &mut [Cow<'_, Value>],
+    slots: &mut [Value],
     budget: &mut EvalState,
     host: &mut Host<'_>,
     depth: usize,
@@ -221,12 +232,13 @@ pub(super) fn run(
     t.enter(depth, budget)?;
     match &t.node {
         Node::Literal(v) => Ok(v.clone()),
-        Node::Slot(i) => {
-            let v = slots[*i].as_ref();
-            budget.charge(v).map_err(|kind| t.error(kind))?;
-            Ok(v.clone())
+        Node::Slot(i) => Ok(slots[*i].clone()),
+        _ => {
+            let v = run_composite(terms, t, slots, budget, host, depth)?;
+            // A callback can add a new layer at every step without recursing.
+            budget.check_depth(&v).map_err(|kind| t.error(kind))?;
+            Ok(v)
         }
-        _ => run_composite(terms, t, slots, budget, host, depth),
     }
 }
 
@@ -246,7 +258,7 @@ fn eval_args(
 fn run_composite(
     terms: &Arc<Code>,
     t: &Term,
-    slots: &mut [Cow<'_, Value>],
+    slots: &mut [Value],
     budget: &mut EvalState,
     host: &mut Host<'_>,
     depth: usize,
@@ -257,20 +269,12 @@ fn run_composite(
         Node::Literal(_) | Node::Slot(_) => unreachable!(),
         Node::Bind(slot, id) => {
             let value = child(*id)?;
-            budget.charge(&value).map_err(|k| t.error(k))?;
-            slots[*slot] = Cow::Owned(value.clone());
+            slots[*slot] = value.clone();
             return Ok(value);
         }
         Node::Field(base, key) => {
-            let temporary;
-            let row = if let Node::Slot(slot) = terms[*base].node {
-                terms[*base].enter(depth + 1, budget)?;
-                slots[slot].as_ref()
-            } else {
-                temporary = child(*base)?;
-                &temporary
-            };
-            return value::lookup(row, key, false, budget).map_err(|k| t.error(k));
+            return value::lookup(&child(*base)?, key, false, budget)
+                .map_err(|k| t.error(k));
         }
         Node::Lambda(slot, n, body) => {
             return Function::capture(terms, (*slot, *n, *body), slots, budget)
@@ -310,9 +314,13 @@ fn run_composite(
             Ok(Bool(value::truthy(&arg(1)?)))
         }
         Call::Binary(op) => {
-            value::binary(op, &arg(0)?, &arg(1)?).map_err(|k| t.error(k))
+            value::eval_binary(op, &arg(0)?, &arg(1)?, budget).map_err(|k| t.error(k))
         }
-        Call::List => eval_args(args, child).map(List),
+        Call::List => {
+            let items = eval_args(args, child)?;
+            budget.spend(items.len()).map_err(|k| t.error(k))?;
+            Ok(List(items.into()))
+        }
         Call::Pipe => {
             arg(0)?;
             arg(1)
@@ -340,7 +348,7 @@ fn run_composite(
             };
             let values = eval_args(&args[1..], child)?;
             for (i, v) in values.into_iter().enumerate() {
-                slots[slot + i] = Cow::Owned(v);
+                slots[slot + i] = v;
             }
             run(terms, body, slots, budget, host, depth + 1)
                 .inspect_err(|_| budget.frame(terms, t, terms, None))
@@ -351,16 +359,6 @@ fn run_composite(
                 && let Some(result) = builtin.on_known_lambda()
             {
                 return Ok(result);
-            }
-            // Borrow a bound array and copy just the requested item or pair.
-            if builtin.can_borrow_receiver()
-                && let Node::Slot(slot) = terms[args[0]].node
-            {
-                terms[args[0]].enter(depth + 1, budget)?;
-                let index = run(terms, args[1], slots, budget, host, depth + 1)?;
-                return builtin
-                    .select(slots[slot].as_ref(), &index, budget, true)
-                    .map_err(|k| t.error(k));
             }
             let values = eval_args(args, child)?;
             builtin
@@ -412,7 +410,7 @@ impl Program<'_> {
         let mut inputs = vec![Value::Null; self.arity];
         for &index in self.input_indices() {
             inputs[index] = if index == 0 {
-                Value::Text(fields.join("\t"))
+                Value::Text(fields.join("\t").into())
             } else {
                 Value::parse_field(fields[index - 1])
                     .map_err(|kind| self.input_error(index, kind))?
@@ -440,5 +438,24 @@ mod folding {
         let opt = p.optimized();
         assert_eq!(opt.expr.last_term().folded.is_some(), fold);
         assert_eq!(p.eval(&[]), opt.eval(&[]));
+    }
+
+    #[test]
+    fn unused_branches_share_one_folding_budget() {
+        let source = "if(@live,[fmt('%(:600000)',0),fmt('%(:600000)',1)],[1])";
+        let p = parse(source).unwrap().bind(&["live"]).unwrap();
+        let opt = p.optimized();
+        for q in [&opt, &opt.optimized()] {
+            let cached = q.expr.terms.iter().filter_map(|t| t.folded.as_ref());
+            assert_eq!(cached.count(), 1);
+            let args = [Value::Bool(false)];
+            assert_eq!(q.eval(&args), Ok(Some(Value::List([Value::Int(1)].into()))));
+            let args = [Value::Bool(true)];
+            let err = q.eval(&args).unwrap_err();
+            assert_eq!(err, p.eval(&args).unwrap_err());
+            assert_eq!(err.kind, Kind::Limit);
+            let at = source.rfind("fmt").unwrap();
+            assert_eq!(err.span, at..at + 3);
+        }
     }
 }

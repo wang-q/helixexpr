@@ -5,8 +5,8 @@ fn test_regex_match() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("hello world".to_string()),
-            Value::Text(r"hello.*".to_string()),
+            Value::Text("hello world".into()),
+            Value::Text(r"hello.*".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
@@ -14,8 +14,8 @@ fn test_regex_match() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("hello world".to_string()),
-            Value::Text(r"^foo".to_string()),
+            Value::Text("hello world".into()),
+            Value::Text(r"^foo".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(false));
@@ -26,14 +26,20 @@ fn test_regex_match_empty_string() {
     // Empty string should match empty pattern
     let result = call(
         "regex_match",
-        &[Value::Text("".to_string()), Value::Text(r"^$".to_string())],
+        &[
+            Value::Text("".into()),
+            Value::Text(r"^$".to_string().into()),
+        ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
 
     // Empty string should not match non-empty pattern
     let result = call(
         "regex_match",
-        &[Value::Text("".to_string()), Value::Text(r".+".to_string())],
+        &[
+            Value::Text("".into()),
+            Value::Text(r".+".to_string().into()),
+        ],
     );
     assert_eq!(result.unwrap(), Value::Bool(false));
 }
@@ -44,8 +50,8 @@ fn test_regex_match_case_sensitive() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("Hello World".to_string()),
-            Value::Text(r"hello".to_string()),
+            Value::Text("Hello World".into()),
+            Value::Text(r"hello".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(false));
@@ -54,8 +60,8 @@ fn test_regex_match_case_sensitive() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("Hello World".to_string()),
-            Value::Text(r"(?i)hello".to_string()),
+            Value::Text("Hello World".into()),
+            Value::Text(r"(?i)hello".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
@@ -67,8 +73,8 @@ fn test_regex_match_special_chars() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("hello.world".to_string()),
-            Value::Text(r"hello\.world".to_string()),
+            Value::Text("hello.world".into()),
+            Value::Text(r"hello\.world".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
@@ -77,8 +83,8 @@ fn test_regex_match_special_chars() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("helloXworld".to_string()),
-            Value::Text(r"hello.world".to_string()),
+            Value::Text("helloXworld".into()),
+            Value::Text(r"hello.world".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
@@ -89,8 +95,8 @@ fn test_regex_match_invalid_pattern() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("hello".to_string()),
-            Value::Text(r"[invalid".to_string()),
+            Value::Text("hello".into()),
+            Value::Text(r"[invalid".to_string().into()),
         ],
     );
     assert!(result.is_err());
@@ -103,29 +109,29 @@ fn test_regex_extract() {
     let result = call(
         "regex_extract",
         &[
-            Value::Text("hello 123 world".to_string()),
-            Value::Text(r"\d+".to_string()),
+            Value::Text("hello 123 world".into()),
+            Value::Text(r"\d+".to_string().into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("123".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("123".into()));
 
     // Extract specific group
     let result = call(
         "regex_extract",
         &[
-            Value::Text("hello 123 world".to_string()),
-            Value::Text(r"(\d+)".to_string()),
+            Value::Text("hello 123 world".into()),
+            Value::Text(r"(\d+)".to_string().into()),
             Value::Int(1),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("123".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("123".into()));
 
     // No match
     let result = call(
         "regex_extract",
         &[
-            Value::Text("hello world".to_string()),
-            Value::Text(r"\d+".to_string()),
+            Value::Text("hello world".into()),
+            Value::Text(r"\d+".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Null);
@@ -137,42 +143,42 @@ fn test_regex_extract_multiple_groups() {
     let result = call(
         "regex_extract",
         &[
-            Value::Text("Date: 2024-03-15".to_string()),
-            Value::Text(r"(\d{4})-(\d{2})-(\d{2})".to_string()),
+            Value::Text("Date: 2024-03-15".into()),
+            Value::Text(r"(\d{4})-(\d{2})-(\d{2})".to_string().into()),
             Value::Int(0),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("2024-03-15".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("2024-03-15".into()));
 
     let result = call(
         "regex_extract",
         &[
-            Value::Text("Date: 2024-03-15".to_string()),
-            Value::Text(r"(\d{4})-(\d{2})-(\d{2})".to_string()),
+            Value::Text("Date: 2024-03-15".into()),
+            Value::Text(r"(\d{4})-(\d{2})-(\d{2})".to_string().into()),
             Value::Int(1),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("2024".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("2024".into()));
 
     let result = call(
         "regex_extract",
         &[
-            Value::Text("Date: 2024-03-15".to_string()),
-            Value::Text(r"(\d{4})-(\d{2})-(\d{2})".to_string()),
+            Value::Text("Date: 2024-03-15".into()),
+            Value::Text(r"(\d{4})-(\d{2})-(\d{2})".to_string().into()),
             Value::Int(2),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("03".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("03".into()));
 
     let result = call(
         "regex_extract",
         &[
-            Value::Text("Date: 2024-03-15".to_string()),
-            Value::Text(r"(\d{4})-(\d{2})-(\d{2})".to_string()),
+            Value::Text("Date: 2024-03-15".into()),
+            Value::Text(r"(\d{4})-(\d{2})-(\d{2})".to_string().into()),
             Value::Int(3),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("15".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("15".into()));
 }
 
 #[test]
@@ -181,8 +187,8 @@ fn test_regex_extract_group_out_of_bounds() {
     let result = call(
         "regex_extract",
         &[
-            Value::Text("hello 123".to_string()),
-            Value::Text(r"(\d+)".to_string()),
+            Value::Text("hello 123".into()),
+            Value::Text(r"(\d+)".to_string().into()),
             Value::Int(5),
         ],
     );
@@ -195,12 +201,12 @@ fn test_regex_extract_with_float_group() {
     let result = call(
         "regex_extract",
         &[
-            Value::Text("hello 123 world".to_string()),
-            Value::Text(r"(\d+)".to_string()),
+            Value::Text("hello 123 world".into()),
+            Value::Text(r"(\d+)".to_string().into()),
             Value::Float(1.0),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("123".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("123".into()));
 }
 
 #[test]
@@ -208,9 +214,9 @@ fn test_regex_extract_invalid_group_type() {
     let result = call(
         "regex_extract",
         &[
-            Value::Text("hello 123".to_string()),
-            Value::Text(r"(\d+)".to_string()),
-            Value::Text("group".to_string()),
+            Value::Text("hello 123".into()),
+            Value::Text(r"(\d+)".to_string().into()),
+            Value::Text("group".into()),
         ],
     );
     assert!(result.is_err());
@@ -222,8 +228,8 @@ fn test_regex_extract_invalid_pattern() {
     let result = call(
         "regex_extract",
         &[
-            Value::Text("hello".to_string()),
-            Value::Text(r"[invalid".to_string()),
+            Value::Text("hello".into()),
+            Value::Text(r"[invalid".to_string().into()),
         ],
     );
     assert!(result.is_err());
@@ -235,7 +241,10 @@ fn test_regex_extract_empty_string() {
     // Extract from empty string should return null
     let result = call(
         "regex_extract",
-        &[Value::Text("".to_string()), Value::Text(r"\d+".to_string())],
+        &[
+            Value::Text("".into()),
+            Value::Text(r"\d+".to_string().into()),
+        ],
     );
     assert_eq!(result.unwrap(), Value::Null);
 }
@@ -245,26 +254,23 @@ fn test_regex_replace() {
     let result = call(
         "regex_replace",
         &[
-            Value::Text("hello 123 world 456".to_string()),
-            Value::Text(r"\d+".to_string()),
-            Value::Text("XXX".to_string()),
+            Value::Text("hello 123 world 456".into()),
+            Value::Text(r"\d+".to_string().into()),
+            Value::Text("XXX".into()),
         ],
     );
-    assert_eq!(
-        result.unwrap(),
-        Value::Text("hello XXX world XXX".to_string())
-    );
+    assert_eq!(result.unwrap(), Value::Text("hello XXX world XXX".into()));
 
     // Replace with capture group reference
     let result = call(
         "regex_replace",
         &[
-            Value::Text("hello world".to_string()),
-            Value::Text(r"(world)".to_string()),
-            Value::Text("$1!".to_string()),
+            Value::Text("hello world".into()),
+            Value::Text(r"(world)".to_string().into()),
+            Value::Text("$1!".into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("hello world!".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("hello world!".into()));
 }
 
 #[test]
@@ -273,12 +279,12 @@ fn test_regex_replace_no_match() {
     let result = call(
         "regex_replace",
         &[
-            Value::Text("hello world".to_string()),
-            Value::Text(r"\d+".to_string()),
-            Value::Text("XXX".to_string()),
+            Value::Text("hello world".into()),
+            Value::Text(r"\d+".to_string().into()),
+            Value::Text("XXX".into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("hello world".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("hello world".into()));
 }
 
 #[test]
@@ -287,12 +293,12 @@ fn test_regex_replace_empty_pattern() {
     let result = call(
         "regex_replace",
         &[
-            Value::Text("ab".to_string()),
-            Value::Text(r"".to_string()),
-            Value::Text("-".to_string()),
+            Value::Text("ab".into()),
+            Value::Text(r"".to_string().into()),
+            Value::Text("-".into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("-a-b-".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("-a-b-".into()));
 }
 
 #[test]
@@ -301,12 +307,12 @@ fn test_regex_replace_empty_replacement() {
     let result = call(
         "regex_replace",
         &[
-            Value::Text("hello 123 world 456".to_string()),
-            Value::Text(r"\d+".to_string()),
-            Value::Text("".to_string()),
+            Value::Text("hello 123 world 456".into()),
+            Value::Text(r"\d+".to_string().into()),
+            Value::Text("".into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("hello  world ".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("hello  world ".into()));
 }
 
 #[test]
@@ -315,25 +321,25 @@ fn test_regex_replace_special_chars() {
     let result = call(
         "regex_replace",
         &[
-            Value::Text("hello world".to_string()),
-            Value::Text(r"(world)".to_string()),
-            Value::Text("[$1]".to_string()),
+            Value::Text("hello world".into()),
+            Value::Text(r"(world)".to_string().into()),
+            Value::Text("[$1]".into()),
         ],
     );
     // $1 is replaced with the captured group
-    assert_eq!(result.unwrap(), Value::Text("hello [world]".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("hello [world]".into()));
 
     // Escape $ in replacement using $$
     let result = call(
         "regex_replace",
         &[
-            Value::Text("hello world".to_string()),
-            Value::Text(r"world".to_string()),
-            Value::Text(r"$$100".to_string()),
+            Value::Text("hello world".into()),
+            Value::Text(r"world".to_string().into()),
+            Value::Text(r"$$100".to_string().into()),
         ],
     );
     // $$ becomes literal $
-    assert_eq!(result.unwrap(), Value::Text("hello $100".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("hello $100".into()));
 }
 
 #[test]
@@ -341,9 +347,9 @@ fn test_regex_replace_invalid_pattern() {
     let result = call(
         "regex_replace",
         &[
-            Value::Text("hello".to_string()),
-            Value::Text(r"[invalid".to_string()),
-            Value::Text("replacement".to_string()),
+            Value::Text("hello".into()),
+            Value::Text(r"[invalid".to_string().into()),
+            Value::Text("replacement".into()),
         ],
     );
     assert!(result.is_err());
@@ -356,12 +362,12 @@ fn test_regex_replace_with_named_groups() {
     let result = call(
         "regex_replace",
         &[
-            Value::Text("hello world".to_string()),
-            Value::Text(r"(?<name>world)".to_string()),
-            Value::Text("$name".to_string()),
+            Value::Text("hello world".into()),
+            Value::Text(r"(?<name>world)".to_string().into()),
+            Value::Text("$name".into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("hello world".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("hello world".into()));
 }
 
 #[test]
@@ -370,8 +376,8 @@ fn test_regex_complex_patterns() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("user@example.com".to_string()),
-            Value::Text(r"^\S+@\S+\.\S+$".to_string()),
+            Value::Text("user@example.com".into()),
+            Value::Text(r"^\S+@\S+\.\S+$".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
@@ -380,8 +386,8 @@ fn test_regex_complex_patterns() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("https://example.com/path".to_string()),
-            Value::Text(r"^https?://".to_string()),
+            Value::Text("https://example.com/path".into()),
+            Value::Text(r"^https?://".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
@@ -390,11 +396,11 @@ fn test_regex_complex_patterns() {
     let result = call(
         "regex_extract",
         &[
-            Value::Text("Call me at 123-456-7890".to_string()),
-            Value::Text(r"(\d{3}-\d{3}-\d{4})".to_string()),
+            Value::Text("Call me at 123-456-7890".into()),
+            Value::Text(r"(\d{3}-\d{3}-\d{4})".to_string().into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("123-456-7890".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("123-456-7890".into()));
 }
 
 #[test]
@@ -403,8 +409,8 @@ fn test_regex_unicode() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("你好世界".to_string()),
-            Value::Text(r"你好".to_string()),
+            Value::Text("你好世界".into()),
+            Value::Text(r"你好".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
@@ -413,8 +419,8 @@ fn test_regex_unicode() {
     let result = call(
         "regex_match",
         &[
-            Value::Text("你好123".to_string()),
-            Value::Text(r"\p{Han}+".to_string()),
+            Value::Text("你好123".into()),
+            Value::Text(r"\p{Han}+".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
@@ -427,8 +433,8 @@ fn test_regex_multiline() {
     let result = call(
         "regex_match",
         &[
-            Value::Text(text.to_string()),
-            Value::Text(r"^line2$".to_string()),
+            Value::Text(text.to_string().into()),
+            Value::Text(r"^line2$".to_string().into()),
         ],
     );
     // By default, ^ and $ match start/end of string, not lines
@@ -438,8 +444,8 @@ fn test_regex_multiline() {
     let result = call(
         "regex_match",
         &[
-            Value::Text(text.to_string()),
-            Value::Text(r"(?m)^line2$".to_string()),
+            Value::Text(text.to_string().into()),
+            Value::Text(r"(?m)^line2$".to_string().into()),
         ],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));

@@ -17,12 +17,12 @@ use test_case::test_case;
 #[test_case("lookup([[str(emit(1)),emit(2)]],str(emit(1)))", Int(2), vec![1,2,1]; "computed keys in order")]
 #[test_case("[['1',emit(1)]] as @r; assoc(@r,str(emit(2)))", Null, vec![1,2]; "key evaluated on miss")]
 #[test_case("if(false,lookup([1],'x'),emit(1))", Int(1), vec![1]; "skip malformed association list")]
-#[test_case("first([(a,b)=>[@a,@b]]) as @f; emit(1) | @f(emit(2))", List(vec![Int(1),Int(2)]), vec![1,2]; "dynamic implicit pipe")]
-#[test_case("first([(a,b)=>[@a,@b]]) as @f; emit(1) | @f(emit(2),_)", List(vec![Int(2),Int(1)]), vec![1,2]; "dynamic explicit pipe")]
-#[test_case("sort_by([3,1,2],x=>emit(@x))", List(vec![Int(1),Int(2),Int(3)]), vec![3,1,2]; "keys in original order")]
-#[test_case("group_by([2,1,2],x=>str(emit(@x))) | map(g=>last(@g))", List(vec![List(vec![Int(2),Int(2)]),List(vec![Int(1)])]), vec![2,1,2]; "one key per original item")]
+#[test_case("first([(a,b)=>[@a,@b]]) as @f; emit(1) | @f(emit(2))", List([Int(1),Int(2)].into()), vec![1,2]; "dynamic implicit pipe")]
+#[test_case("first([(a,b)=>[@a,@b]]) as @f; emit(1) | @f(emit(2),_)", List([Int(2),Int(1)].into()), vec![1,2]; "dynamic explicit pipe")]
+#[test_case("sort_by([3,1,2],x=>emit(@x))", List([Int(1),Int(2),Int(3)].into()), vec![3,1,2]; "keys in original order")]
+#[test_case("group_by([2,1,2],x=>str(emit(@x))) | map(g=>last(@g))", List([List([Int(2),Int(2)].into()),List([Int(1)].into())].into()), vec![2,1,2]; "one key per original item")]
 #[test_case("group_by(null,emit(1))", Null, vec![1]; "null still evaluates key expression")]
-#[test_case("take_while([1,0,2],x=>emit(@x))", List(vec![Int(1)]), vec![1,0]; "stop on first false")]
+#[test_case("take_while([1,0,2],x=>emit(@x))", List([Int(1)].into()), vec![1,0]; "stop on first false")]
 #[test_case("map(null,emit(8) as @x); @x", Int(8), vec![8]; "bind callback argument even on null")]
 #[test_case("filter(null,emit(2))", Null, vec![2]; "filter on null")]
 #[test_case("null | map(emit(2))", Null, vec![2]; "implicit pipe on null")]
@@ -30,16 +30,16 @@ use test_case::test_case;
 #[test_case("null | map(emit(8) as @x); @x", Int(8), vec![8]; "implicit pipe keeps callback argument binding")]
 #[test_case("emit(1) | reduce(null,emit(2),emit(_+2))", Int(2), vec![1,2,3]; "explicit pipe before initial value and callback")]
 #[test_case("reduce(null,emit(1),last([emit(2),(a,x)=>emit(3)]))", Int(1), vec![1,2]; "null skips only the reducer body")]
-#[test_case("map([],last([emit(1),x=>emit(2)]))", List(vec![]), vec![1]; "empty array evaluates callback once")]
-#[test_case("map([emit(1),emit(2)],last([emit(3),x=>emit(@x+3)]))", List(vec![Int(4),Int(5)]), vec![1,2,3,4,5]; "callback once before elements")]
+#[test_case("map([],last([emit(1),x=>emit(2)]))", List([].into()), vec![1]; "empty array evaluates callback once")]
+#[test_case("map([emit(1),emit(2)],last([emit(3),x=>emit(@x+3)]))", List([Int(4),Int(5)].into()), vec![1,2,3,4,5]; "callback once before elements")]
 #[test_case("reduce([1,2],emit(3),last([emit(8),(a,x)=>emit(@a+@x)]))", Int(6), vec![3,8,4,6]; "reducer once before elements")]
 #[test_case("if(true,null,map(null,emit(1)))", Null, vec![]; "if skips the whole call")]
 #[test_case("if(is_list(1),map(1,emit(2)),null)", Null, vec![]; "guard skips invalid input")]
 #[test_case("false and map(1,emit(2))", Bool(false), vec![]; "and skips invalid input")]
 #[test_case("true or map(1,emit(2))", Bool(true), vec![]; "or skips invalid input")]
-#[test_case("scan([1,2],emit(3),last([emit(8),(a,x)=>emit(@a+@x)]))", List(vec![Int(4),Int(6)]), vec![3,8,4,6]; "scan seed callback and steps")]
+#[test_case("scan([1,2],emit(3),last([emit(8),(a,x)=>emit(@a+@x)]))", List([Int(4),Int(6)].into()), vec![3,8,4,6]; "scan seed callback and steps")]
 #[test_case("scan(null,emit(1),last([emit(2),(a,x)=>emit(3)]))", Null, vec![1,2]; "null scan skips body after seed and callback")]
-#[test_case("scan([],emit(1),last([emit(2),(a,x)=>emit(3)]))", List(vec![]), vec![1,2]; "empty scan evaluates seed and callback")]
+#[test_case("scan([],emit(1),last([emit(2),(a,x)=>emit(3)]))", List([].into()), vec![1,2]; "empty scan evaluates seed and callback")]
 #[test_case("any([0,1,2],x=>emit(@x))", Bool(true),vec![0,1]; "any stops after the first true")]
 #[test_case("all([1,0,2],first([x=>emit(@x)]))", Bool(false),vec![1,0]; "dynamic all stops after the first false")]
 #[test_case("any([emit(1),emit(2)],last([emit(3),x=>emit(@x+3)]))", Bool(true),vec![1,2,3,4]; "any evaluates all arguments before the first callback")]
@@ -224,7 +224,7 @@ fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
     for program in [&p, &p.optimized()] {
         assert_eq!(
             program.eval(&[]),
-            Ok(Some(List(vec![Bool(false), Bool(true)]))),
+            Ok(Some(List([Bool(false), Bool(true)].into()))),
             "{source}"
         );
     }

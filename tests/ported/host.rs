@@ -39,18 +39,14 @@ fn invoke(name: &str, args: &[Value]) -> Result<Value, Kind> {
 }
 #[test]
 fn test_print() {
-    let result = invoke("print", &[Value::Text("hello".to_string())]);
-    assert_eq!(result.unwrap(), Value::Text("hello".to_string()));
+    let result = invoke("print", &[Value::Text("hello".into())]);
+    assert_eq!(result.unwrap(), Value::Text("hello".into()));
 }
 #[test]
 fn test_print_multiple_args() {
     let result = invoke(
         "print",
-        &[
-            Value::Text("a".to_string()),
-            Value::Int(1),
-            Value::Bool(true),
-        ],
+        &[Value::Text("a".into()), Value::Int(1), Value::Bool(true)],
     );
     assert_eq!(result.unwrap(), Value::Bool(true));
 }
@@ -80,7 +76,7 @@ fn test_print_null() {
 }
 #[test]
 fn test_print_list() {
-    let list = Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
+    let list = Value::List([Value::Int(1), Value::Int(2), Value::Int(3)].into());
     let result = invoke("print", std::slice::from_ref(&list));
     assert_eq!(result.unwrap(), list);
 }
@@ -94,10 +90,10 @@ fn test_print_mixed_types() {
             Value::Int(0),
             Value::Float(-1.5),
             Value::Bool(true),
-            Value::Text("".to_string()),
+            Value::Text("".into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("".into()));
 }
 #[test]
 fn test_print_special_chars() {
@@ -105,11 +101,11 @@ fn test_print_special_chars() {
     let result = invoke(
         "print",
         &[
-            Value::Text("hello\nworld\t!".to_string()),
-            Value::Text("unicode: 你好".to_string()),
+            Value::Text("hello\nworld\t!".into()),
+            Value::Text("unicode: 你好".into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::Text("unicode: 你好".to_string()));
+    assert_eq!(result.unwrap(), Value::Text("unicode: 你好".into()));
 }
 #[test]
 fn test_eprint() {
@@ -124,11 +120,7 @@ fn test_eprint_empty_args() {
 fn test_eprint_multiple_args() {
     let result = invoke(
         "eprint",
-        &[
-            Value::Text("error".to_string()),
-            Value::Int(500),
-            Value::Null,
-        ],
+        &[Value::Text("error".into()), Value::Int(500), Value::Null],
     );
     assert_eq!(result.unwrap(), Value::Null);
 }
@@ -140,10 +132,10 @@ fn test_eprint_various_types() {
         &[
             Value::Float(0.125),
             Value::Float(-1.25),
-            Value::List(vec![]),
+            Value::List([].into()),
         ],
     );
-    assert_eq!(result.unwrap(), Value::List(vec![]));
+    assert_eq!(result.unwrap(), Value::List([].into()));
 }
 #[test]
 fn test_print_eprint_return_last() {
@@ -153,20 +145,20 @@ fn test_print_eprint_return_last() {
 
     let result2 = invoke(
         "eprint",
-        &[
-            Value::Text("first".to_string()),
-            Value::Text("last".to_string()),
-        ],
+        &[Value::Text("first".into()), Value::Text("last".into())],
     );
-    assert_eq!(result2.unwrap(), Value::Text("last".to_string()));
+    assert_eq!(result2.unwrap(), Value::Text("last".into()));
 }
 #[test]
 fn test_print_nested_list() {
     // Test with nested list
-    let nested = Value::List(vec![
-        Value::List(vec![Value::Int(1), Value::Int(2)]),
-        Value::List(vec![Value::Int(3), Value::Int(4)]),
-    ]);
+    let nested = Value::List(
+        [
+            Value::List([Value::Int(1), Value::Int(2)].into()),
+            Value::List([Value::Int(3), Value::Int(4)].into()),
+        ]
+        .into(),
+    );
     let result = invoke("print", std::slice::from_ref(&nested));
     assert_eq!(result.unwrap(), nested);
 }
@@ -195,7 +187,7 @@ fn environment_lookup() {
         Float(2.5),
         Bool(true),
         Null,
-        List(vec![]),
+        List([].into()),
         invoke("now", &[]).unwrap(),
     ] {
         assert_eq!(invoke("env", &[key]), Err(Kind::Type));

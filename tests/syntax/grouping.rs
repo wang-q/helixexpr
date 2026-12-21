@@ -237,7 +237,7 @@ fn parameter_shadowing_ends_at_the_body() {
     use Value::{Int, List};
     value(
         source,
-        List(vec![List(vec![Int(3), Int(2), Int(2)]), Int(1)]),
+        List([List([Int(3), Int(2), Int(2)].into()), Int(1)].into()),
     );
 }
 

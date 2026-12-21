@@ -17,23 +17,23 @@ fn aggregate(src: &str, want: Value) {
 fn reduce(src: &str, want: Value) {
     check(src, want);
 }
-#[test_case("zip([1,2],[3])",List(vec![List(vec![Int(1),Int(3)])]); "short right")]
-#[test_case("zip([1],[2,3])",List(vec![List(vec![Int(1),Int(2)])]); "short left")]
-#[test_case("zip([],[1])",List(vec![]); "empty left")]
-#[test_case("zip([null],[1])",List(vec![List(vec![Null,Int(1)])]); "null field")]
+#[test_case("zip([1,2],[3])",List([List([Int(1),Int(3)].into())].into()); "short right")]
+#[test_case("zip([1],[2,3])",List([List([Int(1),Int(2)].into())].into()); "short left")]
+#[test_case("zip([],[1])",List([].into()); "empty left")]
+#[test_case("zip([null],[1])",List([List([Null,Int(1)].into())].into()); "null field")]
 fn pairing(src: &str, want: Value) {
     check(src, want);
 }
-#[test_case("unique([null,0,'0',false,null])",List(vec![Null,Int(0),Text("0".into()),Bool(false)]); "types")]
-#[test_case("unique([3,2,3,1,2])",List(vec![Int(3),Int(2),Int(1)]); "first appearance")]
-#[test_case("unique([[1],[1.0],[]])",List(vec![List(vec![Int(1)]),List(vec![])]); "nested")]
+#[test_case("unique([null,0,'0',false,null])",List([Null,Int(0),Text("0".into()),Bool(false)].into()); "types")]
+#[test_case("unique([3,2,3,1,2])",List([Int(3),Int(2),Int(1)].into()); "first appearance")]
+#[test_case("unique([[1],[1.0],[]])",List([List([Int(1)].into()),List([].into())].into()); "nested")]
 fn distinct(src: &str, want: Value) {
     check(src, want);
 }
-#[test_case("take([1,2],-9)",List(vec![]); "negative take beyond")]
-#[test_case("drop([1,2],-9)",List(vec![Int(1),Int(2)]); "negative drop beyond")]
-#[test_case("take([1,2,3],-1)",List(vec![Int(1),Int(2)]); "negative take")]
-#[test_case("drop([1,2,3],-1)",List(vec![Int(3)]); "negative drop")]
+#[test_case("take([1,2],-9)",List([].into()); "negative take beyond")]
+#[test_case("drop([1,2],-9)",List([Int(1),Int(2)].into()); "negative drop beyond")]
+#[test_case("take([1,2,3],-1)",List([Int(1),Int(2)].into()); "negative take")]
+#[test_case("drop([1,2,3],-1)",List([Int(3)].into()); "negative drop")]
 fn ends(src: &str, want: Value) {
     check(src, want);
 }

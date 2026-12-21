@@ -12,13 +12,8 @@ fn typed_and_table_inputs_agree_after_field_inference() {
     let named = expr.bind(&names).unwrap();
     let row = expr.bind_row(&names, &[]).unwrap();
     let values = [Int(10), Float(2.5), Null, Text("null".into())];
-    let result = List(vec![
-        Int(10),
-        Float(2.5),
-        Float(25.),
-        Null,
-        Text("null".into()),
-    ]);
+    let result =
+        List([Int(10), Float(2.5), Float(25.), Null, Text("null".into())].into());
     for p in [&named, &named.optimized()] {
         assert_eq!(p.eval(&values), Ok(Some(result.clone())));
     }
@@ -264,7 +259,7 @@ fn list_pipe_and_application_syntax_do_not_call_the_host() {
         });
         assert_eq!(
             result,
-            Ok(Some(List([0, 0, 0, 0, 6, 8, 9].map(Int).to_vec())))
+            Ok(Some(List([0, 0, 0, 0, 6, 8, 9].map(Int).to_vec().into())))
         );
         assert_eq!(
             calls,
@@ -313,7 +308,7 @@ fn a_failed_callback_argument_discards_pending_state(optimized: bool) {
     }
     assert_eq!(
         session.eval_fields(&[b"7"], 1, "a"),
-        Ok(Some(List(vec![Int(1), Int(7)])))
+        Ok(Some(List([Int(1), Int(7)].into())))
     );
     assert_eq!(session.get("__x"), None);
     let at = source.find("int").unwrap();
@@ -327,7 +322,7 @@ fn a_failed_callback_argument_discards_pending_state(optimized: bool) {
     assert_eq!(session.get("__n"), Some(&Int(1)));
     assert_eq!(
         session.eval_fields(&[b"9"], 3, "a"),
-        Ok(Some(List(vec![Int(2), Int(9)])))
+        Ok(Some(List([Int(2), Int(9)].into())))
     );
 }
 
@@ -368,7 +363,7 @@ fn invalid_input_keeps_argument_events_but_discards_pending_state(optimized: boo
 #[test_case(false; "ordinary")]
 #[test_case(true; "optimized")]
 fn a_format_limit_stops_output_and_commit_after_rebinding(optimized: bool) {
-    let source = r#"@值 as @__v; if(@值,len(fmt("%(:.999990)","a")),0); emit(@__v)"#;
+    let source = r#"@值 as @__v; if(@值,len(fmt("%(:.999981)","a")),0); emit(@__v)"#;
     let expr = parse_with_functions(source, &[("emit", 1)]).unwrap();
     let session = Session::new(&expr, &["值"], &[]).unwrap();
     let mut session = if optimized {

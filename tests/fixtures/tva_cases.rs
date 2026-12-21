@@ -255,13 +255,13 @@ fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("last([])", Ok(Null));
     check("last(null)", Ok(Null));
     check("last(42)", Err(Type));
-    check("sort([])", Ok(List(vec![])));
+    check("sort([])", Ok(List([].into())));
     check("sort(null)", Ok(Null));
     check("sort(42)", Err(Type));
-    check("unique([])", Ok(List(vec![])));
+    check("unique([])", Ok(List([].into())));
     check("unique(null)", Ok(Null));
     check("unique(42)", Err(Type));
-    check("slice([],0)", Ok(List(vec![])));
+    check("slice([],0)", Ok(List([].into())));
     check("slice(null,0)", Ok(Null));
     check("slice(42,0)", Err(Type));
     check("reverse(null)", Ok(Null));
@@ -270,10 +270,10 @@ fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("join([1],\",\")", Ok(Text("1".into())));
     check("join(null,\",\")", Ok(Null));
     check("join(42,\",\")", Err(Type));
-    check("range(0)", Ok(List(vec![])));
-    check("range(-3)", Ok(List(vec![])));
-    check("range(5,5)", Ok(List(vec![])));
-    check("range(0,10,5)", Ok(List(vec![Int(0), Int(5)])));
+    check("range(0)", Ok(List([].into())));
+    check("range(-3)", Ok(List([].into())));
+    check("range(5,5)", Ok(List([].into())));
+    check("range(0,10,5)", Ok(List([Int(0), Int(5)].into())));
     check("range(0,\"hello\")", Err(Type));
     check("range(\"hello\",10)", Err(Type));
     check("range(0,10,\"hello\")", Err(Type));
@@ -284,23 +284,23 @@ fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("sort_by([3,1,2],()=>1)", Err(Arity));
     check(
         "take_while([1,2,3,4,5],x=>@x<4)",
-        Ok(List(vec![Int(1), Int(2), Int(3)])),
+        Ok(List([Int(1), Int(2), Int(3)].into())),
     );
-    check("take_while([1,2,3],x=>@x<0)", Ok(List(vec![])));
+    check("take_while([1,2,3],x=>@x<0)", Ok(List([].into())));
     check("is_empty([])", Ok(Bool(true)));
     check("is_empty([1])", Ok(Bool(false)));
     check("is_empty(null)", Ok(Bool(true)));
-    check("take([1,2,3,4],2)", Ok(List(vec![Int(1), Int(2)])));
+    check("take([1,2,3,4],2)", Ok(List([Int(1), Int(2)].into())));
     check(
         "take([1,2,3,4],10)",
-        Ok(List(vec![Int(1), Int(2), Int(3), Int(4)])),
+        Ok(List([Int(1), Int(2), Int(3), Int(4)].into())),
     );
-    check("take([1,2,3,4],0)", Ok(List(vec![])));
-    check("drop([1,2,3,4],2)", Ok(List(vec![Int(3), Int(4)])));
-    check("drop([1,2,3,4],10)", Ok(List(vec![])));
+    check("take([1,2,3,4],0)", Ok(List([].into())));
+    check("drop([1,2,3,4],2)", Ok(List([Int(3), Int(4)].into())));
+    check("drop([1,2,3,4],10)", Ok(List([].into())));
     check(
         "drop([1,2,3,4],0)",
-        Ok(List(vec![Int(1), Int(2), Int(3), Int(4)])),
+        Ok(List([Int(1), Int(2), Int(3), Int(4)].into())),
     );
 }
 
@@ -566,7 +566,7 @@ fn regex(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     for (i, output) in ["2024-03-15", "2024", "03", "15"].iter().enumerate() {
         check(
             &format!("regex_extract('Date: 2024-03-15','{pattern}',{i})"),
-            Ok(Text(output.to_string())),
+            Ok(Text(output.to_string().into())),
         );
     }
     for source in [
@@ -711,7 +711,7 @@ fn logical(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("default(0.0,999.0)", Ok(Float(999.0)));
     check("default('hello','fallback')", Ok(Text("hello".into())));
     check("default('','fallback')", Ok(Text("fallback".into())));
-    check("default([1,2],null)", Ok(List(vec![Int(1), Int(2)])));
+    check("default([1,2],null)", Ok(List([Int(1), Int(2)].into())));
     check("default([],'empty')", Ok(Text("empty".into())));
     check(
         "default(null,default(null,'final'))",
@@ -768,24 +768,30 @@ fn conditions(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("if(1,2,3)", Ok(Int(2)));
     check(
         "partition([1],x=>@x)",
-        Ok(List(vec![List(vec![]), List(vec![Int(1)])])),
+        Ok(List([List([].into()), List([Int(1)].into())].into())),
     );
     check(
         "partition([true,1,false],x=>@x)",
-        Ok(List(vec![
-            List(vec![Bool(true)]),
-            List(vec![Int(1), Bool(false)]),
-        ])),
+        Ok(List(
+            [
+                List([Bool(true)].into()),
+                List([Int(1), Bool(false)].into()),
+            ]
+            .into(),
+        )),
     );
-    check("take_while([1],x=>null)", Ok(List(vec![])));
+    check("take_while([1],x=>null)", Ok(List([].into())));
     check(
         "take_while([1,2,0,3],x=>@x)",
-        Ok(List(vec![Int(1), Int(2)])),
+        Ok(List([Int(1), Int(2)].into())),
     );
-    check("filter([0,1,null,2],x=>@x)", Ok(List(vec![Int(1), Int(2)])));
+    check(
+        "filter([0,1,null,2],x=>@x)",
+        Ok(List([Int(1), Int(2)].into())),
+    );
     check(
         "filter_index([0,1,null,2],x=>@x)",
-        Ok(List(vec![Int(1), Int(3)])),
+        Ok(List([Int(1), Int(3)].into())),
     );
 }
 
@@ -840,13 +846,14 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     }
     check(
         "split('a,b,c',',')",
-        Ok(List(vec![
-            Text("a".into()),
-            Text("b".into()),
-            Text("c".into()),
-        ])),
+        Ok(List(
+            [Text("a".into()), Text("b".into()), Text("c".into())].into(),
+        )),
     );
-    check("split('',',')", Ok(List(vec![Text(String::new())])));
+    check(
+        "split('',',')",
+        Ok(List([Text(String::new().into())].into())),
+    );
     for source in [
         "truncate('hello','5')",
         "take('hello','2')",
@@ -914,25 +921,28 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     }
     check(
         "sort(['banana','apple','cherry'])",
-        Ok(List(vec![
-            Text("apple".into()),
-            Text("banana".into()),
-            Text("cherry".into()),
-        ])),
+        Ok(List(
+            [
+                Text("apple".into()),
+                Text("banana".into()),
+                Text("cherry".into()),
+            ]
+            .into(),
+        )),
     );
     check(
         "replace_nth([[1,2],[3,4]],0,[99,100])",
-        Ok(List(vec![ints(&[99, 100]), ints(&[3, 4])])),
+        Ok(List([ints(&[99, 100]), ints(&[3, 4])].into())),
     );
     check("replace_nth([1,2,3],5,99)", Err(Bounds));
     check("nth([10,20,30],1.4)", Err(Domain));
     check("nth([10,20,30],1.7)", Err(Domain));
     for source in ["grouped([1,2,3,4],2)", "grouped([1,2,3,4],2.0)"] {
-        check(source, Ok(List(vec![ints(&[1, 2]), ints(&[3, 4])])));
+        check(source, Ok(List([ints(&[1, 2]), ints(&[3, 4])].into())));
     }
     check(
         "grouped([1,2,3,4,5],2)",
-        Ok(List(vec![ints(&[1, 2]), ints(&[3, 4]), ints(&[5])])),
+        Ok(List([ints(&[1, 2]), ints(&[3, 4]), ints(&[5])].into())),
     );
     check("grouped([1,2,3],0)", Err(Domain));
     for source in [
@@ -969,7 +979,8 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 
 fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     let ints = |xs: &[i64]| List(xs.iter().copied().map(Int).collect());
-    let strings = |xs: &[&str]| List(xs.iter().map(|s| Text(s.to_string())).collect());
+    let strings =
+        |xs: &[&str]| List(xs.iter().map(|s| Text(s.to_string().into())).collect());
     for (source, expected) in [
         ("map([1,2,3],x=>@x*2)", vec![2, 4, 6]),
         ("map([],x=>@x)", vec![]),
@@ -1026,12 +1037,12 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("unique(['a','b','a'])", Ok(strings(&["a", "b"])));
     check(
         "sort([2.5,1,1.5])",
-        Ok(List(vec![Int(1), Float(1.5), Float(2.5)])),
+        Ok(List([Int(1), Float(1.5), Float(2.5)].into())),
     );
     check("join(['a','b','c'],',')", Ok(Text("a,b,c".into())));
     check(
         "sort(['10',2,'1'])",
-        Ok(List(vec![Int(2), Text("1".into()), Text("10".into())])),
+        Ok(List([Int(2), Text("1".into()), Text("10".into())].into())),
     );
     check("join([1,'a',true],'|')", Ok(Text("1|a|true".into())));
     check("range(0,10,0)", Err(Domain));
@@ -1106,19 +1117,22 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     for source in ["zip([1,2],['a','b'])", "zip([1,2,3],['a','b'])"] {
         check(
             source,
-            Ok(List(vec![
-                List(vec![Int(1), Text("a".into())]),
-                List(vec![Int(2), Text("b".into())]),
-            ])),
+            Ok(List(
+                [
+                    List([Int(1), Text("a".into())].into()),
+                    List([Int(2), Text("b".into())].into()),
+                ]
+                .into(),
+            )),
         );
     }
     check(
         "zip([1,2],[10,20],[100,200])",
-        Ok(List(vec![ints(&[1, 10, 100]), ints(&[2, 20, 200])])),
+        Ok(List([ints(&[1, 10, 100]), ints(&[2, 20, 200])].into())),
     );
     check(
         "partition([1,2,3,4],x=>@x==2)",
-        Ok(List(vec![ints(&[2]), ints(&[1, 3, 4])])),
+        Ok(List([ints(&[2]), ints(&[1, 3, 4])].into())),
     );
 }
 

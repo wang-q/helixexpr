@@ -30,12 +30,15 @@ impl<'a> Output<'a> {
         }
     }
 
+    // A wide record may arrive in chunks. Only its final chunk ends a line.
+    pub fn part(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.open()?.write_all(bytes).map_err(|e| e.to_string())
+    }
+
     pub fn line(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let flush = self.line_buffered;
-        let writer = self.open()?;
-        writer.write_all(bytes).map_err(|e| e.to_string())?;
-        if flush {
-            writer.flush().map_err(|e| e.to_string())?;
+        self.part(bytes)?;
+        if self.line_buffered {
+            self.open()?.flush().map_err(|e| e.to_string())?;
         }
         Ok(())
     }

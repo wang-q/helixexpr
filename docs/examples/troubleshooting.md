@@ -168,6 +168,10 @@ $ hxe -E 'map([1,2,3,4,5], x => @x * @x)'
 第三条在网页上[逐项平方](https://wang-q.github.io/helixexpr/#squares)得到 `[1, 4, 9, 16, 25]`，hxe 把最外层数组的每一项写到单独一列。
 想写到同一列，可以用 [`str`](../spec/values.md#文本表示) 保留括号，或用 [`join`](../functions/sequences.md#join) 自选分隔符。
 
+网页显示的整个结果最多为 1,000,000 个 UTF-8 字节。引号、转义、标点和空格都计入，多行模拟的结果合成一个数组后一起计。
+显示超限会报 `Limit` 并选中整段源码。可以先用 `len` 查看数量，或用 `take` 只看前几项。
+`print` 和 `eprint` 共用[另一份输出额度](../spec/diagnostics.md#工作量和容量)。hxe 写出 TSV 时按[每个计算结果字段](../cli/output.md#输出文本和各模式)分别检查。
+
 ### 模拟逐行输入
 
 网页和 hxe 都能只执行一次，但提供的输入不同。hxe [省略数据源](../cli/input.md#选择数据源)时仍提供空的整行和会话变量。
@@ -243,7 +247,7 @@ $ hxe -E 'sum(range(1,101))'
 | `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](../spec/values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](../functions/sequences.md#concat) |
 | `Domain` | `range(0,3,0)` 的步长为零，或日期与格式不符 | 改用[非零步长](../functions/collections.md#范围生成)，核对[时间格式](../functions/datetime.md#从文本读出时刻) |
 | `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](../functions/numbers.md#int-和-float)，编号可[指定为文本列](../cli/input.md#指定文本列) |
-| `Limit` | 表达式嵌套过深、生成的数组过长或保留了太多状态 | 缩小输入，再查[深度和容量](../spec/diagnostics.md#资源限制)。检查能否[把连续加法改成求和](#把连续加法改成求和) |
+| `Limit` | 调用或值嵌套过深、工作量超限或保留了太多状态 | 看到 `Nesting depth exceeds 96` 时也要检查数组和闭包的[嵌套层数](../spec/diagnostics.md#深度)。其他情况检查[工作量和容量](../spec/diagnostics.md#工作量和容量) |
 | `Io` | `print` 或 `eprint` 的输出通道写入失败 | 检查接收端，再确认[结果文件和退出码](../cli/output.md#结果文件和退出码) |
 
 ## 能运行但结果不对

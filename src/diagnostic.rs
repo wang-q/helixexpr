@@ -35,43 +35,18 @@ pub struct Error {
 }
 
 pub(super) const LIMIT: usize = 1_000_000;
-pub(super) const MAX_DEPTH: usize = 96;
+/// Maximum nesting depth for syntax, evaluation and values. Scalars have
+/// depth zero. Arrays and closures add one level to their deepest child.
+pub const MAX_DEPTH: usize = 96;
 
-pub(super) fn charge_value(
-    v: &Value,
-    depth: usize,
-    budget: &mut usize,
-    retained: bool,
-) -> Result<(), LimitReason> {
-    if depth > MAX_DEPTH {
+pub(super) fn retain(value: &Value, budget: &mut usize) -> Result<(), LimitReason> {
+    let info = value.info();
+    if info.depth > MAX_DEPTH {
         return Err(LimitReason::Depth);
     }
-    let cost = match v {
-        Value::List(items) => {
-            for item in items {
-                charge_value(item, depth + 1, budget, retained)?;
-            }
-            1
-        }
-        Value::Lambda(f) => {
-            if retained {
-                for v in f.captured_values() {
-                    charge_value(v, depth + 1, budget, true)?;
-                }
-            }
-            if depth + f.capture_depth() > MAX_DEPTH {
-                return Err(LimitReason::Depth);
-            }
-            1
-        }
-        Value::Text(s) => s.len() + 1,
-        _ => 1,
-    };
-    *budget = budget.checked_sub(cost).ok_or(if retained {
-        LimitReason::Retained
-    } else {
-        LimitReason::Work
-    })?;
+    *budget = budget
+        .checked_sub(info.retained)
+        .ok_or(LimitReason::Retained)?;
     Ok(())
 }
 
@@ -270,9 +245,17 @@ impl EvalState {
     }
 
     #[inline]
-    pub fn charge(&mut self, value: &crate::Value) -> Result<(), Kind> {
-        charge_value(value, 0, &mut self.remaining, false)
-            .map_err(|reason| self.limit(reason))
+    pub fn check_depth(&mut self, value: &Value) -> Result<(), Kind> {
+        if value.info().depth > MAX_DEPTH {
+            return Err(self.limit(LimitReason::Depth));
+        }
+        Ok(())
+    }
+
+    // Check incoming values and full structural scans, never simple reads.
+    pub fn charge(&mut self, value: &Value) -> Result<(), Kind> {
+        self.check_depth(value)?;
+        self.spend(value.info().units)
     }
 
     pub fn spend(&mut self, cost: usize) -> Result<(), Kind> {
@@ -281,6 +264,11 @@ impl EvalState {
             .checked_sub(cost)
             .ok_or_else(|| self.limit(LimitReason::Work))?;
         Ok(())
+    }
+
+    pub fn output(&mut self, text: String) -> Result<Value, Kind> {
+        self.spend(text.len())?;
+        Ok(Value::Text(text.into()))
     }
 
     #[inline(always)]

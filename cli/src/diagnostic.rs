@@ -112,7 +112,9 @@ fn explain(kind: Kind, reason: EvaluationReason) -> Option<String> {
             format!("Cannot convert input column {column}")
         }
         EvaluationReason::Limit(reason) => match reason {
-            LimitReason::Depth => "Evaluation nesting exceeds the depth limit".into(),
+            LimitReason::Depth => {
+                format!("Nesting depth exceeds {}", helixexpr::MAX_DEPTH)
+            }
             LimitReason::Work => "Evaluation work budget exceeded".into(),
             LimitReason::Retained => {
                 "Retained session state exceeds the size limit".into()

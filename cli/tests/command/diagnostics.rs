@@ -45,6 +45,8 @@ fn dot_calls_fail_before_execution(source: &str, range: &str) {
 #[test_case(r#"fmt("%(:.65536)",1.0)"#, "Limit at bytes 0..3 (Floating-point format precision exceeds the limit)"; "precision limit")]
 #[test_case(r#"regex_match("x","a{1000000}")"#, "Limit at bytes 0..11 (Compiled regular expression exceeds the size limit)"; "regex size limit")]
 #[test_case("range(1000001)", "Limit at bytes 0..5 (Evaluation work budget exceeded)"; "work limit")]
+#[test_case("len(reduce(range(97),null,(a,x)=>[@a]))", "Limit at bytes 33..34 (Nesting depth exceeds 96)"; "array depth")]
+#[test_case("(f=>@f(@f)) as @loop; @loop(@loop)", "Limit at bytes 4..6 (Nesting depth exceeds 96)"; "call depth")]
 #[test_case(r#"regex_extract("ab","(a)",1.7)"#, "Domain at bytes 0..13"; "no identified cause stays terse")]
 fn runtime_errors_include_known_causes(source: &str, message: &str) {
     let out = run(&["-E", source]);

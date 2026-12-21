@@ -51,10 +51,13 @@ use helixexpr::{parse, Value::{Int, List}};
 
 let tree = parse("map(@positions, p => @p - @start)").unwrap();
 let program = tree.bind(&["positions", "start"]).unwrap();
-let positions = List(vec![Int(180000000), Int(180000003), Int(180000010)]);
+let positions = List([Int(180000000), Int(180000003), Int(180000010)].into());
 assert_eq!(program.eval(&[positions, Int(180000000)]),
-           Ok(Some(List(vec![Int(0), Int(3), Int(10)]))));
+           Ok(Some(List([Int(0), Int(3), Int(10)].into()))));
 ```
+
+`Value::Text` and `Value::List` use [immutable shared storage](docs/host/README.md#构造和共享文本与数组).
+Convert a string or vector with `.into()`. Cloning a value shares its contents.
 
 A successful evaluation yields `Some(value)` or `None`. For example, `null`
 returns `Some(Value::Null)`, while `null;` returns `None`. Use

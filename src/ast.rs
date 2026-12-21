@@ -487,7 +487,7 @@ impl Builder {
                 Value::Int(x) => Expr::Int(*x),
                 Value::Float(x) => Expr::Float(*x),
                 Value::Bool(x) => Expr::Bool(*x),
-                Value::Text(x) => Expr::String(x.clone()),
+                Value::Text(x) => Expr::String(x.to_string()),
                 Value::Null => Expr::Null,
                 _ => unreachable!(),
             },

@@ -9,21 +9,21 @@ use test_case::test_case;
      [[['Product Name','Bowler Hat']],[['Product Name','Trilby hat']],
       [['Product Name','Bowler Hat']],[['Product Name','Cloak']]] as @products;
      map(@products,p=>lookup(@p,@key))",
-    List(["Bowler Hat", "Trilby hat", "Bowler Hat", "Cloak"].map(|s| Text(s.into())).to_vec());
+    List(["Bowler Hat", "Trilby hat", "Bowler Hat", "Cloak"].map(|s| Text(s.into())).to_vec().into());
     "product names in order with duplicates"
 )]
 #[test_case("[['gust',null]] as @r; [lookup(@r,'gust'),assoc(@r,'gust'),assoc(@r,'missing')]",
-    List(vec![Null,List(vec![Text("gust".into()),Null]),Null]); "present null and missing")]
+    List([Null,List([Text("gust".into()),Null].into()),Null].into()); "present null and missing")]
 fn lookup(source: &str, expected: Value) {
     check(source, expected);
 }
 
-#[test_case("map([[['v',null]],[['v',1]]],r=>@r:v)",List(vec![Null,Int(1)]); "explicit null retains position")]
-#[test_case("map([[['v',[['n',2]]]]],r=>@r:v:n)",List(vec![Int(2)]); "nested field singleton")]
-#[test_case("map([1],x=>[['y',@x+1]])",List(vec![List(vec![List(vec![Text("y".into()),Int(2)])])]); "singleton association list")]
-#[test_case("map([],x=>[['y',@x]])",List(vec![]); "empty projection")]
-#[test_case("map([[['x',1]],[]],r=>@r:x)",List(vec![Int(1),Null]); "missing field after success")]
-#[test_case("sort_by([[['a',1]]],r=>@r)",List(vec![List(vec![List(vec![Text("a".into()),Int(1)])])]); "association list key on singleton")]
+#[test_case("map([[['v',null]],[['v',1]]],r=>@r:v)",List([Null,Int(1)].into()); "explicit null retains position")]
+#[test_case("map([[['v',[['n',2]]]]],r=>@r:v:n)",List([Int(2)].into()); "nested field singleton")]
+#[test_case("map([1],x=>[['y',@x+1]])",List([List([List([Text("y".into()),Int(2)].into())].into())].into()); "singleton association list")]
+#[test_case("map([],x=>[['y',@x]])",List([].into()); "empty projection")]
+#[test_case("map([[['x',1]],[]],r=>@r:x)",List([Int(1),Null].into()); "missing field after success")]
+#[test_case("sort_by([[['a',1]]],r=>@r)",List([List([List([Text("a".into()),Int(1)].into())].into())].into()); "association list key on singleton")]
 fn projection(src: &str, want: Value) {
     check(src, want);
 }

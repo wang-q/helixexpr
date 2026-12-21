@@ -79,8 +79,8 @@ fn postfix_or_power_binds_before_minimum_integer(suffix: &str) {
 #[test_case("- 009223372036854775808", Int(i64::MIN); "leading zeroes")]
 #[test_case("-9223372036854775808+1", Int(i64::MIN + 1); "addition")]
 #[test_case("-9223372036854775808%(-1)", Int(0); "remainder")]
-#[test_case("-9223372036854775808 | str()", Text(i64::MIN.to_string()); "pipe")]
-#[test_case("str(-9223372036854775808)", Text(i64::MIN.to_string()); "ordinary call")]
+#[test_case("-9223372036854775808 | str()", Text(i64::MIN.to_string().into()); "pipe")]
+#[test_case("str(-9223372036854775808)", Text(i64::MIN.to_string().into()); "ordinary call")]
 #[test_case("-9223372036854775807**0", Int(-1); "ordinary negation")]
 #[test_case("2**-9223372036854775808", Float(0.); "minimum exponent")]
 fn valid_signed_operands(source: &str, expected: Value) {

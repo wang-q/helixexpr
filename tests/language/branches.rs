@@ -56,13 +56,13 @@ fn selected_branch_can_change_after_an_error() {
 
 #[test_case(Float(f64::MIN_POSITIVE), true; "small positive float")]
 #[test_case(Text("0".into()), true; "text zero")]
-#[test_case(List(vec![Null]), true; "nonempty list")]
-#[test_case(List(vec![List(vec![Text("x".into()), Null])]), true; "association")]
+#[test_case(List([Null].into()), true; "nonempty list")]
+#[test_case(List([List([Text("x".into()), Null].into())].into()), true; "association")]
 #[test_case(Null, false; "null")]
 #[test_case(Float(-0.0), false; "negative zero")]
 #[test_case(Int(0), false; "integer zero")]
-#[test_case(Text(String::new()), false; "empty text")]
-#[test_case(List(vec![]), false; "empty list")]
+#[test_case(Text(String::new().into()), false; "empty text")]
+#[test_case(List([].into()), false; "empty list")]
 fn table_conditions_short_circuit_at_runtime(value: Value, truthy: bool) {
     let p = parse("if(@x,1,1%false)").unwrap().bind(&["x"]).unwrap();
     let expected = if truthy {

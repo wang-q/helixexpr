@@ -1,5 +1,5 @@
 use crate::{
-    Kind, NumericError,
+    Kind, NumericError, SharedList, SharedText,
     ast::{BinaryOp, UnaryOp},
     diagnostic::{EvalState, LIMIT},
 };
@@ -17,9 +17,10 @@ pub enum Value {
     Float(f64),
     Bool(bool),
     DateTime(chrono::DateTime<chrono::Utc>),
-    Text(String),
+    /// Shared UTF-8 text with a cached character count.
+    Text(SharedText),
     /// An ordered array. Association lists contain two-element arrays with text keys.
-    List(Vec<Value>),
+    List(SharedList),
     Null,
 }
 
@@ -80,10 +81,14 @@ fn equal(a: &Value, b: &Value) -> bool {
 }
 
 pub(super) fn scalar_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
-    match v {
-        Text(s) => Ok(s.as_str().into()),
-        _ => Ok(text(v)?.into()),
-    }
+    Ok(match v {
+        Text(s) => s.as_str().into(),
+        DateTime(dt) => dt.to_rfc3339().into(),
+        Int(n) => n.to_string().into(),
+        Float(_) => v.to_string().into(),
+        Bool(b) => b.to_string().into(),
+        _ => return Err(Kind::Type),
+    })
 }
 
 pub(super) fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
@@ -102,17 +107,6 @@ pub(super) fn stringify(v: &Value, budget: &mut EvalState) -> Result<String, Kin
     let s = output_text(v)?;
     budget.spend(s.len())?;
     Ok(s.into_owned())
-}
-
-fn text(v: &Value) -> Result<String, Kind> {
-    Ok(match v {
-        DateTime(dt) => dt.to_rfc3339(),
-        Text(s) => s.clone(),
-        Int(n) => n.to_string(),
-        Float(_) => v.to_string(),
-        Bool(b) => b.to_string(),
-        _ => return Err(Kind::Type),
-    })
 }
 
 // An integer parse can overflow before reaching a non-numeric suffix.
@@ -226,7 +220,6 @@ fn power(a: &Value, b: &Value) -> Result<Value, Kind> {
 }
 
 // The first match wins, but every entry must be a text-keyed pair.
-// A row can be borrowed from an input or a lambda parameter.
 pub(super) fn lookup(
     row: &Value,
     key: &str,
@@ -245,12 +238,14 @@ pub(super) fn lookup(
         let [Text(k), value] = pair.as_slice() else {
             return Err(Kind::Type);
         };
-        if found.is_none() && k == key {
-            found = Some(if whole_pair { entry } else { value });
+        if found.is_none() && k.len() == key.len() {
+            budget.spend(key.len())?;
+            if k.as_str() == key {
+                found = Some(if whole_pair { entry } else { value });
+            }
         }
     }
     let Some(value) = found else { return Ok(Null) };
-    budget.charge(value)?;
     Ok(value.clone())
 }
 
@@ -278,14 +273,36 @@ pub(super) fn unary(op: UnaryOp, value: &Value) -> Result<Value, Kind> {
     }
 }
 
-pub(super) fn binary(op: BinaryOp, a: &Value, b: &Value) -> Result<Value, Kind> {
+pub(super) fn eval_binary(
+    op: BinaryOp,
+    a: &Value,
+    b: &Value,
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    use BinaryOp::*;
+    match op {
+        Eq | Ne if matches!(a, List(_)) || matches!(b, List(_)) => {
+            // Validate the complete keys, even if an early item differs.
+            budget.charge(a)?;
+            budget.charge(b)?;
+        }
+        Eq | Ne | StrEq | StrNe | StrLt | StrLe | StrGt | StrGe => {
+            if let (Text(x), Text(y)) = (a, b) {
+                budget.spend(x.len().min(y.len()))?;
+            }
+        }
+        _ => {}
+    }
+    binary(op, a, b)
+}
+
+fn binary(op: BinaryOp, a: &Value, b: &Value) -> Result<Value, Kind> {
     use BinaryOp::*;
     match op {
         Pow => power(a, b),
         Eq | Ne => {
-            if a.has_function() || b.has_function() {
-                return Err(Kind::Type);
-            }
+            a.check_key()?;
+            b.check_key()?;
             Ok(Bool(equal(a, b) == (op == Eq)))
         }
         Lt | Le | Gt | Ge => {
@@ -306,7 +323,7 @@ pub(super) fn binary(op: BinaryOp, a: &Value, b: &Value) -> Result<Value, Kind> 
             }))
         }
         StrEq | StrNe | StrLt | StrLe | StrGt | StrGe => {
-            let order = text(a)?.cmp(&text(b)?);
+            let order = scalar_text(a)?.cmp(&scalar_text(b)?);
             Ok(Bool(match op {
                 StrEq => order.is_eq(),
                 StrNe => order.is_ne(),
@@ -366,19 +383,14 @@ impl fmt::Display for Value {
 }
 
 impl Value {
+    /// Maximum UTF-8 bytes returned by [Self::expression_text] per call.
+    pub const EXPRESSION_TEXT_LIMIT: usize = LIMIT;
+
     /// Render as `str(value)` with a fresh output budget. A standalone null
     /// produces an empty string. Lists use compact expression text.
     pub fn expression_text(&self) -> Result<String, Kind> {
-        let mut budget = EvalState::new(LIMIT);
+        let mut budget = EvalState::new(Self::EXPRESSION_TEXT_LIMIT);
         stringify(self, &mut budget)
-    }
-
-    fn has_function(&self) -> bool {
-        match self {
-            Lambda(_) => true,
-            List(xs) => xs.iter().any(Self::has_function),
-            _ => false,
-        }
     }
 
     /// Infer a table field without converting out-of-range integers to floats.
@@ -439,14 +451,20 @@ impl Value {
     pub fn compare(&self, other: &Self) -> Option<Ordering> {
         self.check_key().ok()?;
         other.check_key().ok()?;
+        if let (List(a), List(b)) = (self, other)
+            && self.info().units > LIMIT
+            && other.info().units > LIMIT
+        {
+            return a.compare_shared(b, |a, b| Some(a.key_order(b)));
+        }
         Some(self.key_order(other))
     }
+
     pub(super) fn check_key(&self) -> Result<(), Kind> {
-        match self {
-            Lambda(_) => Err(Kind::Type),
-            List(xs) => xs.iter().try_for_each(Self::check_key),
-            _ => Ok(()),
+        if self.info().has_function {
+            return Err(Kind::Type);
         }
+        Ok(())
     }
     pub(super) fn key_order(&self, other: &Self) -> Ordering {
         let rank = |x: &Self| match x {

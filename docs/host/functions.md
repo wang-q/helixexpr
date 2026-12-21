@@ -60,7 +60,7 @@ fn main() {
         };
         n.checked_add(offset).map(Int).ok_or(Kind::Overflow)
     };
-    assert_eq!(program.eval_with(&[Int(10)], &mut shift), Ok(Some(List(vec![Int(13), Int(15)]))));
+    assert_eq!(program.eval_with(&[Int(10)], &mut shift), Ok(Some(List([Int(13), Int(15)].into()))));
     let error = parse_with_registry("shift()", registry).unwrap_err();
     assert_eq!(error.kind, Kind::Arity);
 }
@@ -73,7 +73,7 @@ fn main() {
 ## 调用函数值
 
 反过来，表达式可以生成供 Rust 调用的函数。下例让表达式捕获偏移量 3，等程序释放后再从 Rust 传入位置 10。
-从 `Value::Lambda` 取出的 `Function` 持有共享代码和[捕获的值](../spec/functions.md#闭包)。先用 `arity()` 查询参数个数，再用 `call` 传入参数。
+从 `Value::Lambda` 取出的 `Function` 持有共享代码和[捕获的值](../spec/functions.md#闭包)。捕获文本或数组时共享定义处的内容，后续同名绑定不影响这个函数。先用 `arity()` 查询参数个数，再用 `call` 传入参数。
 
 ```rust
 use helixexpr::{parse, Value::{Int, Lambda}};
@@ -111,7 +111,7 @@ fn main() {
 若函数体内还要调用宿主函数，使用 `call_with` 在调用时提供回调。
 程序有结果表达式时，`capture` 会先执行所有语句，期间没有宿主回调。若这些语句也需要宿主函数，用 `eval_with` 取得 `Value::Lambda`。
 
-每次从 Rust 调用 `call` 或 `call_with` 都会获得[新的求值额度](../spec/diagnostics.md#工作量和容量)，先检查完整实参。
+每次从 Rust 调用 `call` 或 `call_with` 都会获得[新的求值额度](../spec/diagnostics.md#工作量和容量)，先检查完整实参。即使数组里多个位置共享同一段文本，接收参数时也按出现次数计。
 例如 `x=>nth(@x,1)` 只读第二项，但数组中的大文本也计入输入。实参超限时返回 `Limit`，函数体内的回调不会执行。
 只需要一项时，可以先在 Rust 取出该项，再传给处理单个值的函数。
 

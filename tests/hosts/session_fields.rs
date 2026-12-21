@@ -34,7 +34,7 @@ fn custom_parser_sees_referenced_columns_once_in_physical_order() {
             |column, field| {
                 seen.push((column, field.to_owned()));
                 match column {
-                    1 => Ok(Text(field.to_owned())),
+                    1 => Ok(Text(field.to_owned().into())),
                     _ => Value::parse_field(field),
                 }
             },
@@ -43,13 +43,16 @@ fn custom_parser_sees_referenced_columns_once_in_physical_order() {
         assert_eq!(seen, [(1, "01".to_owned()), (2, "3".to_owned())]);
         assert_eq!(
             result,
-            Ok(Some(List(vec![
-                Text("01\t3\tignored".into()),
-                Text("01".into()),
-                Int(3),
-                Text("01".into()),
-                Int(7)
-            ])))
+            Ok(Some(List(
+                [
+                    Text("01\t3\tignored".into()),
+                    Text("01".into()),
+                    Int(3),
+                    Text("01".into()),
+                    Int(7)
+                ]
+                .into()
+            )))
         );
     }
 }

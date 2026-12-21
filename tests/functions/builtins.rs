@@ -26,7 +26,7 @@ use crate::support::check;
 #[test_case("max(2)", Int(2); "max single value")]
 #[test_case(
     "map([false,0,0.0,[],null,'','0'],x=>default(@x,7))",
-    List(vec![
+    List([
         Int(7),
         Int(7),
         Int(7),
@@ -34,7 +34,7 @@ use crate::support::check;
         Int(7),
         Int(7),
         Text("0".into()),
-    ]);
+    ].into());
     "default on false values and text zero"
 )]
 fn numeric_and_defaults(source: &str, expected: Value) {
@@ -165,12 +165,12 @@ fn text_codecs_and_patterns(source: &str, expected: &str) {
 #[test_case("if(false,regex_match('a','['),true)", Bool(true); "unused invalid regex")]
 #[test_case(
     "map(['x','y'],p=>regex_match('xx',@p))",
-    List(vec![Bool(true), Bool(false)]);
+    List([Bool(true), Bool(false)].into());
     "map changing patterns"
 )]
 #[test_case(
     "filter(['x','y','xx'],v=>regex_match(@v,'^x+$'))",
-    List(vec![Text("x".into()), Text("xx".into())]);
+    List([Text("x".into()), Text("xx".into())].into());
     "filter repeated pattern"
 )]
 fn regex_results(source: &str, expected: Value) {
@@ -366,7 +366,7 @@ fn explicit_text_conversion(source: &str, expected: &str) {
 
 #[test]
 fn concat_preserves_list_arguments() {
-    check("concat([1],[2])", List(vec![Int(1), Int(2)]));
+    check("concat([1],[2])", List([Int(1), Int(2)].into()));
 }
 
 #[test_case("str()", Check, Arity, "str"; "str no arguments")]
@@ -383,13 +383,22 @@ fn text_conversion_errors(source: &str, stage: Stage, kind: Kind, token: &str) {
 fn structured_text_escapes_and_limits() {
     let p = parse("str(@v)").unwrap().bind(&["v"]).unwrap();
     for q in [&p, &p.optimized()] {
-        let v = List(vec![List(vec![
-            Text("a\"".into()),
-            List(vec![
-                Text("中😀\n\r\t\\\"\0".into()),
-                DateTime("2024-01-01T00:00:00Z".parse().unwrap()),
-            ]),
-        ])]);
+        let v = List(
+            [List(
+                [
+                    Text("a\"".into()),
+                    List(
+                        [
+                            Text("中😀\n\r\t\\\"\0".into()),
+                            DateTime("2024-01-01T00:00:00Z".parse().unwrap()),
+                        ]
+                        .into(),
+                    ),
+                ]
+                .into(),
+            )]
+            .into(),
+        );
         assert_eq!(
             q.eval(&[v]),
             Ok(Some(Text(
@@ -398,7 +407,7 @@ fn structured_text_escapes_and_limits() {
             )))
         );
         let e = q
-            .eval(&[List(vec![Text("\0".repeat(180000))])])
+            .eval(&[List([Text("\0".repeat(180000).into())].into())])
             .unwrap_err();
         assert_eq!((e.kind, e.span), (Limit, 0..3));
     }
@@ -426,13 +435,15 @@ fn format_specification_errors(source: &str, kind: Kind) {
     fails_on(source, Eval, kind, "fmt");
 }
 
-// Four nodes leave 999996 output bytes, including one three-byte scalar.
-#[test_case("len(fmt('中%(:999992)%%',0))"; "unicode before padding")]
-#[test_case("len(fmt('%(:999992)%%中',0))"; "unicode after padding")]
+// Four nodes and 15 template bytes leave 999981 output bytes.
+#[test_case("len(fmt('中%(:999977)%%',0))"; "unicode before padding")]
+#[test_case("len(fmt('%(:999977)%%中',0))"; "unicode after padding")]
 fn format_counts_literal_bytes_and_each_escaped_percent_once(source: &str) {
-    check(source, Int(999_994));
+    check(source, Int(999_979));
 }
 
+#[test_case("len(fmt('中%(:999978)%%',0))"; "one byte over before padding")]
+#[test_case("len(fmt('%(:999978)%%中',0))"; "one byte over after padding")]
 #[test_case("len(fmt('中%(:999994)',0))"; "unicode exceeds budget")]
 #[test_case("len(fmt('%(:999996)%%',0))"; "escaped percent exceeds budget")]
 #[test_case("0 as @n; len(fmt('%(@n:999994)中'))"; "named value and unicode")]
@@ -537,7 +548,7 @@ fn template_row_input_indices() {
 
 #[test_case("2 | pow(3,_)", Float(9.0); "pow second argument")]
 #[test_case("2 | max(_+1, _*3)", Int(6); "repeated placeholder")]
-#[test_case("2 | map([1,2],x=>@x+_)", List(vec![Int(3), Int(4)]); "map captures pipe input")]
+#[test_case("2 | map([1,2],x=>@x+_)", List([Int(3), Int(4)].into()); "map captures pipe input")]
 #[test_case("2 | max(_,3 | min(_,4))", Int(3); "nested explicit pipes")]
 #[test_case("[1,2] | join(',')", Text("1,2".into()); "join implicit input")]
 #[test_case("'abc' | first([upper(_)])", Text("ABC".into()); "call on placeholder")]
@@ -566,10 +577,10 @@ fn repeated_placeholder_evaluates_the_input_once() {
 
 #[test_case("true | if(_ as @ok,@ok,false)", Bool(true); "condition binds input")]
 #[test_case("1 | if(true as @ok,_,@ok)", Int(1); "selected branch uses input")]
-#[test_case("1 as @x; [true | if([2,3] as @x,0),@x]", List(vec![List(vec![Int(2), Int(3)]), Int(1)]); "array comma inside first branch")]
-#[test_case("1 as @x; [true | if(max(2,3) as @x,0),@x]", List(vec![Int(3), Int(1)]); "call comma inside first branch")]
-#[test_case("1 as @x; [true | if(2 as @x // ,)\n,0),@x]", List(vec![Int(2), Int(1)]); "comment inside first branch")]
-#[test_case("1 as @x; [false | if(_,3,2 as @x),@x]", List(vec![Int(2), Int(1)]); "restore binding after last branch")]
+#[test_case("1 as @x; [true | if([2,3] as @x,0),@x]", List([List([Int(2), Int(3)].into()), Int(1)].into()); "array comma inside first branch")]
+#[test_case("1 as @x; [true | if(max(2,3) as @x,0),@x]", List([Int(3), Int(1)].into()); "call comma inside first branch")]
+#[test_case("1 as @x; [true | if(2 as @x // ,)\n,0),@x]", List([Int(2), Int(1)].into()); "comment inside first branch")]
+#[test_case("1 as @x; [false | if(_,3,2 as @x),@x]", List([Int(2), Int(1)].into()); "restore binding after last branch")]
 #[test_case("if(true,1,int('bad'))", Int(1); "unused conversion")]
 fn pipe_branch_scope(source: &str, expected: Value) {
     check(source, expected);
@@ -650,4 +661,11 @@ fn process_state_and_output_are_host_calls(source: &str) {
         assert_eq!(value, Ok(Some(Int(11))));
         assert_eq!(calls, 1);
     }
+}
+
+#[test_case("fmt('%(:.0)','中😀x')", ""; "zero precision")]
+#[test_case("fmt('%(:>4.2)','中😀x')", "  中😀"; "borrow a Unicode prefix and pad")]
+#[test_case("fmt('%(:中<4.3)','中😀x')", "中😀x中"; "full precision and wide padding")]
+fn formatted_text_counts_scalars_before_padding(source: &str, expected: &str) {
+    check(source, Text(expected.into()));
 }

@@ -15,7 +15,7 @@ fn standard_calls_are_lazy_and_ordered() {
         ),
         (
             "print(eprint('中'),null,[1,2])",
-            List(vec![Int(1), Int(2)]),
+            List([Int(1), Int(2)].into()),
             vec![(Stderr, "中\n"), (Stdout, "中  [1,2]\n")],
         ),
         ("if(false,eprint(1),version())", Text("test".into()), vec![]),
@@ -107,9 +107,10 @@ fn function_display_charges_all_bytes_before_printing() {
         Ok(())
     });
     // Exactly nine bytes remain for a bare function and the newline.
-    env.call("print", &[Text("x".repeat(999_990))]).unwrap();
+    env.call("print", &[Text("x".repeat(999_990).into())])
+        .unwrap();
     assert_eq!(
-        env.call("eprint", &[List(vec![f.clone()])]),
+        env.call("eprint", &[List([f.clone()].into())]),
         Err(Kind::Limit)
     );
     assert!(matches!(env.call("eprint", &[f]), Ok(Lambda(_))));
@@ -127,28 +128,35 @@ fn native_environment() {
         .bind(&[])
         .unwrap();
     #[cfg(not(target_family = "wasm"))]
-    let expected = List(vec![
-        Text("host".into()),
-        Text(std::env::consts::OS.into()),
-        Text(env!("CARGO_PKG_NAME").into()),
-        Null,
-        Text(
-            std::env::current_dir()
-                .unwrap()
-                .to_string_lossy()
-                .into_owned(),
-        ),
-        Text("datetime".into()),
-    ]);
+    let expected = List(
+        [
+            Text("host".into()),
+            Text(std::env::consts::OS.into()),
+            Text(env!("CARGO_PKG_NAME").into()),
+            Null,
+            Text(
+                std::env::current_dir()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+                    .into(),
+            ),
+            Text("datetime".into()),
+        ]
+        .into(),
+    );
     #[cfg(target_family = "wasm")]
-    let expected = List(vec![
-        Text("host".into()),
-        Text("wasm".into()),
-        Null,
-        Null,
-        Null,
-        Text("datetime".into()),
-    ]);
+    let expected = List(
+        [
+            Text("host".into()),
+            Text("wasm".into()),
+            Null,
+            Null,
+            Null,
+            Text("datetime".into()),
+        ]
+        .into(),
+    );
     for program in [&p, &p.optimized()] {
         assert_eq!(
             program.eval_with(&[], &mut |n, a| env.call(n, a)),
@@ -176,7 +184,7 @@ fn output_errors_and_budget() {
     }
     let mut env = Environment::new("host", |_, _: &str| Ok(()));
     assert_eq!(
-        env.call("print", &[Text("x".repeat(1_000_000))]),
+        env.call("print", &[Text("x".repeat(1_000_000).into())]),
         Err(Kind::Limit)
     );
 }

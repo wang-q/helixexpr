@@ -12,7 +12,7 @@ use crate::support::{both, check, values};
 #[test_case("slice([1],-1)", vec![Int(1)]; "slice negative start")]
 #[test_case("slice([1],-0.0)", vec![Int(1)]; "slice negative floating zero")]
 fn slices(source: &str, expected: Vec<Value>) {
-    check(source, List(expected));
+    check(source, List(expected.into()));
 }
 
 #[test_case("slice(1,2)"; "slice integer")]
@@ -86,7 +86,7 @@ fn invalid_statistics(source: &str, kind: Kind) {
 fn sum_bound_list() {
     let p = parse("sum(@xs)").unwrap().bind(&["xs"]).unwrap();
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[List(vec![Int(1), Int(2)])]), Ok(Some(Int(3))));
+        assert_eq!(q.eval(&[List([Int(1), Int(2)].into())]), Ok(Some(Int(3))));
     }
 }
 
@@ -96,7 +96,10 @@ fn check_array_sources(
     xs: Value,
     expected: impl Fn(&str) -> Result<Value, Error>,
 ) {
-    let args = [xs.clone(), List(vec![List(vec![Text("xs".into()), xs])])];
+    let args = [
+        xs.clone(),
+        List([List([Text("xs".into()), xs].into())].into()),
+    ];
     for input in ["@xs", "@row:xs", literal] {
         let source = expr.replace("@xs", input);
         let p = parse(&source).unwrap().bind(&["xs", "row"]).unwrap();
@@ -107,7 +110,7 @@ fn check_array_sources(
     }
 }
 
-#[test_case("slice(@xs,1)", List(vec![Int(3)]); "slice")]
+#[test_case("slice(@xs,1)", List([Int(3)].into()); "slice")]
 #[test_case("sum(@xs)", Int(5); "sum")]
 #[test_case("mean(@xs)", Float(2.5); "mean")]
 #[test_case("min(@xs)", Int(2); "min")]
@@ -115,7 +118,7 @@ fn check_array_sources(
 #[test_case("reduce(@xs,1,(a,x)=>@a*@x)", Int(6); "reduce")]
 #[test_case("fmt('%(2) %() %%',first(@xs),last(@xs))", Text("3 2 %".into()); "fmt first and last")]
 fn array_operations_share_input_rules(expr: &str, expected: Value) {
-    check_array_sources(expr, "[2,3]", List(vec![Int(2), Int(3)]), |_| {
+    check_array_sources(expr, "[2,3]", List([Int(2), Int(3)].into()), |_| {
         Ok(expected.clone())
     });
 }
@@ -135,7 +138,7 @@ fn failures_keep_the_operator_location_across_input_sources(
     kind: Kind,
     token: &str,
 ) {
-    let xs = List(vec![Int(1), Text("bad".into())]);
+    let xs = List([Int(1), Text("bad".into())].into());
     check_array_sources(expr, "[1,'bad']", xs, |source| {
         let at = source.find(token).unwrap();
         Err(Error {
@@ -173,7 +176,7 @@ fn array_access_rejects_fractional_bound_indices(
 ) {
     let source = format!("'中'; {expr}");
     let p = parse(&source).unwrap().bind(&["xs", "i"]).unwrap();
-    let xs = List(vec![Int(10), Int(20), Int(30)]);
+    let xs = List([Int(10), Int(20), Int(30)].into());
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval(&[xs.clone(), Float(-0.9)]),
@@ -195,7 +198,7 @@ fn array_access_rejects_fractional_bound_indices(
 #[test_case("drop(@xs,-1.9)", "drop"; "drop negative fraction")]
 #[test_case("grouped(@xs,1.9)", "grouped"; "grouped fractional size")]
 fn array_positions_and_sizes_reject_fractions(expr: &str, token: &str) {
-    let xs = List(vec![Int(10), Int(20), Int(30)]);
+    let xs = List([Int(10), Int(20), Int(30)].into());
     check_array_sources(expr, "[10,20,30]", xs, |source| {
         let start = source.find(token).unwrap();
         Err(Error {
@@ -228,7 +231,7 @@ fn validates_array_parameters_when_input_is_missing_or_empty(
     token: &str,
 ) {
     let expr = format!("'中'; {expr}");
-    for (literal, xs) in [("null", Null), ("[]", List(vec![]))] {
+    for (literal, xs) in [("null", Null), ("[]", List([].into()))] {
         check_array_sources(&expr, literal, xs, |source| {
             let start = source.find(token).unwrap();
             Err(Error {
@@ -257,19 +260,19 @@ fn propagates_missing_array_with_valid_parameters(expr: &str) {
 #[test_case("nth(@xs,-9223372036854775808)", Null; "nth minimum index")]
 #[test_case(
     "replace_nth(@xs,-2.0,0)",
-    List(vec![Int(10), Int(0), Int(30)]);
+    List([Int(10), Int(0), Int(30)].into());
     "replace nth negative integer valued float"
 )]
 #[test_case(
     "slice(@xs,-3.0,-1.0)",
-    List(vec![Int(10), Int(20)]);
+    List([Int(10), Int(20)].into());
     "slice negative integer valued floats"
 )]
-#[test_case("slice(@xs,-999,1)", List(vec![Int(10)]); "slice clamps start")]
-#[test_case("slice(@xs,-1,-2)", List(vec![]); "slice inverted negative endpoints")]
-#[test_case("slice(@xs,0,-999)", List(vec![]); "slice end before start")]
+#[test_case("slice(@xs,-999,1)", List([Int(10)].into()); "slice clamps start")]
+#[test_case("slice(@xs,-1,-2)", List([].into()); "slice inverted negative endpoints")]
+#[test_case("slice(@xs,0,-999)", List([].into()); "slice end before start")]
 fn relative_indices_and_slice_endpoints(expr: &str, expected: Value) {
-    let xs = List(vec![Int(10), Int(20), Int(30)]);
+    let xs = List([Int(10), Int(20), Int(30)].into());
     let p = parse(expr).unwrap().bind(&["xs"]).unwrap();
     for q in [&p, &p.optimized()] {
         values::same(
@@ -324,23 +327,23 @@ fn numeric_ordering_rejects_text() {
 
 #[test_case("take('中😀文',-1.0)", Text("中😀".into()); "take negative integer valued float")]
 #[test_case("drop('中😀文',-1.0)", Text("文".into()); "drop negative integer valued float")]
-#[test_case("take([1,2],-5)", List(vec![]); "take before start")]
-#[test_case("drop([1,2],-5)", List(vec![Int(1), Int(2)]); "drop before start")]
+#[test_case("take([1,2],-5)", List([].into()); "take before start")]
+#[test_case("drop([1,2],-5)", List([Int(1), Int(2)].into()); "drop before start")]
 #[test_case("truncate('中文本',1.0,'')", Text("中".into()); "truncate integer valued float")]
 #[test_case(
     "grouped([1,2],1.0)",
-    List(vec![List(vec![Int(1)]), List(vec![Int(2)])]);
+    List([List([Int(1)].into()), List([Int(2)].into())].into());
     "grouped integer valued float"
 )]
 #[test_case("len(range(0,0.9,0.3))", Int(3); "range decimal step up")]
 #[test_case("len(range(0.9,0,-0.3))", Int(3); "range decimal step down")]
-#[test_case("range(1,0,-0.5)", List(vec![Float(1.), Float(0.5)]); "range floating values")]
+#[test_case("range(1,0,-0.5)", List([Float(1.), Float(0.5)].into()); "range floating values")]
 #[test_case(
     "range(-1e308,1e308,1e308)",
-    List(vec![Float(-1e308), Float(0.)]);
+    List([Float(-1e308), Float(0.)].into());
     "range large opposite endpoints"
 )]
-#[test_case("range(0,1e-20,1.0)", List(vec![Float(0.)]); "range tiny positive end")]
+#[test_case("range(0,1e-20,1.0)", List([Float(0.)].into()); "range tiny positive end")]
 #[test_case("sum([null,null])", Int(0); "sum all null")]
 #[test_case("mean([1,null,3])", Float(2.); "mean skips null")]
 #[test_case("mean([null])", Null; "mean all null")]
@@ -369,20 +372,20 @@ fn invalid_sequence_boundaries(source: &str, kind: Kind) {
 
 #[test_case(
     "180000000 as @start; [180000000,180000003,180000010] as @positions; @positions | map(p => @p - @start)",
-    List(vec![Int(0), Int(3), Int(10)]);
+    List([Int(0), Int(3), Int(10)].into());
     "map offsets from captured origin"
 )]
 #[test_case(
     "[1,2,3] | map(x => @x*@x) | filter(x => @x>1)",
-    List(vec![Int(4), Int(9)]);
+    List([Int(4), Int(9)].into());
     "filter after map"
 )]
 #[test_case(
     "map([1,2], x => map([3], y => @x+@y))",
-    List(vec![List(vec![Int(4)]), List(vec![Int(5)])]);
+    List([List([Int(4)].into()), List([Int(5)].into())].into());
     "nested map"
 )]
-#[test_case("map([],x=>1%false)", List(vec![]); "map empty list skips body")]
+#[test_case("map([],x=>1%false)", List([].into()); "map empty list skips body")]
 #[test_case("item(sort([3,1,2]),0)", Int(1); "item after sort")]
 #[test_case("count([1,2])", Int(2); "count elements")]
 #[test_case("item([\"001\"],0)", Text("001".into()); "item keeps leading zeros")]
@@ -391,7 +394,7 @@ fn invalid_sequence_boundaries(source: &str, kind: Kind) {
 #[test_case("[3,2,1] | sort() | first()", Int(1); "first after piped sort")]
 #[test_case(
     "sort([2,1.0,1])",
-    List(vec![Float(1.), Int(1), Int(2)]);
+    List([Float(1.), Int(1), Int(2)].into());
     "sort keeps numeric tie order"
 )]
 fn collections(source: &str, expected: Value) {

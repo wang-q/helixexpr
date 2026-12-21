@@ -152,6 +152,45 @@ assert.equal(evaluate(wasm, "(f=>@f(@f)) as @loop; @loop(@loop)").error, "Limit"
 assert.equal(evaluate(wasm, "map([1,2], first([x=>@x*2]))").value, "[2, 4]");
 assert.equal(evaluate(wasm, "(a=>(x=>@a+@x)) as @make; @make(10)(5)").value, "15");
 assert.equal(evaluate(wasm, "[['f',x=>@x*2]] as @r; @r:f(3)").value, "6");
+// Reading an immutable value and measuring its length do not scan it again.
+const text = "a".repeat(1000);
+for (const body of ['"' + text + '"', "@s", "char_len(@s)", "len(@s)"]) {
+  const code = '"' + text + '" as @s; len(map(range(1001),i=>' + body + '))';
+  assert.deepEqual(evaluate(wasm, code), {type:"Int", value:"1001"});
+}
+for (const body of ['"' + text + '"', "@s"]) {
+  const prefix = '"' + text + '" as @s; len(map(range(1001),i=>';
+  assert.deepEqual(evaluate(wasm, prefix + "wordcount(" + body + ")))"),
+    {error:"Limit", start:prefix.length, end:prefix.length + 9});
+}
+
+// Count UTF-8 bytes of the displayed value, including escapes and list punctuation.
+for (const code of [String.raw`fmt("%(:\n>499999)","")`, '// rows: 1 2\nfmt("%(:中>166665)x","")']) {
+  const result = evaluate(wasm, code);
+  assert.equal(Buffer.byteLength(result.value), 1_000_000);
+  const run = spawnSync(process.argv[4], [], {input:code, encoding:"utf8"});
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, result.type + "\n" + result.value + "\n");
+}
+for (const code of [
+  'map(range(1001),i=>"' + text + '")',
+  String.raw`fmt("%(:\n>499999)x","")`,
+  '// rows: 1 2\nfmt("%(:中>166665)xx","")',
+  "reduce(range(80),1,(a,x)=>[@a,@a])"
+]) {
+  const result = evaluate(wasm, code);
+  assert.deepEqual([result.error, result.start, result.end, result.value?.length],
+    ["Limit", 0, code.length, undefined]);
+  const run = spawnSync(process.argv[4], [], {input:code, encoding:"utf8"});
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, "Error Limit 0 " + Buffer.byteLength(code) + "\n");
+}
+const longRow = '// rows: 1 2 3\nprint(@1); fmt("%(:500000)",@1)';
+assert.deepEqual(evaluate(wasm, longRow), {error:"Limit", start:0, end:longRow.length,
+  events:[["stdout","1\n"],["stdout","2\n"],["stdout","3\n"]]});
+const badRow = '// rows: 1 2 3\nif(@1 == 3,int("bad"),fmt("%(:500000)",@1))';
+assert.deepEqual(evaluate(wasm, badRow), {error:"Type", start:badRow.indexOf("int"), end:badRow.indexOf("int")+3});
+
 const catalog = JSON.parse(await readFile(process.argv[3], "utf8"));
 assert.equal(catalog.find(e => e.id === "quick-9c365b414e").expected, '"ABC"');
 assert.equal(catalog.find(e => e.id === "quick-9682d813e3").expected, '[[1, "a"], [2, "b"], [3, "c"]]');

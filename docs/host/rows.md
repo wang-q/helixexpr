@@ -45,7 +45,7 @@ fn main() {
     let tree = parse("[@0,@price * 2]").unwrap();
     let program = tree.bind_row(&["price"], &[]).unwrap();
     for (field, total) in [("010", 20), ("15", 30)] {
-        let expected = List(vec![Text(field.into()), Int(total)]);
+        let expected = List([Text(field.into()), Int(total)].into());
         assert_eq!(program.eval_row(&[field]), Ok(Some(expected)));
     }
 }
@@ -70,7 +70,7 @@ fn main() {
     assert_eq!(program.input_indices(), &[1, 2, 3]);
 
     let inputs = [Null, Text("001".into()), Int(13), Int(10)];
-    assert_eq!(program.eval(&inputs), Ok(Some(List(vec![Text("001".into()), Int(3)]))));
+    assert_eq!(program.eval(&inputs), Ok(Some(List([Text("001".into()), Int(3)].into()))));
     assert_eq!(program.eval(&inputs[1..]).unwrap_err().kind, Kind::Arity);
 }
 ```
@@ -88,12 +88,12 @@ fn main() {
 use helixexpr::{parse, Value::{Int, List, Text}};
 
 fn main() {
-    let row = List(vec![
-        List(vec![Text("x".into()), Int(2)]),
-        List(vec![Text("x".into()), Int(5)]),
-    ]);
+    let row = List([
+        List([Text("x".into()), Int(2)].into()),
+        List([Text("x".into()), Int(5)].into()),
+    ].into());
     let program = parse("[@row:x,last(item(@row,1))]").unwrap().bind(&["row"]).unwrap();
-    assert_eq!(program.eval(&[row]), Ok(Some(List(vec![Int(2), Int(5)]))));
+    assert_eq!(program.eval(&[row]), Ok(Some(List([Int(2), Int(5)].into()))));
 }
 ```
 
@@ -198,10 +198,10 @@ let mut rows = Session::new(&expr, &["id","price"], &[]).unwrap();
 let result = rows.eval_fields_with_parser(
     &[b"001", b"30"], 1, "a.tsv",
     |column, s| match column {
-        1 if !s.is_empty() => Ok(Text(s.to_owned())),
+        1 if !s.is_empty() => Ok(Text(s.into())),
         _ => Value::parse_field(s),
     },
     &mut |_, _| unreachable!(),
 );
-assert_eq!(result, Ok(Some(List(vec![Text("001".into()), Int(31)]))));
+assert_eq!(result, Ok(Some(List([Text("001".into()), Int(31)].into()))));
 ```

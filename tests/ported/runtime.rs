@@ -629,9 +629,9 @@ fn test_eval_split_and_reverse() {
     match result {
         Value::List(items) => {
             assert_eq!(items.len(), 3);
-            assert_eq!(items[0], Value::Text("c".to_string()));
-            assert_eq!(items[1], Value::Text("b".to_string()));
-            assert_eq!(items[2], Value::Text("a".to_string()));
+            assert_eq!(items[0], Value::Text("c".into()));
+            assert_eq!(items[1], Value::Text("b".into()));
+            assert_eq!(items[2], Value::Text("a".into()));
         }
         _ => panic!("Expected List"),
     }
@@ -662,9 +662,9 @@ fn test_eval_sort_by() {
     match result {
         Value::List(items) => {
             assert_eq!(items.len(), 3);
-            assert_eq!(items[0], Value::Text("pear".to_string()));
-            assert_eq!(items[1], Value::Text("apple".to_string()));
-            assert_eq!(items[2], Value::Text("cherry".to_string()));
+            assert_eq!(items[0], Value::Text("pear".into()));
+            assert_eq!(items[1], Value::Text("apple".into()));
+            assert_eq!(items[2], Value::Text("cherry".into()));
         }
         _ => panic!("Expected List"),
     }

@@ -117,7 +117,7 @@ fn adjacent_table_positions_survive_binding() {
         for b in [Int(a - 1), Float((a - 1) as f64)] {
             assert_eq!(
                 q.eval(&[Int(a), b]),
-                Ok(Some(List(vec![Int(a), Bool(true), Float(1.5)])))
+                Ok(Some(List([Int(a), Bool(true), Float(1.5)].into())))
             );
         }
     }

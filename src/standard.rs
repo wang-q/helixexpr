@@ -93,7 +93,9 @@ impl<'a> Environment<'a> {
                 }
                 #[cfg(not(target_family = "wasm"))]
                 {
-                    Ok(std::env::var(key).map(Text).unwrap_or(Null))
+                    Ok(std::env::var(key.as_str())
+                        .map(|s| Text(s.into()))
+                        .unwrap_or(Null))
                 }
             }
             "cwd" => {
@@ -104,7 +106,7 @@ impl<'a> Environment<'a> {
                 #[cfg(not(target_family = "wasm"))]
                 {
                     Ok(std::env::current_dir()
-                        .map(|p| Text(p.to_string_lossy().into_owned()))
+                        .map(|p| Text(p.to_string_lossy().into_owned().into()))
                         .unwrap_or(Null))
                 }
             }

@@ -11,28 +11,30 @@ use test_case::test_case;
 fn groups_retain_records_duplicates_and_first_seen_order(call: &str) {
     let src =
         format!(r#"[["中",2],["a",3],["中",2],["",null],["中",4]] as @xs; {call}"#);
-    let pair = |k: &str, v: Value| List(vec![Text(k.into()), v]);
+    let pair = |k: &str, v: Value| List([Text(k.into()), v].into());
     check(
         &src,
-        List(vec![
-            pair(
-                "中",
-                List(vec![
-                    pair("中", Int(2)),
-                    pair("中", Int(2)),
-                    pair("中", Int(4)),
-                ]),
-            ),
-            pair("a", List(vec![pair("a", Int(3))])),
-            pair("", List(vec![pair("", Null)])),
-        ]),
+        List(
+            [
+                pair(
+                    "中",
+                    List(
+                        [pair("中", Int(2)), pair("中", Int(2)), pair("中", Int(4))]
+                            .into(),
+                    ),
+                ),
+                pair("a", List([pair("a", Int(3))].into())),
+                pair("", List([pair("", Null)].into())),
+            ]
+            .into(),
+        ),
     );
 }
 
-#[test_case("group_by([],x=>1)", List(vec![]); "empty skips key body")]
+#[test_case("group_by([],x=>1)", List([].into()); "empty skips key body")]
 #[test_case("group_by(null,1)", Null; "null skips dynamic callable check")]
-#[test_case("group_by([null],x=>'ok'):ok", List(vec![Null]); "null item")]
-#[test_case("lookup(group_by(['01','1','01'],x=>@x),'01')", List(vec![Text("01".into());2]); "text identifiers")]
+#[test_case("group_by([null],x=>'ok'):ok", List([Null].into()); "null item")]
+#[test_case("lookup(group_by(['01','1','01'],x=>@x),'01')", List(vec![Text("01".into());2].into()); "text identifiers")]
 #[test_case("first(group_by([x=>@x+2],x=>'f'):f)(3)", Int(5); "function as a record")]
 fn group_values(source: &str, expected: Value) {
     check(source, expected);
@@ -64,7 +66,7 @@ fn grouped_totals_fit_the_shared_budget(n: i64, k: i64) {
         &source,
         List(
             (0..k)
-                .map(|i| List(vec![Text(i.to_string()), Int(n / k)]))
+                .map(|i| List([Text(i.to_string().into()), Int(n / k)].into()))
                 .collect(),
         ),
     );
@@ -91,18 +93,18 @@ fn grouping_error_leaves_the_last_committed_state() {
 fn scan_keeps_each_new_accumulator(call: &str) {
     check(
         &format!("[3,2] as @xs; {call}"),
-        List(vec![Float(6.0), Float(3.0)]),
+        List([Float(6.0), Float(3.0)].into()),
     );
 }
 
-#[test_case("scan([],5,(a,x)=>int('bad'))", List(vec![]); "empty skips body and seed")]
+#[test_case("scan([],5,(a,x)=>int('bad'))", List([].into()); "empty skips body and seed")]
 #[test_case("scan(null,5,1)", Null; "null evaluates seed but returns null")]
-#[test_case("scan([1,2,3],[],(a,x)=>concat(@a,[@x]))", List(vec![List(vec![Int(1)]),List(vec![Int(1),Int(2)]),List(vec![Int(1),Int(2),Int(3)])]); "array snapshots")]
-#[test_case("scan([2,3],null,(a,x)=>default(@a,1)*@x)", List(vec![Int(2),Int(6)]); "null seed")]
-#[test_case("scan([1,2,3],0,(a,x)=>null)", List(vec![Null;3]); "null results are retained")]
+#[test_case("scan([1,2,3],[],(a,x)=>concat(@a,[@x]))", List([List([Int(1)].into()),List([Int(1),Int(2)].into()),List([Int(1),Int(2),Int(3)].into())].into()); "array snapshots")]
+#[test_case("scan([2,3],null,(a,x)=>default(@a,1)*@x)", List([Int(2),Int(6)].into()); "null seed")]
+#[test_case("scan([1,2,3],0,(a,x)=>null)", List(vec![Null;3].into()); "null results are retained")]
 #[test_case("last(scan([1e16,1,-1e16],0,(a,x)=>@a+@x))", Float(0.0); "ordinary addition")]
 #[test_case("sum([1e16,1,-1e16])", Float(1.0); "compensated sum")]
-#[test_case("map(scan([1,2],x=>@x,(a,x)=>v=>@a(@v)+@x),f=>@f(10))", List(vec![Int(11),Int(13)]); "functions capture previous step")]
+#[test_case("map(scan([1,2],x=>@x,(a,x)=>v=>@a(@v)+@x),f=>@f(10))", List([Int(11),Int(13)].into()); "functions capture previous step")]
 fn scan_values(source: &str, expected: Value) {
     check(source, expected);
 }
@@ -112,7 +114,7 @@ fn scan_values(source: &str, expected: Value) {
 #[test_case("scan([],1,first([x=>@x]))", Eval, Arity, "scan"; "dynamic arity")]
 #[test_case("if(false,scan(null,0,x=>@x),1)", Check, Arity, "scan"; "known arity in skipped branch")]
 #[test_case("scan([1],(a,x)=>@x)", Check, Arity, "scan"; "missing seed")]
-#[test_case("scan([1,2,3],0,(a,x)=>fmt('%(:180000)',@x))", Eval, Limit, "scan"; "copies consume budget")]
+#[test_case("scan([1,2,3],0,(a,x)=>fmt('%(:340000)',@x))", Eval, Limit, "fmt"; "constructing accumulators consumes budget")]
 fn scan_errors(
     source: &str,
     stage: super::errors::Stage,
@@ -186,10 +188,18 @@ fn host_override_uses_its_own_signature_for_an_array_function(source: &str) {
         let result = program.eval_with(&[], &mut |name, args| {
             calls += 1;
             assert_eq!(name, "any");
-            assert_eq!(args, [List(vec![Int(1)]), Int(2), Int(3)]);
+            assert_eq!(args, [List([Int(1)].into()), Int(2), Int(3)]);
             Ok(Int(73))
         });
         assert_eq!(result, Ok(Some(Int(73))));
         assert_eq!(calls, 1);
     }
+}
+
+#[test]
+fn scan_keeps_accumulators_without_rebuilding_them() {
+    check(
+        "map(scan([1,2,3],0,(a,x)=>fmt('%(:180000)',@x)),s=>len(@s))",
+        List([Int(180000), Int(180000), Int(180000)].into()),
+    );
 }

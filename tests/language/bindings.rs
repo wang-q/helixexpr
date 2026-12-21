@@ -9,12 +9,12 @@ use crate::support::check;
 #[test_case("1+2*3 as @x", Int(7); "arithmetic before binding")]
 #[test_case(
     "[1,2,3] as @xs; @xs | sum() as @total; [count(@xs),@total]",
-    List(vec![Int(3), Int(6)]);
+    List([Int(3), Int(6)].into());
     "capture pipeline result"
 )]
 #[test_case(
     "[1 as @x, @x+1 as @x, @x]",
-    List(vec![Int(1), Int(2), Int(2)]);
+    List([Int(1), Int(2), Int(2)].into());
     "list elements see earlier bindings"
 )]
 #[test_case("upper('hi' as @s); @s", Text("hi".into()); "argument binding")]
@@ -39,7 +39,7 @@ use crate::support::check;
 )]
 #[test_case(
     "1 as @a; [@a, 'text' as @a, @a]",
-    List(vec![Int(1), Text("text".into()), Text("text".into())]);
+    List([Int(1), Text("text".into()), Text("text".into())].into());
     "list captures before type change"
 )]
 #[test_case("2 as @ascent; @ascent", Int(2); "as prefix in name")]
@@ -52,7 +52,7 @@ fn binding_is_an_expression(source: &str, expected: Value) {
 #[test_case("7 as @x; item(map([2], x => @x),0)+@x", Int(9); "outer name after map")]
 #[test_case(
     "map([2], x=>@x+1) as @y; 4 as @v; map(@y,z=>@z+@v)",
-    List(vec![Int(7)]);
+    List([Int(7)].into());
     "closure over later binding"
 )]
 fn name_resolution(source: &str, expected: Value) {
@@ -140,7 +140,7 @@ fn intermediate_value_runs_once() {
 
 #[test_case(
     "(x=>@x*2) as @abs; [abs(-3),@abs(-3),-3 | abs(),-3 | @abs()]",
-    List(vec![Int(3), Int(-6), Int(3), Int(-6)]);
+    List([Int(3), Int(-6), Int(3), Int(-6)].into());
     "abs and its namesake in direct calls and pipes"
 )]
 #[test_case("((c,a,b)=>@a) as @if; if(true,1,int('bad'))", Int(1); "if remains lazy")]
@@ -178,7 +178,7 @@ fn host_and_function_variable_share_a_name() {
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval_with(&[], &mut |_, _| Ok(Int(10))),
-            Ok(Some(List(vec![Int(10), Int(6)])))
+            Ok(Some(List([Int(10), Int(6)].into())))
         );
     }
 }
@@ -204,13 +204,13 @@ fn captured_rows() {
     for program in [&p, &p.optimized()] {
         let first = program.capture(&[Int(10)]).unwrap();
         let second = program.capture(&[Int(20)]).unwrap();
-        assert_eq!(second.call(Int(1)), Ok(List(vec![Int(62), Int(63)])));
-        assert_eq!(first.call(Int(1)), Ok(List(vec![Int(32), Int(33)])));
-        assert_eq!(first.call(Int(2)), Ok(List(vec![Int(33), Int(34)])));
+        assert_eq!(second.call(Int(1)), Ok(List([Int(62), Int(63)].into())));
+        assert_eq!(first.call(Int(1)), Ok(List([Int(32), Int(33)].into())));
+        assert_eq!(first.call(Int(2)), Ok(List([Int(33), Int(34)].into())));
     }
 }
 
-#[test_case("(x=>@x*@x) as @square; [2,3] | map(@square)", List(vec![Int(4), Int(9)]); "map")]
+#[test_case("(x=>@x*@x) as @square; [2,3] | map(@square)", List([Int(4), Int(9)].into()); "map")]
 #[test_case("(x=>@x*@x) as @square; @square(5)", Int(25); "direct call")]
 fn bound_square_function(source: &str, expected: Value) {
     check(source, expected);
@@ -222,7 +222,9 @@ fn unused_columns_are_not_captured() {
         .unwrap()
         .bind(&["price", "unused"])
         .unwrap();
-    let c = p.capture(&[Int(4), Text("x".repeat(1_000_001))]).unwrap();
+    let c = p
+        .capture(&[Int(4), Text("x".repeat(1_000_001).into())])
+        .unwrap();
     assert_eq!(c.call(Int(1)), Ok(Int(6)));
 }
 
@@ -246,14 +248,20 @@ fn nested_capture_preserves_outer_lambda_and_row_inputs() {
         for (c, n, i, file) in [(&b, 20, 2, "b"), (&a, 10, 1, "a")] {
             assert_eq!(
                 c.call(Int(2)),
-                Ok(List(vec![List(vec![
-                    Int(n + 3),
-                    Int(n),
-                    Int(i),
-                    Text(file.into()),
-                    Int(9),
-                    Int(9)
-                ])]))
+                Ok(List(
+                    [List(
+                        [
+                            Int(n + 3),
+                            Int(n),
+                            Int(i),
+                            Text(file.into()),
+                            Int(9),
+                            Int(9)
+                        ]
+                        .into()
+                    )]
+                    .into()
+                ))
             );
         }
     }

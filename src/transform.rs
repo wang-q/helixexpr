@@ -8,7 +8,6 @@ use chrono::{
     format::{Fixed, Item, Parsed, StrftimeItems, parse},
 };
 use sha2::{Digest, Sha256};
-use std::fmt::Write;
 
 fn text(input: &Value) -> Result<&str, Kind> {
     match input {
@@ -17,32 +16,39 @@ fn text(input: &Value) -> Result<&str, Kind> {
     }
 }
 
-fn output(s: String, budget: &mut EvalState) -> Result<Value, Kind> {
+fn scan<'a>(input: &'a Value, budget: &mut EvalState) -> Result<&'a str, Kind> {
+    let s = text(input)?;
     budget.spend(s.len())?;
-    Ok(Text(s))
+    Ok(s)
 }
 
 pub(super) fn md5(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
-    output(format!("{:x}", md5::compute(text(input)?)), budget)
+    let s = scan(input, budget)?;
+    budget.output(format!("{:x}", md5::compute(s)))
 }
 
 pub(super) fn sha256(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
-    output(format!("{:x}", Sha256::digest(text(input)?)), budget)
+    let s = scan(input, budget)?;
+    budget.output(format!("{:x}", Sha256::digest(s)))
 }
 
 pub(super) fn base64(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
-    output(STANDARD.encode(text(input)?), budget)
+    let s = scan(input, budget)?;
+    budget.output(STANDARD.encode(s))
 }
 
 pub(super) fn unbase64(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
-    let bytes = STANDARD.decode(text(input)?).map_err(|_| Kind::Domain)?;
-    output(String::from_utf8(bytes).map_err(|_| Kind::Domain)?, budget)
+    let bytes = STANDARD
+        .decode(scan(input, budget)?)
+        .map_err(|_| Kind::Domain)?;
+    budget.output(String::from_utf8(bytes).map_err(|_| Kind::Domain)?)
 }
 
-pub(super) fn strptime(args: &[Value]) -> Result<Value, Kind> {
+pub(super) fn strptime(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
     let [Text(s), Text(fmt)] = args else {
         return Err(Kind::Type);
     };
+    budget.spend(s.len() + fmt.len())?;
     // Chrono consumes %Z without resolving the zone name.
     let fields = StrftimeItems::new(fmt).map(|item| match item {
         Item::Fixed(Fixed::TimezoneName) => Item::Error,
@@ -67,14 +73,17 @@ pub(super) fn strftime(args: &[Value], budget: &mut EvalState) -> Result<Value, 
     };
     let dt = match v {
         DateTime(dt) => *dt,
-        Text(s) => chrono::DateTime::parse_from_rfc3339(s)
-            .map_err(|_| Kind::Domain)?
-            .with_timezone(&Utc),
+        Text(s) => {
+            budget.spend(s.len())?;
+            chrono::DateTime::parse_from_rfc3339(s)
+                .map_err(|_| Kind::Domain)?
+                .with_timezone(&Utc)
+        }
         _ => return Err(Kind::Type),
     };
-    let mut out = String::new();
-    write!(out, "{}", dt.format(fmt)).map_err(|_| Kind::Domain)?;
-    output(out, budget)
+    budget.spend(fmt.len())?;
+    let text = crate::format::bounded(budget, |out| dt.format(fmt).write_to(out))?;
+    Ok(Text(text.into()))
 }
 
 pub(super) type Pattern = std::sync::OnceLock<Result<regex::Regex, Kind>>;
@@ -101,6 +110,7 @@ pub(super) fn pattern(
     let [Text(s), Text(pattern), rest @ ..] = args else {
         return Err(Kind::Type);
     };
+    budget.spend(pattern.len())?;
     let temporary = Pattern::new();
     let re = cache
         .unwrap_or(&temporary)
@@ -110,24 +120,30 @@ pub(super) fn pattern(
             Kind::Limit => budget.limit(LimitReason::RegexSize),
             _ => *kind,
         })?;
-    // Compile before checking the optional group or replacement template.
+    // Compile first. Validate the group or template before scanning the subject.
     match op {
-        RegexOp::Match => Ok(Bool(re.is_match(s))),
+        RegexOp::Match => {
+            budget.spend(s.len())?;
+            Ok(Bool(re.is_match(s)))
+        }
         RegexOp::Extract => {
             let group = rest.first().map(exact_index).transpose()?.unwrap_or(0);
             if group < 0 {
                 return Err(Kind::Bounds);
             }
             let index = usize::try_from(group).unwrap_or(usize::MAX);
-            Ok(re
-                .captures(s)
-                .and_then(|caps| caps.get(index))
-                .map_or(Null, |m| Text(m.as_str().to_owned())))
+            budget.spend(s.len())?;
+            let Some(m) = re.captures(s).and_then(|caps| caps.get(index)) else {
+                return Ok(Null);
+            };
+            budget.spend(m.len())?;
+            Ok(Text(m.as_str().into()))
         }
         RegexOp::Replace => {
             let [Text(template)] = rest else {
                 return Err(Kind::Type);
             };
+            budget.spend(s.len())?;
             replace_all(re, s, template, budget)
         }
     }
@@ -141,8 +157,10 @@ fn replace_all(
 ) -> Result<Value, Kind> {
     let mut result = String::new();
     let mut end = 0;
+    budget.spend(template.len())?;
     let references = template.matches('$').count();
     for caps in re.captures_iter(s) {
+        budget.spend(template.len())?;
         let m = caps.get(0).unwrap();
         // Each capture expands to at most the length of the full match.
         let bound = template
@@ -159,5 +177,5 @@ fn replace_all(
     }
     budget.spend(s.len() - end)?;
     result.push_str(&s[end..]);
-    Ok(Text(result))
+    Ok(Text(result.into()))
 }

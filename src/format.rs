@@ -2,6 +2,7 @@ use super::{
     EvaluationReason, FormatError, Kind, LimitReason, Value, Value::*,
     diagnostic::EvalState, value,
 };
+use std::borrow::Cow;
 use std::iter::Peekable;
 use std::str::Chars;
 
@@ -145,6 +146,7 @@ pub(super) fn render(
             None => Kind::Type,
         });
     };
+    budget.spend(source.len())?;
     let mut captures = captures.iter();
     let mut template = Template::new(source);
     let mut next = 0;
@@ -153,7 +155,7 @@ pub(super) fn render(
         let (prefix, offset) = template.next_prefix();
         budget.append_text(&mut out, prefix)?;
         let Some(offset) = offset else {
-            return Ok(Text(out));
+            return Ok(Text(out.into()));
         };
         let fail = |budget: &mut EvalState, kind, problem| {
             budget.failure(
@@ -181,7 +183,7 @@ pub(super) fn render(
             &values[index]
         };
         let rendered = if let Some(spec) = field.spec {
-            render_field(arg, spec, offset, budget)?.into()
+            render_field(arg, spec, offset, budget)?
         } else {
             value::output_text(arg).map_err(|kind| {
                 fail(budget, kind, FormatError::ArgumentType(arg.type_name()))
@@ -293,12 +295,12 @@ fn specifier_problem(spec: &str) -> Option<FormatError> {
     }
 }
 
-fn render_field(
-    v: &Value,
+fn render_field<'a>(
+    v: &'a Value,
     spec: &str,
     offset: usize,
     budget: &mut EvalState,
-) -> Result<String, Kind> {
+) -> Result<Cow<'a, str>, Kind> {
     let fail = |budget: &mut EvalState, kind, problem| {
         budget.failure(
             kind,
@@ -323,7 +325,7 @@ fn render_field(
         SpecError::Syntax(problem) => fail(budget, Kind::Syntax, problem),
     })?;
     use TypeCode::*;
-    let mut out = match v {
+    let mut out: Cow<str> = match v {
         Int(n) => {
             let (prefix, mut val) = match code {
                 Binary => ("0b", format!("{n:b}")),
@@ -345,7 +347,7 @@ fn render_field(
                 + if alt { prefix.len() } else { 0 };
             let zeros = precision.unwrap_or(0).saturating_sub(val.len() - head);
             val.insert_str(head, &"0".repeat(zeros));
-            val
+            val.into()
         }
         Float(f) => {
             let p = precision.unwrap_or(6);
@@ -366,13 +368,18 @@ fn render_field(
             if plus && !f.is_sign_negative() {
                 val.insert(0, '+')
             }
-            val
+            val.into()
         }
         Text(s) if code == Default => {
-            s.chars().take(precision.unwrap_or(usize::MAX)).collect()
+            // Keep even an oversized literal borrowed until the byte check.
+            let end = match precision {
+                Some(n) if n < s.char_len() => s.char_indices().nth(n).unwrap().0,
+                _ => s.len(),
+            };
+            Cow::Borrowed(&s[..end])
         }
-        Bool(b) if code == Default => b.to_string(),
-        Null if code == Default => String::new(),
+        Bool(b) if code == Default => b.to_string().into(),
+        Null if code == Default => Cow::Borrowed(""),
         _ => {
             let problem = match v {
                 Text(_) | Bool(_) | Null => unsupported,
@@ -381,9 +388,16 @@ fn render_field(
             return Err(fail(budget, Kind::Type, problem));
         }
     };
-    let pad = width.saturating_sub(out.chars().count());
+    let chars = match v {
+        Text(s) => s.char_len().min(precision.unwrap_or(usize::MAX)),
+        _ => out.len(), // All other fields contain ASCII only.
+    };
+    let pad = width.saturating_sub(chars);
     if out.len() + pad * fill.len_utf8() > budget.remaining {
         return Err(budget.limit(LimitReason::Work));
+    }
+    if pad == 0 {
+        return Ok(out);
     }
     if zero && v.is_numeric() {
         let sign = usize::from(out.starts_with(['+', '-']));
@@ -392,7 +406,7 @@ fn render_field(
         } else {
             0
         };
-        out.insert_str(sign + prefix, &"0".repeat(pad));
+        out.to_mut().insert_str(sign + prefix, &"0".repeat(pad));
         return Ok(out);
     }
     let left = match align {
@@ -401,32 +415,45 @@ fn render_field(
         Some('^') => pad / 2,
         _ => 0,
     };
-    out.insert_str(0, &fill.to_string().repeat(left));
-    out.extend(std::iter::repeat_n(fill, pad - left));
+    out.to_mut().insert_str(0, &fill.to_string().repeat(left));
+    out.to_mut().extend(std::iter::repeat_n(fill, pad - left));
     Ok(out)
 }
 
-// Charge escaped bytes and punctuation before growing the output.
-struct Output<'a> {
+// Stop before extending an oversized output. A formatter may also reject
+// its own input (for example, an invalid strftime directive).
+pub(super) struct Output<'a> {
     text: String,
     budget: &'a mut EvalState,
+    error: Kind,
 }
 
 impl std::fmt::Write for Output<'_> {
     fn write_str(&mut self, part: &str) -> std::fmt::Result {
         self.budget
             .append_text(&mut self.text, part)
-            .map_err(|_| std::fmt::Error)
+            .map_err(|kind| {
+                self.error = kind;
+                std::fmt::Error
+            })
     }
 }
 
-pub(super) fn structured(v: &Value, budget: &mut EvalState) -> Result<String, Kind> {
+pub(super) fn bounded(
+    budget: &mut EvalState,
+    render: impl FnOnce(&mut Output<'_>) -> std::fmt::Result,
+) -> Result<String, Kind> {
     let mut out = Output {
         text: String::new(),
         budget,
+        error: Kind::Domain,
     };
-    out.value(v).map_err(|_| Kind::Limit)?;
+    render(&mut out).map_err(|_| out.error)?;
     Ok(out.text)
+}
+
+pub(super) fn structured(v: &Value, budget: &mut EvalState) -> Result<String, Kind> {
+    bounded(budget, |out| out.value(v))
 }
 
 impl Output<'_> {

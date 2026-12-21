@@ -4,8 +4,9 @@ use crate::{
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     eval::{no_host, run},
     program::{Code, Id, Node, Term},
+    shared::ValueInfo,
 };
-use std::{borrow::Cow, fmt, sync::Arc};
+use std::{fmt, sync::Arc};
 
 /// A function value that owns its captures and shares its defining program's
 /// code. It can outlive that program and be passed to other expressions.
@@ -28,7 +29,7 @@ struct Frame {
     arity: usize,
     body: Id,
     width: usize,
-    depth: usize,
+    info: ValueInfo,
     captures: Vec<(usize, Value)>,
 }
 
@@ -48,7 +49,7 @@ impl PartialEq for Function {
 fn captures(
     terms: &[Term],
     (slot, arity, body): (usize, usize, Id),
-    slots: &[Cow<'_, Value>],
+    slots: &[Value],
     budget: &mut EvalState,
 ) -> Result<Vec<(usize, Value)>, Error> {
     let parameters = slot..slot + arity;
@@ -88,9 +89,9 @@ fn captures(
     }
     let mut captured = Vec::new();
     for i in keep {
-        let v = slots[i].as_ref();
+        let v = &slots[i];
         if !matches!(v, Value::Null) {
-            budget.charge(v).map_err(|k| terms[body].error(k))?;
+            budget.spend(1).map_err(|k| terms[body].error(k))?;
             captured.push((i, v.clone()));
         }
     }
@@ -167,7 +168,7 @@ impl Function {
     pub(super) fn capture(
         terms: &Arc<Code>,
         lambda: (usize, usize, Id),
-        slots: &[Cow<'_, Value>],
+        slots: &[Value],
         budget: &mut EvalState,
     ) -> Result<Self, Error> {
         let frame = Frame::capture(terms, lambda, slots, budget)?;
@@ -177,12 +178,8 @@ impl Function {
         })))
     }
 
-    pub(super) fn captured_values(&self) -> impl Iterator<Item = &Value> {
-        self.0.frame.captures.iter().map(|(_, v)| v)
-    }
-
-    pub(super) fn capture_depth(&self) -> usize {
-        self.0.frame.depth
+    pub(super) fn info(&self) -> ValueInfo {
+        self.0.frame.info
     }
 
     pub fn arity(&self) -> usize {
@@ -242,23 +239,16 @@ impl Frame {
     fn capture(
         terms: &[Term],
         (slot, arity, body): (usize, usize, Id),
-        slots: &[Cow<'_, Value>],
+        slots: &[Value],
         budget: &mut EvalState,
     ) -> Result<Self, Error> {
         let captures = captures(terms, (slot, arity, body), slots, budget)?;
-        fn nested(v: &Value) -> usize {
-            match v {
-                Value::Lambda(f) => f.capture_depth(),
-                Value::List(xs) => xs.iter().map(nested).max().unwrap_or(0),
-                _ => 0,
-            }
-        }
-        let depth = 1 + captures.iter().map(|(_, v)| nested(v)).max().unwrap_or(0);
-        if depth > MAX_DEPTH {
+        let info = ValueInfo::closure(captures.iter().map(|(_, value)| value));
+        if info.depth > MAX_DEPTH {
             return Err(terms[body].error(budget.limit(LimitReason::Depth)));
         }
         Ok(Self {
-            depth,
+            info,
             slot,
             arity,
             body,
@@ -293,12 +283,12 @@ impl Frame {
             return Err(t.error(Kind::Arity));
         }
         budget.spend(self.width).map_err(|kind| t.error(kind))?;
-        let mut slots = vec![Cow::Borrowed(&Value::Null); self.width];
+        let mut slots = vec![Value::Null; self.width];
         for (i, v) in &self.captures {
-            slots[*i] = Cow::Borrowed(v);
+            slots[*i] = v.clone();
         }
         for (i, v) in args.into_iter().enumerate() {
-            slots[self.slot + i] = Cow::Owned(v);
+            slots[self.slot + i] = v;
         }
         run(terms, self.body, &mut slots, budget, host, depth + 1)
     }

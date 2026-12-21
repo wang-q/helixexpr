@@ -32,10 +32,29 @@ fn binding_inside_the_result_list_is_local_to_the_row() {
         for (line, field, n) in [(1, b"7", 7), (2, b"8", 8)] {
             assert_eq!(
                 s.eval_fields(&[field], line, "f"),
-                Ok(Some(List(vec![Int(0), Int(n)])))
+                Ok(Some(List([Int(0), Int(n)].into())))
             );
             assert_eq!(s.get("__x"), Some(&Int(0)));
         }
+    }
+}
+
+#[test]
+fn sharing_a_value_is_cheap_but_scanning_it_can_roll_back_a_row() {
+    let source = format!(
+        r#""{}" as @s; @1 as @__last; len(map(range(@1),i=>if(@2,wordcount(@s),@s)))"#,
+        "a".repeat(1000)
+    );
+    let at = source.find("wordcount").unwrap();
+    let expr = parse(&source).unwrap();
+    let session = || Session::new(&expr, &["count", "scan"], &[]).unwrap();
+    for mut s in [session(), session().optimized()] {
+        assert_eq!(s.eval_fields(&[b"1002", b"0"], 1, "f"), Ok(Some(Int(1002))));
+        let err = s.eval_fields(&[b"1001", b"1"], 2, "f").unwrap_err();
+        assert_eq!((err.kind, err.span), (Kind::Limit, at..at + 9));
+        assert_eq!(s.get("__last"), Some(&Int(1002)));
+        assert_eq!(s.eval_fields(&[b"2", b"1"], 3, "f"), Ok(Some(Int(2))));
+        assert_eq!(s.get("__last"), Some(&Int(2)));
     }
 }
 
@@ -73,13 +92,16 @@ fn rebind_headers_atomically_and_keep_stream_state() {
     s.rebind(&["id", "v"]).unwrap();
     assert_eq!(
         s.eval("3\t4", &[Int(3), Int(4)], 3, "b"),
-        Ok(Some(List(vec![
-            Int(7),
-            Int(3),
-            Text("b".into()),
-            Text("3\t4".into()),
-            Int(3)
-        ])))
+        Ok(Some(List(
+            [
+                Int(7),
+                Int(3),
+                Text("b".into()),
+                Text("3\t4".into()),
+                Int(3)
+            ]
+            .into()
+        )))
     );
     assert_eq!(s.eval("", &[], 4, "b").unwrap_err().kind, Kind::Arity);
     assert_eq!(s.get("__sum"), Some(&Int(7)));
@@ -165,7 +187,7 @@ fn closures_read_the_binding_visible_at_definition() {
         for (i, old) in [(1, 100), (2, 120)] {
             assert_eq!(
                 s.eval("", &[], i, "a"),
-                Ok(Some(List(vec![Int(old + 1), Int(old + 20)])))
+                Ok(Some(List([Int(old + 1), Int(old + 20)].into())))
             );
             assert_eq!(s.get("__sum"), Some(&Int(old + 20)));
         }
@@ -179,7 +201,7 @@ fn once_has_no_row_metadata_and_no_state_leak() {
     for _ in 0..2 {
         assert_eq!(
             Session::eval_once_with(&source, &mut |_, _| unreachable!()).unwrap(),
-            Some(List(vec![Int(1), Text("".into()), Null, Null]))
+            Some(List([Int(1), Text("".into()), Null, Null].into()))
         );
     }
     let missing = parse("1 + @__missing").unwrap();
@@ -200,7 +222,7 @@ fn quoted_columns_rebind_without_capturing_stream_state() {
         }
         assert_eq!(
             s.eval_fields(&[b"41", b"42"], 1, "a"),
-            Ok(Some(List(vec![Int(42), Int(1), Int(41), Int(1)])))
+            Ok(Some(List([Int(42), Int(1), Int(41), Int(1)].into())))
         );
         let error = s.rebind(&["__index"]).unwrap_err();
         assert_eq!(error.kind, Kind::UnknownName);
@@ -208,7 +230,7 @@ fn quoted_columns_rebind_without_capturing_stream_state() {
         s.rebind(&["__sum", "__index"]).unwrap();
         assert_eq!(
             s.eval_fields(&[b"43", b"44"], 2, "b"),
-            Ok(Some(List(vec![Int(43), Int(2), Int(44), Int(2)])))
+            Ok(Some(List([Int(43), Int(2), Int(44), Int(2)].into())))
         );
     }
 }
@@ -235,19 +257,25 @@ fn rebind_anonymous_fields_and_keep_state() {
         }
         assert_eq!(
             s.eval_fields(&[b"3", b"5"], 1, "a"),
-            Ok(Some(List(vec![Int(3), Int(5), Int(1), Text("a".into())])))
+            Ok(Some(List(
+                [Int(3), Int(5), Int(1), Text("a".into())].into()
+            )))
         );
         let err = s.rebind_with_width(&["x", "y", ""], 2).unwrap_err();
         assert_eq!(err.kind, Kind::UnknownName);
         assert_eq!(&source[err.span], "@''");
         assert_eq!(
             s.eval_fields(&[b"4", b"1"], 2, "b"),
-            Ok(Some(List(vec![Int(4), Int(6), Int(2), Text("b".into())])))
+            Ok(Some(List(
+                [Int(4), Int(6), Int(2), Text("b".into())].into()
+            )))
         );
         s.rebind_with_width(&["x", ""], 3).unwrap();
         assert_eq!(
             s.eval_fields(&[b"4", b"7", b"8"], 3, "c"),
-            Ok(Some(List(vec![Int(7), Int(13), Int(3), Text("c".into())])))
+            Ok(Some(List(
+                [Int(7), Int(13), Int(3), Text("c".into())].into()
+            )))
         );
     }
 }

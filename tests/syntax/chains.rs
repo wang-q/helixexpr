@@ -69,7 +69,7 @@ fn postfix_chain_counts_each_suffix(step: &str, nodes: usize, extra: &str, token
 #[test_case("max(", ",0)", Int(96); "first argument")]
 #[test_case("max(0,", ",0)", Int(96); "middle argument")]
 #[test_case("max(0,", ")", Int(96); "last argument")]
-#[test_case("[", ",0]", Value::List(vec![Int(96),Int(0)]); "first array element")]
+#[test_case("[", ",0]", Value::List([Int(96),Int(0)].into()); "first array element")]
 fn enclosing_node_counts_the_deepest_child(start: &str, end: &str, expected: Value) {
     let sum = "1+".repeat(DEPTH - 1) + "1";
     let source = format!("{start}{sum}{end}");

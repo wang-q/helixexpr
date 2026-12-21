@@ -155,7 +155,7 @@ fn bound_nan_remains_nan() {
 fn item_preserves_bound_infinity() {
     let p = parse("item(@values,0)").unwrap().bind(&["values"]).unwrap();
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[List(vec![Float(INF)])]), Ok(Some(Float(INF))));
+        assert_eq!(q.eval(&[List([Float(INF)].into())]), Ok(Some(Float(INF))));
     }
 }
 
@@ -172,7 +172,7 @@ fn distinct_nan_payloads_match_only_in_collections() {
     for q in [&p, &p.optimized()] {
         assert_eq!(
             q.eval(&args),
-            Ok(Some(List(vec![Bool(false), Bool(true), Int(1)])))
+            Ok(Some(List([Bool(false), Bool(true), Int(1)].into())))
         );
     }
 }

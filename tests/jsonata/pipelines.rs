@@ -8,11 +8,11 @@ fn zip_map(src: &str, want: Vec<i64>) {
     check(src, List(want.into_iter().map(Int).collect()));
 }
 
-#[test_case("map([[['v',[1]]], [['v',[]]]],r=>@r:v)",vec![List(vec![Int(1)]),List(vec![])]; "retain nested arrays")]
+#[test_case("map([[['v',[1]]], [['v',[]]]],r=>@r:v)",vec![List([Int(1)].into()),List([].into())]; "retain nested arrays")]
 #[test_case("flat_map([[['v',[1]]], [['v',[]]]],r=>@r:v)",vec![Int(1)]; "explicit expansion")]
 #[test_case("map(filter([[['n',1]],[['n',2]]],r=>@r:n>1),r=>@r:n)",vec![Int(2)]; "filtered singleton")]
 fn shape(src: &str, want: Vec<Value>) {
-    check(src, List(want));
+    check(src, List(want.into()));
 }
 
 #[test_case("map(sort_by([[['k',1],['id',3]],[['k',1],['id',2]]],r=>[@r:k,@r:id]),r=>@r:id)",vec![2,3]; "secondary key")]
