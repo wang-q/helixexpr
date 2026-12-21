@@ -4,10 +4,10 @@ use crate::{
     args::{Rows, Table, inline_names},
     diagnostic::evaluation,
     layout::Layout,
-    mode::Record,
     output::Output,
+    record::{Fields, Record},
 };
-use helixexpr::{Session, ast::ColumnRef, standard::Environment};
+use helixexpr::{Session, TextRow, ast::ColumnRef, standard::Environment};
 use helixtsv::TsvReader;
 use std::{
     io::{self, Read},
@@ -111,7 +111,7 @@ impl Stream<'_> {
             Layout::new(labels, selectors, None).map_err(|e| format!("{FILE}: {e}"))?;
         for (i, text) in rows.iter().enumerate() {
             let fields: Vec<_> = text.split(',').map(|s| s.trim().as_bytes()).collect();
-            self.record(FILE, &mut layout, fields.into_iter(), dest)
+            self.record(FILE, &mut layout, Fields::Split(&fields), dest)
                 .map_err(|e| format!("{FILE}:{}: {e}", i + 1))?;
         }
         Ok(())
@@ -181,7 +181,7 @@ impl Stream<'_> {
                     break;
                 };
                 let fields: Vec<_> = bytes.split(|b| *b == delimiter).collect();
-                self.record(file, &mut layout, fields.into_iter(), dest)
+                self.record(file, &mut layout, Fields::Split(&fields), dest)
             } else {
                 let Some(row) = reader
                     .next_row(delimiter)
@@ -189,18 +189,18 @@ impl Stream<'_> {
                 else {
                     break;
                 };
-                self.record(file, &mut layout, row.iter(), dest)
+                self.record(file, &mut layout, Fields::table(&row, delimiter), dest)
             };
             result.map_err(|e| format!("{file}:{line}: {e}"))?;
         }
         Ok(())
     }
 
-    fn record<'a>(
+    fn record(
         &mut self,
         file: &str,
         layout: &mut Layout,
-        fields: impl ExactSizeIterator<Item = &'a [u8]>,
+        fields: Fields<'_>,
         dest: &mut Output,
     ) -> Result<(), String> {
         // Inline rows and headerless files have no earlier target check.
@@ -209,15 +209,13 @@ impl Stream<'_> {
         {
             layout.resolve_target(name)?;
         }
-        let session = layout.bind(fields.len(), &self.script.expr, &mut self.session)?;
+        let session =
+            layout.bind(fields.width(), &self.script.expr, &mut self.session)?;
         self.index += 1;
 
-        // TVA expr decodes once for both evaluation and retained columns.
-        let decoded: Vec<_> = fields.map(String::from_utf8_lossy).collect();
-        let fields: Vec<_> = decoded.iter().map(|s| s.as_bytes()).collect();
         let mut env = Environment::native(VERSION);
         let value = session
-            .eval_fields_with_reason(
+            .eval_text_with_reason(
                 &fields,
                 self.index,
                 file,

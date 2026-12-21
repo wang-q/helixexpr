@@ -1,6 +1,7 @@
 //! Choose result fields independently of the output file and its buffering.
-use crate::{layout::Layout, output::Output};
-use helixexpr::{Expression, Value, ast};
+use crate::{output::Output, record::Record};
+use helixexpr::{Expression, TextRow, Value, ast};
+use std::borrow::Cow;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -9,11 +10,6 @@ pub enum Mode {
     Extend,
     Mutate,
     SkipNull,
-}
-
-pub struct Record<'a> {
-    pub fields: &'a [&'a [u8]],
-    pub layout: &'a Layout,
 }
 
 impl Mode {
@@ -65,7 +61,7 @@ impl Mode {
     pub fn write_result(
         self,
         value: Option<&Value>,
-        record: Option<Record<'_>>,
+        record: Option<Record<'_, '_>>,
         buffer: &mut Vec<u8>,
         dest: &mut Output,
     ) -> Result<(), String> {
@@ -86,12 +82,30 @@ impl Mode {
         };
         // Only a retained row must match its reordered header. Effects and
         // rendering errors precede this check, even for a short record.
-        let mut fields = Vec::with_capacity(row.fields.len() + rendered.len());
-        for i in row.layout.output_indices(row.fields.len())? {
+        let width = row.fields.width();
+        let indices = row.layout.output_indices(width)?;
+        if row.layout.preserves_fields()
+            && let Some(line) = row.fields.as_tsv()
+        {
+            // Empty records and trailing tabs are part of the retained text.
+            let original = std::iter::once(Field::Bytes(line.as_bytes()));
+            return write_line(buffer, dest, original.chain(rendered));
+        }
+        let valid = row.fields.valid_line();
+        let mut fields = Vec::with_capacity(width + rendered.len());
+        for i in indices {
             if row.layout.target == Some(i) {
                 fields.append(&mut rendered);
             } else {
-                fields.push(Field::Bytes(row.fields[i]));
+                let bytes = row.fields.bytes(i + 1).expect("bound output column");
+                fields.push(if valid {
+                    Field::Bytes(bytes)
+                } else {
+                    match String::from_utf8_lossy(bytes) {
+                        Cow::Borrowed(_) => Field::Bytes(bytes),
+                        Cow::Owned(text) => Field::Cached(text),
+                    }
+                });
             }
         }
         if self.appends_result() {

@@ -280,12 +280,71 @@ fn rebind_anonymous_fields_and_keep_state() {
     }
 }
 
-#[test]
-fn unrepresentable_width_is_an_error() {
+#[test_case::test_case(usize::MAX; "adding the stream inputs overflows")]
+#[test_case::test_case(usize::MAX - 3; "the physical slots cannot fit in a slice")]
+#[test_case::test_case(isize::MAX as usize; "extras take the layout past isize max")]
+fn unrepresentable_width_is_an_error(width: usize) {
     let e = parse("1").unwrap();
     let mut s = Session::new(&e, &[], &[]).unwrap();
-    assert_eq!(
-        s.rebind_with_width(&[], usize::MAX).unwrap_err().kind,
-        Kind::Limit
-    );
+    let err = s.rebind_with_width(&[], width).unwrap_err();
+    assert_eq!((err.kind, err.span), (Kind::Limit, 0..1));
+    assert_eq!(s.eval_fields(&[], 1, ""), Ok(Some(Int(1))));
+    let missing = parse("@missing").unwrap();
+    let err = Session::new_with_width(&missing, &[], width, &[])
+        .err()
+        .unwrap();
+    assert_eq!((err.kind, err.span), (Kind::Limit, 0..8));
+}
+
+#[test_case::test_case("len(map(range(1000),x=>@x))", false; "direct")]
+#[test_case::test_case("(x=>@x) as @f; len(map(range(1000),@f))", false; "static alias")]
+#[test_case::test_case("if(@1>0,x=>@x,x=>@x) as @f; len(map(range(1000),@f))", true; "stored")]
+fn only_stored_calls_charge_the_full_definition_layout(source: &str, stored: bool) {
+    let expr = parse(source).unwrap();
+    for optimized in [false, true] {
+        let mut session = Session::new_with_width(&expr, &[], 2, &[]).unwrap();
+        if optimized {
+            session = session.optimized();
+        }
+        for width in [2, 1024, 2] {
+            session.rebind_with_width(&[], width).unwrap();
+            let mut fields = vec![Int(7); width];
+            fields[0] = Int(42);
+            let result = session.eval("", &fields, 1, "");
+            if stored && width == 1024 {
+                let error = result.unwrap_err();
+                assert_eq!((error.kind, error.span), (Kind::Limit, 11..13));
+            } else {
+                assert_eq!(result, Ok(Some(Int(1000))));
+            }
+        }
+    }
+}
+
+#[test]
+fn closures_keep_their_own_layout_when_two_input_references_stop_aliasing() {
+    let e = parse("x=>[@x,@name,@1]").unwrap();
+    for optimized in [false, true] {
+        let mut session = Session::new(&e, &["name", "other"], &[]).unwrap();
+        if optimized {
+            session = session.optimized();
+        }
+        let mut capture = |names: &[&str], a, b| {
+            session.rebind(names).unwrap();
+            let Some(Lambda(f)) = session.eval("", &[a, b], 1, "").unwrap() else {
+                unreachable!()
+            };
+            f
+        };
+        let first = capture(&["name", "other"], Int(1), Int(2));
+        let second = capture(&["other", "name"], Int(3), Int(4));
+        let third = capture(&["name", "name"], Null, Int(5));
+        for (f, a, b) in [
+            (first, Int(1), Int(1)),
+            (second, Int(4), Int(3)),
+            (third, Null, Null),
+        ] {
+            assert_eq!(f.call(vec![Int(9)]), Ok(List([Int(9), a, b].into())));
+        }
+    }
 }

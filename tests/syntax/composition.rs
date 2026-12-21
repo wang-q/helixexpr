@@ -48,6 +48,16 @@ fn display_in_nested_contexts(atom: &str) {
         for outer in CONTEXTS {
             let source = outer.replace('□', &operand);
             let tree = parse(&source).expect(&source);
+            let checked = helixexpr::parse_with_registry(&source, |_| None);
+            let pair = helixexpr::parse_with_result_ast(&source, |_| None);
+            match (checked, pair) {
+                (Ok(program), Ok((combined, written))) => {
+                    assert_eq!(tree.result_expr(), written.as_ref(), "{source}");
+                    assert_eq!(program.references(), combined.references(), "{source}");
+                }
+                (Err(before), Err(after)) => assert_eq!(before, after, "{source}"),
+                other => panic!("inconsistent checked parsers for {source}: {other:?}"),
+            }
             let shown = tree.format();
             let reread =
                 parse(&shown).unwrap_or_else(|e| panic!("{source} -> {shown}: {e:?}"));
@@ -101,4 +111,86 @@ fn truncate_and_restore(source: &str) {
         display::round_trip(&parse(source).unwrap());
         assert_eq!(cache.len(), 1);
     }
+}
+
+#[test_case("(x=>@x+1) as @f; [@f(1),(@f)(2),3|@f(),4|@f(_)]",Some(Value::List([Value::Int(2),Value::Int(3),Value::Int(4),Value::Int(5)].into())); "direct aliases and applications")]
+#[test_case("1 as @x; fmt('%(@x) %()',3 as @x)",Some(Value::Text("1 3".into())); "hidden capture before argument binding")]
+#[test_case("2 | fmt('%() %(@1)',_)",Some(Value::Text("2 7".into())); "explicit pipe with hidden capture")]
+#[test_case("((x=>y=>@x+@y)(2))(3) as @price",Some(Value::Int(5)); "mutation target of a nested application")]
+#[test_case("map([1,2],x=>@x+@1) | sum();",None; "statement with no result")]
+#[test_case("1 | max(_,2 | max(_,3),_)",Some(Value::Int(3)); "nested pipe slots")]
+fn checked_syntax_is_captured_before_lowering(source: &str, result: Option<Value>) {
+    let written = parse(source).unwrap();
+    let (e, recorded) = helixexpr::parse_with_result_ast(source, |_| None).unwrap();
+    assert_eq!(recorded.as_ref(), written.result_expr());
+    assert_eq!(e.returns_value(), result.is_some());
+    let headers = ["id".to_owned()];
+    if let Some(result) = recorded {
+        assert_eq!(
+            result.header_names(&headers),
+            written.header_names(&headers)
+        );
+        assert_eq!(result.get_mutate_target(), written.get_mutate_target());
+    }
+    let p = e.bind_row(&["id"], &[]).unwrap();
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.eval_row(&["7"]), Ok(result.clone()));
+    }
+}
+
+#[test_case("unregistered(1)",Kind::UnknownName,0..12; "host not registered")]
+#[test_case("(x=>@x) as @f; @f()",Kind::Arity,15..17; "known alias")]
+#[test_case("2 | abs(_,3)",Kind::Arity,4..7; "explicit pipe")]
+#[test_case("map([], (x,y)=>@x)",Kind::Arity,0..3; "known callback")]
+#[test_case("if(false,abs(),2)",Kind::Arity,9..12; "dead call")]
+fn recording_syntax_does_not_bypass_signatures(
+    source: &str,
+    kind: Kind,
+    span: Range<usize>,
+) {
+    parse(source).unwrap();
+    let error = Error { kind, span };
+    assert_eq!(helixexpr::parse(source).unwrap_err(), error);
+    assert_eq!(
+        helixexpr::parse_with_result_ast(source, |_| None).unwrap_err(),
+        error
+    );
+}
+
+#[test]
+fn a_host_conditional_is_resolved_once_before_its_arguments_for_both_outputs() {
+    let src = "[if(mark(1),2 as @x,@x), @x]";
+    let lookups = std::cell::RefCell::new(Vec::new());
+    let (expr, tree) = helixexpr::parse_with_result_ast(src, |name| {
+        lookups.borrow_mut().push(name.to_owned());
+        match name {
+            "if" => Some(3..=3),
+            "mark" => Some(1..=1),
+            _ => None,
+        }
+    })
+    .unwrap();
+    assert_eq!(*lookups.borrow(), ["if", "mark"]);
+    let Some(Expr::List(items)) = tree else {
+        unreachable!()
+    };
+    let Expr::Call { args, .. } = &items[0] else {
+        unreachable!()
+    };
+    assert_eq!(args[2], Expr::Variable("x".into()));
+    assert_eq!(items[1], args[2]);
+    let Expr::List(unchecked) = parse(src).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(unchecked[1], Expr::col_name("x"));
+    let p = expr.bind(&[]).unwrap();
+    let mut calls = Vec::new();
+    assert_eq!(
+        p.eval_with(&[], &mut |name, args| {
+            calls.push(name.to_owned());
+            Ok(args[0].clone())
+        }),
+        Ok(Some(Value::List([Value::Int(1), Value::Int(2)].into())))
+    );
+    assert_eq!(calls, ["mark", "if"]);
 }

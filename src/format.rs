@@ -129,9 +129,124 @@ pub(super) fn check_template(source: &str, count: usize) -> Result<(), TemplateP
     Ok(())
 }
 
+/// Only literal call sites own a cache. None in an initialized cache
+/// selects streaming parsing (malformed or unusually long templates).
+pub(super) type Cache = std::sync::OnceLock<Option<Box<[Step]>>>;
+
+#[derive(Debug)]
+pub(super) struct Step {
+    offset: usize,
+    after: usize,
+    field: Option<Placeholder>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Placeholder {
+    index: usize,
+    spec: Option<Specifier>,
+}
+
+// Values are supplied in two consecutive groups: positional arguments
+// followed by one capture per written reference, including repetitions.
+struct Scanner<'a> {
+    template: Template<'a>,
+    next: usize,
+    positional: usize,
+    capture: usize,
+    total: usize,
+}
+
+impl<'a> Scanner<'a> {
+    fn new(source: &'a str, positional: usize, total: usize) -> Self {
+        Self {
+            template: Template::new(source),
+            next: 0,
+            positional,
+            capture: positional,
+            total,
+        }
+    }
+
+    fn read(
+        &mut self,
+        offset: usize,
+        budget: &mut EvalState,
+    ) -> Result<Option<Placeholder>, Kind> {
+        let Some(field) = self
+            .template
+            .read_field()
+            .map_err(|problem| failure(budget, offset, Kind::Syntax, problem))?
+        else {
+            return Ok(None);
+        };
+        let index = if field.capture().is_some() {
+            if self.capture >= self.total {
+                return Err(failure(
+                    budget,
+                    offset,
+                    Kind::Syntax,
+                    FormatError::MissingCapture,
+                ));
+            }
+            let index = self.capture;
+            self.capture += 1;
+            index
+        } else {
+            argument_index(field.key, &mut self.next, self.positional)
+                .map_err(|(kind, problem)| failure(budget, offset, kind, problem))?
+        };
+        let spec = field
+            .spec
+            .map(|spec| Specifier::parse(spec, budget.remaining))
+            .transpose()
+            .map_err(|err| match err {
+                SpecError::Limit => budget.limit(LimitReason::Work),
+                SpecError::Syntax(problem) => {
+                    failure(budget, offset, Kind::Syntax, problem)
+                }
+            })?;
+        Ok(Some(Placeholder { index, spec }))
+    }
+
+    fn prepare(mut self) -> Option<Box<[Step]>> {
+        // Bound retained metadata per literal. Larger templates remain valid.
+        const MAX_STEPS: usize = 512;
+        let mut steps = Vec::new();
+        let mut budget = EvalState::new(crate::diagnostic::LIMIT);
+        while let Some(offset) = self.template.next_prefix().1 {
+            if steps.len() == MAX_STEPS {
+                return None;
+            }
+            let field = self.read(offset, &mut budget).ok()?;
+            steps.push(Step {
+                offset,
+                after: self.template.len - self.template.remaining.len(),
+                field,
+            });
+        }
+        Some(steps.into_boxed_slice())
+    }
+}
+
+fn failure(
+    budget: &mut EvalState,
+    offset: usize,
+    kind: Kind,
+    problem: FormatError,
+) -> Kind {
+    budget.failure(
+        kind,
+        EvaluationReason::Format {
+            problem,
+            template_offset: Some(offset),
+        },
+    )
+}
+
 pub(super) fn render(
     args: &[Value],
-    captures: &[Value],
+    explicit: usize,
+    cache: Option<&Cache>,
     budget: &mut EvalState,
 ) -> Result<Value, Kind> {
     let [Text(source), values @ ..] = args else {
@@ -147,50 +262,51 @@ pub(super) fn render(
         });
     };
     budget.spend(source.len())?;
-    let mut captures = captures.iter();
-    let mut template = Template::new(source);
-    let mut next = 0;
+    let scanner = || Scanner::new(source, explicit - 1, values.len());
+    let mut prepared =
+        cache.and_then(|cache| cache.get_or_init(|| scanner().prepare()).as_deref());
+    let mut input = scanner();
+    let mut start = 0;
     let mut out = String::new();
     loop {
-        let (prefix, offset) = template.next_prefix();
-        budget.append_text(&mut out, prefix)?;
-        let Some(offset) = offset else {
-            return Ok(Text(out.into()));
+        let (offset, field) = match prepared {
+            Some([step, rest @ ..]) => {
+                budget.append_text(&mut out, &source[start..step.offset])?;
+                start = step.after;
+                prepared = Some(rest);
+                (step.offset, step.field)
+            }
+            Some([]) => {
+                budget.append_text(&mut out, &source[start..])?;
+                break;
+            }
+            None => {
+                let (prefix, offset) = input.template.next_prefix();
+                budget.append_text(&mut out, prefix)?;
+                let Some(offset) = offset else { break };
+                (offset, input.read(offset, budget)?)
+            }
         };
-        let fail = |budget: &mut EvalState, kind, problem| {
-            budget.failure(
-                kind,
-                EvaluationReason::Format {
-                    problem,
-                    template_offset: Some(offset),
-                },
-            )
-        };
-        let Some(field) = template
-            .read_field()
-            .map_err(|problem| fail(budget, Kind::Syntax, problem))?
-        else {
+        let Some(Placeholder { index, spec }) = field else {
             budget.append_text(&mut out, "%")?;
             continue;
         };
-        let arg = if field.capture().is_some() {
-            captures
-                .next()
-                .ok_or_else(|| fail(budget, Kind::Syntax, FormatError::MissingCapture))?
-        } else {
-            let index = argument_index(field.key, &mut next, values.len())
-                .map_err(|(kind, problem)| fail(budget, kind, problem))?;
-            &values[index]
-        };
-        let rendered = if let Some(spec) = field.spec {
+        let arg = &values[index];
+        let rendered = if let Some(spec) = spec {
             render_field(arg, spec, offset, budget)?
         } else {
             value::output_text(arg).map_err(|kind| {
-                fail(budget, kind, FormatError::ArgumentType(arg.type_name()))
+                failure(
+                    budget,
+                    offset,
+                    kind,
+                    FormatError::ArgumentType(arg.type_name()),
+                )
             })?
         };
         budget.append_text(&mut out, &rendered)?;
     }
+    Ok(Text(out.into()))
 }
 
 enum SpecError {
@@ -198,7 +314,7 @@ enum SpecError {
     Syntax(FormatError),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TypeCode {
     Default,
     Binary,
@@ -213,6 +329,7 @@ enum TypeCode {
     Unknown,
 }
 
+#[derive(Clone, Copy, Debug)]
 struct Specifier {
     fill: char,
     align: Option<char>,
@@ -297,19 +414,10 @@ fn specifier_problem(spec: &str) -> Option<FormatError> {
 
 fn render_field<'a>(
     v: &'a Value,
-    spec: &str,
+    spec: Specifier,
     offset: usize,
     budget: &mut EvalState,
 ) -> Result<Cow<'a, str>, Kind> {
-    let fail = |budget: &mut EvalState, kind, problem| {
-        budget.failure(
-            kind,
-            EvaluationReason::Format {
-                problem,
-                template_offset: Some(offset),
-            },
-        )
-    };
     let unsupported = FormatError::UnsupportedSpecifier(v.type_name());
     let Specifier {
         fill,
@@ -320,10 +428,12 @@ fn render_field<'a>(
         width,
         precision,
         code,
-    } = Specifier::parse(spec, budget.remaining).map_err(|err| match err {
-        SpecError::Limit => budget.limit(LimitReason::Work),
-        SpecError::Syntax(problem) => fail(budget, Kind::Syntax, problem),
-    })?;
+    } = spec;
+    // A prepared specifier must pass the same checks as a newly parsed
+    // one, with the budget remaining after the literal prefix.
+    if width > budget.remaining || precision.is_some_and(|n| n > budget.remaining) {
+        return Err(budget.limit(LimitReason::Work));
+    }
     use TypeCode::*;
     let mut out: Cow<str> = match v {
         Int(n) => {
@@ -335,7 +445,7 @@ fn render_field<'a>(
                 LowerExp => ("", format!("{n:e}")),
                 UpperExp => ("", format!("{n:E}")),
                 Default | Decimal | Debug => ("", n.to_string()),
-                _ => return Err(fail(budget, Kind::Syntax, unsupported)),
+                _ => return Err(failure(budget, offset, Kind::Syntax, unsupported)),
             };
             if alt {
                 val.insert_str(0, prefix)
@@ -360,7 +470,7 @@ fn render_field<'a>(
                 UpperExp => format!("{f:.p$E}"),
                 Debug => format!("{f:?}"),
                 Default | Fixed => format!("{f:.p$}"),
-                _ => return Err(fail(budget, Kind::Syntax, unsupported)),
+                _ => return Err(failure(budget, offset, Kind::Syntax, unsupported)),
             };
             if !f.is_finite() {
                 val = v.to_string();
@@ -385,7 +495,7 @@ fn render_field<'a>(
                 Text(_) | Bool(_) | Null => unsupported,
                 _ => FormatError::ArgumentType(v.type_name()),
             };
-            return Err(fail(budget, Kind::Type, problem));
+            return Err(failure(budget, offset, Kind::Type, problem));
         }
     };
     let chars = match v {

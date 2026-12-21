@@ -1,29 +1,17 @@
 //! Owned syntax trees for expression inspection and display, adapted from tva 5cd509f.
 //! Function lookup and arity checking are deferred to the executable parser.
+mod builder;
 mod display;
+pub(super) use builder::Builder;
 
-use crate::{
-    Error, Value,
-    diagnostic::MAX_DEPTH,
-    program::{Call, Node},
-};
+use crate::{Error, Value, diagnostic::MAX_DEPTH};
 
 /// Inspect the source before lowering bindings and pipes to slots and calls.
 /// This uses the built-in `if` branch scopes. To find external inputs when a
 /// host overrides `if`, use [crate::Expression::references] on the expression
 /// parsed with that registry.
 pub fn parse(source: &str) -> Result<Expr, Error> {
-    let mut tree = Builder::default();
-    let expr = crate::parser::read_program(source, &|_| None, Some(&mut tree))?;
-    let mut items: Vec<_> = expr.statements.into_iter().map(|i| tree.take(i)).collect();
-    match expr.result {
-        None => Ok(Expr::Statements(items)),
-        Some(id) if items.is_empty() => Ok(tree.take(id)),
-        Some(id) => {
-            items.push(tree.take(id));
-            Ok(Expr::Block(items))
-        }
-    }
+    crate::parser::read_syntax(source)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -456,101 +444,5 @@ impl BinaryOp {
             "or" => Self::Or,
             _ => return None,
         })
-    }
-}
-
-// The parser emits children before parents. Move each child into its parent
-// once, without cloning subtrees or rediscovering the original grouping.
-#[derive(Default)]
-pub(super) struct Builder {
-    nodes: Vec<Option<Expr>>,
-    pub(super) parameters: std::collections::BTreeSet<usize>,
-    pub(super) params: Vec<String>,
-    pub(super) call: CallStyle,
-}
-
-#[derive(Default)]
-pub(super) enum CallStyle {
-    #[default]
-    Ordinary,
-    Pipe(bool),
-}
-
-impl Builder {
-    fn take(&mut self, id: usize) -> Expr {
-        self.nodes[id].take().unwrap()
-    }
-
-    pub(super) fn add(&mut self, node: &Node, token: &str, last: &str) {
-        let expr = match node {
-            Node::Literal(v) => match v {
-                Value::Int(x) => Expr::Int(*x),
-                Value::Float(x) => Expr::Float(*x),
-                Value::Bool(x) => Expr::Bool(*x),
-                Value::Text(x) => Expr::String(x.to_string()),
-                Value::Null => Expr::Null,
-                _ => unreachable!(),
-            },
-            Node::Name(name) if token.starts_with("@__") => {
-                Expr::GlobalVar(name.clone())
-            }
-            Node::Name(name) | Node::QuotedColumn(name) => Expr::col_name(name),
-            Node::Column(n) => Expr::col_idx(*n),
-            Node::Slot(_) if token == "_" => Expr::Underscore,
-            Node::Slot(i) => {
-                let name = token[1..].trim_matches(['\'', '"']).to_owned();
-                if self.parameters.contains(i) {
-                    Expr::LambdaParam(name)
-                } else {
-                    Expr::Variable(name)
-                }
-            }
-            Node::Bind(_, id) => Expr::Bind {
-                expr: Box::new(self.take(*id)),
-                name: last[1..].into(),
-            },
-            Node::Lambda(_, _, body) => Expr::Lambda {
-                params: std::mem::take(&mut self.params),
-                body: Box::new(self.take(*body)),
-            },
-            Node::Field(id, key) => Expr::Field(Box::new(self.take(*id)), key.clone()),
-            Node::Call(Call::Apply, ids) => Expr::Apply {
-                callee: Box::new(self.take(ids[0])),
-                args: ids[1..].iter().map(|&id| self.take(id)).collect(),
-            },
-            Node::Call(Call::Unary(op), ids) => Expr::unary(*op, self.take(ids[0])),
-            Node::Call(Call::Binary(op), ids) => {
-                Expr::binary(*op, self.take(ids[0]), self.take(ids[1]))
-            }
-            Node::Call(..) | Node::ArrayCall(..) | Node::Format { .. } => {
-                unreachable!("named calls and pipes are lowered after AST parsing")
-            }
-            Node::Host(name, ids) => {
-                let style = std::mem::take(&mut self.call);
-                let mut items = ids.iter().map(|&id| self.take(id));
-                let name = (*name).to_string();
-                match style {
-                    CallStyle::Ordinary if name == "[" => Expr::List(items.collect()),
-                    CallStyle::Ordinary => Expr::Call {
-                        name,
-                        args: items.collect(),
-                    },
-                    CallStyle::Pipe(explicit) => {
-                        let left = Box::new(items.next().unwrap());
-                        let args = items.collect();
-                        let right = if explicit {
-                            PipeRight::CallWithPlaceholder { name, args }
-                        } else {
-                            PipeRight::Call { name, args }
-                        };
-                        Expr::Pipe {
-                            left,
-                            right: Box::new(right),
-                        }
-                    }
-                }
-            }
-        };
-        self.nodes.push(Some(expr));
     }
 }

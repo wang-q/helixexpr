@@ -200,11 +200,10 @@ impl Builtin {
     // Arity is checked before a built-in call enters the executable tree.
     pub fn apply(
         self,
-        values: Vec<Value>,
+        args: &mut [Value],
         budget: &mut EvalState,
         pattern: Option<&transform::Pattern>,
     ) -> Result<Value, Kind> {
-        let args = values.as_slice();
         match self {
             Self::Default => {
                 Ok(if truthy(&args[0]) { &args[0] } else { &args[1] }.clone())
@@ -267,9 +266,11 @@ impl Builtin {
             Self::Unique => sequences::unique(&args[0], budget),
             Self::Contains => sequences::contains(&args[0], &args[1], budget),
             Self::Flatten => sequences::flatten(&args[0], budget),
-            Self::Reverse | Self::Sort => {
-                sequences::reorder(values, self == Self::Sort, budget)
-            }
+            Self::Reverse | Self::Sort => sequences::reorder(
+                std::mem::replace(&mut args[0], Null),
+                self == Self::Sort,
+                budget,
+            ),
             Self::Concat => sequences::concat(args, budget),
             Self::Zip => sequences::zip(args, budget),
             Self::Str => stringify(&args[0], budget).map(|s| Text(s.into())),

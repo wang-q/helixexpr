@@ -176,3 +176,25 @@ fn validation_before_a_scan_keeps_the_first_error(call: &str, kind: helixexpr::K
     let start = prefix.len();
     fails_at(&source, Eval, kind, start..start + call.find('(').unwrap());
 }
+
+#[test_case("abs(", ")", "@x"; "one argument")]
+#[test_case("default(0,", ")", "0"; "two arguments")]
+fn eager_calls_reach_the_depth_limit_without_losing_the_innermost_span(
+    prefix: &str,
+    suffix: &str,
+    token: &str,
+) {
+    let n = helixexpr::MAX_DEPTH;
+    let source = format!("{}@x{}", prefix.repeat(n), suffix.repeat(n));
+    let p = parse(&source).unwrap().bind(&["x"]).unwrap();
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.eval(&[Int(1)]), Ok(Some(Int(1))));
+    }
+    let deeper = format!("{prefix}{source}{suffix}");
+    let error = parse(&deeper).unwrap_err();
+    let start = deeper.rfind(token).unwrap();
+    assert_eq!(
+        (error.kind, error.span),
+        (Limit, start..start + token.len())
+    );
+}

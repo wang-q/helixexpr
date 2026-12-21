@@ -6,19 +6,46 @@ use crate::{
     eval::no_host,
     program::Node,
 };
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
+
+/// A record that can supply text by physical position without first
+/// materializing all fields. See [Session::eval_text_with_reason].
+pub trait TextRow {
+    /// Number of physical fields, including trailing empty fields.
+    fn width(&self) -> usize;
+
+    /// Read a one-based position. Return an empty string for an empty field.
+    /// For a position within the row, None reports an encoding failure.
+    /// Reads must be repeatable when both a field and [Self::as_tsv] are needed.
+    fn field(&self, column: usize) -> Option<Cow<'_, str>>;
+
+    /// Optionally borrow the exact tab-joined text of the fields, without a
+    /// line terminator. With None, a request for `@0` reads and joins every field.
+    fn as_tsv(&self) -> Option<&str> {
+        None
+    }
+}
+
+impl TextRow for [&[u8]] {
+    fn width(&self) -> usize {
+        self.len()
+    }
+
+    fn field(&self, column: usize) -> Option<Cow<'_, str>> {
+        let raw = self.get(column.checked_sub(1)?)?;
+        std::str::from_utf8(raw).ok().map(Cow::Borrowed)
+    }
+}
 
 /// One input stream. Each successful evaluation commits all persistent bindings,
 /// even when the program contains only statements and returns `Ok(None)`.
 /// See [Program::eval] for the distinction between no result and `null`.
 pub struct Session<'s> {
-    source: Expression<'s>,
     program: Program<'s>,
     names: Vec<String>,
     initial: Vec<Value>,
     state: Vec<Value>,
     exports: Vec<(usize, usize)>,
-    optimized: bool,
 }
 
 impl<'s> Session<'s> {
@@ -47,7 +74,7 @@ impl<'s> Session<'s> {
         state: &mut EvalState,
     ) -> Result<Option<Value>, Error> {
         let session = Self::new(source, &[], &[])?;
-        let mut inputs = vec![Value::Null; session.program.arity];
+        let mut inputs = vec![Value::Null; session.program.code.layout.arity];
         inputs[0] = Value::Text("".into());
         session.program.eval_in(&inputs, host, state)
     }
@@ -95,31 +122,30 @@ impl<'s> Session<'s> {
         }
         let mut targets = BTreeMap::new();
         let roots = source.root_mask();
-        for (id, name, span) in &source.persistent {
-            if matches!(*name, "__index" | "__file") {
+        for (id, name, span) in source.persistent() {
+            if matches!(name, "__index" | "__file") {
                 return Err(Error {
                     kind: Kind::Duplicate,
                     span: span.clone(),
                 });
             }
-            if !roots[*id] {
+            if !roots[id] {
                 continue;
             }
-            let Node::Bind(slot, _) = source.terms[*id].node else {
+            let Node::Bind(slot, _) = source.terms[id].node else {
                 return Err(Error {
                     kind: Kind::Type,
                     span: span.clone(),
                 });
             };
-            if let std::collections::btree_map::Entry::Vacant(entry) =
-                values.entry(*name)
+            if let std::collections::btree_map::Entry::Vacant(entry) = values.entry(name)
             {
                 budget = budget
                     .checked_sub(1)
-                    .ok_or_else(|| source.terms[*id].error(Kind::Limit))?;
+                    .ok_or_else(|| source.terms[id].error(Kind::Limit))?;
                 entry.insert(Value::Null);
             }
-            targets.insert(*name, slot);
+            targets.insert(name, slot);
         }
         let mut names = vec!["__index".to_owned(), "__file".to_owned()];
         let mut state = Vec::new();
@@ -131,36 +157,19 @@ impl<'s> Session<'s> {
             names.push(name.to_owned());
             state.push(value);
         }
-        let program = Self::bind(source, headers, width, &names)?;
+        let program = source.resolve(Some(headers), width, &names, true)?;
         Ok(Self {
-            source: source.clone(),
             program,
             names,
             initial: state.clone(),
             state,
             exports,
-            optimized: false,
         })
-    }
-
-    fn bind(
-        source: &Expression<'s>,
-        headers: &[&str],
-        width: usize,
-        names: &[String],
-    ) -> Result<Program<'s>, Error> {
-        source.resolve(
-            Some(headers),
-            width,
-            &names.iter().map(String::as_str).collect::<Vec<_>>(),
-            true,
-        )
     }
 
     /// Fold constants for this and subsequent header bindings.
     pub fn optimized(mut self) -> Self {
-        self.program = self.program.optimized();
-        self.optimized = true;
+        self.program.optimize();
         self
     }
 
@@ -176,9 +185,7 @@ impl<'s> Session<'s> {
         headers: &[&str],
         width: usize,
     ) -> Result<(), Error> {
-        let p = Self::bind(&self.source, headers, width, &self.names)?;
-        self.program = if self.optimized { p.optimized() } else { p };
-        Ok(())
+        self.program.rebind_session(headers, width, &self.names)
     }
 
     /// Restore the initial values and keep the current input layout.
@@ -256,6 +263,21 @@ impl<'s> Session<'s> {
         parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, EvaluationError> {
+        self.eval_text_with_reason(fields, index, file, parse_field, host)
+    }
+
+    /// Like [Self::eval_fields_with_reason], reading a [TextRow] on demand.
+    /// The width is checked before any reads. All referenced columns, even
+    /// in unselected branches, are parsed once in ascending physical order.
+    /// A request for `@0` reads the full row first and does not parse fields.
+    pub fn eval_text_with_reason(
+        &mut self,
+        fields: &(impl TextRow + ?Sized),
+        index: i64,
+        file: &str,
+        parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
+        host: &mut Host<'_>,
+    ) -> Result<Option<Value>, EvaluationError> {
         EvalState::with_reason(|state| {
             self.eval_fields_in(fields, index, file, parse_field, host, state)
         })
@@ -263,54 +285,51 @@ impl<'s> Session<'s> {
 
     fn eval_fields_in(
         &mut self,
-        fields: &[&[u8]],
+        fields: &(impl TextRow + ?Sized),
         index: i64,
         file: &str,
         mut parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
         host: &mut Host<'_>,
         state: &mut EvalState,
     ) -> Result<Option<Value>, Error> {
-        let p = &self.program;
-        if fields.len() + 1 + self.names.len() != p.arity {
-            return Err(Error {
-                kind: Kind::Arity,
-                span: p.expr.source_span(),
-            });
-        }
-        let mut values = vec![Value::Null; fields.len()];
-        let mut row = String::new();
-        for &i in p.input_indices() {
-            if i > fields.len() {
-                continue;
-            }
-            let error = |kind| p.input_error(i, kind);
-            let mut decode =
-                |field, column| {
-                    std::str::from_utf8(field).map_err(|_| {
-                        error(state.failure(
+        let width = fields.width();
+        self.eval_in(
+            width,
+            |i, state| {
+                let mut decode = |column: usize| {
+                    fields.field(column).ok_or_else(|| {
+                        state.failure(
                             Kind::Type,
                             EvaluationReason::FieldEncoding { column },
-                        ))
+                        )
                     })
                 };
-            if i == 0 {
-                for (n, field) in fields.iter().enumerate() {
-                    if n > 0 {
-                        row.push('\t')
+                if i == 0 {
+                    if let Some(row) = fields.as_tsv() {
+                        return Ok(Value::Text(row.into()));
                     }
-                    row.push_str(decode(field, n + 1)?);
-                }
-            } else {
-                values[i - 1] =
-                    parse_field(i, decode(fields[i - 1], i)?).map_err(|kind| {
-                        error(state.failure(
+                    let mut row = String::new();
+                    for n in 1..=width {
+                        if n > 1 {
+                            row.push('\t')
+                        }
+                        row.push_str(&decode(n)?);
+                    }
+                    Ok(Value::Text(row.into()))
+                } else {
+                    parse_field(i, &decode(i)?).map_err(|kind| {
+                        state.failure(
                             kind,
                             EvaluationReason::FieldConversion { column: i },
-                        ))
-                    })?;
-            }
-        }
-        self.eval_in(&row, &values, index, file, host, state)
+                        )
+                    })
+                }
+            },
+            index,
+            file,
+            host,
+            state,
+        )
     }
 
     /// Evaluate typed fields in physical order. Supply `@0`, `@__index`
@@ -335,7 +354,7 @@ impl<'s> Session<'s> {
         file: &str,
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, Error> {
-        self.eval_in(row, fields, index, file, host, &mut EvalState::new(LIMIT))
+        self.eval_typed(row, fields, index, file, host, &mut EvalState::new(LIMIT))
     }
 
     /// Evaluate one typed row with error details, committing on success only.
@@ -359,13 +378,13 @@ impl<'s> Session<'s> {
         file: &str,
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, DetailedError> {
-        let terms = self.program.expr.terms.clone();
+        let terms = self.program.code.clone();
         EvalState::detailed(&terms, |state| {
-            self.eval_in(row, fields, index, file, host, state)
+            self.eval_typed(row, fields, index, file, host, state)
         })
     }
 
-    fn eval_in(
+    fn eval_typed(
         &mut self,
         row: &str,
         fields: &[Value],
@@ -374,34 +393,47 @@ impl<'s> Session<'s> {
         host: &mut Host<'_>,
         budget: &mut EvalState,
     ) -> Result<Option<Value>, Error> {
+        self.eval_in(
+            fields.len(),
+            |i, _| {
+                Ok(if i == 0 {
+                    Value::Text(row.into())
+                } else {
+                    fields[i - 1].clone()
+                })
+            },
+            index,
+            file,
+            host,
+            budget,
+        )
+    }
+
+    fn eval_in(
+        &mut self,
+        width: usize,
+        mut field: impl FnMut(usize, &mut EvalState) -> Result<Value, Kind>,
+        index: i64,
+        file: &str,
+        host: &mut Host<'_>,
+        budget: &mut EvalState,
+    ) -> Result<Option<Value>, Error> {
         let p = &self.program;
-        let e = &p.expr;
-        let base = fields.len() + 1;
-        if base + self.names.len() != p.arity {
+        if width != p.code.layout.arity - self.names.len() - 1 {
             return Err(Error {
                 kind: Kind::Arity,
-                span: e.source_span(),
+                span: 0..p.source.len(),
             });
         }
-        let text = |i, s: &str| {
-            if p.input_indices().binary_search(&i).is_ok() {
-                Value::Text(s.into())
-            } else {
-                Value::Null
-            }
-        };
-        let raw = text(0, row);
-        let index = Value::Int(index);
-        let file = text(base + 1, file);
+        let base = width + 1;
         let external_slots = base + 2;
         let mut slots = p.eval_statements_from(
             external_slots,
-            |i| match i {
-                0 => &raw,
-                i if i < base => &fields[i - 1],
-                i if i == base => &index,
-                i if i == base + 1 => &file,
-                _ => &self.state[i - external_slots],
+            |i, state| match i {
+                i if i < base => field(i, state),
+                i if i == base => Ok(Value::Int(index)),
+                i if i == base + 1 => Ok(Value::Text(file.into())),
+                _ => Ok(self.state[i - external_slots].clone()),
             },
             host,
             budget,
@@ -416,11 +448,36 @@ impl<'s> Session<'s> {
                 None => old,
             };
             retain(value, &mut retained)
-                .map_err(|reason| e.last_term().error(budget.limit(reason)))?;
+                .map_err(|reason| p.code.last_term().error(budget.limit(reason)))?;
         }
         for &(slot, i) in &self.exports {
             self.state[i] = std::mem::replace(&mut slots[slot], Value::Null);
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse;
+    use std::sync::Arc;
+
+    #[test]
+    fn optimized_rebind_keeps_prepared_code_even_after_a_failed_bind() {
+        let expr = parse("@n+len(upper('abc'))").unwrap();
+        let mut session = Session::new(&expr, &["n"], &[]).unwrap().optimized();
+        let terms = session.program.code.layout.terms.clone();
+        assert!(terms.iter().any(|t| t.folded.get().is_some()));
+        assert!(Arc::ptr_eq(&terms, &expr.terms));
+        assert_eq!(session.rebind(&[]).unwrap_err().kind, Kind::UnknownName);
+        assert_eq!(session.eval_fields(&[b"1"], 1, ""), Ok(Some(Value::Int(4))));
+        session.rebind(&["", "n"]).unwrap();
+        assert!(Arc::ptr_eq(&terms, &session.program.code.layout.terms));
+        assert!(session.program.code.optimized);
+        assert_eq!(
+            session.eval_fields(&[b"", b"5"], 2, ""),
+            Ok(Some(Value::Int(8)))
+        );
     }
 }

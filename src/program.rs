@@ -4,9 +4,15 @@ use crate::{
     ast::{BinaryOp, UnaryOp},
     builtin::{Builtin, Special},
     diagnostic::MAX_DEPTH,
+    format,
+    function::CapturePlan,
     higher_order, transform,
 };
-use std::{fmt, ops::Range, sync::Arc};
+use std::{
+    fmt,
+    ops::Range,
+    sync::{Arc, OnceLock},
+};
 
 pub(super) type Id = usize;
 
@@ -38,12 +44,26 @@ impl fmt::Debug for Call {
     }
 }
 
-#[derive(Clone, Debug)]
-pub(super) enum Node {
-    Literal(Value),
+#[derive(Debug)]
+pub(super) enum Input {
     Name(String),
     QuotedColumn(String),
     Column(usize),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Lambda {
+    pub slot: usize,
+    pub arity: usize,
+    pub body: Id,
+    pub index: usize,
+}
+
+#[derive(Debug)]
+pub(super) enum Node {
+    Literal(Value),
+    // Occurrence in Code::inputs. A binding maps it to a compact slot.
+    Input(usize),
     Slot(usize),
     Bind(usize, Id),
     Field(Id, String),
@@ -52,8 +72,12 @@ pub(super) enum Node {
     Host(String, Vec<Id>),
     // The first `explicit` terms supply the template and positional arguments.
     // All remaining terms are references captured from the caller's scope.
-    Format { args: Vec<Id>, explicit: usize },
-    Lambda(usize, usize, Id),
+    Format {
+        args: Vec<Id>,
+        explicit: usize,
+        cache: Option<Box<format::Cache>>,
+    },
+    Lambda(Lambda),
 }
 
 impl Node {
@@ -64,28 +88,38 @@ impl Node {
             | Self::ArrayCall(_, args)
             | Self::Host(_, args)
             | Self::Format { args, .. } => Some(args),
-            Self::Bind(_, child) | Self::Field(child, _) | Self::Lambda(_, _, child) => {
+            Self::Bind(_, child)
+            | Self::Field(child, _)
+            | Self::Lambda(Lambda { body: child, .. }) => {
                 Some(std::slice::from_ref(child))
             }
-            Self::Literal(_)
-            | Self::Name(_)
-            | Self::QuotedColumn(_)
-            | Self::Column(_)
-            | Self::Slot(_) => None,
+            Self::Literal(_) | Self::Input(_) | Self::Slot(_) => None,
         }
     }
 }
 
-/// Shared by programs and escaping functions, including the definition label.
-#[derive(Clone, Debug, Default)]
+/// Shared by all bindings of a parsed expression. Only caches of immutable
+/// script data can change after parsing.
+#[derive(Debug, Default)]
 pub(super) struct Code {
-    pub source_id: Option<Arc<str>>,
+    pub folding: OnceLock<()>,
     nodes: Vec<Term>,
+    pub inputs: Vec<(Id, Input)>,
+    pub statements: Vec<Id>,
+    pub result: Option<Id>,
+    pub locals: usize,
+    pub lambdas: usize,
+    // Persistent targets keep the span of the name including its @.
+    pub persistent: Vec<(Id, Range<usize>)>,
 }
 
 impl Code {
-    pub fn record_fold(&mut self, id: Id, value: Value, cost: usize) {
-        self.nodes[id].folded = Some((value, cost));
+    pub(super) fn last_term(&self) -> &Term {
+        let id = self
+            .result
+            .or_else(|| self.statements.last().copied())
+            .expect("nonempty program");
+        &self.nodes[id]
     }
 }
 
@@ -97,12 +131,47 @@ impl std::ops::Deref for Code {
     }
 }
 
+/// A binding is shared by ordinary and optimized programs. Escaping functions
+/// keep both their defining layout and the choice of whether to replay constants.
 #[derive(Clone, Debug)]
+pub(super) struct BoundCode {
+    pub layout: Arc<Layout>,
+    pub source_id: Option<Arc<str>>,
+    pub optimized: bool,
+}
+
+#[derive(Debug)]
+pub(super) struct Layout {
+    pub terms: Arc<Code>,
+    // Indexed by occurrence in the script. Aliases map to the same slot.
+    pub input_slots: Vec<usize>,
+    pub captures: Vec<OnceLock<CapturePlan>>,
+    // Physical input positions, sorted in loading order.
+    used: Vec<usize>,
+    pub arity: usize,
+}
+
+impl BoundCode {
+    pub fn slot_count(&self) -> usize {
+        self.locals + self.layout.used.len()
+    }
+}
+
+impl std::ops::Deref for BoundCode {
+    type Target = Code;
+
+    fn deref(&self) -> &Code {
+        &self.layout.terms
+    }
+}
+
+#[derive(Debug)]
 pub(super) struct Term {
     pub node: Node,
     pub span: Range<usize>,
     pub depth: usize,
-    pub folded: Option<(Value, usize)>,
+    // Ordinary programs never read this, even if another binding prepared it.
+    pub folded: OnceLock<Box<(Value, usize)>>,
     pub pattern: Option<Box<transform::Pattern>>,
 }
 impl Term {
@@ -120,10 +189,7 @@ impl Term {
 #[derive(Clone, Debug)]
 pub struct Expression<'s> {
     pub(super) terms: Arc<Code>,
-    pub(super) statements: Vec<Id>,
-    pub(super) result: Option<Id>,
-    pub(super) persistent: Vec<(Id, &'s str, Range<usize>)>,
-    pub(super) locals: usize,
+    pub(super) source_id: Option<Arc<str>>,
     pub(super) source: &'s str,
 }
 
@@ -131,32 +197,27 @@ pub struct Expression<'s> {
 /// starts with fresh locals and a new work budget.
 #[derive(Clone, Debug)]
 pub struct Program<'s> {
-    pub(super) expr: Expression<'s>,
-    pub(super) arity: usize,
-    used: Vec<usize>,
+    pub(super) code: BoundCode,
+    pub(super) source: &'s str,
     pub(super) row_width: Option<usize>,
 }
 
-impl<'s> Expression<'s> {
-    pub(super) fn new(source: &'s str) -> Self {
-        Self {
-            terms: Arc::default(),
-            statements: Vec::new(),
-            result: None,
-            persistent: Vec::new(),
-            locals: 0,
-            source,
-        }
+impl Code {
+    pub fn local(&mut self) -> usize {
+        let slot = self.locals;
+        self.locals += 1;
+        slot
+    }
+
+    pub fn input(&mut self, input: Input, span: Range<usize>) -> Result<Id, Error> {
+        let id = self.push(Node::Input(self.inputs.len()), span)?;
+        self.inputs.push((id, input));
+        Ok(id)
     }
 
     pub(super) fn push(&mut self, node: Node, span: Range<usize>) -> Result<Id, Error> {
         let depth = node.children().map_or(0, |children| {
-            children
-                .iter()
-                .map(|&id| self.terms[id].depth)
-                .max()
-                .unwrap_or(0)
-                + 1
+            children.iter().map(|&id| self[id].depth).max().unwrap_or(0) + 1
         });
         if depth > MAX_DEPTH {
             return Err(Error {
@@ -168,31 +229,38 @@ impl<'s> Expression<'s> {
         let pattern = match &node {
             Node::Call(Call::Builtin(op), args)
                 if op.is_regex()
-                    && matches!(
-                        self.terms[args[1]].node,
-                        Node::Literal(Value::Text(_))
-                    ) =>
+                    && matches!(self[args[1]].node, Node::Literal(Value::Text(_))) =>
             {
                 Some(Box::default())
             }
             _ => None,
         };
-        let id = self.terms.len();
-        Arc::make_mut(&mut self.terms).nodes.push(Term {
+        let id = self.len();
+        self.nodes.push(Term {
             node,
             span,
             depth,
-            folded: None,
+            folded: OnceLock::new(),
             pattern,
         });
         Ok(id)
+    }
+}
+
+impl<'s> Expression<'s> {
+    pub(super) fn new(source: &'s str, code: Code) -> Self {
+        Self {
+            source,
+            terms: Arc::new(code),
+            source_id: None,
+        }
     }
 
     /// Label this source before binding. Escaping functions retain the label
     /// without keeping the source text alive. Labels need only be unique
     /// within the host's own source collection.
     pub fn with_source_id(mut self, id: impl Into<Arc<str>>) -> Self {
-        Arc::make_mut(&mut self.terms).source_id = Some(id.into());
+        self.source_id = Some(id.into());
         self
     }
 
@@ -203,20 +271,24 @@ impl<'s> Expression<'s> {
     /// Whether the program has a result expression. Its value can be [Value::Null].
     /// A program containing only statements still runs, but returns no value.
     pub fn returns_value(&self) -> bool {
-        self.result.is_some()
+        self.terms.result.is_some()
     }
 
-    pub(super) fn last_term(&self) -> &Term {
-        let id = self
-            .result
-            .or_else(|| self.statements.last().copied())
-            .expect("nonempty program");
-        &self.terms[id]
+    pub(super) fn persistent(
+        &self,
+    ) -> impl Iterator<Item = (Id, &'s str, &Range<usize>)> {
+        self.terms
+            .persistent
+            .iter()
+            .map(|(id, span)| (*id, &self.source[span.start + 1..span.end], span))
     }
 
     pub(super) fn root_mask(&self) -> Vec<bool> {
+        if self.terms.persistent.is_empty() {
+            return Vec::new();
+        }
         let mut roots = vec![false; self.terms.len()];
-        for &id in self.statements.iter().chain(&self.result) {
+        for &id in self.terms.statements.iter().chain(&self.terms.result) {
             roots[id] = true;
         }
         roots
@@ -241,89 +313,231 @@ impl<'s> Expression<'s> {
         &self,
         headers: Option<&[&str]>,
         width: usize,
-        extra: &[&str],
+        extra: &[impl AsRef<str>],
         session: bool,
     ) -> Result<Program<'s>, Error> {
+        let layout =
+            self.terms
+                .resolve(self.source_span(), headers, width, extra, session)?;
+        Ok(Program {
+            source: self.source,
+            code: BoundCode {
+                layout,
+                source_id: self.source_id.clone(),
+                optimized: false,
+            },
+            row_width: headers.filter(|_| extra.is_empty()).map(|_| width),
+        })
+    }
+}
+
+impl Code {
+    fn resolve(
+        self: &Arc<Self>,
+        span: Range<usize>,
+        headers: Option<&[&str]>,
+        width: usize,
+        extra: &[impl AsRef<str>],
+        session: bool,
+    ) -> Result<Arc<Layout>, Error> {
         let offset = usize::from(headers.is_some());
         let columns = headers.unwrap_or_default();
         let columns = &columns[..columns.len().min(width)];
         let limit = || Error {
             kind: Kind::Limit,
-            span: self.source_span(),
+            span: span.clone(),
         };
-        let arity = width.checked_add(offset + extra.len()).ok_or_else(limit)?;
-        let mut expr = self.clone();
-        let mut used = Vec::new();
-        used.try_reserve_exact(arity).map_err(|_| limit())?;
-        used.resize(arity, false);
-        for term in &mut Arc::make_mut(&mut expr.terms).nodes {
-            let slot = match term.node {
-                Node::QuotedColumn(ref name) => {
-                    offset
-                        + headers
-                            .map_or(extra, |_| columns)
-                            .iter()
-                            .position(|&n| n == name)
-                            .ok_or_else(|| term.error(Kind::UnknownName))?
+        // Keep the physical layout addressable as a slice, even though
+        // binding no longer allocates one flag for every input.
+        let arity = width
+            .checked_add(offset + extra.len())
+            .filter(|&count| count <= isize::MAX as usize)
+            .ok_or_else(limit)?;
+        self.locals.checked_add(arity).ok_or_else(limit)?;
+
+        // Resolve in parse order so the first error is independent of the
+        // physical layout. Do not allocate a bitmap as wide as the input.
+        let find_column = |name: &str| columns.iter().position(|&n| n == name);
+        let find_extra = |name: &str| extra.iter().position(|n| n.as_ref() == name);
+        let mut input_slots = Vec::with_capacity(self.inputs.len());
+        for (id, input) in &self.inputs {
+            let unknown = || self[*id].error(Kind::UnknownName);
+            let physical = match input {
+                Input::QuotedColumn(name) if headers.is_some() => {
+                    offset + find_column(name).ok_or_else(unknown)?
                 }
-                Node::Name(ref name) if session && name.starts_with("__") => {
-                    offset
-                        + width
-                        + extra
-                            .iter()
-                            .position(|&n| n == name)
-                            .ok_or_else(|| term.error(Kind::UnknownName))?
+                Input::QuotedColumn(name) => find_extra(name).ok_or_else(unknown)?,
+                Input::Name(name) if session && name.starts_with("__") => {
+                    offset + width + find_extra(name).ok_or_else(unknown)?
                 }
-                Node::Name(ref name) => {
+                Input::Name(name) => {
                     offset
-                        + columns
-                            .iter()
-                            .position(|&n| n == name)
-                            .or_else(|| {
-                                extra.iter().position(|&n| n == name).map(|i| width + i)
-                            })
-                            .ok_or_else(|| term.error(Kind::UnknownName))?
+                        + find_column(name)
+                            .or_else(|| find_extra(name).map(|i| width + i))
+                            .ok_or_else(unknown)?
                 }
-                Node::Column(i) if headers.is_some() && i <= width => i,
-                Node::Column(_) => return Err(term.error(Kind::Bounds)),
-                _ => continue,
+                Input::Column(i) if headers.is_some() && *i <= width => *i,
+                Input::Column(_) => return Err(self[*id].error(Kind::Bounds)),
             };
-            used[slot] = true;
-            term.node = Node::Slot(expr.locals + slot);
+            input_slots.push(physical);
         }
-        Ok(Program {
-            expr,
+        let mut used = input_slots.clone();
+        used.sort_unstable();
+        used.dedup();
+        for i in &mut input_slots {
+            *i = self.locals + used.binary_search(i).expect("resolved input");
+        }
+        Ok(Arc::new(Layout {
+            terms: self.clone(),
+            input_slots,
+            captures: (0..self.lambdas).map(|_| OnceLock::new()).collect(),
+            used,
             arity,
-            row_width: headers.filter(|_| extra.is_empty()).map(|_| width),
-            used: used
-                .iter()
-                .enumerate()
-                .filter_map(|(i, &yes)| yes.then_some(i))
-                .collect(),
-        })
+        }))
     }
 }
 
 impl Program<'_> {
+    // A rebind changes only the layout. Keep the label and optimization choice.
+    pub(super) fn rebind_session(
+        &mut self,
+        headers: &[&str],
+        width: usize,
+        names: &[String],
+    ) -> Result<(), Error> {
+        self.code.layout = self.code.layout.terms.resolve(
+            0..self.source.len(),
+            Some(headers),
+            width,
+            names,
+            true,
+        )?;
+        Ok(())
+    }
+
     /// See [Expression::returns_value]. Binding and optimization preserve this flag.
     pub fn returns_value(&self) -> bool {
-        self.expr.returns_value()
+        self.code.result.is_some()
     }
 
     /// Sorted, distinct input slots referenced by any branch of the program.
     /// Keep the full input length and pass Null for unused slots.
     pub fn input_indices(&self) -> &[usize] {
-        &self.used
+        &self.code.layout.used
     }
 
     // Both row APIs blame the first recorded reference to the failing input.
-    pub(super) fn input_error(&self, index: usize, kind: Kind) -> Error {
-        let slot = self.expr.locals + index;
-        self.expr
-            .terms
+    pub(super) fn input_error(&self, slot: usize, kind: Kind) -> Error {
+        let occurrence = self
+            .code
+            .layout
+            .input_slots
             .iter()
-            .find(|t| matches!(t.node, Node::Slot(i) if i == slot))
-            .expect("referenced input")
-            .error(kind)
+            .position(|&s| s == slot)
+            .expect("referenced input");
+        self.code[self.code.inputs[occurrence].0].error(kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Session, Value::*, parse, parse_with_functions};
+
+    #[test]
+    fn only_evaluated_literal_patterns_are_shared_across_bindings() {
+        let expr =
+            parse("if(@ok,regex_match(@s,'[0-9]+'),regex_match(@s,'('))").unwrap();
+        let mut patterns = expr.terms.iter().filter_map(|t| t.pattern.as_deref());
+        let good = patterns.next().unwrap();
+        let bad = patterns.next().unwrap();
+        assert_eq!(expr.regex_warnings().len(), 1);
+        assert!(good.get().is_none() && bad.get().is_none());
+        let mut rows = Session::new(&expr, &["ok", "s"], &[]).unwrap();
+        assert_eq!(
+            rows.eval_fields(&[b"1", b"a42"], 1, ""),
+            Ok(Some(Bool(true)))
+        );
+        let compiled = good.get().expect("first live use").as_ref().unwrap();
+        for width in [3, 2, 4] {
+            rows.rebind_with_width(&["s", "ok"], width).unwrap();
+            let mut fields = vec![b"".as_slice(); width];
+            fields[0] = b"x";
+            fields[1] = b"1";
+            assert_eq!(rows.eval_fields(&fields, 2, ""), Ok(Some(Bool(false))));
+            assert!(std::ptr::eq(
+                compiled,
+                good.get().unwrap().as_ref().unwrap()
+            ));
+            assert!(bad.get().is_none());
+        }
+        for _ in 0..2 {
+            let p = expr.bind(&["s", "ok"]).unwrap();
+            assert!(Arc::ptr_eq(&p.code.layout.terms, &expr.terms));
+            let err = p.eval(&[Text("a".into()), Bool(false)]).unwrap_err();
+            assert_eq!(err.kind, Kind::Domain);
+            assert_eq!(&expr.source[err.span], "regex_match");
+            assert!(matches!(bad.get(), Some(Err(Kind::Domain))));
+        }
+    }
+
+    #[test]
+    fn only_executed_literal_formats_prepare_steps() {
+        let expr = parse("if(@ok,fmt('中%% %(@v:03)',@v),fmt('%!',@v))").unwrap();
+        let mut caches = expr.terms.iter().filter_map(|t| match &t.node {
+            Node::Format { cache, .. } => cache.as_deref(),
+            _ => None,
+        });
+        let valid = caches.next().unwrap();
+        let invalid = caches.next().unwrap();
+        assert_eq!(expr.format_warnings().len(), 1);
+        let a = expr.bind(&["ok", "v"]).unwrap().optimized();
+        assert!(valid.get().is_none() && invalid.get().is_none());
+        assert_eq!(
+            a.eval(&[Bool(true), Int(3)]),
+            Ok(Some(Text("中% 003".into())))
+        );
+        assert_eq!(valid.get().unwrap().as_ref().unwrap().len(), 2);
+        assert!(invalid.get().is_none());
+        let b = expr.bind(&["v", "ok"]).unwrap();
+        assert!(Arc::ptr_eq(&a.code.layout.terms, &b.code.layout.terms));
+        assert_eq!(
+            b.eval(&[Int(7), Bool(true)]),
+            Ok(Some(Text("中% 007".into())))
+        );
+        let err = b.eval(&[Int(1), Bool(false)]).unwrap_err();
+        assert_eq!(err.kind, Kind::Syntax);
+        assert_eq!(&expr.source[err.span], "fmt");
+        assert!(matches!(invalid.get(), Some(None)));
+    }
+
+    #[test]
+    fn dynamic_and_shadowed_patterns_are_not_cached() {
+        for expr in [
+            parse("regex_match(@s,@pattern)").unwrap(),
+            parse_with_functions("regex_match(@s,'(')", &[("regex_match", 2)]).unwrap(),
+        ] {
+            assert!(expr.terms.iter().all(|t| t.pattern.is_none()));
+            assert!(expr.regex_warnings().is_empty());
+        }
+    }
+
+    #[test]
+    fn slots_hold_only_distinct_inputs_and_locals() {
+        let expr = parse("@first as @saved; [@1,@saved,@1024,@first]").unwrap();
+        let mut headers = vec![""; 1024];
+        headers[0] = "first";
+        let p = expr.bind_row(&headers, &[]).unwrap();
+        assert_eq!(p.input_indices(), &[1, 1024]);
+        let inputs = vec![Null; 1025];
+        let slots = p
+            .eval_statements(
+                &inputs,
+                &mut crate::eval::no_host,
+                &mut crate::diagnostic::EvalState::new(crate::diagnostic::LIMIT),
+            )
+            .unwrap();
+        assert_eq!(slots.len(), 3);
+        assert_eq!(p.eval(&inputs[..2]).unwrap_err().kind, Kind::Arity);
     }
 }

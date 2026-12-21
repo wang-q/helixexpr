@@ -809,3 +809,80 @@ fn foreign_callback_failure_keeps_both_sources(name: &str, params: &str, result:
         }
     }
 }
+
+#[test_case("abs(mark(1))", &[1]; "one argument")]
+#[test_case("default(mark(1),mark(2))", &[1,2]; "eager second argument")]
+#[test_case("default(mark(1),mark(2))", &[1]; "failure before second argument")]
+#[test_case("concat(mark(1),mark(2),mark(3))", &[1,2,3]; "variadic fallback")]
+fn eager_builtin_stops_at_the_first_failing_argument(source: &str, expected: &[i64]) {
+    let p = parse_with_functions(source, &[("mark", 1)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let start = source
+        .match_indices("mark")
+        .nth(expected.len() - 1)
+        .unwrap()
+        .0;
+    for q in [&p, &p.optimized()] {
+        let mut calls = Vec::new();
+        let report = q
+            .eval_detailed_with(&[], &mut |_, args| {
+                let [Int(n)] = args else { unreachable!() };
+                calls.push(*n);
+                if calls.len() == expected.len() {
+                    Err(Kind::Domain)
+                } else {
+                    Ok(Int(*n))
+                }
+            })
+            .unwrap_err();
+        assert_eq!(calls, expected);
+        assert_eq!(
+            report.error,
+            Error {
+                kind: Kind::Domain,
+                span: start..start + 4
+            }
+        );
+        assert!(report.frames.is_empty());
+    }
+}
+
+#[test_case("中%% %(:.90)", "x", Kind::Limit, EvaluationReason::Limit(LimitReason::Work); "precision after literal output")]
+#[test_case("中%% %(:90)", "x", Kind::Limit, EvaluationReason::Limit(LimitReason::Work); "width after literal output")]
+#[test_case("中%% %(:90.q!)", "x", Kind::Limit, EvaluationReason::Limit(LimitReason::Work); "width before malformed precision")]
+#[test_case("中%% %(:X)", "x", Kind::Type, EvaluationReason::Format{problem:FormatError::UnsupportedSpecifier("string"), template_offset:Some(6)}; "type failure at decoded byte offset")]
+fn literal_formats_check_current_budget_and_values_after_a_successful_row(
+    template: &str,
+    field: &str,
+    kind: Kind,
+    reason: EvaluationReason,
+) {
+    let source = format!("len(@1); fmt('{template}',@2)");
+    let expression = parse(&source).unwrap();
+    for optimized in [false, true] {
+        let mut s = Session::new(&expression, &["", ""], &[]).unwrap();
+        if optimized {
+            s = s.optimized();
+        }
+        let first = s.eval_fields(&[b"warm", b"42"], 1, "");
+        if template.contains('!') {
+            assert_eq!(first.unwrap_err().kind, Kind::Syntax);
+        } else {
+            assert!(first.is_ok(), "{first:?}");
+        }
+        let long = "a".repeat(999_900);
+        let failure = s
+            .eval_fields_with_reason(
+                &[long.as_bytes(), field.as_bytes()],
+                2,
+                "",
+                |_, s| Value::parse_field(s),
+                &mut |_, _| unreachable!(),
+            )
+            .unwrap_err();
+        assert_eq!((failure.error.kind, failure.error.span), (kind, 9..12));
+        assert_eq!(failure.reason, Some(reason));
+    }
+}

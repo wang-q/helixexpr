@@ -96,6 +96,10 @@ impl Layout {
         }
     }
 
+    pub fn preserves_fields(&self) -> bool {
+        self.target.is_none() && self.order.is_none()
+    }
+
     pub fn output_indices(
         &self,
         width: usize,

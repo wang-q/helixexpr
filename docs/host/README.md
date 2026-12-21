@@ -212,7 +212,7 @@ Rust 的 `Display` 把空值写成 `null`，对数组使用调试格式。`expre
 
 ## 换输入顺序时重新绑定
 
-两批数据都含有 `position` 和 `start`，只是顺序不同。缓存只保存同一段源码的解析结果，每种输入布局各自绑定。
+两批数据都含有 `position` 和 `start`，只是顺序不同。同一份解析结果可以分别绑定到两种输入布局。
 下面故意对两个程序传入同一组值，以便看出输入顺序的影响。
 
 ```rust
@@ -236,13 +236,18 @@ fn main() {
 ```
 
 `ParseCache::default()` 创建空缓存。`len` 给出缓存的表达式数，`clear` 清空缓存，已经绑定的程序仍可继续使用。
+同一个 `Expression` 的各次绑定共享可执行代码。内置正则的字面量模式和 `fmt` 的字面量模板在首次使用时才准备。
+绑定另一张表或用 `with_source_id` 区分两处调用，都能复用已有准备结果。各次求值的输入、输出和错误仍各自独立。
+程序、会话和返回给宿主的函数值也会持有代码。长期处理大量不同脚本时，要一起考虑这些对象和解析缓存的生存期。
 `cache.parse` 使用普通 `parse` 的函数环境。
 应用注册过自己的函数时，用 [parse_with_registry](functions.md#让宿主函数接受不同数量的参数) 或 [parse_with_functions](functions.md#宿主调用) 解析，按实际使用的函数环境保存结果。
 
 ## 预先计算常量
 
-`Program::optimized()` 返回新程序。预计算时，所有分支的常量共用一份独立的工作量额度。
-额度不足的表达式留到执行时计算。每次 `eval` 仍有完整额度，使用缓存也要扣除原表达式的开销。
+`Program::optimized()` 返回新程序，原程序继续按原表达式求值。
+第一次请求优化时，所有分支的常量共用一份独立的工作量额度。即使某个分支最终没有执行，也可能在这一步准备其中的常量。
+从同一个 `Expression` 绑定的程序再次请求优化，或优化后的 `Session` 更换表头时，都复用已经算好的常量和对应开销。
+预计算失败或额度不足的表达式留到执行时计算。每次 `eval` 仍有完整额度，使用缓存也要扣除原表达式的开销。
 可以把新程序和原程序放在相同的输入下运行，核对结果和错误。
 例如关闭换算时，未选分支中的错误不应提前出现。打开换算后，两种程序都应在 `int` 报错。
 
@@ -264,6 +269,26 @@ fn main() {
 [优化约束](../spec/evaluation.md#优化约束)还要求保持宿主调用次数和顺序。需要读取哪些列可以查 [input_indices](rows.md#保留字段类型和附加输入)。
 
 ## 不执行脚本也能取得列名
+
+如果应用既要检查并执行脚本，也要按原写法生成表头，用 `parse_with_result_ast` 一次取得可绑定的程序和结果表达式。
+前面的语句仍然参与检查和执行。只有语句时第二项为 `None`，最后写了 `null` 则为 `Some(ast::Expr::Null)`。
+
+```rust
+use helixexpr::{parse_with_result_ast, Value::Int};
+
+fn main() {
+    let source = "@price * 2 as @cost; @cost | abs() as @total";
+    let (expr, result) = parse_with_result_ast(source, |_| None).unwrap();
+    let result = result.unwrap();
+    assert_eq!(result.header_names(&[]), ["total"]);
+    assert_eq!(result.get_mutate_target().as_deref(), Some("total"));
+    let program = expr.bind(&["price"]).unwrap();
+    assert_eq!(program.eval(&[Int(-4)]), Ok(Some(Int(8))));
+}
+```
+
+这里的 `|_| None` 表示只启用内置函数。也可像 `parse_with_registry` 一样传入宿主的注册表。两项结果使用同一套作用域规则，包括宿主覆盖 `if` 时的规则。
+需要完整的语句树或在函数注册之前预览源码时，改用下面的 `ast::parse`。
 
 `ast::parse` 返回独立的语法树，区分普通调用和管道，保留占位符和绑定名。它只检查语法，允许宿主稍后解析函数名。
 例如下面的应用能先预览输出的两列，再指出 `shift` 还没有注册。

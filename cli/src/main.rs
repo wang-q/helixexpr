@@ -4,11 +4,12 @@ mod diagnostic;
 mod layout;
 mod mode;
 mod output;
+mod record;
 mod table;
 use args::{Action, Source};
 use diagnostic::{evaluation, plain as diagnostic};
 use helixexpr::{
-    Expression, Session, ast, parse_with_registry,
+    Expression, Session, ast, parse_with_registry, parse_with_result_ast,
     standard::{self, Environment},
 };
 use mode::Mode;
@@ -29,13 +30,15 @@ struct Script<'s> {
 
 impl<'s> Script<'s> {
     fn parse(source: &'s str, mode: Mode, named_header: bool) -> Result<Self, String> {
-        // Check calls before inspecting the result expression for output labels.
-        let expr = parse_with_registry(source, standard::arity).map_err(diagnostic)?;
+        let (expr, tree) = if named_header || mode == Mode::Mutate {
+            parse_with_result_ast(source, standard::arity).map_err(diagnostic)?
+        } else {
+            (
+                parse_with_registry(source, standard::arity).map_err(diagnostic)?,
+                None,
+            )
+        };
         mode.check_result(&expr)?;
-        let tree = (expr.returns_value() && (named_header || mode == Mode::Mutate))
-            .then(|| ast::parse(source))
-            .transpose()
-            .map_err(diagnostic)?;
         let mutation = if mode == Mode::Mutate {
             Some(
                 tree.as_ref()

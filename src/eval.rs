@@ -5,10 +5,9 @@ use crate::{
     builtin::Builtin,
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
-    program::{Call, Code, Id, Node, Term},
+    program::{BoundCode, Call, Id, Node, Term},
     value,
 };
-use std::sync::Arc;
 
 impl Term {
     pub(super) fn enter(
@@ -34,10 +33,23 @@ pub(super) fn no_host(_: &str, _: &[Value]) -> Result<Value, Kind> {
 impl Program<'_> {
     /// Fold successful constant scalar calls whose recorded cost is sufficient
     /// to replay them. All candidates share a work budget, separate from each
-    /// evaluation. Keep failures and budget-dependent checks lazy.
+    /// evaluation. Other optimized bindings of the same expression reuse
+    /// this pass. Keep failures and budget-dependent checks lazy.
     pub fn optimized(&self) -> Self {
         let mut copy = self.clone();
-        let terms = &mut copy.expr.terms;
+        copy.optimize();
+        copy
+    }
+
+    pub(super) fn optimize(&mut self) {
+        if !self.code.optimized {
+            self.code.optimized = true;
+            self.code.folding.get_or_init(|| self.fold_constants());
+        }
+    }
+
+    fn fold_constants(&self) {
+        let terms = &self.code;
         // Even a branch that is never taken can contain many large constants.
         // Stop caching when the pass runs out of work, leaving the code intact.
         let mut budget = EvalState::new(LIMIT);
@@ -53,7 +65,7 @@ impl Program<'_> {
                 ) => {
                     continue;
                 }
-                Node::Format { args, explicit } if *explicit == args.len() => {
+                Node::Format { args, explicit, .. } if *explicit == args.len() => {
                     (args, true)
                 }
                 Node::Call(Call::Builtin(Builtin::RegexReplace), args) => (args, true),
@@ -64,7 +76,8 @@ impl Program<'_> {
                 _ => continue,
             };
             if args.iter().all(|&a| {
-                matches!(terms[a].node, Node::Literal(_)) || terms[a].folded.is_some()
+                matches!(terms[a].node, Node::Literal(_))
+                    || terms[a].folded.get().is_some()
             }) && let Ok(v) = evaluate(terms, i, &mut [], &mut budget, &mut no_host)
             {
                 let cost = before - budget.remaining;
@@ -78,10 +91,9 @@ impl Program<'_> {
                         continue;
                     }
                 }
-                Arc::make_mut(terms).record_fold(i, v, cost);
+                terms[i].folded.get_or_init(|| Box::new((v, cost)));
             }
         }
-        copy
     }
 
     /// Pass one value per bound slot, even for [unused inputs](Self::input_indices).
@@ -118,7 +130,7 @@ impl Program<'_> {
         inputs: &[Value],
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, DetailedError> {
-        EvalState::detailed(&self.expr.terms, |state| self.eval_in(inputs, host, state))
+        EvalState::detailed(&self.code, |state| self.eval_in(inputs, host, state))
     }
 
     pub(super) fn eval_in(
@@ -137,9 +149,9 @@ impl Program<'_> {
         budget: &mut EvalState,
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, Error> {
-        self.expr
+        self.code
             .result
-            .map(|id| evaluate(&self.expr.terms, id, slots, budget, host))
+            .map(|id| evaluate(&self.code, id, slots, budget, host))
             .transpose()
     }
 
@@ -150,28 +162,40 @@ impl Program<'_> {
         host: &mut Host<'_>,
         budget: &mut EvalState,
     ) -> Result<Vec<Value>, Error> {
-        let e = &self.expr;
-        if inputs.len() != self.arity {
+        if inputs.len() != self.code.layout.arity {
             return Err(Error {
                 kind: Kind::Arity,
-                span: e.source_span(),
+                span: 0..self.source.len(),
             });
         }
-        self.eval_statements_from(self.arity, |i| &inputs[i], host, budget)
+        self.eval_statements_from(
+            self.code.layout.arity,
+            |i, _| Ok(inputs[i].clone()),
+            host,
+            budget,
+        )
     }
 
     // Initialize input slots and keep each statement's bindings for later use.
-    pub(super) fn eval_statements_from<'a>(
+    pub(super) fn eval_statements_from(
         &self,
         external_slots: usize,
-        input: impl Fn(usize) -> &'a Value,
+        mut input: impl FnMut(usize, &mut EvalState) -> Result<Value, Kind>,
         host: &mut Host<'_>,
         budget: &mut EvalState,
     ) -> Result<Vec<Value>, Error> {
-        let e = &self.expr;
-        let mut slots = vec![Value::Null; e.locals + self.arity];
+        let e = &self.code;
+        let mut slots = Vec::with_capacity(e.slot_count());
+        slots.resize(e.locals, Value::Null);
+        // Convert every referenced field before charging the inputs or
+        // running a statement. In particular, later conversion errors win
+        // over a large earlier field that would exhaust the budget.
         for &i in self.input_indices() {
-            let input = input(i);
+            let value =
+                input(i, budget).map_err(|kind| self.input_error(slots.len(), kind))?;
+            slots.push(value);
+        }
+        for (&i, input) in self.input_indices().iter().zip(&slots[e.locals..]) {
             // Only the prefix arrives from the host. Session state has already
             // passed the retention check, so loading it just fills a slot.
             if i < external_slots {
@@ -180,18 +204,17 @@ impl Program<'_> {
                 budget.spend(1)
             }
             .map_err(|kind| e.last_term().error(kind))?;
-            slots[e.locals + i] = input.clone();
         }
 
         for &root in &e.statements {
-            match e.terms[root].node {
+            match e[root].node {
                 Node::Lambda(..) => {}
                 // Move a statement's result directly into its binding.
                 Node::Bind(slot, child) => {
-                    slots[slot] = evaluate(&e.terms, child, &mut slots, budget, host)?;
+                    slots[slot] = evaluate(e, child, &mut slots, budget, host)?;
                 }
                 _ => {
-                    evaluate(&e.terms, root, &mut slots, budget, host)?;
+                    evaluate(e, root, &mut slots, budget, host)?;
                 }
             }
         }
@@ -200,7 +223,7 @@ impl Program<'_> {
 }
 
 fn evaluate(
-    terms: &Arc<Code>,
+    terms: &BoundCode,
     id: Id,
     slots: &mut [Value],
     budget: &mut EvalState,
@@ -213,7 +236,7 @@ fn evaluate(
 // allocate a stack frame for the whole evaluator. Keep recursion out of line.
 #[inline(always)]
 pub(super) fn run(
-    terms: &Arc<Code>,
+    terms: &BoundCode,
     id: Id,
     slots: &mut [Value],
     budget: &mut EvalState,
@@ -222,7 +245,8 @@ pub(super) fn run(
 ) -> Result<Value, Error> {
     let t = &terms[id];
     // Replay the subtree when either limit could fail inside a folded call.
-    if let Some((v, cost)) = &t.folded
+    if terms.optimized
+        && let Some((v, cost)) = t.folded.get().map(Box::as_ref)
         && budget.remaining >= *cost
         && depth + t.depth <= MAX_DEPTH
     {
@@ -233,6 +257,7 @@ pub(super) fn run(
     match &t.node {
         Node::Literal(v) => Ok(v.clone()),
         Node::Slot(i) => Ok(slots[*i].clone()),
+        Node::Input(i) => Ok(slots[terms.layout.input_slots[*i]].clone()),
         _ => {
             let v = run_composite(terms, t, slots, budget, host, depth)?;
             // A callback can add a new layer at every step without recursing.
@@ -256,7 +281,7 @@ fn eval_args(
 
 #[inline(never)]
 fn run_composite(
-    terms: &Arc<Code>,
+    terms: &BoundCode,
     t: &Term,
     slots: &mut [Value],
     budget: &mut EvalState,
@@ -266,7 +291,7 @@ fn run_composite(
     use Value::*;
     let mut child = |id| run(terms, id, slots, budget, host, depth + 1);
     let (op, args) = match &t.node {
-        Node::Literal(_) | Node::Slot(_) => unreachable!(),
+        Node::Literal(_) | Node::Slot(_) | Node::Input(_) => unreachable!(),
         Node::Bind(slot, id) => {
             let value = child(*id)?;
             slots[*slot] = value.clone();
@@ -276,14 +301,17 @@ fn run_composite(
             return value::lookup(&child(*base)?, key, false, budget)
                 .map_err(|k| t.error(k));
         }
-        Node::Lambda(slot, n, body) => {
-            return Function::capture(terms, (*slot, *n, *body), slots, budget)
-                .map(Lambda);
+        Node::Lambda(lambda) => {
+            return Function::capture(terms, *lambda, slots, budget).map(Lambda);
         }
-        Node::Format { args, explicit } => {
+        Node::Format {
+            args,
+            explicit,
+            cache,
+        } => {
             let values = eval_args(args, child)?;
-            let (args, captures) = values.split_at(*explicit);
-            return format::render(args, captures, budget).map_err(|k| t.error(k));
+            return format::render(&values, *explicit, cache.as_deref(), budget)
+                .map_err(|k| t.error(k));
         }
         Node::ArrayCall(operation, args) => {
             return higher_order::Call {
@@ -300,7 +328,6 @@ fn run_composite(
             budget.charge(&result).map_err(|kind| t.error(kind))?;
             return Ok(result);
         }
-        Node::Name(_) | Node::QuotedColumn(_) | Node::Column(_) => unreachable!(),
         Node::Call(op, args) => (*op, args),
     };
     let mut arg = |i: usize| child(args[i]);
@@ -330,7 +357,7 @@ fn run_composite(
             arg(if value::truthy(&condition) { 1 } else { 2 })
         }
         Call::Apply | Call::PipeApply => {
-            let Node::Lambda(slot, _, body) = terms[args[0]].node else {
+            let Node::Lambda(lambda) = terms[args[0]].node else {
                 // In a pipe the first argument precedes even the callee.
                 // Explicit placeholders already use a separate left binding.
                 let mut values = Vec::with_capacity(args.len() - 1);
@@ -348,9 +375,9 @@ fn run_composite(
             };
             let values = eval_args(&args[1..], child)?;
             for (i, v) in values.into_iter().enumerate() {
-                slots[slot + i] = v;
+                slots[lambda.slot + i] = v;
             }
-            run(terms, body, slots, budget, host, depth + 1)
+            run(terms, lambda.body, slots, budget, host, depth + 1)
                 .inspect_err(|_| budget.frame(terms, t, terms, None))
         }
         Call::Builtin(builtin) => {
@@ -360,10 +387,13 @@ fn run_composite(
             {
                 return Ok(result);
             }
-            let values = eval_args(args, child)?;
-            builtin
-                .apply(values, budget, t.pattern.as_deref())
-                .map_err(|k| t.error(k))
+            let pattern = t.pattern.as_deref();
+            match args.as_slice() {
+                [a] => builtin.apply(&mut [child(*a)?], budget, pattern),
+                [a, b] => builtin.apply(&mut [child(*a)?, child(*b)?], budget, pattern),
+                _ => builtin.apply(&mut eval_args(args, child)?, budget, pattern),
+            }
+            .map_err(|k| t.error(k))
         }
     }
 }
@@ -382,7 +412,7 @@ pub fn eval_row(
     let expr = parse(source)?;
     let program = match headers {
         Some(names) => expr.bind_row(names, &[])?,
-        None => expr.resolve(Some(&[]), fields.len(), &[], false)?,
+        None => expr.resolve(Some(&[]), fields.len(), &[] as &[&str], false)?,
     };
     program.eval_row(fields)
 }
@@ -404,19 +434,23 @@ impl Program<'_> {
         if self.row_width != Some(fields.len()) {
             return Err(Error {
                 kind: Kind::Arity,
-                span: self.expr.source_span(),
+                span: 0..self.source.len(),
             });
         }
-        let mut inputs = vec![Value::Null; self.arity];
-        for &index in self.input_indices() {
-            inputs[index] = if index == 0 {
-                Value::Text(fields.join("\t").into())
-            } else {
-                Value::parse_field(fields[index - 1])
-                    .map_err(|kind| self.input_error(index, kind))?
-            };
-        }
-        self.eval_with(&inputs, host)
+        let mut budget = EvalState::new(LIMIT);
+        let mut slots = self.eval_statements_from(
+            self.code.layout.arity,
+            |index, _| {
+                if index == 0 {
+                    Ok(Value::Text(fields.join("\t").into()))
+                } else {
+                    Value::parse_field(fields[index - 1])
+                }
+            },
+            host,
+            &mut budget,
+        )?;
+        self.eval_result(&mut slots, &mut budget, host)
     }
 }
 
@@ -436,7 +470,7 @@ mod folding {
         let source = format!("len({call})");
         let p = parse(&source).unwrap().bind(&[]).unwrap();
         let opt = p.optimized();
-        assert_eq!(opt.expr.last_term().folded.is_some(), fold);
+        assert_eq!(opt.code.last_term().folded.get().is_some(), fold);
         assert_eq!(p.eval(&[]), opt.eval(&[]));
     }
 
@@ -446,7 +480,7 @@ mod folding {
         let p = parse(source).unwrap().bind(&["live"]).unwrap();
         let opt = p.optimized();
         for q in [&opt, &opt.optimized()] {
-            let cached = q.expr.terms.iter().filter_map(|t| t.folded.as_ref());
+            let cached = q.code.iter().filter_map(|t| t.folded.get());
             assert_eq!(cached.count(), 1);
             let args = [Value::Bool(false)];
             assert_eq!(q.eval(&args), Ok(Some(Value::List([Value::Int(1)].into()))));

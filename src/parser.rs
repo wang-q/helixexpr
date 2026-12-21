@@ -4,7 +4,7 @@ use crate::{
     builtin::{Resolved, Special},
     diagnostic::MAX_DEPTH,
     format,
-    program::{Call, Id, Node},
+    program::{Call, Code, Id, Input, Lambda, Node},
 };
 use chumsky::prelude::*;
 use std::ops::{Range, RangeInclusive};
@@ -36,14 +36,40 @@ pub fn parse_with_registry(
     source: &str,
     lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
 ) -> Result<Expression<'_>, Error> {
-    read_program(source, &lookup, None)
+    let code = read_program(source, Some(&lookup), None)?;
+    Ok(Expression::new(source, code))
 }
 
-pub(super) fn read_program<'s>(
-    source: &'s str,
-    lookup: &dyn Fn(&str) -> Option<RangeInclusive<usize>>,
+/// Resolve calls as in [parse_with_registry] and collect the syntax of the
+/// result expression in the same pass. A statements-only program has no such
+/// tree. The tree preserves aliases, pipes and explicit arguments under the
+/// registry's scope rules, including a host override of `if`.
+///
+/// Call checking precedes the syntax depth check for the output tree. To
+/// inspect all statements without checking calls, use [ast::parse].
+pub fn parse_with_result_ast(
+    source: &str,
+    lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
+) -> Result<(Expression<'_>, Option<ast::Expr>), Error> {
+    let mut tree = ast::Builder::result_only();
+    let code = read_program(source, Some(&lookup), Some(&mut tree))?;
+    let tree = code.result.map(|_| tree.finish(true)).transpose()?;
+    Ok((Expression::new(source, code), tree))
+}
+
+pub(super) fn read_syntax(source: &str) -> Result<ast::Expr, Error> {
+    let mut tree = ast::Builder::default();
+    let code = read_program(source, None, Some(&mut tree))?;
+    tree.finish(code.result.is_some())
+}
+
+type Registry<'a> = dyn Fn(&str) -> Option<RangeInclusive<usize>> + 'a;
+
+fn read_program(
+    source: &str,
+    lookup: Option<&Registry<'_>>,
     tree: Option<&mut ast::Builder>,
-) -> Result<Expression<'s>, Error> {
+) -> Result<Code, Error> {
     let digits = one_of('0'..='9').repeated().at_least(1);
     let decimal = digits
         .clone()
@@ -149,14 +175,15 @@ pub(super) fn read_program<'s>(
         }
     }
     Reader {
-        host_arity: lookup,
+        registry: lookup,
         tree,
         tokens,
         pairs,
         i: 0,
         pipe: Pipe::Outside,
         scope: Vec::new(),
-        expr: Expression::new(source),
+        source,
+        code: Code::default(),
     }
     .program()
 }
@@ -172,6 +199,7 @@ pub(super) fn ident(s: &str) -> bool {
 
 #[derive(Clone, Copy)]
 enum Binding {
+    Parameter(usize),
     Slot(usize),
     Lambda(Id),
 }
@@ -222,16 +250,17 @@ impl Operator {
 
 struct Reader<'s, 'f> {
     tree: Option<&'f mut ast::Builder>,
-    host_arity: &'f dyn Fn(&str) -> Option<RangeInclusive<usize>>,
+    registry: Option<&'f Registry<'f>>,
     tokens: Vec<(&'s str, Range<usize>)>,
     pairs: Vec<usize>,
     i: usize,
     pipe: Pipe,
     scope: Vec<(&'s str, Binding)>,
-    expr: Expression<'s>,
+    source: &'s str,
+    code: Code,
 }
 impl<'s> Reader<'s, '_> {
-    fn program(mut self) -> Result<Expression<'s>, Error> {
+    fn program(mut self) -> Result<Code, Error> {
         if self.tokens.is_empty() {
             return Err(self.err(Kind::Syntax));
         }
@@ -239,14 +268,19 @@ impl<'s> Reader<'s, '_> {
             let root = self.read(Precedence::End, 0)?;
             match self.word() {
                 ";" => {
-                    self.expr.statements.push(root);
+                    if self.registry.is_some() {
+                        self.code.statements.push(root);
+                    }
+                    if let Some(tree) = &mut self.tree {
+                        tree.statement();
+                    }
                     self.i += 1;
                 }
-                "" => self.expr.result = Some(root),
+                "" => self.code.result = Some(root),
                 _ => return Err(self.err(Kind::Syntax)),
             }
         }
-        Ok(self.expr)
+        Ok(self.code)
     }
 
     fn word(&self) -> &'s str {
@@ -263,7 +297,7 @@ impl<'s> Reader<'s, '_> {
         }
     }
     fn span(&self) -> Range<usize> {
-        let end = self.expr.source.len();
+        let end = self.source.len();
         self.tokens.get(self.i).map_or(end..end, |x| x.1.clone())
     }
     fn err(&self, kind: Kind) -> Error {
@@ -279,18 +313,39 @@ impl<'s> Reader<'s, '_> {
         self.i += 1;
         Ok(())
     }
-    fn push(&mut self, node: Node, span: Range<usize>) -> Result<Id, Error> {
-        let id = self.expr.push(node, span)?;
+    fn compose(
+        &mut self,
+        count: usize,
+        span: &Range<usize>,
+        build: impl FnOnce(&mut ast::Builder) -> ast::Expr,
+    ) -> Result<(), Error> {
         if let Some(tree) = &mut self.tree {
-            let term = &self.expr.terms[id];
-            tree.add(
-                &term.node,
-                &self.expr.source[term.span.clone()],
-                self.tokens[self.i - 1].0,
-            );
+            tree.compose(count, span, build)?;
         }
-        Ok(id)
+        Ok(())
     }
+
+    fn literal(&mut self, value: Value, span: Range<usize>) -> Result<Id, Error> {
+        if let Some(tree) = &mut self.tree {
+            tree.literal(&value);
+        }
+        self.emit(Node::Literal(value), span)
+    }
+
+    // In syntax-only mode the operand stack is sufficient. No executable
+    // node will read the placeholder ID or retain the source.
+    fn emit(&mut self, node: Node, span: Range<usize>) -> Result<Id, Error> {
+        if self.registry.is_some() {
+            self.code.push(node, span)
+        } else {
+            Ok(0)
+        }
+    }
+
+    fn host_arity(&self, name: &str) -> Option<RangeInclusive<usize>> {
+        self.registry.and_then(|lookup| lookup(name))
+    }
+
     fn call(
         &mut self,
         name: &'s str,
@@ -301,7 +356,7 @@ impl<'s> Reader<'s, '_> {
         // Arguments may shadow the callee for subsequent expressions.
         let scope = self.scope.len();
         let value = if name.starts_with('@') {
-            Some(self.reference(name, span.clone(), scope)?)
+            Some(self.reference(name, span.clone(), scope, false)?)
         } else {
             None
         };
@@ -311,9 +366,7 @@ impl<'s> Reader<'s, '_> {
             self.expect("(")?;
             let callee = match value {
                 Some(id) => Callee::Value(id),
-                None if name == Special::If.name() => {
-                    Callee::If((self.host_arity)(name))
-                }
+                None if name == Special::If.name() => Callee::If(self.host_arity(name)),
                 None => Callee::Named(name),
             };
             (callee, ")")
@@ -348,19 +401,21 @@ impl<'s> Reader<'s, '_> {
             conditional.then_some(1 + usize::from(written_condition)),
         )?;
         let pipe = pipe_input.map(|_| std::mem::replace(&mut self.pipe, outer));
-        if let Some(tree) = &mut self.tree {
-            // Retain the written arguments and call style before lowering.
-            tree.call = match pipe {
-                Some(pipe) => ast::CallStyle::Pipe(matches!(pipe, Pipe::Explicit(_))),
-                None => ast::CallStyle::Ordinary,
-            };
-            return self.push(Node::Host(name.into(), args), span);
+        self.compose(args.len(), &span, |tree| {
+            tree.call(
+                name,
+                args.len(),
+                pipe.map(|p| matches!(p, Pipe::Explicit(_))),
+            )
+        })?;
+        if self.registry.is_none() {
+            return Ok(0);
         }
         if let Some(Pipe::Explicit(slot)) = pipe {
             let left = args.remove(0);
-            let binding = self.push(Node::Bind(slot, left), span.clone())?;
+            let binding = self.emit(Node::Bind(slot, left), span.clone())?;
             let call = self.finish_call(callee, span.clone(), args, scope, false)?;
-            return self.push(Node::Call(Call::Pipe, vec![binding, call]), span);
+            return self.emit(Node::Call(Call::Pipe, vec![binding, call]), span);
         }
         self.finish_call(callee, span, args, scope, pipe_input.is_some())
     }
@@ -396,9 +451,9 @@ impl<'s> Reader<'s, '_> {
         mut args: Vec<Id>,
         implicit_pipe: bool,
     ) -> Result<Id, Error> {
-        if self.tree.is_none()
-            && let Node::Lambda(_, n, _) = self.expr.terms[id].node
-            && n != args.len()
+        if self.registry.is_some()
+            && let Node::Lambda(lambda) = self.code[id].node
+            && lambda.arity != args.len()
         {
             return Err(Error {
                 kind: Kind::Arity,
@@ -411,7 +466,7 @@ impl<'s> Reader<'s, '_> {
         } else {
             Call::Apply
         };
-        self.push(Node::Call(op, args), span)
+        self.emit(Node::Call(op, args), span)
     }
 
     fn finish_call(
@@ -424,9 +479,9 @@ impl<'s> Reader<'s, '_> {
     ) -> Result<Id, Error> {
         let (name, host_arity) = match callee {
             Callee::Value(id) => return self.apply(id, span, args, implicit_pipe),
-            Callee::List => return self.push(Node::Call(Call::List, args), span),
+            Callee::List => return self.emit(Node::Call(Call::List, args), span),
             Callee::If(arity) => (Special::If.name(), arity),
-            Callee::Named(name) => (name, (self.host_arity)(name)),
+            Callee::Named(name) => (name, self.host_arity(name)),
         };
         if let Some(arity) = host_arity {
             if !arity.contains(&args.len()) {
@@ -435,7 +490,7 @@ impl<'s> Reader<'s, '_> {
                     span,
                 });
             }
-            return self.push(Node::Host(name.into(), args), span);
+            return self.emit(Node::Host(name.into(), args), span);
         }
         let call = Resolved::lookup(name).ok_or_else(|| Error {
             kind: Kind::UnknownName,
@@ -454,9 +509,9 @@ impl<'s> Reader<'s, '_> {
             Resolved::Array(operation) => {
                 let signature = operation.signature();
                 // Check known callbacks before short-circuiting or null propagation.
-                if let Node::Lambda(_, actual, _) =
-                    self.expr.terms[args[signature.callback_index]].node
-                    && actual != signature.callback_arity
+                if let Node::Lambda(lambda) =
+                    self.code[args[signature.callback_index]].node
+                    && lambda.arity != signature.callback_arity
                 {
                     return Err(Error {
                         kind: Kind::Arity,
@@ -466,7 +521,7 @@ impl<'s> Reader<'s, '_> {
                 Node::ArrayCall(operation, args)
             }
         };
-        self.push(node, span)
+        self.emit(node, span)
     }
 
     fn format_call(
@@ -476,13 +531,13 @@ impl<'s> Reader<'s, '_> {
         scope: usize,
     ) -> Result<Node, Error> {
         let explicit = args.len();
-        if let Node::Literal(Value::Text(template)) = &self.expr.terms[args[0]].node
+        if let Node::Literal(Value::Text(template)) = &self.code[args[0]].node
             && template.contains('@')
         {
-            let literal = self.expr.terms[args[0]].span.clone();
+            let literal = self.code[args[0]].span.clone();
             let template = template.clone();
             // Escapes can change byte offsets but never insert or remove an @.
-            let mut markers = self.expr.source[literal.clone()].match_indices('@');
+            let mut markers = self.source[literal.clone()].match_indices('@');
             let mut scanned = 0;
             for (pos, key) in format::captures(&template) {
                 let name = &key[1..];
@@ -501,10 +556,39 @@ impl<'s> Reader<'s, '_> {
                 let start = literal.start + markers.nth(skipped).unwrap().0;
                 scanned = pos + 1;
                 let at = start..start + key.len();
-                args.push(self.reference(&self.expr.source[at.clone()], at, scope)?);
+                args.push(self.reference(&self.source[at.clone()], at, scope, false)?);
             }
         }
-        Ok(Node::Format { args, explicit })
+        let cache = matches!(self.code[args[0]].node, Node::Literal(Value::Text(_)))
+            .then(Default::default);
+        Ok(Node::Format {
+            args,
+            explicit,
+            cache,
+        })
+    }
+
+    fn input(
+        &mut self,
+        input: Input,
+        span: Range<usize>,
+        written: bool,
+    ) -> Result<Id, Error> {
+        if written && let Some(tree) = &mut self.tree {
+            tree.leaf(match &input {
+                Input::Column(i) => ast::Expr::col_idx(*i),
+                Input::Name(name) if name.starts_with("__") => {
+                    ast::Expr::GlobalVar(name.clone())
+                }
+                Input::Name(name) | Input::QuotedColumn(name) => {
+                    ast::Expr::col_name(name)
+                }
+            });
+        }
+        if self.registry.is_none() {
+            return Ok(0);
+        }
+        self.code.input(input, span)
     }
 
     fn reference(
@@ -512,6 +596,7 @@ impl<'s> Reader<'s, '_> {
         word: &'s str,
         span: Range<usize>,
         scope: usize,
+        written: bool,
     ) -> Result<Id, Error> {
         if word.as_bytes()[1].is_ascii_digit() {
             if word.starts_with("@0") && word.len() > 2 {
@@ -532,7 +617,7 @@ impl<'s> Reader<'s, '_> {
                 kind: Kind::Overflow,
                 span: span.clone(),
             })?;
-            return self.push(Node::Column(index), span);
+            return self.input(Input::Column(index), span, written);
         }
         let name = if word[1..].starts_with(['\'', '"']) {
             &word[2..word.len() - 1]
@@ -541,12 +626,22 @@ impl<'s> Reader<'s, '_> {
         };
         // Quoted stream-like names refer to physical columns, even after a binding.
         if name.starts_with("__") && !word.starts_with("@__") {
-            return self.push(Node::QuotedColumn(name.into()), span);
+            return self.input(Input::QuotedColumn(name.into()), span, written);
         }
-        match self.lookup(name, scope) {
-            Some(Binding::Lambda(id)) => Ok(id),
-            Some(Binding::Slot(slot)) => self.push(Node::Slot(slot), span),
-            None => self.push(Node::Name(name.into()), span),
+        let Some(binding) = self.lookup(name, scope) else {
+            return self.input(Input::Name(name.into()), span, written);
+        };
+        if written && let Some(tree) = &mut self.tree {
+            tree.leaf(match binding {
+                Binding::Parameter(_) => ast::Expr::LambdaParam(name.into()),
+                _ => ast::Expr::Variable(name.into()),
+            });
+        }
+        match binding {
+            Binding::Lambda(id) => Ok(id),
+            Binding::Parameter(slot) | Binding::Slot(slot) => {
+                self.emit(Node::Slot(slot), span)
+            }
         }
     }
 
@@ -566,19 +661,29 @@ impl<'s> Reader<'s, '_> {
     ) -> Result<Id, Error> {
         let end = self.scope.len();
         let arity = end - before;
-        let slot = self.expr.locals - arity;
-        if let Some(tree) = &mut self.tree {
-            tree.parameters.extend(slot..self.expr.locals);
-        }
+        let slot = self.code.locals - arity;
         let body = self.read(Precedence::End, depth + 1)?;
         if let Some(tree) = &mut self.tree {
-            tree.params = self.scope[before..end]
-                .iter()
-                .map(|(name, _)| name.to_string())
-                .collect();
+            tree.compose(1, &span, |tree| {
+                let params = self.scope[before..end]
+                    .iter()
+                    .map(|(name, _)| name.to_string())
+                    .collect();
+                tree.lambda(params)
+            })?;
         }
         self.scope.truncate(before);
-        self.push(Node::Lambda(slot, arity, body), span)
+        let index = self.code.lambdas;
+        self.code.lambdas += 1;
+        self.emit(
+            Node::Lambda(Lambda {
+                slot,
+                arity,
+                body,
+                index,
+            }),
+            span,
+        )
     }
 
     fn read(&mut self, min: Precedence, depth: usize) -> Result<Id, Error> {
@@ -609,8 +714,8 @@ impl<'s> Reader<'s, '_> {
                         if !names.insert(param) {
                             return Err(self.err(Kind::Duplicate));
                         }
-                        self.scope.push((param, Binding::Slot(self.expr.locals)));
-                        self.expr.locals += 1;
+                        self.scope
+                            .push((param, Binding::Parameter(self.code.local())));
                         self.i += 1;
                         if self.word() != "," {
                             break;
@@ -649,19 +754,18 @@ impl<'s> Reader<'s, '_> {
             {
                 let end = self.span().end;
                 self.i += 1;
-                self.push(Node::Literal(Value::Int(i64::MIN)), span.start..end)?
+                self.literal(Value::Int(i64::MIN), span.start..end)?
             }
             "-" | "+" | "not" => {
                 let op = UnaryOp::from_symbol(word);
                 let x = self.read(op.operand_min(), depth + 1)?;
-                self.push(Node::Call(Call::Unary(op), vec![x]), span)?
+                self.compose(1, &span, |tree| tree.unary(op))?;
+                self.emit(Node::Call(Call::Unary(op), vec![x]), span)?
             }
-            "Inf" => self.push(Node::Literal(Value::Float(f64::INFINITY)), span)?,
-            "NaN" => self.push(Node::Literal(Value::Float(f64::NAN)), span)?,
-            "true" | "false" => {
-                self.push(Node::Literal(Value::Bool(word == "true")), span)?
-            }
-            "null" => self.push(Node::Literal(Value::Null), span)?,
+            "Inf" => self.literal(Value::Float(f64::INFINITY), span)?,
+            "NaN" => self.literal(Value::Float(f64::NAN), span)?,
+            "true" | "false" => self.literal(Value::Bool(word == "true"), span)?,
+            "null" => self.literal(Value::Null, span)?,
             _ if word.starts_with(['"', '\'']) || word.starts_with("q(") => {
                 let raw = word.starts_with("q(");
                 let mut chars = word[1 + usize::from(raw)..word.len() - 1].chars();
@@ -685,18 +789,20 @@ impl<'s> Reader<'s, '_> {
                         None => s.push('\\'),
                     }
                 }
-                self.push(Node::Literal(Value::Text(s.into())), span)?
+                self.literal(Value::Text(s.into()), span)?
             }
             "_" if !matches!(self.pipe, Pipe::Outside) => {
                 let slot = if let Pipe::Explicit(slot) = self.pipe {
                     slot
                 } else {
-                    let slot = self.expr.locals;
-                    self.expr.locals += 1;
+                    let slot = self.code.local();
                     self.pipe = Pipe::Explicit(slot);
                     slot
                 };
-                self.push(Node::Slot(slot), span)?
+                if let Some(tree) = &mut self.tree {
+                    tree.leaf(ast::Expr::Underscore);
+                }
+                self.emit(Node::Slot(slot), span)?
             }
             _ if word.as_bytes()[0].is_ascii_digit() => {
                 let v = if word.contains(['.', 'e', 'E']) {
@@ -711,21 +817,21 @@ impl<'s> Reader<'s, '_> {
                         span: span.clone(),
                     })?)
                 };
-                self.push(Node::Literal(v), span)?
+                self.literal(v, span)?
             }
             _ if word.starts_with('@') && self.word() == "(" => {
                 self.call(word, span, None, depth)?
             }
             _ if word.starts_with('@') => {
-                self.reference(word, span, self.scope.len())?
+                self.reference(word, span, self.scope.len(), true)?
             }
             _ if ident(word) => match self.word() {
                 "(" => self.call(word, span, None, depth)?,
                 "=>" => {
                     self.i += 1;
                     let before = self.scope.len();
-                    self.scope.push((word, Binding::Slot(self.expr.locals)));
-                    self.expr.locals += 1;
+                    self.scope
+                        .push((word, Binding::Parameter(self.code.local())));
                     self.lambda(before, depth, span)?
                 }
                 _ => {
@@ -765,16 +871,19 @@ impl<'s> Reader<'s, '_> {
                     if matches!(binary, BinaryOp::And | BinaryOp::Or) {
                         self.scope.truncate(before);
                     }
-                    self.push(Node::Call(Call::Binary(binary), vec![left, rhs]), at)?
+                    self.compose(2, &at, |tree| tree.binary(binary))?;
+                    self.emit(Node::Call(Call::Binary(binary), vec![left, rhs]), at)?
                 }
                 Operator::Apply => {
                     let mut args = vec![];
                     self.arguments(&mut args, ")", depth, None)?;
+                    self.compose(1 + args.len(), &at, |tree| tree.apply(args.len()))?;
                     self.apply(left, at, args, false)?
                 }
                 Operator::Field => {
                     let key = self.field_name()?;
-                    let id = self.push(Node::Field(left, key.into()), self.span())?;
+                    self.compose(1, &self.span(), |tree| tree.field(key))?;
+                    let id = self.emit(Node::Field(left, key.into()), self.span())?;
                     self.i += 1;
                     id
                 }
@@ -804,19 +913,19 @@ impl<'s> Reader<'s, '_> {
             .ok_or_else(|| self.err(Kind::Syntax))?;
         let target = self.span();
         self.i += 1;
-        let binding = if self.tree.is_none()
+        self.compose(1, &at, |tree| tree.bind(name))?;
+        let binding = if self.registry.is_some()
             && !name.starts_with("__")
-            && matches!(self.expr.terms[left].node, Node::Lambda(..))
+            && matches!(self.code[left].node, Node::Lambda(..))
         {
             Binding::Lambda(left)
         } else {
-            let slot = self.expr.locals;
-            self.expr.locals += 1;
-            left = self.push(Node::Bind(slot, left), at)?;
+            let slot = self.code.local();
+            left = self.emit(Node::Bind(slot, left), at)?;
             Binding::Slot(slot)
         };
-        if name.starts_with("__") {
-            self.expr.persistent.push((left, name, target));
+        if self.registry.is_some() && name.starts_with("__") {
+            self.code.persistent.push((left, target));
         }
         self.scope.push((name, binding));
         Ok(left)

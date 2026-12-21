@@ -4,10 +4,10 @@ use crate::{
     Value::*,
     diagnostic::EvalState,
     eval::run,
-    program::{Code, Id, Node, Term},
+    program::{BoundCode, Id, Node, Term},
     value,
 };
-use std::{ops::RangeInclusive, sync::Arc};
+use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy)]
 pub(super) struct Signature {
@@ -94,7 +94,7 @@ enum Callable<T> {
 }
 
 pub(super) struct Call<'a> {
-    pub terms: &'a Arc<Code>,
+    pub terms: &'a BoundCode,
     pub site: &'a Term,
     pub operation: Operation,
     pub depth: usize,
@@ -117,7 +117,10 @@ impl Call<'_> {
         // no work here, but other arguments can bind, print or fail.
         let callback = args[signature.callback_index];
         let candidate = match self.terms[callback].node {
-            Node::Lambda(slot, _, body) => Callable::Local { slot, body },
+            Node::Lambda(lambda) => Callable::Local {
+                slot: lambda.slot,
+                body: lambda.body,
+            },
             _ => Callable::Stored(arg(signature.callback_index)?),
         };
         let List(items) = input else {
@@ -167,7 +170,7 @@ impl Call<'_> {
                 let step = Some((name, index));
                 acc = match function {
                     Callable::Stored(ref f) => f
-                        .invoke(vec![acc, item.clone()], budget, host, depth)
+                        .invoke([acc, item.clone()], budget, host, depth)
                         .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
                     Callable::Local { slot, body } => {
                         slots[slot] = acc;
@@ -200,7 +203,7 @@ impl Call<'_> {
             charge(budget, 1)?;
             let result = match function {
                 Callable::Stored(ref f) => f
-                    .invoke(vec![v.clone()], budget, host, depth)
+                    .invoke([v.clone()], budget, host, depth)
                     .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
                 Callable::Local { slot, body } => {
                     slots[slot] = v.clone();

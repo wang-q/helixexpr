@@ -3,7 +3,7 @@ use crate::{
     DetailedError, Error, EvaluationReason, Host, Kind, LimitReason, Program, Value,
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     eval::{no_host, run},
-    program::{Code, Id, Node, Term},
+    program::{BoundCode, Lambda, Node},
     shared::ValueInfo,
 };
 use std::{fmt, sync::Arc};
@@ -14,21 +14,18 @@ use std::{fmt, sync::Arc};
 pub struct Function(Arc<Snapshot>);
 
 struct Snapshot {
-    terms: Arc<Code>,
+    terms: BoundCode,
     frame: Frame,
 }
 
 /// A one-argument lambda that borrows its program and owns its captured values.
 pub struct Closure<'a> {
-    terms: &'a Arc<Code>,
+    terms: &'a BoundCode,
     frame: Frame,
 }
 
 struct Frame {
-    slot: usize,
-    arity: usize,
-    body: Id,
-    width: usize,
+    lambda: Lambda,
     info: ValueInfo,
     captures: Vec<(usize, Value)>,
 }
@@ -46,26 +43,36 @@ impl PartialEq for Function {
     }
 }
 
-fn captures(
-    terms: &[Term],
-    (slot, arity, body): (usize, usize, Id),
-    slots: &[Value],
+/// Depends on the bound layout, never on values from a particular evaluation.
+#[derive(Debug)]
+pub(super) struct CapturePlan {
+    visits: usize,
+    slots: Box<[usize]>,
+}
+
+fn analyze(
+    terms: &BoundCode,
+    lambda: Lambda,
     budget: &mut EvalState,
-) -> Result<Vec<(usize, Value)>, Error> {
-    let parameters = slot..slot + arity;
+) -> Result<CapturePlan, Error> {
+    let parameters = lambda.slot..lambda.slot + lambda.arity;
     let mut keep = std::collections::BTreeSet::new();
     let mut seen = std::collections::BTreeSet::new();
-    let mut todo = vec![body];
+    let mut todo = vec![lambda.body];
     while let Some(i) = todo.pop() {
         if !seen.insert(i) {
             continue;
         }
         budget.spend(1).map_err(|kind| terms[i].error(kind))?;
         let node = &terms[i].node;
-        if let Node::Slot(i) = node
-            && !parameters.contains(i)
-        {
-            keep.insert(*i);
+        match node {
+            Node::Slot(i) if !parameters.contains(i) => {
+                keep.insert(*i);
+            }
+            Node::Input(i) => {
+                keep.insert(terms.layout.input_slots[*i]);
+            }
+            _ => {}
         }
         if let Some(children) = node.children() {
             todo.extend(children);
@@ -74,24 +81,49 @@ fn captures(
     // Direct calls reuse slots. Bindings and nested parameters are assigned
     // inside the body, so a previous invocation's values are never captures.
     // A reference can be visited before its declaration.
+    let visits = seen.len();
     for i in seen {
         match terms[i].node {
             Node::Bind(slot, _) => {
                 keep.remove(&slot);
             }
-            Node::Lambda(slot, arity, _) => {
-                for param in slot..slot + arity {
+            Node::Lambda(nested) => {
+                for param in nested.slot..nested.slot + nested.arity {
                     keep.remove(&param);
                 }
             }
             _ => {}
         }
     }
+    Ok(CapturePlan {
+        visits,
+        slots: keep.into_iter().collect(),
+    })
+}
+
+fn captures(
+    terms: &BoundCode,
+    lambda: Lambda,
+    slots: &[Value],
+    budget: &mut EvalState,
+) -> Result<Vec<(usize, Value)>, Error> {
+    let cache = &terms.layout.captures[lambda.index];
+    let plan = if let Some(plan) = cache.get()
+        && budget.remaining >= plan.visits
+    {
+        budget.remaining -= plan.visits;
+        plan
+    } else {
+        // If the walk may fail, visit the nodes in their original order so
+        // the first exhausted node keeps its own source span.
+        let plan = analyze(terms, lambda, budget)?;
+        cache.get_or_init(|| plan)
+    };
     let mut captured = Vec::new();
-    for i in keep {
+    for &i in &plan.slots {
         let v = &slots[i];
         if !matches!(v, Value::Null) {
-            budget.spend(1).map_err(|k| terms[body].error(k))?;
+            budget.spend(1).map_err(|k| terms[lambda.body].error(k))?;
             captured.push((i, v.clone()));
         }
     }
@@ -103,19 +135,19 @@ impl Program<'_> {
     /// function, evaluate the program and match `Some(Value::Lambda(_))`.
     /// A program with no result returns [Kind::Type].
     pub fn capture(&self, inputs: &[Value]) -> Result<Closure<'_>, Error> {
-        let t = self.expr.last_term();
+        let t = self.code.last_term();
         if !self.returns_value() {
             return Err(t.error(Kind::Type));
         }
         let mut budget = EvalState::new(LIMIT);
         let slots = self.eval_statements(inputs, &mut no_host, &mut budget)?;
-        let Node::Lambda(slot, 1, body) = t.node else {
+        let Node::Lambda(lambda @ Lambda { arity: 1, .. }) = t.node else {
             return Err(t.error(Kind::Type));
         };
         // This path bypasses run(), which charges the lambda node for eval().
         t.enter(0, &mut budget)?;
-        let terms = &self.expr.terms;
-        let frame = Frame::capture(terms, (slot, 1, body), &slots, &mut budget)?;
+        let terms = &self.code;
+        let frame = Frame::capture(terms, lambda, &slots, &mut budget)?;
         Ok(Closure { terms, frame })
     }
 }
@@ -166,8 +198,8 @@ impl Function {
     }
 
     pub(super) fn capture(
-        terms: &Arc<Code>,
-        lambda: (usize, usize, Id),
+        terms: &BoundCode,
+        lambda: Lambda,
         slots: &[Value],
         budget: &mut EvalState,
     ) -> Result<Self, Error> {
@@ -183,7 +215,7 @@ impl Function {
     }
 
     pub fn arity(&self) -> usize {
-        self.0.frame.arity
+        self.0.frame.lambda.arity
     }
 
     /// Start a fresh evaluation, charging all arguments before the call.
@@ -218,13 +250,13 @@ impl Function {
         })
     }
 
-    pub(super) fn code(&self) -> &Code {
+    pub(super) fn code(&self) -> &BoundCode {
         &self.0.terms
     }
 
     pub(super) fn invoke(
         &self,
-        args: Vec<Value>,
+        args: impl AsRef<[Value]> + IntoIterator<Item = Value>,
         budget: &mut EvalState,
         host: &mut Host<'_>,
         depth: usize,
@@ -237,60 +269,62 @@ impl Function {
 
 impl Frame {
     fn capture(
-        terms: &[Term],
-        (slot, arity, body): (usize, usize, Id),
+        terms: &BoundCode,
+        lambda: Lambda,
         slots: &[Value],
         budget: &mut EvalState,
     ) -> Result<Self, Error> {
-        let captures = captures(terms, (slot, arity, body), slots, budget)?;
+        let captures = captures(terms, lambda, slots, budget)?;
         let info = ValueInfo::closure(captures.iter().map(|(_, value)| value));
         if info.depth > MAX_DEPTH {
-            return Err(terms[body].error(budget.limit(LimitReason::Depth)));
+            return Err(terms[lambda.body].error(budget.limit(LimitReason::Depth)));
         }
         Ok(Self {
             info,
-            slot,
-            arity,
-            body,
-            width: slots.len(),
+            lambda,
             captures,
         })
     }
 
     fn call_with(
         &self,
-        terms: &Arc<Code>,
+        terms: &BoundCode,
         args: impl AsRef<[Value]> + IntoIterator<Item = Value>,
         host: &mut Host<'_>,
         budget: &mut EvalState,
     ) -> Result<Value, Error> {
         for v in args.as_ref() {
-            budget.charge(v).map_err(|k| terms[self.body].error(k))?;
+            budget
+                .charge(v)
+                .map_err(|k| terms[self.lambda.body].error(k))?;
         }
         self.invoke(terms, args, budget, host, 0)
     }
 
     fn invoke(
         &self,
-        terms: &Arc<Code>,
+        terms: &BoundCode,
         args: impl AsRef<[Value]> + IntoIterator<Item = Value>,
         budget: &mut EvalState,
         host: &mut Host<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
-        let t = &terms[self.body];
-        if args.as_ref().len() != self.arity {
+        let t = &terms[self.lambda.body];
+        if args.as_ref().len() != self.lambda.arity {
             return Err(t.error(Kind::Arity));
         }
-        budget.spend(self.width).map_err(|kind| t.error(kind))?;
-        let mut slots = vec![Value::Null; self.width];
+        // Billing uses the full definition layout, including unused inputs.
+        budget
+            .spend(terms.locals + terms.layout.arity)
+            .map_err(|kind| t.error(kind))?;
+        let mut slots = vec![Value::Null; terms.slot_count()];
         for (i, v) in &self.captures {
             slots[*i] = v.clone();
         }
         for (i, v) in args.into_iter().enumerate() {
-            slots[self.slot + i] = v;
+            slots[self.lambda.slot + i] = v;
         }
-        run(terms, self.body, &mut slots, budget, host, depth + 1)
+        run(terms, self.lambda.body, &mut slots, budget, host, depth + 1)
     }
 }
 
@@ -312,5 +346,60 @@ mod tests {
         assert_eq!(c.frame.captures.len(), 1);
         assert_eq!(c.call(Value::Bool(true)), Ok(Value::Int(7)));
         assert_eq!(c.call(Value::Bool(false)), Ok(Value::Null));
+    }
+    #[test]
+    fn a_cached_capture_walk_replays_each_limit_at_its_original_term() {
+        let source = "x=>[@x,@甲,@乙]";
+        let expr = parse(source).unwrap();
+        let inputs = [Value::Int(1), Value::Int(2)];
+        let warm = expr.bind(&["甲", "乙"]).unwrap();
+        assert!(warm.code.layout.captures[0].get().is_none());
+        warm.capture(&inputs).unwrap();
+        let plan = warm.code.layout.captures[0].get().unwrap();
+        assert_eq!(plan.visits, 4);
+        assert_eq!(&*plan.slots, &[1, 2]);
+        let optimized = warm.optimized();
+        assert!(std::ptr::eq(
+            plan,
+            optimized.code.layout.captures[0].get().unwrap()
+        ));
+        // Two input charges, one lambda, then list, last item to first,
+        // and finally one charge for each non-null capture.
+        for (quota, token) in [
+            (3, "["),
+            (4, "@乙"),
+            (5, "@甲"),
+            (6, "@x"),
+            (7, "["),
+            (8, "["),
+        ] {
+            let start = source.find(token).unwrap();
+            let cold = expr.bind(&["甲", "乙"]).unwrap();
+            for p in [&cold, &warm, &optimized] {
+                let mut state = EvalState::new(quota);
+                let error = p.eval_in(&inputs, &mut no_host, &mut state).unwrap_err();
+                assert_eq!(
+                    error,
+                    Error {
+                        kind: Kind::Limit,
+                        span: start..start + token.len()
+                    }
+                );
+            }
+        }
+        for (args, quota) in [(inputs, 9), ([Value::Null, Value::Null], 7)] {
+            let mut state = EvalState::new(quota);
+            let Some(Value::Lambda(f)) =
+                warm.eval_in(&args, &mut no_host, &mut state).unwrap()
+            else {
+                unreachable!()
+            };
+            assert_eq!(state.remaining, 0);
+            let [a, b] = args;
+            assert_eq!(
+                f.call(vec![Value::Null]),
+                Ok(Value::List([Value::Null, a, b].into()))
+            );
+        }
     }
 }

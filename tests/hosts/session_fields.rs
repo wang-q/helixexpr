@@ -145,3 +145,172 @@ fn width_errors_precede_decoding_and_do_not_change_the_session(width: usize) {
         assert_eq!(session.get("__v"), Some(&Value::Int(9)));
     }
 }
+
+mod text_rows {
+    use super::*;
+    use helixexpr::{EvaluationReason, TextRow, Value::*, parse_with_functions};
+    use std::{borrow::Cow, cell::RefCell};
+
+    struct Row<'a> {
+        width: usize,
+        line: Option<&'a str>,
+        reads: RefCell<Vec<usize>>,
+    }
+
+    impl TextRow for Row<'_> {
+        fn width(&self) -> usize {
+            self.width
+        }
+
+        fn field(&self, column: usize) -> Option<Cow<'_, str>> {
+            self.reads.borrow_mut().push(column);
+            match column {
+                1 => Some(Cow::Borrowed("3")),
+                2 => Some(Cow::Borrowed("")),
+                3 => Some(Cow::Owned("01".to_owned())),
+                _ => None,
+            }
+        }
+
+        fn as_tsv(&self) -> Option<&str> {
+            self.line
+        }
+    }
+
+    #[test]
+    fn one_read_per_referenced_position_before_effects_and_commit() {
+        let e =
+            parse_with_functions("push(0); @值 as @__n; if(true,@3,@1)", &[("push", 1)])
+                .unwrap();
+        let mut s = Session::new_with_width(&e, &["", "", "值"], 1024, &[]).unwrap();
+        let row = Row {
+            width: 1024,
+            line: None,
+            reads: RefCell::default(),
+        };
+        for fail in [true, false] {
+            let mut conversions = Vec::new();
+            let mut calls = 0;
+            let result = s.eval_text_with_reason(
+                &row,
+                1,
+                "",
+                |i, x| {
+                    conversions.push(i);
+                    if fail && i == 3 {
+                        Err(Kind::Overflow)
+                    } else {
+                        Value::parse_field(x)
+                    }
+                },
+                &mut |_, _| {
+                    calls += 1;
+                    Ok(Null)
+                },
+            );
+            assert_eq!(row.reads.take(), [1, 3]);
+            assert_eq!(conversions, [1, 3]);
+            if fail {
+                let problem = result.unwrap_err();
+                assert_eq!(
+                    (problem.error.kind, problem.error.span),
+                    (Kind::Overflow, 9..13)
+                );
+                assert_eq!(
+                    problem.reason,
+                    Some(EvaluationReason::FieldConversion { column: 3 })
+                );
+                assert_eq!(calls, 0);
+                assert_eq!(s.get("__n"), Some(&Null));
+            } else {
+                assert_eq!(result, Ok(Some(Int(1))));
+                assert_eq!(s.get("__n"), Some(&Int(1)));
+                assert_eq!(calls, 1);
+            }
+        }
+    }
+
+    #[test_case::test_case(Some("3\t\t01"), &[3]; "borrowed")]
+    #[test_case::test_case(None, &[1,2,3,3]; "joined")]
+    fn whole_record_never_converts_unreferenced_fields(
+        line: Option<&str>,
+        reads: &[usize],
+    ) {
+        let expr = parse("[@0,@3]").unwrap();
+        let mut s = Session::new_with_width(&expr, &[], 3, &[]).unwrap();
+        let row = Row {
+            width: 3,
+            line,
+            reads: RefCell::default(),
+        };
+        let result = s.eval_text_with_reason(
+            &row,
+            1,
+            "",
+            |i, text| {
+                assert_eq!(i, 3);
+                Value::parse_field(text)
+            },
+            &mut |_, _| unreachable!(),
+        );
+        assert_eq!(row.reads.take(), reads);
+        assert_eq!(
+            result,
+            Ok(Some(List([Text("3\t\t01".into()), Int(1)].into())))
+        );
+    }
+
+    #[test]
+    fn width_is_checked_before_reading_and_encoding_errors_blame_the_request() {
+        let e = parse("@3; @0").unwrap();
+        let mut s = Session::new_with_width(&e, &[], 4, &[]).unwrap();
+        let mut row = Row {
+            width: usize::MAX,
+            line: None,
+            reads: RefCell::default(),
+        };
+        let mut eval = |row: &Row<'_>| {
+            s.eval_text_with_reason(
+                row,
+                1,
+                "",
+                |_, _| unreachable!(),
+                &mut |_, _| unreachable!(),
+            )
+            .unwrap_err()
+        };
+        let error = eval(&row);
+        assert_eq!((error.error.kind, error.error.span), (Kind::Arity, 0..6));
+        assert!(row.reads.take().is_empty());
+        row.width = 4;
+        let error = eval(&row);
+        assert_eq!((error.error.kind, error.error.span), (Kind::Type, 4..6));
+        assert_eq!(
+            error.reason,
+            Some(EvaluationReason::FieldEncoding { column: 4 })
+        );
+    }
+}
+
+#[test]
+fn conversion_errors_precede_even_an_oversized_earlier_input() {
+    let expr = parse("0; [@2,@1]").unwrap();
+    let mut session = Session::new(&expr, &["", ""], &[]).unwrap();
+    let fields = &[b"a".as_slice(), b"9223372036854775808"];
+    let error = session
+        .eval_fields_with_parser(
+            fields,
+            1,
+            "",
+            |i, text| {
+                if i == 1 {
+                    Ok(Value::Text("a".repeat(1_000_000).into()))
+                } else {
+                    Value::parse_field(text)
+                }
+            },
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap_err();
+    assert_eq!((error.kind, error.span), (Kind::Overflow, 4..6));
+}

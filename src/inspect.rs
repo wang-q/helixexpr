@@ -1,5 +1,9 @@
 //! Read-only queries over resolved names and statically known calls.
-use crate::{Error, Expression, FormatError, Value, format, program::Node, transform};
+use crate::{
+    Error, Expression, FormatError, Value, format,
+    program::{Input, Node},
+    transform,
+};
 use std::ops::Range;
 
 /// How the parser classified an occurrence before any inputs were bound.
@@ -56,19 +60,21 @@ impl Expression<'_> {
         };
         for term in self.terms.iter() {
             let kind = match &term.node {
-                Node::Column(0) => ReferenceKind::Row,
-                Node::Column(i) => ReferenceKind::Column(*i),
-                Node::Name(name) => ReferenceKind::Name(name),
-                Node::QuotedColumn(name) => ReferenceKind::QuotedColumn(name),
+                Node::Input(i) => match &self.terms.inputs[*i].1 {
+                    Input::Column(0) => ReferenceKind::Row,
+                    Input::Column(i) => ReferenceKind::Column(*i),
+                    Input::Name(name) => ReferenceKind::Name(name),
+                    Input::QuotedColumn(name) => ReferenceKind::QuotedColumn(name),
+                },
                 Node::Host(name, _) => ReferenceKind::HostCall(name),
                 _ => continue,
             };
             add(kind, &term.span);
         }
-        if !self.persistent.is_empty() {
+        if !self.terms.persistent.is_empty() {
             let roots = self.root_mask();
-            for (id, name, span) in &self.persistent {
-                if roots[*id] {
+            for (id, name, span) in self.persistent() {
+                if roots[id] {
                     add(ReferenceKind::SessionTarget(name), span);
                 }
             }
@@ -102,7 +108,7 @@ impl Expression<'_> {
     pub fn format_warnings(&self) -> Vec<FormatWarning> {
         let mut warnings = Vec::new();
         for term in self.terms.iter() {
-            if let Node::Format { args, explicit } = &term.node
+            if let Node::Format { args, explicit, .. } = &term.node
                 && let Some((&id, args)) = args[..*explicit].split_first()
                 && let Node::Literal(Value::Text(template)) = &self.terms[id].node
                 && let Err((kind, problem, template_offset)) =

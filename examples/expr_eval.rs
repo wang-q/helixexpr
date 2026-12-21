@@ -1,19 +1,185 @@
-//! Run with cargo run --release --example expr_eval.
-use helixexpr::{ParseCache, Value::*, builtin_arity, parse, parse_with_functions};
-use std::{hint::black_box, time::Instant};
+//! Run with cargo run --locked --release --example expr_eval.
+use helixexpr::{
+    ParseCache, Session, Value::*, ast, builtin_arity, parse, parse_with_functions,
+    parse_with_result_ast,
+};
+use std::{
+    hint::black_box,
+    time::{Duration, Instant},
+};
 
-fn measure<T>(name: &str, mut work: impl FnMut() -> T) {
+fn report(name: &str, elapsed: Duration, count: usize) {
+    println!(
+        "{name:45} {:9.1} ns/op",
+        elapsed.as_nanos() as f64 / count as f64
+    );
+}
+
+fn measure<T>(name: &str, work: impl FnMut() -> T) {
+    repeat(name, 10_000, work);
+}
+
+fn repeat<T>(name: &str, count: usize, mut work: impl FnMut() -> T) {
     for _ in 0..100 {
         black_box(work());
     }
     let start = Instant::now();
-    for _ in 0..10000 {
+    for _ in 0..count {
         black_box(work());
     }
-    println!(
-        "{name:45} {:9.1} ns/op",
-        start.elapsed().as_nanos() as f64 / 10000.
+    report(name, start.elapsed(), count);
+}
+
+// Each sample has its own script and empty caches. Keep parsing and binding
+// outside the timed section and amortize clock reads across one batch.
+fn first_use<S, T>(name: &str, prepare: impl Fn() -> S, run: impl Fn(&mut S) -> T) {
+    let mut elapsed = Duration::ZERO;
+    for _ in 0..16 {
+        let mut batch: Vec<_> = (0..64).map(|_| prepare()).collect();
+        let start = Instant::now();
+        for item in &mut batch {
+            black_box(run(item));
+        }
+        elapsed += start.elapsed();
+    }
+    report(name, elapsed, 16 * 64);
+}
+
+fn preparation() {
+    let src = "@n as @x; @x + len(upper('some fixed text')) as @total";
+    let names = ["n"];
+    let values = [Int(1)];
+    let tree = parse(src).unwrap();
+    let bind = || tree.bind(black_box(&names)).unwrap();
+    let plain = bind();
+    let (both, result) = parse_with_result_ast(src, |_| None).unwrap();
+    assert_eq!(result.as_ref(), ast::parse(src).unwrap().result_expr());
+    for p in [&plain, &plain.optimized(), &both.bind(&names).unwrap()] {
+        assert_eq!(p.eval(&values), Ok(Some(Int(16))));
+    }
+    measure("prepare/parse", || parse(black_box(src)).unwrap());
+    measure("prepare/parse_and_ast_separately", || {
+        (
+            parse(black_box(src)).unwrap(),
+            ast::parse(black_box(src)).unwrap(),
+        )
+    });
+    measure("prepare/parse_with_result_ast", || {
+        parse_with_result_ast(black_box(src), |_| None).unwrap()
+    });
+    measure("prepare/bind", bind);
+    first_use(
+        "prepare/first_optimization",
+        || parse(src).unwrap().bind(&names).unwrap(),
+        |p| p.optimized(),
     );
+    measure("prepare/bind_and_reuse_constants", || bind().optimized());
+    let opt = plain.optimized();
+    measure("constants/plain", || {
+        plain.eval(black_box(&values)).unwrap()
+    });
+    measure("constants/optimized", || {
+        opt.eval(black_box(&values)).unwrap()
+    });
+}
+
+fn rows() {
+    for width in [2, 64, 1024] {
+        let fields = vec![b"7".as_slice(); width];
+        for (label, src, expected) in [
+            ("one", "@1+1", 8),
+            ("whole", "len(@0)", 2 * width as i64 - 1),
+        ] {
+            let tree = parse(src).unwrap();
+            let mut session = Session::new_with_width(&tree, &[], width, &[]).unwrap();
+            let mut eval = || session.eval_fields(black_box(&fields), 1, "").unwrap();
+            assert_eq!(eval(), Some(Int(expected)));
+            measure(&format!("row/{label}/{width}"), eval);
+        }
+    }
+
+    let src = "regex_match(@2,'^[a-z]+[0-9]+$')";
+    let fields: &[&[u8]] = &[b"42", b"abc123", b"extra"];
+    let tree = parse(src).unwrap();
+    let mut session = Session::new_with_width(&tree, &[], 2, &[]).unwrap();
+    let mut fixed = || session.eval_fields(black_box(&fields[..2]), 1, "").unwrap();
+    assert_eq!(fixed(), Some(Bool(true)));
+    first_use(
+        "regex/first_eval",
+        || Session::new_with_width(&parse(src).unwrap(), &[], 2, &[]).unwrap(),
+        |s| s.eval_fields(black_box(&fields[..2]), 1, "").unwrap(),
+    );
+    measure("regex/fixed", fixed);
+    let mut width = 2;
+    let mut change = || {
+        width = if width == 2 { 3 } else { 2 };
+        session.rebind_with_width(&[], width).unwrap();
+        session
+            .eval_fields(black_box(&fields[..width]), 1, "")
+            .unwrap()
+    };
+    assert_eq!(change(), Some(Bool(true)));
+    assert_eq!(change(), Some(Bool(true)));
+    measure("regex/rebind_then_eval", change);
+}
+
+fn callbacks() {
+    let make = parse("map(range(@n),x=>y=>@y+@x)")
+        .unwrap()
+        .bind(&["n"])
+        .unwrap();
+    let invoke = parse("sum(map(@fs,f=>@f(1)))")
+        .unwrap()
+        .bind(&["fs"])
+        .unwrap();
+    for n in [1, 10, 100] {
+        let total = n * (n + 1) / 2;
+        let repeats = 10_000 / n as usize + 500;
+        for (label, source, expected) in [
+            ("direct", "sum(map(range(@n),x=>@x+1))", total),
+            (
+                "stored",
+                "if(@n>0,x=>@x+1,x=>@x) as @f; sum(map(range(@n),@f))",
+                total,
+            ),
+            ("capture", "len(map(range(@n),x=>y=>@y+@x))", n),
+            (
+                "capture_and_call",
+                "sum(map(map(range(@n),x=>y=>@y+@x),f=>@f(1)))",
+                total,
+            ),
+        ] {
+            let p = parse(source).unwrap().bind(&["n"]).unwrap();
+            let input = [Int(n)];
+            let eval = || p.eval(black_box(&input)).unwrap();
+            assert_eq!(eval(), Some(Int(expected)));
+            repeat(&format!("callbacks/{label}/{n}"), repeats, eval);
+        }
+        let functions = [make.eval(&[Int(n)]).unwrap().unwrap()];
+        let eval = || invoke.eval(black_box(&functions)).unwrap();
+        assert_eq!(eval(), Some(Int(total)));
+        repeat(&format!("callbacks/invoke_existing/{n}"), repeats, eval);
+    }
+}
+
+fn templates() {
+    let template = "label=%(1) ".repeat(20);
+    let expected = Text("label=42 ".repeat(20).into());
+    let literal = format!("fmt('{template}',@n)");
+    for (label, src, names, inputs) in [
+        ("literal", literal.as_str(), vec!["n"], vec![Int(42)]),
+        (
+            "dynamic",
+            "fmt(@t,@n)",
+            vec!["t", "n"],
+            vec![Text(template.into()), Int(42)],
+        ),
+    ] {
+        let p = parse(src).unwrap().bind(&names).unwrap();
+        let eval = || p.eval(black_box(&inputs)).unwrap();
+        assert_eq!(eval(), Some(expected.clone()));
+        measure(&format!("format/{label}"), eval);
+    }
 }
 
 fn main() {
@@ -101,4 +267,8 @@ fn main() {
     measure("column_resolution/by_name_resolved", || {
         resolved.eval_row(black_box(&row)).unwrap()
     });
+    preparation();
+    rows();
+    callbacks();
+    templates();
 }

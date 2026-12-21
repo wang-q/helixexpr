@@ -468,3 +468,40 @@ fn quoted_keys_round_trip_through_text_selectors(control: &str, spelling: &str) 
     assert!(second.stderr.is_empty());
     assert_eq!(second.stdout, b"b\ta\n9223372036854775808\t001\n");
 }
+
+#[test]
+fn written_aliases_and_pipes_supply_labels_without_hidden_arguments() {
+    let source =
+        r#"(x=>@x+1) as @f; [@f(1),(@f)(2),3 | @f(),4 | @f(_),fmt("%(@1)") as @n]"#;
+    let out = piped(&["-HE", source], b"q\n7\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"@f(1)\t(@f)(2)\t3 | @f()\t4 | @f(_)\tn\n2\t3\t4\t5\t7\n"
+    );
+}
+
+#[test]
+fn statement_only_scripts_do_not_need_an_output_tree() {
+    // Binding a direct lambda adds one written level but no executable term.
+    let alias = format!("(x=>{}1) as @f", "1+".repeat(95));
+    for (suffix, flag, expected) in [
+        ("; // no result", "-HE", ""),
+        (
+            ";",
+            "-HuE",
+            "mutate requires a result. Remove the trailing semicolon",
+        ),
+        ("; 1", "-HE", "Limit at bytes 197..199"),
+        ("; missing()", "-HE", "UnknownName at bytes 204..211"),
+    ] {
+        let out = piped(&[flag, &format!("{alias}{suffix}")], b"q\n7\n");
+        assert!(out.stdout.is_empty(), "{out:?}");
+        assert_eq!(out.status.success(), expected.is_empty(), "{out:?}");
+        if expected.is_empty() {
+            assert!(out.stderr.is_empty(), "{out:?}");
+        } else {
+            assert_eq!(out.stderr, format!("hxe: {expected}\n").as_bytes());
+        }
+    }
+}

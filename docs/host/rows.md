@@ -12,6 +12,7 @@
 | 名字和类型都已知，只按名字取值 | [`bind` 和 `eval`](README.md#一次绑定多次求值)，直接传 `Value` |
 | 表头和拆好的文本 | [`bind_row` 和 `eval_row`](#表格输入)，让求值器转换需要的列 |
 | 已定型的列、原始行或额外参数 | [`bind_row` 和 `eval`](#保留字段类型和附加输入)，自己安排输入顺序 |
+| 读取器能直接按列号提供文本 | 实现 [`TextRow`](#按列号提供文本)，省去每行收集全部字段的步骤 |
 | 整行要作为一个值传递，可能有同名键 | [构造嵌套的 `Value::List`](#传入关联列表)，通过一个名字传入 |
 | 要累计或保留前一行的值 | 为每个输入流建立一个 [`Session`](#连续求值环境)。已定型的字段用 `eval`，字节切片用 [`eval_fields`](#字节字段求值) |
 
@@ -186,7 +187,7 @@ fn main() {
 }
 ```
 
-输入含非法 UTF-8 时，hxe 先按[字段转换规则](../cli/input.md#字段转换)替换，再交给上述严格接口。
+上述字节入口严格检查 UTF-8。hxe 使用下文的 `TextRow`，在取字段或保留原列时按[字段转换规则](../cli/input.md#字段转换)替换非法序列。
 
 需要逐列控制类型时，用 `eval_fields_with_parser`。字段解析函数依次接收从 1 开始的物理列号和解码后的文本，同一列只处理一次。只有 `@0` 用到的字段只解码。空字段传入空串，返回的错误指向该列的引用并阻止本行提交。
 
@@ -205,3 +206,46 @@ let result = rows.eval_fields_with_parser(
 );
 assert_eq!(result, Ok(Some(List([Text("001".into()), Int(31)].into()))));
 ```
+
+## 按列号提供文本
+
+读取器已经知道每列的位置时，可以直接实现 `TextRow`。下面的记录有三列。脚本同时用名字和位置读取第一列，转换函数只收到一次 `1`。
+
+```rust
+use helixexpr::{parse, Session, TextRow, Value};
+use std::borrow::Cow;
+
+struct Row<'a>(&'a [&'a str]);
+
+impl TextRow for Row<'_> {
+    fn width(&self) -> usize {
+        self.0.len()
+    }
+
+    fn field(&self, column: usize) -> Option<Cow<'_, str>> {
+        self.0.get(column.checked_sub(1)?).copied().map(Cow::Borrowed)
+    }
+}
+
+fn main() {
+    let expr = parse("@price + @1").unwrap();
+    let mut rows = Session::new_with_width(&expr, &["price"], 3, &[]).unwrap();
+    let row = Row(&["15", "unused", ""]);
+    let mut parsed = Vec::new();
+    let result = rows.eval_text_with_reason(
+        &row, 1, "a.tsv",
+        |column, text| {
+            parsed.push(column);
+            Value::parse_field(text)
+        },
+        &mut |_, _| unreachable!(),
+    );
+    assert_eq!(result, Ok(Some(Value::Int(30))));
+    assert_eq!(parsed, [1]);
+}
+```
+
+- `width` 包括末尾空字段。求值器先核对行宽，再读取字段。`field` 从 1 开始编号，空字段返回空串。需要解码时可返回 `Cow::Owned`。返回 `None` 表示解码失败，求值器报 `Type` 并记录列号。
+- 脚本引用 `@0` 时，先取整行。如果读取器能借出与所有字段按制表符连接后完全一致的文本，可以用 `as_tsv` 返回它。不要包含换行符。逗号分隔的原文不能直接用作 `@0`。
+- `as_tsv` 默认返回 `None`。此时求值器先按顺序读完所有字段并拼接，再读取单独引用的列，所以 `field` 必须允许重复读取。构造 `@0` 时不会调用字段转换函数。
+- 所有分支引用的列都按物理位置从小到大转换，每列一次。转换先于脚本执行。失败时可从 `EvaluationError` 查看原因，会话保留上一次成功提交的值。

@@ -1,7 +1,7 @@
 //! Optional evaluation diagnostics. Collect frames only while returning an error.
 use crate::{
     Value,
-    program::{Code, Term},
+    program::{BoundCode, Term},
 };
 use std::{ops::Range, sync::Arc};
 
@@ -219,7 +219,7 @@ impl EvalState {
     }
 
     pub fn detailed<T>(
-        code: &Code,
+        code: &BoundCode,
         run: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, DetailedError> {
         let mut state = Self {
@@ -297,9 +297,9 @@ impl EvalState {
     #[cold]
     pub fn frame(
         &mut self,
-        caller: &Code,
+        caller: &BoundCode,
         site: &Term,
-        callee: &Code,
+        callee: &BoundCode,
         callback: Option<(&str, usize)>,
     ) {
         let Diagnostics::Trace(trace) = &mut self.diagnostics else {

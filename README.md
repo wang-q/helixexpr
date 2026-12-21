@@ -56,6 +56,12 @@ assert_eq!(program.eval(&[positions, Int(180000000)]),
            Ok(Some(List([Int(0), Int(3), Int(10)].into()))));
 ```
 
+Reuse the program for each input. If the column order changes, bind the same
+expression again or [rebind a session](docs/host/rows.md#行宽与列名).
+Readers that already index their fields can implement [`TextRow`](docs/host/rows.md#按列号提供文本)
+to supply just the columns the script references. To generate output headers
+while checking a script, use [`parse_with_result_ast`](docs/host/README.md#不执行脚本也能取得列名).
+
 `Value::Text` and `Value::List` use [immutable shared storage](docs/host/README.md#构造和共享文本与数组).
 Convert a string or vector with `.into()`. Cloning a value shares its contents.
 

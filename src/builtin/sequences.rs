@@ -241,13 +241,13 @@ pub(super) fn flatten(input: &Value, budget: &mut EvalState) -> Result<Value, Ki
 }
 
 pub(super) fn reorder(
-    mut args: Vec<Value>,
+    arg: Value,
     sort: bool,
     budget: &mut EvalState,
 ) -> Result<Value, Kind> {
-    match args.pop() {
-        Some(Null) => Ok(Null),
-        Some(List(items)) => {
+    match arg {
+        Null => Ok(Null),
+        List(items) => {
             budget.spend(items.len())?;
             if sort {
                 for key in &items {

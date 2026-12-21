@@ -358,3 +358,71 @@ fn repeated_file_reopens_but_explicit_stdin_does_not_replay() {
     );
     assert_eq!(out.stdout, expected.as_bytes());
 }
+
+#[test_case("-E", "[@1,@0,@3]", "01\t01\t中\t\t\n�\t�\t�\t\t\n"; "project")]
+#[test_case("-fE", "true", "01\t中\t\n�\t�\t\n"; "filter")]
+#[test_case("-aE", "[@1,@0]", "01\t中\t\t01\t01\t中\t\n�\t�\t\t�\t�\t�\t\n"; "extend")]
+fn whole_row_and_retained_fields_agree_on_lossy_decoding(
+    flag: &str,
+    source: &str,
+    expected: &str,
+) {
+    for delimiter in ["\t", ","] {
+        let data = b"01\t\xe4\xb8\xad\t\r\n\xe4\xb8\t\xad\t\n".map(|b| {
+            if b == b'\t' {
+                delimiter.as_bytes()[0]
+            } else {
+                b
+            }
+        });
+        let out = piped(
+            &["-d", delimiter, "--text-column", "@1", flag, source],
+            &data,
+        );
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+        assert_eq!(out.stdout, expected.as_bytes());
+    }
+}
+
+#[test]
+fn retained_tabs_separate_incomplete_utf8_sequences_in_both_copies() {
+    // No leading byte may absorb a continuation byte from the next field.
+    // Include valid continuations, overlong forms and surrogate encodings.
+    let mut data = Vec::new();
+    for lead in 0xc0..=0xff {
+        for tail in [0x80, 0x90, 0x9f, 0xa0, 0xbf] {
+            data.extend_from_slice(&[lead, b'\t', tail, b'\t', lead, tail, b'\t']);
+            data.extend_from_slice(&[lead, tail, 0x80, b'\t', 0x80, b'\t']);
+        }
+    }
+    let decoded = data
+        .split(|&b| b == b'\t')
+        .map(String::from_utf8_lossy)
+        .collect::<Vec<_>>()
+        .join("\t");
+    data.extend_from_slice(b"\r\n");
+    let out = piped(&["-aE", "@0"], &data);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, format!("{decoded}\t{decoded}\n").as_bytes());
+}
+
+#[test]
+fn sparse_projection_rebinds_and_commits_even_on_dropped_rows() {
+    let wide = "x\t".repeat(1022);
+    let data = format!("1\t{wide}01\n2\t\n3\t{wide}003\n4\t\n");
+    let out = piped(
+        &["-fE", "default(@__total,0)+@1 as @__total; @__total==6"],
+        data.as_bytes(),
+    );
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, format!("3\t{wide}003\n").as_bytes());
+}
+
+#[test]
+fn retained_tsv_can_cross_the_write_buffer_without_losing_empty_fields() {
+    let prefix = "中".repeat(23_000);
+    let data = format!("{prefix}\t\t\n\n");
+    let out = piped(&["-aE", "@__index"], data.as_bytes());
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, format!("{prefix}\t\t\t1\n\t2\n").as_bytes());
+}

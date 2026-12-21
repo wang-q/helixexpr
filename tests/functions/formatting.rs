@@ -3,7 +3,10 @@ use crate::{
     errors::{Stage::Eval, fails_on},
     support::check,
 };
-use helixexpr::{Kind, Value::Text};
+use helixexpr::{
+    Kind,
+    Value::{Int, Text},
+};
 use test_case::test_case;
 
 #[test_case("b", Some("10100"), None; "binary")]
@@ -76,4 +79,46 @@ fn rfc3339_and_explicit_date_format_keep_nanoseconds(input: &str, utc: &str) {
     ] {
         check(&format!("strftime({value},'%F %T%.9f')"), Text(utc.into()));
     }
+}
+
+#[test]
+fn literal_formats_rebind_captures_and_mixed_positions() {
+    use helixexpr::{Session, parse};
+    let expression = parse("fmt('中%% %[@n:03] %(2) %() %{@n} %[]!',@a,@b)").unwrap();
+    for optimized in [false, true] {
+        let mut rows = Session::new(&expression, &["n", "a", "b"], &[]).unwrap();
+        if optimized {
+            rows = rows.optimized();
+        }
+        assert_eq!(
+            rows.eval_fields(&[b"1", b"x", b"y"], 1, ""),
+            Ok(Some(Text("中% 001 y x 1 y!".into())))
+        );
+        rows.rebind(&["a", "n", "b"]).unwrap();
+        assert_eq!(
+            rows.eval_fields(&[b"a", b"42", b"b"], 2, ""),
+            Ok(Some(Text("中% 042 b a 42 b!".into())))
+        );
+    }
+}
+
+#[test]
+fn changing_a_dynamic_template_does_not_keep_an_earlier_plan_or_error() {
+    let expr = helixexpr::parse("fmt(@t,@v)").unwrap();
+    let plain = expr.bind(&["t", "v"]).unwrap();
+    for p in [&plain, &plain.optimized()] {
+        let render = |template: &str| p.eval(&[Text(template.into()), Int(7)]);
+        assert_eq!(render("a%()"), Ok(Some(Text("a7".into()))));
+        let error = render("中%(@v)").unwrap_err();
+        assert_eq!((error.kind, error.span), (Kind::Syntax, 0..3));
+        assert_eq!(render("%(1:03)%%"), Ok(Some(Text("007%".into()))));
+    }
+}
+
+#[test]
+fn very_long_literal_and_dynamic_templates_have_the_same_result() {
+    let template = "a%(1)%%".repeat(2000);
+    let expected = Text("a中%".repeat(2000).into());
+    check(&format!("fmt('{template}','中')"), expected.clone());
+    check(&format!("'{template}' as @t; fmt(@t,'中')"), expected);
 }
