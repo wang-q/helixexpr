@@ -566,6 +566,10 @@ fn repeated_placeholder_evaluates_the_input_once() {
 
 #[test_case("true | if(_ as @ok,@ok,false)", Bool(true); "condition binds input")]
 #[test_case("1 | if(true as @ok,_,@ok)", Int(1); "selected branch uses input")]
+#[test_case("1 as @x; [true | if([2,3] as @x,0),@x]", List(vec![List(vec![Int(2), Int(3)]), Int(1)]); "array comma inside first branch")]
+#[test_case("1 as @x; [true | if(max(2,3) as @x,0),@x]", List(vec![Int(3), Int(1)]); "call comma inside first branch")]
+#[test_case("1 as @x; [true | if(2 as @x // ,)\n,0),@x]", List(vec![Int(2), Int(1)]); "comment inside first branch")]
+#[test_case("1 as @x; [false | if(_,3,2 as @x),@x]", List(vec![Int(2), Int(1)]); "restore binding after last branch")]
 #[test_case("if(true,1,int('bad'))", Int(1); "unused conversion")]
 fn pipe_branch_scope(source: &str, expected: Value) {
     check(source, expected);

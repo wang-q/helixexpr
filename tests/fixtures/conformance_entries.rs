@@ -255,4 +255,5 @@
 #[test_case(253; "case_0253_ch10_arity_abs")] // (10, "检查", "Arity", "abs();")
 #[test_case(254; "case_0254_ch10_unknownname_missing")] // (10, "绑定", "UnknownName", "@missing;")
 #[test_case(255; "case_0255_ch10_type_int_bad")] // (10, "求值", "Type", "int(\"bad\");")
+#[test_case(256; "case_0256_ch10_unknownname_if_true_2_as_x_x_x")] // (10, "绑定", "UnknownName", "if(true,2 as @x,@x); @x")
 fn regression(index: usize) { check(index); }

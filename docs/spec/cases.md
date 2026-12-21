@@ -341,3 +341,4 @@
 | `abs();` | 检查 | Arity | `0..3` |
 | `@missing;` | 绑定 | UnknownName | `0..8` |
 | `int("bad");` | 求值 | Type | `0..3` |
+| `if(true,2 as @x,@x); @x` | 绑定 | UnknownName | `16..18` |

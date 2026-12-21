@@ -7,7 +7,7 @@ use crate::{
     program::{Call, Id, Node},
 };
 use chumsky::prelude::*;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 /// Parse and check static calls using only built-ins. To enable the standard
 /// environment, use [parse_with_registry] with [crate::standard::arity].
@@ -30,16 +30,18 @@ pub fn parse_with_functions<'s>(
 
 /// Resolve host functions at parse time. The range includes both endpoints.
 /// Return None for names that should use the built-in implementation.
+/// Each named call site is resolved once. For `if` the lookup precedes its
+/// arguments, since only the built-in conditional gives each branch its own scope.
 pub fn parse_with_registry(
     source: &str,
-    lookup: impl Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
+    lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
 ) -> Result<Expression<'_>, Error> {
     read_program(source, &lookup, None)
 }
 
 pub(super) fn read_program<'s>(
     source: &'s str,
-    lookup: &dyn Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
+    lookup: &dyn Fn(&str) -> Option<RangeInclusive<usize>>,
     tree: Option<&mut ast::Builder>,
 ) -> Result<Expression<'s>, Error> {
     let digits = one_of('0'..='9').repeated().at_least(1);
@@ -181,6 +183,14 @@ enum Pipe {
     Explicit(usize),
 }
 
+enum Callee<'s> {
+    Value(Id),
+    List,
+    // Resolve before parsing the arguments, but check arity after them.
+    If(Option<RangeInclusive<usize>>),
+    Named(&'s str),
+}
+
 // The infix and postfix operators that can follow a complete operand.
 enum Operator {
     Binary(BinaryOp),
@@ -212,7 +222,7 @@ impl Operator {
 
 struct Reader<'s, 'f> {
     tree: Option<&'f mut ast::Builder>,
-    host_arity: &'f dyn Fn(&str) -> Option<std::ops::RangeInclusive<usize>>,
+    host_arity: &'f dyn Fn(&str) -> Option<RangeInclusive<usize>>,
     tokens: Vec<(&'s str, Range<usize>)>,
     pairs: Vec<usize>,
     i: usize,
@@ -290,10 +300,23 @@ impl<'s> Reader<'s, '_> {
     ) -> Result<Id, Error> {
         // Arguments may shadow the callee for subsequent expressions.
         let scope = self.scope.len();
-        let callee = if name.starts_with('@') {
+        let value = if name.starts_with('@') {
             Some(self.reference(name, span.clone(), scope)?)
         } else {
             None
+        };
+        let (callee, close) = if name == "[" {
+            (Callee::List, "]")
+        } else {
+            self.expect("(")?;
+            let callee = match value {
+                Some(id) => Callee::Value(id),
+                None if name == Special::If.name() => {
+                    Callee::If((self.host_arity)(name))
+                }
+                None => Callee::Named(name),
+            };
+            (callee, ")")
         };
         let outer = self.pipe;
         let mut args = Vec::new();
@@ -301,15 +324,7 @@ impl<'s> Reader<'s, '_> {
             args.push(left);
             self.pipe = Pipe::Implicit;
         }
-        let close = if name == "[" {
-            "]"
-        } else {
-            self.expect("(")?;
-            ")"
-        };
-        // Only the built-in conditional scopes the two branches separately.
-        let conditional =
-            name == Special::If.name() && (self.host_arity)(name).is_none();
+        let conditional = matches!(callee, Callee::If(None));
         // In a piped if, two written arguments are branches. With three, the
         // first is the condition even when the placeholder occurs later.
         let written_condition = conditional && pipe_input.is_some() && {
@@ -344,11 +359,10 @@ impl<'s> Reader<'s, '_> {
         if let Some(Pipe::Explicit(slot)) = pipe {
             let left = args.remove(0);
             let binding = self.push(Node::Bind(slot, left), span.clone())?;
-            let call =
-                self.finish_call(name, span.clone(), args, callee, scope, false)?;
+            let call = self.finish_call(callee, span.clone(), args, scope, false)?;
             return self.push(Node::Call(Call::Pipe, vec![binding, call]), span);
         }
-        self.finish_call(name, span, args, callee, scope, pipe_input.is_some())
+        self.finish_call(callee, span, args, scope, pipe_input.is_some())
     }
 
     fn arguments(
@@ -375,36 +389,46 @@ impl<'s> Reader<'s, '_> {
         Ok(())
     }
 
-    fn finish_call(
+    fn apply(
         &mut self,
-        name: &'s str,
+        id: Id,
         span: Range<usize>,
         mut args: Vec<Id>,
-        callee: Option<Id>,
+        implicit_pipe: bool,
+    ) -> Result<Id, Error> {
+        if self.tree.is_none()
+            && let Node::Lambda(_, n, _) = self.expr.terms[id].node
+            && n != args.len()
+        {
+            return Err(Error {
+                kind: Kind::Arity,
+                span,
+            });
+        }
+        args.insert(0, id);
+        let op = if implicit_pipe {
+            Call::PipeApply
+        } else {
+            Call::Apply
+        };
+        self.push(Node::Call(op, args), span)
+    }
+
+    fn finish_call(
+        &mut self,
+        callee: Callee<'s>,
+        span: Range<usize>,
+        args: Vec<Id>,
         scope: usize,
         implicit_pipe: bool,
     ) -> Result<Id, Error> {
-        if let Some(id) = callee {
-            if self.tree.is_none()
-                && let Node::Lambda(_, n, _) = self.expr.terms[id].node
-                && n != args.len()
-            {
-                return Err(Error {
-                    kind: Kind::Arity,
-                    span,
-                });
-            }
-            args.insert(0, id);
-            let op = if implicit_pipe {
-                Call::PipeApply
-            } else {
-                Call::Apply
-            };
-            return self.push(Node::Call(op, args), span);
-        }
-        if name != "["
-            && let Some(arity) = (self.host_arity)(name)
-        {
+        let (name, host_arity) = match callee {
+            Callee::Value(id) => return self.apply(id, span, args, implicit_pipe),
+            Callee::List => return self.push(Node::Call(Call::List, args), span),
+            Callee::If(arity) => (Special::If.name(), arity),
+            Callee::Named(name) => (name, (self.host_arity)(name)),
+        };
+        if let Some(arity) = host_arity {
             if !arity.contains(&args.len()) {
                 return Err(Error {
                     kind: Kind::Arity,
@@ -412,9 +436,6 @@ impl<'s> Reader<'s, '_> {
                 });
             }
             return self.push(Node::Host(name.into(), args), span);
-        }
-        if name == "[" {
-            return self.push(Node::Call(Call::List, args), span);
         }
         let call = Resolved::lookup(name).ok_or_else(|| Error {
             kind: Kind::UnknownName,
@@ -749,7 +770,7 @@ impl<'s> Reader<'s, '_> {
                 Operator::Apply => {
                     let mut args = vec![];
                     self.arguments(&mut args, ")", depth, None)?;
-                    self.finish_call("", at, args, Some(left), self.scope.len(), false)?
+                    self.apply(left, at, args, false)?
                 }
                 Operator::Field => {
                     let key = self.field_name()?;

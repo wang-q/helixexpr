@@ -2,6 +2,7 @@ use helixexpr::{
     Error, Kind, Session, Value::*, parse, parse_with_functions, parse_with_registry,
     standard,
 };
+use std::cell::Cell;
 use test_case::test_case;
 
 #[test]
@@ -100,6 +101,87 @@ fn first_input_reference_in_a_format_call(source: &str) {
     for mut s in [session(), session().optimized()] {
         assert_eq!(s.eval_fields(&[overflow.as_bytes()], 1, "a"), expected);
     }
+}
+
+#[test]
+fn host_if_shares_argument_bindings_with_later_reads() {
+    let source = "if(true,2 as @x,@x); @x";
+    let expr = parse_with_functions(source, &[("if", 3)]).unwrap();
+    let refs = expr.references();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].kind, helixexpr::ReferenceKind::HostCall("if"));
+    let p = expr.bind(&[]).unwrap();
+    for p in [&p, &p.optimized()] {
+        let mut calls = Vec::new();
+        let result = p.eval_with(&[], &mut |name, args| {
+            assert_eq!(name, "if");
+            calls.push(args.to_vec());
+            Ok(args[2].clone())
+        });
+        assert_eq!(calls, [vec![Bool(true), Int(2), Int(2)]]);
+        assert_eq!(result, Ok(Some(Int(2))));
+    }
+}
+
+#[test_case("if(false,2 as @x,3); @x"; "ordinary")]
+#[test_case("false | if(2 as @x,3); @x"; "implicit pipe")]
+#[test_case("false | if(_,2 as @x,3); @x"; "explicit pipe")]
+fn if_uses_one_lookup_for_scope_and_dispatch(source: &str) {
+    let queries = Cell::new(0);
+    let expr = parse_with_registry(source, |name| {
+        assert_eq!(name, "if");
+        queries.set(queries.get() + 1);
+        (queries.get() == 1).then_some(3..=3)
+    })
+    .unwrap();
+    let p = expr.bind(&[]).unwrap();
+    for p in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let result = p.eval_with(&[], &mut |name, args| {
+            assert_eq!(name, "if");
+            assert_eq!(args, [Bool(false), Int(2), Int(3)]);
+            calls += 1;
+            Ok(args[2].clone())
+        });
+        assert_eq!((queries.get(), calls, result), (1, 1, Ok(Some(Int(2)))));
+    }
+}
+
+#[test]
+fn nested_if_calls_resolve_independently() {
+    let queries = Cell::new(0);
+    let expr = parse_with_registry("if(true,if(false,2,3),int('bad'))", |name| {
+        if name != "if" {
+            return None;
+        }
+        queries.set(queries.get() + 1);
+        (queries.get() == 2).then_some(3..=3)
+    })
+    .unwrap();
+    assert_eq!(queries.get(), 2);
+    let p = expr.bind(&[]).unwrap();
+    for p in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let result = p.eval_with(&[], &mut |name, args| {
+            assert_eq!(name, "if");
+            assert_eq!(args, [Bool(false), Int(2), Int(3)]);
+            calls += 1;
+            Ok(args[1].clone())
+        });
+        assert_eq!((calls, result), (1, Ok(Some(Int(2)))));
+    }
+}
+
+#[test_case("if(missing())", Kind::UnknownName, 3..10; "unknown argument call")]
+#[test_case("false | if(abs())", Kind::Arity, 11..14; "inner arity")]
+#[test_case("if(true,1,2)", Kind::Arity, 0..2; "host signature overrides builtin")]
+fn host_if_checks_its_arity_after_its_arguments(
+    source: &str,
+    kind: Kind,
+    span: std::ops::Range<usize>,
+) {
+    let err = parse_with_functions(source, &[("if", 4)]).unwrap_err();
+    assert_eq!(err, Error { kind, span });
 }
 
 #[test]

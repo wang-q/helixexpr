@@ -9,6 +9,9 @@ use crate::{
 };
 
 /// Inspect the source before lowering bindings and pipes to slots and calls.
+/// This uses the built-in `if` branch scopes. To find external inputs when a
+/// host overrides `if`, use [crate::Expression::references] on the expression
+/// parsed with that registry.
 pub fn parse(source: &str) -> Result<Expr, Error> {
     let mut tree = Builder::default();
     let expr = crate::parser::read_program(source, &|_| None, Some(&mut tree))?;

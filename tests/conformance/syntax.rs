@@ -31,6 +31,17 @@ fn pipe_depth_before_and_after_lowering(suffix: &str, steps: usize) {
 }
 
 #[test]
+fn syntax_tree_uses_builtin_if_scopes_without_a_registry() {
+    let source = "if(true,2 as @x,@x); @x";
+    let tree = ast::parse(source).unwrap();
+    let [Expr::Call { args, .. }] = tree.statements() else {
+        panic!("expected an if statement");
+    };
+    assert_eq!(args[2], Expr::col_name("x"));
+    assert_eq!(tree.result_expr(), Some(&Expr::col_name("x")));
+}
+
+#[test]
 fn syntax_tree_preserves_a_direct_lambda_binding() {
     let source = format!("(x=>@x{}) as @f; 0", "+1".repeat(95));
     let start = source.find("as").unwrap();
