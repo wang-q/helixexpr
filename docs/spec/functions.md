@@ -48,6 +48,26 @@ $ hxe -E '(x=>@x) as @__f; if(false,1,@__f())'
 hxe: Arity at bytes 28..32
 ```
 
+### 调用表达式的结果
+
+在表达式后面接一对括号，会把表达式的值当作函数调用。`first([x=>@x+1])` 返回一个函数，可以继续传入 `2`。
+整数和数组都不能调用。乘法要写 `2*(3+4)`，取首项可写 `nth([1,2],0)`。
+
+```console
+$ hxe -E 'first([x=>@x+1])(2)'
+3
+$ hxe -E '2(3+4)'
+hxe: Type at bytes 1..2 (Cannot call a value of type int)
+$ hxe -E '[1,2](0)'
+hxe: Type at bytes 5..6 (Cannot call a value of type list)
+$ hxe -E 'if(true,1,2(3+4))'
+1
+```
+
+上面四条都能通过 `-c`。只有实际执行到调用时才检查目标的类型。
+换行也不会结束调用。上一行是 `print(1)`、下一行是 `(print(2))` 时，程序先打印 `1`，再尝试调用整数 `1`，
+在第二行的左括号报 `Type`。此时还没求实参 `print(2)`。要打印两行，可以写 `print(1); print(2);`。
+
 ## 核心和注册表
 
 公共核心提供[内置函数](../functions/README.md#内置函数)。普通 `parse` 不读取时钟、工作目录或进程环境，也不产生进程输出。

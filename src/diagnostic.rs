@@ -143,6 +143,8 @@ pub enum EvaluationReason {
         target: NumericTarget,
         problem: NumericError,
     },
+    /// The type name of a non-function used as a call target or callback.
+    NotCallable(&'static str),
     /// A referenced byte field at a one-based physical column was not valid UTF-8.
     FieldEncoding {
         column: usize,

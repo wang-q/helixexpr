@@ -49,7 +49,9 @@ for file, body in sources.items():
 
 links = {file: [] for file in sources}
 for file, body in sources.items():
-    for href in re.findall(r"\]\(([^)\n]+)\)", body):
+    # A call such as [1,2](0) in a fenced example or code span is not a link.
+    prose = re.sub(r"^```[^\n]*\n.*?^```[ \t]*$|`[^`\n]+`", " ", body, flags=re.M | re.S)
+    for href in re.findall(r"\]\(([^)\n]+)\)", prose):
         url = urlsplit(href)
         if url.scheme:
             continue

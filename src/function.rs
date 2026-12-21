@@ -1,6 +1,6 @@
 //! Escaping lambdas share immutable code and own only their captured values.
 use crate::{
-    DetailedError, Error, Host, Kind, LimitReason, Program, Value,
+    DetailedError, Error, EvaluationReason, Host, Kind, LimitReason, Program, Value,
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     eval::{no_host, run},
     program::{Code, Id, Node, Term},
@@ -149,9 +149,14 @@ impl Closure<'_> {
 }
 
 impl Function {
-    pub(super) fn from_argument(value: Value, arity: usize) -> Result<Self, Kind> {
+    pub(super) fn from_argument(
+        value: Value,
+        arity: usize,
+        budget: &mut EvalState,
+    ) -> Result<Self, Kind> {
         let Value::Lambda(function) = value else {
-            return Err(Kind::Type);
+            return Err(budget
+                .failure(Kind::Type, EvaluationReason::NotCallable(value.type_name())));
         };
         if function.arity() != arity {
             return Err(Kind::Arity);

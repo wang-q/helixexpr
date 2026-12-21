@@ -329,10 +329,10 @@ fn run_composite(
                 if matches!(op, Call::PipeApply) {
                     values.push(arg(1)?);
                 }
-                let f = Function::from_argument(arg(0)?, args.len() - 1)
+                let f = Function::from_argument(arg(0)?, args.len() - 1, budget)
                     .map_err(|kind| t.error(kind))?;
-                for i in 1 + values.len()..args.len() {
-                    values.push(arg(i)?);
+                for &id in &args[1 + values.len()..] {
+                    values.push(run(terms, id, slots, budget, host, depth + 1)?);
                 }
                 return f
                     .invoke(values, budget, host, depth)

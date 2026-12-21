@@ -36,6 +36,9 @@ assert.deepEqual(evaluate(wasm, "(-9223372036854775808)**0"), {type:"Int", value
 assert.deepEqual(evaluate(wasm, "1 as @f; print(1) | @f()"), {
   error:"Type", start:20, end:22, events:[["stdout","1\n"]]
 });
+assert.deepEqual(evaluate(wasm, 'print("中😀")\n(print(2))'), {
+  error:"Type", start:13, end:14, events:[["stdout","中😀\n"]]
+});
 const {examples} = await import(new URL("./examples.mjs", pathToFileURL(process.argv[3])));
 assert.deepEqual(examples.map(e => e.name),
   ["Offsets", "Sort rows", "Reduce", "Precision", "Format text", "Output"]);
@@ -182,7 +185,10 @@ for (const {sections} of chapters.values()) {
 }
 for (const [file, {sections}] of chapters) {
   for (const {heading, body} of sections) {
-    for (const [, href] of (heading + "\n" + body).matchAll(/\]\(([^)\n]+)\)/g)) {
+    // Match the guide check in tools/pages.py. A list followed by a call
+    // in a code sample also contains the Markdown link delimiter.
+    const prose = (heading + "\n" + body).replace(/^```[^\n]*\n.*?^```[ \t]*$|`[^`\n]+`/gms, " ");
+    for (const [, href] of prose.matchAll(/\]\(([^)\n]+)\)/g)) {
       const link = manualLink(chapters, file, href);
       if (link.startsWith("#manual/")) {
         assert.ok(destinations.has(link.slice(8)), file + " links to " + link);

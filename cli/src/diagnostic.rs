@@ -96,6 +96,9 @@ fn explain(kind: Kind, reason: EvaluationReason) -> Option<String> {
                 _ => return None,
             }
         }
+        EvaluationReason::NotCallable(actual) => {
+            format!("Cannot call a value of type {actual}")
+        }
         EvaluationReason::FieldEncoding { column } => {
             format!("Input column {column} is not valid UTF-8")
         }

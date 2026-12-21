@@ -130,7 +130,7 @@ impl Call<'_> {
         let function = match candidate {
             Callable::Local { slot, body } => Callable::Local { slot, body },
             Callable::Stored(value) => Callable::Stored(
-                Function::from_argument(value, signature.callback_arity)
+                Function::from_argument(value, signature.callback_arity, budget)
                     .map_err(|kind| self.site.error(kind))?,
             ),
         };

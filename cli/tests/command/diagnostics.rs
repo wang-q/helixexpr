@@ -34,6 +34,10 @@ fn dot_calls_fail_before_execution(source: &str, range: &str) {
 #[test_case(r#"int("private-input")"#, "Type at bytes 0..3 (Cannot convert the text argument to an integer)"; "integer conversion")]
 #[test_case(r#"float("private-input")"#, "Type at bytes 0..5 (Cannot convert the text argument to a float)"; "float conversion")]
 #[test_case("int([])", "Type at bytes 0..3 (Cannot convert a list to an integer)"; "conversion argument type")]
+#[test_case("2(3+4)", "Type at bytes 1..2 (Cannot call a value of type int)"; "number before parentheses")]
+#[test_case("[1,2](0)", "Type at bytes 5..6 (Cannot call a value of type list)"; "array before parentheses")]
+#[test_case("1 as @f; @f(2)", "Type at bytes 9..11 (Cannot call a value of type int)"; "non-function binding")]
+#[test_case("map([],1)", "Type at bytes 0..3 (Cannot call a value of type int)"; "non-function callback")]
 #[test_case("round(0/0)", "Domain at bytes 0..5 (Cannot convert NaN to an integer)"; "conversion of NaN")]
 #[test_case("int(-1/0)", "Overflow at bytes 0..3 (Cannot convert infinity to an integer)"; "conversion of infinity")]
 #[test_case("ceil(1e30)", "Overflow at bytes 0..4 (Integer conversion exceeds the signed 64-bit range)"; "integer conversion range")]
@@ -47,6 +51,37 @@ fn runtime_errors_include_known_causes(source: &str, message: &str) {
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
     assert_eq!(out.stderr, format!("hxe: {message}\n").as_bytes());
+}
+
+#[test]
+fn missing_semicolon_calls_the_previous_result_before_the_next_argument() {
+    let source = "print(1)\n(print(2))";
+    let checked = run(&["-cE", source]);
+    assert_eq!(checked.status.code(), Some(0));
+    assert!(checked.stdout.is_empty() && checked.stderr.is_empty());
+
+    let out = run(&["-E", source]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"1\n");
+    assert_eq!(
+        out.stderr,
+        b"hxe: Type at bytes 9..10 (Cannot call a value of type int)\n"
+    );
+    let separate = run(&["-E", "print(1);\n(print(2));"]);
+    assert_eq!(separate.status.code(), Some(0));
+    assert_eq!(separate.stdout, b"1\n2\n");
+    assert!(separate.stderr.is_empty());
+}
+
+#[test]
+fn non_callable_column_reports_only_the_type_before_evaluating_arguments() {
+    let out = piped(&["-HE", "@值(print(1))"], "值\nprivate-field\n".as_bytes());
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, "@值(print(1))\n".as_bytes());
+    assert_eq!(
+        out.stderr,
+        b"hxe: stdin:2: Type at bytes 0..4 (Cannot call a value of type string)\n"
+    );
 }
 
 #[test]

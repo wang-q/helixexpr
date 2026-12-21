@@ -16,6 +16,19 @@ use test_case::test_case;
     EvaluationReason::NumericConversion { target: NumericTarget::Integer, problem: NumericError::InvalidText };
     "conversion precedes invalid format"
 )]
+#[test_case("('中')(2)", Kind::Type, 7..8, EvaluationReason::NotCallable("string"); "unicode literal before application")]
+#[test_case("null()", Kind::Type, 4..5, EvaluationReason::NotCallable("null"); "null call target")]
+#[test_case("[1,2](0)", Kind::Type, 5..6, EvaluationReason::NotCallable("list"); "array as a function")]
+#[test_case("1 as @f; @f(int('bad'))", Kind::Type, 9..11, EvaluationReason::NotCallable("int"); "target before explicit arguments")]
+#[test_case("1 as @f; 2 | @f()", Kind::Type, 13..15, EvaluationReason::NotCallable("int"); "implicit pipe target")]
+#[test_case("1 as @f; 2 | @f(_,int('bad'))", Kind::Type, 13..15, EvaluationReason::NotCallable("int"); "explicit pipe target")]
+#[test_case(
+    "1 as @f; int('bad') | @f()", Kind::Type, 9..12,
+    EvaluationReason::NumericConversion { target: NumericTarget::Integer, problem: NumericError::InvalidText };
+    "pipe input before non-callable target"
+)]
+#[test_case("map([],false)", Kind::Type, 0..3, EvaluationReason::NotCallable("bool"); "invalid callback on empty input")]
+#[test_case("map([1],x=>2(@x))", Kind::Type, 12..13, EvaluationReason::NotCallable("int"); "non-callable inside callback")]
 #[test_case(
     "fmt('%(:999996)中中%[',0)", Kind::Limit, 0..3,
     EvaluationReason::Limit(LimitReason::Work);
@@ -111,6 +124,26 @@ fn field_errors_identify_the_column_without_saving_its_bytes(
         usize::from(matches!(reason, EvaluationReason::FieldConversion { .. }))
     );
     assert!(!format!("{report:?}").contains("private-data"));
+}
+
+#[test]
+fn callback_type_is_only_reported_when_a_function_is_required() {
+    let eval = |source| {
+        Session::eval_once_with_reason(
+            &parse(source).unwrap(),
+            &mut |_, _| unreachable!(),
+        )
+    };
+    assert_eq!(eval("map(null,1)"), Ok(Some(Null)));
+    let report = eval("map(1,2)").unwrap_err();
+    assert_eq!(
+        report.error,
+        Error {
+            kind: Kind::Type,
+            span: 0..3
+        }
+    );
+    assert_eq!(report.reason, None);
 }
 
 #[test]
