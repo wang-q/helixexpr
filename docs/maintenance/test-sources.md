@@ -1,9 +1,69 @@
 # 测试来源与复测
 
-[维护与验证](README.md) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试) · [优先级](#优先级和求值顺序)
+[维护与验证](README.md) · [函数与宿主](#函数共享值和宿主边界) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试) · [优先级](#优先级和求值顺序)
 
 日常构建和测试只使用仓库中的数据。TVA 的测试随原有功能迁入，CEL、Perl 和 JSONata 提供边界输入，预期按 [HelixExpr 规范](../spec/README.md)判断。
 规范用例的组织参考了 CEL 的 `cel-spec`（`18643d3`）和 `cel-conformance`（`0f664b3`），见[规范核验](conformance.md)。
+
+## 函数、共享值和宿主边界
+
+给每个内置函数选一组能看出实参顺序的输入，在[调用样例表](../../tests/functions/dispatch.rs)中逐个写出实参和预期值。
+同一行会生成普通调用、管道省略首参和逐个位置填入 `_` 的写法。短路分支另查参数数量上下界，宿主注册同名函数后再查签名和实际调用。
+样例表与[函数索引](../functions/README.md)核对名字和顺序，[签名测试](../../src/handbook.rs)再把索引与注册表核对。
+
+| 参考测试 | 在 HelixExpr 中核对什么 |
+| --- | --- |
+| CEL-Java `986f0868` 的 `CelLateFunctionBindingsTest`，CEL-C++ `f8d2a842` 的 `function_registry_test.cc` | 同名宿主签名不符时不能退回内置函数。分别检查解析时查询签名的次数、运行时缺少实现的错误和回调收到的值 |
+| CEL 的 `comparisons`、`conversions`、`timestamps`，CEL-Java 的 `ComparisonFunctionsTest` | [比较](../../tests/language/comparisons.rs)先写好等价组及顺序，再交换两侧，分别检查比较、排序、去重、成员判断和极值。保留大整数、负零和相差一纳秒的时间。[宿主取值](../../tests/hosts/inputs.rs)区分读取浮点数、数值转浮点数与转整数 |
+| CEL-Go `114eca5` 的 `mutability_test.go`、`comprehension_slots_test.go`、`runtimecost_test.go` 和 `runtimememory_test.go` | [回调](../../tests/functions/callbacks.rs)保存每一步的旧值，核对遮蔽、短路和访问顺序。[工作量](../../tests/language/work.rs)分别耗尽在访问、执行和保存结果时的额度。[共享值](../../tests/hosts/sharing.rs)检查状态提交失败后能否重试 |
+| CEL 的 `string_ext`、`regex_ext`，CEL-Rust `bf9d201` 的 `extensions/strings.rs`，JSONata 的 `function-substring`、`function-split` 和 `regex` | [文本](../../tests/functions/text.rs)区分空白和不可见字符，用更宽的整数算出截取区间。[正则](../../tests/functions/regex.rs)让同一个程序依次收到有效、无效和不匹配的模式 |
+| Perl 5.42.0 的 `op/sprintf.t`、`op/range.t` 和 JSONata 的 `range-operator` | [格式化](../../tests/functions/formatting.rs)交叉检查类型码、值类型和三种括号。[浮点序列](../../tests/functions/sequences.rs)检查端点附近的舍入、步长失效和非有限输入 |
+| Perl 的 `io/argv.t`、`io/print.t` 和 JSONata 的 `quoted-selectors` | [命令行](../../cli/tests/command/input.rs)交替读取文件和显式 `stdin`，把含控制字符和反斜杠的[生成表头](../../cli/tests/command/headers.rs)再交给 hxe 按名读取。[标准环境](../../tests/hosts/standard.rs)检查消息转义后超限时不交付部分输出 |
+
+在线演示另由[网页测试](../../site/test.mjs)对照原生和 WASI 的输出。消息可以跨多次写入，也可能包含形似错误报告的文字。原生错误位置按 UTF-8 字节核对，网页选区按 UTF-16 码元核对。
+
+### CEL 一致性测试的取舍
+
+按文件复核 `cel-conformance` 上述版本中 `tests/simple/testdata/` 的 33 份 `.textproto`。前 20 份中只选有对应语义的场景，例如从集合操作借用嵌套数组和混合数值，按 HelixExpr 的[集合比较](../spec/operators.md#集合比较)写预期。各组的文件数不代表移植的用例数。
+
+| 范围 | 文件数 | 文件名（省略扩展名） |
+| --- | ---: | --- |
+| 语法、绑定、分支与遍历 | 7 | `basic`、`bindings_ext`、`fields`、`logic`、`macros`、`macros2`、`parse` |
+| 比较、转换、算术与时间 | 6 | `comparisons`、`conversions`、`fp_math`、`integer_math`、`math_ext`、`timestamps` |
+| 编码、文本、正则与数组 | 7 | `encoders_ext`、`lists`、`lists_ext`、`regex_ext`、`sets_ext`、`string`、`string_ext` |
+| 跳过 CEL 专有的类型、扩展、名称解析与测试设施 | 12 | `block_ext`、`dynamic`、`enums`、`namespace`、`network_ext`、`optionals`、`plumbing`、`proto2`、`proto2_ext`、`proto3`、`type_deduction`、`wrappers` |
+| 只有说明，没有测试输入 | 1 | `unknowns` |
+
+### 用临时改动复核运行时测试
+
+从 `31b15e7` 导出两份源码，只给第二份换上补充后的测试。先确认各自通过，再一次改错一处，运行 `cargo test --workspace --locked --no-fail-fast`，复原后再测下一处。最后恢复两份源码，重跑全部测试。
+这 28 种人为改动中，原测试能发现 8 种，补充后能发现全部 28 种。下表列出原测试未发现的 20 种。这个实验只统计 Rust 工作区，网页测试另跑。
+
+| 复测入口 | 逐项引入的错误 |
+| --- | --- |
+| [浮点序列](../../tests/functions/sequences.rs) | 乘加分两次舍入、只与起点比较来判断步长失效、端点容差系数从 4 改为 2 |
+| [比较与集合](../../tests/language/comparisons.rs) | 时间去重只看整秒、数组长度不同时跳过键检查、在空数组中查找时忽略查询值内的函数 |
+| [工作量](../../tests/language/work.rs) | 后缀按完整参数计费、文本比较只取左侧长度、正则替换漏计未匹配的尾部、预检漏算 `$$`、短路遍历免收访问成本、访问超限时丢掉回调位置 |
+| [函数分派](../../tests/functions/dispatch.rs)和[宿主接口](../../tests/hosts/main.rs) | 重复查询同名函数、`as_float` 接受整数、遗漏未初始化的会话槽位、行宽不符只标最后一项、输出漏计空格、控制字符用大写十六进制转义 |
+| [命令行](../../cli/tests/command/main.rs) | 允许把 `stdin` 当脚本路径、把会话保留量超限误报为单次求值工作量超限 |
+
+### 再查嵌套、复用和读入边界
+
+继续采用同一批参考版本。语法以本项目的分组为准，运行结果和首次错误分别检查。多组输入共用一个绑定程序时，每次都与独立预期核对。
+
+| 参考测试 | 补充的检查 |
+| --- | --- |
+| CEL-Go `fuzz_parser_test.go`、`fuzz_pratt_parser_test.go`，JSONata `parser-recovery.js` | [语法组合](../../tests/syntax/composition.rs)将表达式套入两层语法环境，检查显示再读得到同一棵树。再按 UTF-8 字符逐一截断输入，核对错误位置，以及恢复原输入后能否继续解析 |
+| CEL-C++ `internal/overflow_test.cc`、CEL-Go `common/types/int_test.go`，Perl `t/opbasic/arith.t` | [整数运算](../../tests/language/integer_math.rs)用 `i128` 计算精确结果，对照字面量和绑定输入，检查溢出、余数和大指数奇偶性。[汇总](../../tests/language/numeric.rs)核对中间和溢出后重算时的补偿项 |
+| CEL-Go 和 CEL-Java 的常量折叠测试，CEL-C++ `regex_precompilation_optimization_test.cc`，CEL `regex_ext` | [求值顺序](../../tests/conformance/evaluation.rs)组合可返回真假或错误的宿主调用，核对短路、首个错误和重复优化。[正则](../../tests/functions/regex.rs)对照字面、常量组合和动态模式，覆盖两位数捕获组、零宽匹配和同一回调多次换模式 |
+| JSONata `implementation-tests.js`，Perl `t/op/sort.t` | [排序](../../tests/jsonata/functions.rs)核对打乱的十万项的每个输出位置，包括投影键相同的元素是否保留原顺序 |
+| CEL-Go `timestamp_test.go`，JSONata `function-tomillis` | [日期](../../tests/functions/datetime.rs)检查 ISO 周跨年、纳秒往返、互相冲突的日期字段，以及两种 RFC 3339 输入入口的诊断 |
+| CEL-Go `env_test.go`，CEL-Rust `context.rs`，JSONata `implementation-tests.js` | [宿主复用](../../tests/hosts/reuse.rs)覆盖重入、独立会话和并发复用。[共享值](../../tests/hosts/sharing.rs)核对条件、查键和闭包选出的值仍共享存储 |
+| Perl `t/op/readline.t`，IO-Compress `107multi-gzip.t` 和 `101truncate-gzip.t` | [命令行读入](../../cli/tests/command/input.rs)把一条记录拆在两次读取里，或者拆到多个 gzip 成员。分别在首次输出前和已有输出后引入读取错误，检查行号、退出码和结果文件 |
+
+这轮新增 132 个独立测试入口。以上一轮 14,863 项测试为基准，在两个独立副本中逐项引入 18 种临时错误，并分别运行整个工作区。上一轮能发现其中 6 种，补充后能发现 18 种。
+例如，用取负后相加代替减法，会误拒绝两个最小整数相减。把重算的缩放量改成项数，会让本应有限的总和变成无穷。
+另外补上了负零作为乘方底数时的括号、相同排序键的输入顺序，以及损坏的 gzip 成员所在行。临时改动均未保留。
 
 ## 从 TVA 迁入的测试
 

@@ -16,6 +16,7 @@ mod ast;
 mod binary;
 mod builder;
 mod chains;
+mod composition;
 mod diagnostics;
 mod display;
 mod expr;

@@ -1,4 +1,41 @@
-use helixexpr::{Kind, LimitReason, Session, Value::*, parse, parse_with_functions};
+use helixexpr::{
+    Kind, LimitReason, Session, Value, Value::*, parse, parse_with_functions,
+};
+use test_case::test_case;
+
+// CEL-Rust context.rs tests whether a borrowed string survives composite
+// expressions. Check both shared types for operations that select an input.
+#[test_case("if(@flag,@v,null)"; "conditional")]
+#[test_case("default(null,@v)"; "default")]
+#[test_case("item([0,@v],1)"; "array item")]
+#[test_case("[['key',@v]]:key"; "field access")]
+#[test_case("lookup([['key',@v]],'key')"; "lookup")]
+#[test_case("first(map([@v],x=>@x))"; "callback parameter")]
+#[test_case("first(map([1],x=>@v))"; "callback capture")]
+#[test_case("first([x=>@v])(0)"; "dynamic closure")]
+#[test_case("@v | if(@flag,_,null)"; "pipe placeholder")]
+fn reusing_a_value_preserves_its_storage_through_composite_expressions(source: &str) {
+    let plain = parse(source).unwrap().bind(&["flag", "v"]).unwrap();
+    let optimized = plain.optimized();
+    let string = Text("输入🧭".into());
+    let array = List([Int(9), string.clone()].into());
+    for value in [string, array] {
+        let args = [Bool(true), value.clone()];
+        for q in [&plain, &optimized] {
+            let actual = q.eval(&args).unwrap().expect(source);
+            assert_eq!(actual, value, "{source}");
+            assert!(same_storage(&value, &actual), "{source} copied {value:?}");
+        }
+    }
+}
+
+fn same_storage(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Text(a), Text(b)) => std::ptr::eq(a.as_str(), b.as_str()),
+        (List(a), List(b)) => a.as_ptr() == b.as_ptr(),
+        _ => false,
+    }
+}
 
 #[test]
 fn cloned_values_and_closure_captures_keep_the_same_storage() {
@@ -109,6 +146,23 @@ fn retained_values_are_inputs_only_once() {
         assert_eq!(err.error.span, 10..11);
         s.rebind(&["y"]).unwrap();
         assert_eq!(s.eval("", &[Null], 4, ""), Ok(Some(Int(600_000))));
+    }
+}
+
+#[test]
+fn expression_text_counts_escaped_bytes_and_starts_fresh_after_failure() {
+    use helixexpr::Value;
+    // Each control character produces six bytes. Quotes and brackets add four.
+    let payload = "\u{1b}".repeat(166_666);
+    let fits = List([Text(payload.clone().into())].into());
+    let over = List([Text(format!("{payload}x").into())].into());
+    assert_eq!(Value::EXPRESSION_TEXT_LIMIT, 1_000_000);
+    for _ in 0..2 {
+        assert!(matches!(over.expression_text(), Err(Kind::Limit)));
+        let text = fits.expression_text().unwrap();
+        assert_eq!(text.len(), Value::EXPRESSION_TEXT_LIMIT);
+        assert!(text.starts_with(r#"["\u001b"#));
+        assert!(text.ends_with(r#"\u001b"]"#));
     }
 }
 
@@ -242,4 +296,118 @@ fn rust_concat_checks_the_depth_of_the_new_array() {
     let over = List([at_limit].into());
     assert_eq!(empty.concat(&over), Err(Kind::Limit));
     assert_eq!(over.concat(&empty), Err(Kind::Limit));
+}
+
+#[test]
+fn consuming_a_shared_list_preserves_the_other_reader_and_its_text() {
+    use helixexpr::{SharedList, SharedText, Value};
+    let text = SharedText::from("e\u{301}\0中");
+    let items: SharedList = [Text(text.clone()), Null, Int(5)].into();
+    let view: &[Value] = items.as_ref();
+    let raw: &str = text.as_ref();
+    assert_eq!(raw, "e\u{301}\0中");
+    assert_eq!(text.char_len(), 4);
+    let mut owned = items.clone().into_iter();
+    assert_eq!(owned.next_back(), Some(Int(5)));
+    let Some(Text(head)) = owned.next() else {
+        panic!()
+    };
+    assert_eq!(head.as_ptr(), raw.as_ptr());
+    assert_eq!(owned.collect::<Vec<_>>(), [Null]);
+    assert_eq!(view, [Text(text), Null, Int(5)]);
+    assert_eq!(
+        items.into_iter().rev().collect::<Vec<_>>()[..2],
+        [Int(5), Null]
+    );
+}
+
+#[test]
+fn initial_state_reserves_one_slot_per_distinct_unseeded_target() {
+    let source = "1 as @__n; 2 as @__n; @__n";
+    let e = parse(source).unwrap();
+    let seed = |n| ("__unchanged", Text("x".repeat(n).into()));
+    let mut s = Session::new(&e, &[], &[seed(999_998)]).unwrap();
+    assert_eq!(s.get("__n"), Some(&Null));
+    assert_eq!(s.eval("", &[], 1, ""), Ok(Some(Int(2))));
+    let Err(err) = Session::new(&e, &[], &[seed(999_999)]) else {
+        panic!("new target must also fit");
+    };
+    assert_eq!(err.kind, Kind::Limit);
+    assert_eq!(err.span, 2..4);
+}
+
+#[test]
+fn a_closure_retains_one_copy_per_capture_and_each_export_counts_again() {
+    let source = "default(@__n,0)+1 as @__n; @v as @__v; \
+        (x=>len(@v)+len(@v)+@x) as @__f; @__f";
+    let expr = parse(source).unwrap();
+    let new = || Session::new(&expr, &["v"], &[("__seed", Text("中".into()))]).unwrap();
+    // The unchanged seed costs four units and the counter costs one.
+    // Add a function, a captured string and another slot for the same string.
+    let bytes = (1_000_000 - 4 - 1 - 1 - 2) / 2;
+    for mut s in [new(), new().optimized()] {
+        let input = Text("x".repeat(bytes).into());
+        let Some(Lambda(saved)) =
+            s.eval("", std::slice::from_ref(&input), 1, "a").unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(saved.call(vec![Int(3)]), Ok(Int(2 * bytes as i64 + 3)));
+        s.rebind(&["other", "v"]).unwrap();
+        let report = s
+            .eval_detailed("", &[Null, Text("x".repeat(bytes + 1).into())], 2, "b")
+            .unwrap_err();
+        assert_eq!(report.error.kind, Kind::Limit);
+        assert_eq!(
+            report.error.span,
+            source.rfind("@__f").unwrap()..source.len()
+        );
+        assert_eq!(report.limit_reason, Some(LimitReason::Retained));
+        assert_eq!(s.get("__v"), Some(&input));
+        assert_eq!(s.get("__n"), Some(&Int(1)));
+        assert_eq!(s.get("__f"), Some(&Lambda(saved.clone())));
+        let Some(Lambda(retry)) = s
+            .eval_fields(&[b"unused", "文".as_bytes()], 2, "b")
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(retry.call(vec![Int(3)]), Ok(Int(5)));
+        assert_eq!(s.get("__n"), Some(&Int(2)));
+        s.reset();
+        for name in ["__f", "__n", "__v"] {
+            assert_eq!(s.get(name), Some(&Null));
+        }
+        assert_eq!(s.get("__seed"), Some(&Text("中".into())));
+        assert_eq!(saved.call(vec![Int(0)]), Ok(Int(2 * bytes as i64)));
+        assert_eq!(retry.call(vec![Int(0)]), Ok(Int(2)));
+    }
+}
+
+#[test]
+fn nested_values_from_the_host_check_depth_before_size_and_leave_the_session_reusable() {
+    let source = "default(@__n,0)+1 as @__n; len(make())";
+    let expr = parse_with_functions(source, &[("make", 0)]).unwrap();
+    let new = || Session::new(&expr, &[], &[]).unwrap();
+    let nest = |count: usize, leaf| (0..count).fold(leaf, |v, _| List([v].into()));
+    let deep = nest(97, Text("x".repeat(1_000_000).into()));
+    let large = nest(96, Text("x".repeat(1_000_000).into()));
+    for mut session in [new(), new().optimized()] {
+        for (value, reason) in [(&deep, LimitReason::Depth), (&large, LimitReason::Work)]
+        {
+            let err = session
+                .eval_detailed_with("", &[], 1, "", &mut |_, _| Ok(value.clone()))
+                .unwrap_err();
+            let start = source.find("make").unwrap();
+            assert_eq!(err.error.kind, Kind::Limit);
+            assert_eq!(err.error.span, start..start + 4);
+            assert_eq!(err.limit_reason, Some(reason));
+            assert_eq!(session.get("__n"), Some(&Null));
+        }
+        assert_eq!(
+            session.eval_with("", &[], 1, "", &mut |_, _| Ok(nest(96, Null))),
+            Ok(Some(Int(1)))
+        );
+        assert_eq!(session.get("__n"), Some(&Int(1)));
+    }
 }

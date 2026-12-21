@@ -120,6 +120,36 @@ fn function_display_charges_all_bytes_before_printing() {
 }
 
 #[test]
+fn escaped_output_is_atomic_across_both_channels() {
+    let raw = "😀\t\r\n\"\\\0\u{1b}\u{85}";
+    let nested = List([Text(raw.into()), Null].into());
+    let expected = "中 [\"😀\\t\\r\\n\\\"\\\\\\u0000\\u001b\\u0085\",null]\n";
+    let mut events = Vec::new();
+    let mut env = Environment::new("test", |channel, line| {
+        if channel == Stderr {
+            assert_eq!(line, expected);
+        }
+        events.push((channel, line.len()));
+        Ok(())
+    });
+    // Leave exactly enough bytes for the shorter call, separators included.
+    let padding = 1_000_000 - expected.len() - 1;
+    env.call("print", &[Text("x".repeat(padding).into())])
+        .unwrap();
+    assert_eq!(
+        env.call("eprint", &[Text("中x".into()), nested.clone()]),
+        Err(Kind::Limit)
+    );
+    assert_eq!(
+        env.call("eprint", &[Text("中".into()), nested.clone()]),
+        Ok(nested)
+    );
+    assert_eq!(env.call("print", &[Null]), Err(Kind::Limit));
+    drop(env);
+    assert_eq!(events, [(Stdout, padding + 1), (Stderr, expected.len())]);
+}
+
+#[test]
 fn native_environment() {
     let mut env = Environment::native("host");
     let source = "[version(),platform(),env('CARGO_PKG_NAME'),env('HELIXEXPR_MISSING_TEST_VAR'),cwd(),type(now())]";

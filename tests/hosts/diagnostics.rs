@@ -743,3 +743,69 @@ fn an_overdeep_value_is_rejected_at_construction_before_commit() {
     assert_eq!(detail.limit_reason, Some(LimitReason::Depth));
     assert_eq!(session.get("__v"), Some(&Null));
 }
+
+// A failure injected after one successful visit must be attributed to the
+// callback definition. The frame, in contrast, belongs to the pipeline.
+#[test_case("all", "x", "true")]
+#[test_case("any", "x", "false")]
+#[test_case("filter", "x", "true")]
+#[test_case("filter_index", "x", "true")]
+#[test_case("flat_map", "x", "[]")]
+#[test_case("group_by", "x", "'中'")]
+#[test_case("map", "x", "@x")]
+#[test_case("partition", "x", "false")]
+#[test_case("reduce", "(a,x)", "@a+@x")]
+#[test_case("scan", "(a,x)", "@a+@x")]
+#[test_case("sort_by", "x", "@x")]
+#[test_case("take_while", "x", "true")]
+fn foreign_callback_failure_keeps_both_sources(name: &str, params: &str, result: &str) {
+    let definition = format!("'定义'; {params}=>if(record(@x),{result},null)");
+    let body = parse_with_functions(&definition, &[("record", 1)])
+        .unwrap()
+        .with_source_id("definition")
+        .bind(&[])
+        .unwrap();
+    let seed = if params == "x" { "" } else { "5," };
+    let source = format!("'调用'; [8,9,10] | {name}({seed}@f)");
+    let call = parse(&source)
+        .unwrap()
+        .with_source_id("caller")
+        .bind(&["f"])
+        .unwrap();
+    let start = definition.find("record").unwrap();
+    let site = source.find(name).unwrap();
+    let expected = DetailedError {
+        error: Error {
+            kind: Kind::Io,
+            span: start..start + "record".len(),
+        },
+        source_id: Some("definition".into()),
+        frames: vec![frame("caller", site..site + name.len(), Some((name, 1)))],
+        limit_reason: None,
+        truncated: false,
+    };
+    for body in [&body, &body.optimized()] {
+        let args = [body.eval(&[]).unwrap().unwrap()];
+        for program in [&call, &call.optimized()] {
+            let mut seen = Vec::new();
+            let mut visit = |called: &str, values: &[Value]| {
+                assert_eq!(called, "record");
+                seen.extend_from_slice(values);
+                if values == [Int(9)] {
+                    Err(Kind::Io)
+                } else {
+                    Ok(Bool(true))
+                }
+            };
+            assert_eq!(
+                program.eval_with(&args, &mut visit).unwrap_err(),
+                expected.error
+            );
+            assert_eq!(
+                program.eval_detailed_with(&args, &mut visit).unwrap_err(),
+                expected
+            );
+            assert_eq!(seen, [Int(8), Int(9), Int(8), Int(9)]);
+        }
+    }
+}

@@ -74,6 +74,23 @@ assert.deepEqual(evaluate(wasm, "reduce(1,print(2),eprint(3))"), {
   error:"Type", start:0, end:6, events:[["stdout","2\n"],["stderr","3\n"]]
 });
 assert.deepEqual(evaluate(wasm, 'print("😀\\nError 0"); int(NaN)').events, [["stdout","😀\nError 0\n"]]);
+// A single message may cross several WASI writes and contain protocol-looking
+// text. Framing counts UTF-16 units, while native diagnostics count UTF-8 bytes.
+{
+  const prefix = 'print(fmt("%(:😀>32768)","x")); eprint("stderr 2\\n中\\nNoResult");\r\n';
+  const code = prefix + "int('坏')";
+  const printed = "😀".repeat(32767) + "x\n";
+  const warning = "stderr 2\n中\nNoResult\n";
+  assert.deepEqual(evaluate(wasm, code), {
+    error:"Type", start:prefix.length, end:prefix.length + 3,
+    events:[["stdout",printed],["stderr",warning]]
+  });
+  const run = spawnSync(process.argv[4], [], {input:code, encoding:"utf8"});
+  const start = Buffer.byteLength(prefix);
+  assert.equal(run.status, 0);
+  assert.equal(run.stdout, printed + "Error Type " + start + " " + (start + 3) + "\n");
+  assert.equal(run.stderr, warning);
+}
 assert.equal(evaluate(wasm, "print()").error, "Arity");
 assert.deepEqual(evaluate(wasm, 'print(eprint(x=>int("bad")))'), {
   type:"Lambda", value:"<lambda>", events:[["stderr","<lambda>\n"],["stdout","<lambda>\n"]]
@@ -486,6 +503,20 @@ for (const [source, error] of [["@0","Bounds"], ["@__index","UnknownName"], ["@_
   assert.deepEqual(evaluate(wasm, source), {error, start:0, end:source.length});
 }
 const rows = "// rows: 100 120 85\n";
+{
+  const prefix = '// rows: 0 1 0\r\nprint(@__index); fmt("%(:500000)",0) as @文; ' +
+    'if(@value,[@文,@文],[@文]) as @__data; ';
+  const code = prefix + "len(@__data)";
+  assert.deepEqual(evaluate(wasm, code), {
+    error:"Limit", start:prefix.length, end:prefix.length + 3,
+    events:[["stdout","1\n"],["stdout","2\n"]]
+  });
+  const run = spawnSync(process.argv[4], [], {input:code, encoding:"utf8"});
+  const start = Buffer.byteLength(prefix);
+  assert.equal(run.status, 0);
+  assert.equal(run.stdout, "1\n2\nError Limit " + start + " " + (start + 3) + "\n");
+  assert.equal(run.stderr, "");
+}
 const oversized = "// rows: 中😀 9223372036854775808\n";
 assert.deepEqual(evaluate(wasm, oversized + "@0"), {type:"List", value:'["中😀", "9223372036854775808"]'});
 assert.deepEqual(evaluate(wasm, oversized + "@__index"), {type:"List", value:"[1, 2]"});

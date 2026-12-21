@@ -7,7 +7,9 @@ mod support;
 
 mod bindings;
 mod branches;
+mod comparisons;
 mod diagnostics;
+mod integer_math;
 mod limits;
 mod nonfinite;
 mod numeric;

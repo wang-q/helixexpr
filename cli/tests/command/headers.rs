@@ -427,3 +427,44 @@ fn explicit_empty_label_and_anonymous_tail() {
     assert!(out.status.success(), "{out:?}");
     assert!(out.stdout.ends_with(b"\n2\t3\n"));
 }
+
+// A control character and its escape spelling must name different columns.
+// Use --text-column on the computed labels so a mix-up also changes the types.
+#[test_case::test_case("\t",r"\t"; "tab")]
+#[test_case::test_case("\r",r"\r"; "carriage return")]
+#[test_case::test_case("\n",r"\n"; "line feed")]
+#[test_case::test_case("\u{1b}",r"\u{1b}"; "escape")]
+fn quoted_keys_round_trip_through_text_selectors(control: &str, spelling: &str) {
+    let key = format!("中.甲-{control}");
+    let literal = format!("中.甲-{spelling}");
+    let source = format!(
+        r#"[["{key}","001"],["中.甲-\{spelling}","9223372036854775808"]] as @r; [@r:"{key}",@r:"{literal}"]"#
+    );
+    let first = piped(&["--header-hash1", "-E", &source], b"# note\r\nx\r\n1");
+    assert_eq!(first.status.code(), Some(0), "{first:?}");
+    assert!(first.stderr.is_empty());
+    let raw_label = format!(r#"@r:"{literal}""#);
+    let literal_label = format!(r#"@r:"中.甲-\{spelling}""#);
+    assert_eq!(
+        first.stdout,
+        format!("{raw_label}\t{literal_label}\n001\t9223372036854775808\n").as_bytes()
+    );
+    let left = format!("@'{raw_label}'");
+    let right = format!("@'{literal_label}'");
+    let projection = format!("[{right} as @b,{left} as @a]");
+    let second = piped(
+        &[
+            "-H",
+            "--text-column",
+            &left,
+            "--text-column",
+            &right,
+            "-E",
+            &projection,
+        ],
+        &first.stdout,
+    );
+    assert_eq!(second.status.code(), Some(0), "{second:?}");
+    assert!(second.stderr.is_empty());
+    assert_eq!(second.stdout, b"b\ta\n9223372036854775808\t001\n");
+}

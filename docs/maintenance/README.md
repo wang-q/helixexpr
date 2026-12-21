@@ -14,7 +14,7 @@
 [工作量测试](../../tests/language/work.rs)按[计量规则](../spec/diagnostics.md#工作量和容量)算出每个操作的开销，分别留出刚够和少 1 单位的额度。
 
 新增普通内置函数时，在 [`builtin/mod.rs`](../../src/builtin/mod.rs) 的 `builtins!` 中登记名字和参数数量，在 `Builtin::apply` 中指定实现。漏写分派时编译器会指出缺少的分支。
-算法按职责放在[数值](../../src/builtin/numeric.rs)、[序列](../../src/builtin/sequences.rs)、[文本](../../src/builtin/text.rs)或[正则、日期、编码和摘要](../../src/transform.rs)模块。同步更新[函数索引](../functions/README.md)、规则和用例。
+算法按职责放在[数值](../../src/builtin/numeric.rs)、[序列](../../src/builtin/sequences.rs)、[文本](../../src/builtin/text.rs)或[正则、日期、编码和摘要](../../src/transform.rs)模块。同步更新[函数索引](../functions/README.md)、规则和用例。在[调用样例表](../../tests/functions/dispatch.rs)中按索引顺序填入各个实参和预期值，复查[普通调用、管道和宿主覆盖](test-sources.md#函数共享值和宿主边界)。
 
 | 要核对的问题 | 从哪里查 |
 | --- | --- |
@@ -63,6 +63,7 @@
 ```sh
 cargo test --locked -p helixexpr --test language bindings::
 cargo test --locked -p helixexpr --test functions sequences::
+cargo test --locked -p helixexpr --test functions dispatch::
 cargo test --locked -p helixexpr --test functions range_missing_end
 cargo test --locked -p helixexpr --test hosts session_fields::
 cargo test --locked -p hxe --test command files::

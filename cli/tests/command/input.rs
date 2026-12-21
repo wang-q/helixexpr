@@ -1,5 +1,6 @@
 use super::{piped, run};
 use std::process::Command;
+use test_case::test_case;
 
 #[test]
 fn inline_table() {
@@ -125,16 +126,19 @@ fn stream_names() {
     std::fs::remove_dir_all(d).unwrap();
 }
 
+fn gzip_member(data: &mut Vec<u8>, bytes: &[u8]) {
+    use std::io::Write;
+    let mut encoder = flate2::write::GzEncoder::new(data, flate2::Compression::fast());
+    encoder.write_all(bytes).unwrap();
+    encoder.finish().unwrap();
+}
+
 #[test]
 fn compressed_members() {
-    use std::io::Write;
     let path = std::env::temp_dir().join(format!("hxe-{}.tsv.gz", std::process::id()));
     let mut data = vec![];
     for bytes in [b"x\n12".as_slice(), b"3\n4\n"] {
-        let mut encoder =
-            flate2::write::GzEncoder::new(&mut data, flate2::Compression::fast());
-        encoder.write_all(bytes).unwrap();
-        encoder.finish().unwrap();
+        gzip_member(&mut data, bytes);
     }
     std::fs::write(&path, &data).unwrap();
     let args = ["-HE", "@x", path.to_str().unwrap()];
@@ -145,6 +149,126 @@ fn compressed_members() {
     std::fs::write(&path, &data).unwrap();
     assert_eq!(run(&args).status.code(), Some(1));
     std::fs::remove_file(path).unwrap();
+}
+
+// Perl t/op/readline.t exercises reads across buffer boundaries and EOF.
+// Split an actual input record where TsvReader refills its 64 KiB buffer.
+#[test_case(1; "inside UTF8 scalar")]
+#[test_case(4; "before trailing tab")]
+#[test_case(6; "between CR and LF")]
+fn long_record_across_a_read_boundary(cutoff: usize) {
+    let prefix = "# metadata\r\nid\ttext\ttail\r\n007\t";
+    let padding = 64 * 1024 - prefix.len() - cutoff;
+    let data = format!("{prefix}{}🧭\t\r\n008\ta\0b\t", "a".repeat(padding));
+    let path = std::env::temp_dir()
+        .join(format!("hxe-record-{}-{cutoff}.tsv", std::process::id()));
+    std::fs::write(&path, &data).unwrap();
+    let out = run(&[
+        "--header-hash1",
+        "--text-column",
+        "@id",
+        "-E",
+        "[@id as @code,char_len(@text) as @scalars,substr(@text,-1) as @last,\
+          is_null(@tail) as @empty,@__index as @i]",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(std::fs::read(&path).unwrap(), data.as_bytes());
+    std::fs::remove_file(path).unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stderr.is_empty());
+    let want = format!(
+        "code\tscalars\tlast\tempty\ti\n007\t{}\t🧭\ttrue\t1\n008\t3\tb\ttrue\t2\n",
+        padding + 1,
+    );
+    assert_eq!(out.stdout, want.as_bytes());
+}
+
+// Perl IO-Compress 107multi-gzip.t and 101truncate-gzip.t cover member
+// boundaries and damaged trailers. Check record assembly and output lifetime.
+#[test]
+fn gzip_members_can_divide_a_header_scalar_and_a_record_terminator() {
+    let path = std::env::temp_dir()
+        .join(format!("hxe-utf8-members-{}.tsv.gz", std::process::id()));
+    let mut data = vec![];
+    for bytes in [
+        &"名".as_bytes()[..1],
+        &"名".as_bytes()[1..],
+        b"\tcount\r",
+        b"\n007\t",
+        b"12\r",
+        b"\n008\t13",
+    ] {
+        gzip_member(&mut data, bytes);
+    }
+    std::fs::write(&path, &data).unwrap();
+    let out = run(&[
+        "-HE",
+        "[@名 as @id,@count as @n,@__index as @i]",
+        "--text-column",
+        "@名",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(std::fs::read(&path).unwrap(), data);
+    std::fs::remove_file(path).unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, b"id\tn\ti\n007\t12\t1\n008\t13\t2\n");
+}
+
+#[test_case(false,false; "truncated first trailer")]
+#[test_case(true,false; "bad CRC in first member")]
+#[test_case(false,true; "truncated second trailer")]
+#[test_case(true,true; "bad CRC in second member")]
+fn gzip_read_failure_preserves_only_committed_output(bad_crc: bool, later: bool) {
+    let dir = std::env::temp_dir().join(format!(
+        "hxe-gzip-failure-{}-{bad_crc}-{later}",
+        std::process::id()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("data.tsv.gz");
+    let result = dir.join("out.tsv");
+    let mut data = vec![];
+    if later {
+        gzip_member(&mut data, b"007\r\n");
+    }
+    // No LF before the bad trailer. This incomplete record cannot be emitted.
+    gzip_member(&mut data, b"008");
+    if bad_crc {
+        let crc = data.len() - 8;
+        data[crc] ^= 1;
+    } else {
+        data.pop();
+    }
+    std::fs::write(&path, &data).unwrap();
+    std::fs::write(&result, b"existing\n").unwrap();
+    let file = path.to_str().unwrap();
+    let out = run(&[
+        "-aE",
+        "print(@1); @1 as @index",
+        file,
+        "-o",
+        result.to_str().unwrap(),
+    ]);
+    let contents = std::fs::read(&result).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), data);
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let line = if later { 2 } else { 1 };
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        error.starts_with(&format!("hxe: {file}:{line}: ")),
+        "{error}"
+    );
+    if bad_crc {
+        assert!(error.contains("matching checksum"), "{error}");
+    }
+    if later {
+        assert_eq!(out.stdout, b"7\n");
+        assert_eq!(contents, b"007\t7\n");
+    } else {
+        assert!(out.stdout.is_empty());
+        assert_eq!(contents, b"existing\n");
+    }
 }
 
 #[test]
@@ -203,4 +327,34 @@ fn referenced_field_conversion_precedes_short_circuit() {
     assert!(unused.status.success());
     assert_eq!(unused.stdout, b"1\nfalse\n");
     assert!(unused.stderr.is_empty());
+}
+
+// Perl t/io/argv.t alternates files with the standard input and opens
+// the same path twice. hxe also has to rebind names on every change.
+#[test]
+fn repeated_file_reopens_but_explicit_stdin_does_not_replay() {
+    let path =
+        std::env::temp_dir().join(format!("hxe-repeat-{}.tsv", std::process::id()));
+    let data = b"id\tqty\r\n007\t2";
+    std::fs::write(&path, data).unwrap();
+    let file = path.to_str().unwrap();
+    let script = "default(@__sum,0)+@qty as @__sum; \
+        [@id as @code,@__index as @i,@__sum as @sum,@__file as @source]";
+    // piped appends a second stdin after the final file.
+    let out = piped(
+        &["-HaE", script, "--text-column", "@id", file, "stdin", file],
+        b"qty\tid\n3\t008\n5\t009\n",
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), data);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    let expected = format!(
+        "id\tqty\tcode\ti\tsum\tsource\n\
+        007\t2\t007\t1\t2\t{file}\n\
+        008\t3\t008\t2\t5\tstdin\n\
+        009\t5\t009\t3\t10\tstdin\n\
+        007\t2\t007\t4\t12\t{file}\n"
+    );
+    assert_eq!(out.stdout, expected.as_bytes());
 }

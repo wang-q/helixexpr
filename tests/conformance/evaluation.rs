@@ -78,6 +78,64 @@ fn grouping_and_first_error(source: &str, kind: Kind, token: &str, order: &[i64]
     check_event_error(source, kind, token, order);
 }
 
+// CEL-Go's folding_test.go checks whether optimization preserves calls with
+// side effects. Check each leaf succeeding or failing, with HelixExpr's
+// left-to-right short-circuit rules and one visit per reached leaf.
+type Leaf<'a> = dyn FnMut(usize) -> Result<bool, Error> + 'a;
+
+#[test_case("visit(0) and visit(1) or visit(2)", |f| Ok((f(0)? && f(1)?) || f(2)?); "conjunction then disjunction")]
+#[test_case("visit(0) or visit(1) and visit(2)", |f| Ok(f(0)? || (f(1)? && f(2)?)); "disjunction skips the whole conjunction")]
+#[test_case("not visit(0) and (visit(1) or visit(2))", |f| Ok(!f(0)? && (f(1)? || f(2)?)); "negated guard")]
+#[test_case("if(visit(0),visit(1),visit(2))", |f| if f(0)? { f(1) } else { f(2) }; "ordinary conditional")]
+#[test_case("visit(0) | if(_,visit(1),visit(2))", |f| if f(0)? { f(1) } else { f(2) }; "piped conditional")]
+#[test_case("if(abs(-2) == 2,visit(0),visit(1)) or visit(2)", |f| Ok(f(0)? || f(2)?); "constant folded guard")]
+fn short_circuit_combinations(
+    expression: &str,
+    expected: fn(&mut Leaf<'_>) -> Result<bool, Error>,
+) {
+    let source = format!("// 🧭\n[{expression},visit(3)]");
+    let positions: Vec<_> = source.match_indices("visit(").map(|(i, _)| i).collect();
+    let p = parse_with_functions(&source, &[("visit", 1)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let optimized = p.optimized();
+    let repeated = optimized.optimized();
+    let states = [Ok(false), Ok(true), Err(Kind::Io)];
+    for a in states {
+        for b in states {
+            for c in states {
+                let leaves = [a, b, c, Ok(true)];
+                let mut visits = vec![];
+                let result = expected(&mut |i| {
+                    visits.push(i);
+                    leaves[i].map_err(|kind| Error {
+                        kind,
+                        span: positions[i]..positions[i] + "visit".len(),
+                    })
+                })
+                .map(|ok| {
+                    visits.push(3);
+                    Some(List([Bool(ok), Bool(true)].into()))
+                });
+                for program in [&p, &optimized, &repeated] {
+                    let mut actual_visits = vec![];
+                    let actual = program.eval_with(&[], &mut |name, args| {
+                        let ("visit", [Int(i)]) = (name, args) else {
+                            panic!("{name}: {args:?}");
+                        };
+                        let i = *i as usize;
+                        actual_visits.push(i);
+                        leaves[i].map(Bool)
+                    });
+                    assert_eq!(actual, result, "{expression}: {leaves:?}");
+                    assert_eq!(actual_visits, visits, "{expression}: {leaves:?}");
+                }
+            }
+        }
+    }
+}
+
 // CEL-Rust's even_unary_operators_visit_child_once stresses nested pairs.
 // The sign tokens need a space here, and 'not not' produces a boolean.
 #[test_case("- -", Int(7); "negation")]

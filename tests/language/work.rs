@@ -1,12 +1,17 @@
 //! Small expressions with exactly enough work left, or one unit less.
-use helixexpr::{Error, Kind, LimitReason, Value::Text, parse};
+use helixexpr::{CallFrame, Callback, Error, Kind, LimitReason, Value::Text, parse};
 use test_case::test_case;
 
 // Count nodes first. Other terms show input bytes, output bytes, visits or slots.
 #[test_case("wordcount('中x')", 2 + 4; "scan UTF-8")]
 #[test_case("upper('中a')", 2 + 4 + 4; "scan and build UTF-8")]
+#[test_case("lower('İ')", 2 + 2 + 3; "case conversion expands the byte count")]
+#[test_case("trim('　中 ')", 2 + 7 + 3; "trim both ends")]
+#[test_case("concat('中',null,42,'😀')", 5 + 3 + 2 + 4; "scalar output skips null")]
+#[test_case("replace('中','','!')", 4 + 3 + 5; "insert at scalar boundaries")]
 #[test_case("replace('中x','x','')", 4 + 4 + 1 + 3; "scan subject and pattern then emit")]
 #[test_case("starts_with('中文','中')", 3 + 3; "test a prefix")]
+#[test_case("ends_with('中','中文')", 3 + 3; "suffix longer than input")]
 #[test_case("contains('x中','中')", 3 + 4 + 3; "search for UTF-8")]
 #[test_case("take('中x',1)", 3 + 4 + 3; "take one scalar")]
 #[test_case("drop('x中',1)", 3 + 4 + 3; "drop one scalar")]
@@ -15,16 +20,27 @@ use test_case::test_case;
 #[test_case("str(['中',null])", 4 + 2 + 12; "include quotes brackets and comma")]
 #[test_case("int('123')", 2 + 3; "parse an integer")]
 #[test_case("sqrt('16')", 2 + 2; "parse a scalar math argument")]
+#[test_case("pow('2','-10')", 3 + 1 + 3; "parse base and exponent")]
+#[test_case("min('12',[3,null,4])", 6 + 3 + 2 + 3; "convert a scalar and visit all array entries")]
+#[test_case("range(0.5,1.5,0.25)", 4 + 4; "generate fractional steps")]
 #[test_case("fmt('中%(:4)%%',1)", 3 + 10 + 8; "template and escaped output")]
+#[test_case("fmt('%(:中>3)','a')", 3 + 9 + 7; "multi-byte fill counts bytes")]
+#[test_case("fmt('%(1)%(1)','中')", 3 + 8 + 6; "repeated positions each emit a value")]
 #[test_case("regex_match('中文','中')", 3 + 3 + 6; "pattern and subject")]
 #[test_case("regex_extract('a中','(中)',1)", 4 + 5 + 4 + 3; "return a capture")]
+#[test_case("regex_extract('中','(x)?中',1)", 4 + 7 + 3; "unmatched group produces no bytes")]
+#[test_case("regex_replace('中','x','abc')", 4 + 1 + 3 + 3 + 3; "no match still copies the subject")]
+#[test_case("regex_replace('a中','a','x')", 4 + 1 + 4 + 1 + 1 + 4; "copy the trailing gap")]
 #[test_case("regex_replace('aba','a','中')", 4 + 1 + 3 + 3 + 2 * 3 + 7; "expand twice and copy the gap")]
 #[test_case("base64('中')", 2 + 3 + 4; "encode")]
 #[test_case("unbase64('5Lit')", 2 + 4 + 3; "decode")]
 #[test_case("md5('中')", 2 + 3 + 32; "digest")]
+#[test_case("sha256('中')", 2 + 3 + 64; "hex sha256 output")]
 #[test_case("strftime('2024-01-01T00:00:00Z','%Y')", 3 + 20 + 2 + 4; "parse and format time")]
 #[test_case("strptime('2024-01-01T00:00:00','%Y-%m-%dT%H:%M:%S')", 3 + 19 + 17; "parse time and template")]
 #[test_case("split('中,a',',')", 3 + 5 + 1 + 4 + 2; "split into two slots")]
+#[test_case("split('中😀','')", 3 + 7 + 7 + 2; "empty delimiter creates one slot per scalar")]
+#[test_case("split(',,',',')", 3 + 2 + 1 + 3; "empty fields still need slots")]
 #[test_case("join(['中','a'],',')", 5 + 2 + 2 + 5; "join two slots")]
 #[test_case("sum([1,2])", 4 + 2 + 2; "visit numeric values")]
 #[test_case("reverse(range(5))", 3 + 5 + 5; "reorder uniquely held items")]
@@ -37,15 +53,48 @@ use test_case::test_case;
 #[test_case("concat([1,2],[3])", 6 + 3 + 3; "concatenate arrays")]
 #[test_case("grouped([1,2,3],2)", 6 + 3 + 3 + 2; "two groups")]
 #[test_case("zip([1,2],[3])", 6 + 3 + 2 + 1; "one zipped pair")]
+#[test_case("zip([1],[2],[3,4])", 8 + 4 + 3 + 1; "three columns stop at shortest")]
 #[test_case("map([1,2],x=>@x)", 4 + 2 + 2 + 2 + 2; "visit read and store")]
 #[test_case("filter([0,2],x=>@x)", 4 + 2 + 2 + 2 + 1; "store only selected items")]
+#[test_case("filter_index([0,2],x=>@x)", 4 + 2 + 2 + 2 + 1; "store only selected indices")]
+#[test_case("flat_map([1,2],x=>@x)", 4 + 2 + 2 + 2 + 2; "scalar flat map results")]
 #[test_case("flat_map([[1],[2,3]],x=>@x)", 7 + 5 + 2 + 2 + 3; "store expanded items")]
 #[test_case("sort_by(['中','q'],x=>@x)", 4 + 2 + 2 + 2 + 6 + 2; "account for both sort keys")]
 #[test_case("scan([1,2],0,(a,x)=>@a)", 5 + 2 + 2 + 2 + 2; "store two accumulators")]
 #[test_case("partition([1,2],x=>true)", 4 + 2 + 2 + 2 + 2 + 2; "partition and store both lists")]
 #[test_case("group_by(['中','中'],x=>@x)", 4 + 2 + 2 + 2 + 8 + 3; "group two values under one key")]
 #[test_case("lookup([['x',1],['y',2]],'x')", 9 + 6 + 2 + 1; "validate both pairs and compare one key")]
+#[test_case("assoc([['x',1],['文',2]],'中')", 9 + 6 + 2 + 3; "only compare equal byte lengths on miss")]
+// Fit the preflight bound exactly. The next statement must still be able to
+// spend the difference between that bound and the actual output size.
+#[test_case("fmt('%(:.12)','a'); wordcount('123456789')", 3 + 7 + 12; "text precision is checked but only one byte is emitted")]
+#[test_case("regex_replace('aa','aa','$0'); abs(1)", 4 + 2 + 2 + 2 + 2 + 4; "whole match preflight")]
+#[test_case("regex_replace('x','x','$$'); 1+2", 4 + 1 + 1 + 2 + 2 + 4; "escaped dollars still count in the bound")]
+#[test_case("regex_replace('中','中','$0$0'); wordcount('ab')", 4 + 3 + 3 + 4 + 4 + 10; "repeated multi-byte backreferences")]
 fn operation_work(call: &str, units: usize) {
+    let name = call.split_once('(').unwrap().0;
+    exact_work(call, units, name);
+}
+
+#[test_case("'中' == '中文'", 3 + 3, "=="; "shorter left text")]
+#[test_case("'中文' != '中'", 3 + 3, "!="; "shorter right text")]
+#[test_case("'😀' eq '中文'", 3 + 4, "eq"; "text equality")]
+#[test_case("'😀' ne '中文'", 3 + 4, "ne"; "text inequality")]
+#[test_case("'😀' lt '中文'", 3 + 4, "lt"; "text less")]
+#[test_case("'😀' le '中文'", 3 + 4, "le"; "text less or equal")]
+#[test_case("'😀' gt '中文'", 3 + 4, "gt"; "text greater")]
+#[test_case("'😀' ge '中文'", 3 + 4, "ge"; "text greater or equal")]
+#[test_case("[1,2]", 3 + 2, "["; "list literal slots")]
+#[test_case("[1,'中'] == [2,'中文']", 7 + 4 + 6 + 9, "=="; "complete keys after mismatch")]
+#[test_case("[] != [['中']]", 5 + 2 + 1 + 6, "!="; "nested list key")]
+#[test_case("['中'] == '中'", 4 + 1 + 5 + 4, "=="; "list and scalar key")]
+#[test_case("[['文',1],['中',2]]:中", 8 + 6 + 2 + 6, "中"; "same width keys before hit")]
+#[test_case("[['中',1],['文',2]]:中", 8 + 6 + 2 + 3, "中"; "shape only after hit")]
+fn operator_work(expression: &str, units: usize, token: &str) {
+    exact_work(expression, units, token);
+}
+
+fn exact_work(call: &str, units: usize, token: &str) {
     // The referenced input costs one unit in addition to its byte length,
     // and evaluating the first statement costs one more.
     let prefix = "@pad; ";
@@ -54,9 +103,10 @@ fn operation_work(call: &str, units: usize) {
     let bytes = 1_000_000 - 2 - units;
     let fits = [Text("a".repeat(bytes).into())];
     let over = [Text("a".repeat(bytes + 1).into())];
+    let at = prefix.len() + call.rfind(token).unwrap();
     let expected = Error {
         kind: Kind::Limit,
-        span: prefix.len()..prefix.len() + call.find('(').unwrap(),
+        span: at..at + token.len(),
     };
     for program in [&p, &p.optimized()] {
         program.eval(&fits).unwrap().expect("result");
@@ -64,5 +114,59 @@ fn operation_work(call: &str, units: usize) {
         let err = program.eval_detailed(&over).unwrap_err();
         assert_eq!(err.error, expected);
         assert_eq!(err.limit_reason, Some(LimitReason::Work));
+    }
+}
+
+// The outer call and its n-item input use 2 + 2*n units. The steps below
+// distinguish paying for a visit, running the callback and collecting its result.
+#[test_case("map([0,1],x=>@x)", 6, "map", Some(0); "first visit")]
+#[test_case("map([0,1],x=>@x)", 6 + 1, "@x", Some(0); "first body")]
+#[test_case("map([0,1],x=>@x)", 6 + 2, "map", Some(0); "first result slot")]
+#[test_case("any([0,1,2],x=>@x)", 8 + 2, "any", Some(1); "any second visit")]
+#[test_case("all([1,0,2],x=>@x)", 8 + 2 + 1, "@x", Some(1); "all second body")]
+#[test_case("filter([0,1],x=>@x)", 6 + 2 + 2, "filter", Some(1); "only selected item needs space")]
+#[test_case("filter_index([0,1],x=>@x)", 6 + 2 + 2, "filter_index", Some(1); "selected index slot")]
+#[test_case("take_while([1,0,2],x=>@x)", 8 + 3, "take_while", Some(1); "visit stopping item")]
+#[test_case("flat_map([1],x=>[@x,@x])", 4 + 1 + 5 + 1, "flat_map", Some(0); "expanded result slots")]
+#[test_case("sort_by(['中'],x=>@x)", 4 + 2 + 3, "sort_by", Some(0); "full key size")]
+#[test_case("sort_by(['中'],x=>@x)", 4 + 2 + 4, "sort_by", Some(0); "sort result slot")]
+#[test_case("group_by(['中'],x=>@x)", 4 + 2 + 4 + 2, "group_by", Some(0); "new key and pair")]
+#[test_case("group_by(['a','a'],x=>@x)", 6 + 7 + 2 + 1, "group_by", Some(1); "existing group member")]
+#[test_case("partition([false],x=>@x)", 4 + 2, "partition", Some(0); "rejected member")]
+#[test_case("partition([true],x=>@x)", 4 + 3 + 1, "partition", None; "outer array after iteration")]
+#[test_case("reduce([1,2],0,(a,x)=>@a)", 6 + 1 + 2, "reduce", Some(1); "second reduction visit")]
+#[test_case("scan([1,2],0,(a,x)=>@a)", 6 + 1 + 3 + 2, "scan", Some(1); "second snapshot slot")]
+fn callback_limit_location(call: &str, units: usize, token: &str, item: Option<usize>) {
+    let prefix = "@pad; ";
+    let source = format!("{prefix}{call}");
+    let name = call.split_once('(').unwrap().0;
+    let p = parse(&source)
+        .unwrap()
+        .with_source_id("work")
+        .bind(&["pad"])
+        .unwrap();
+    let input = [Text("x".repeat(1_000_000 - 2 - units).into())];
+    let start = source.find(token).unwrap();
+    let expected = Error {
+        kind: Kind::Limit,
+        span: start..start + token.len(),
+    };
+    let frames: Vec<_> = item
+        .into_iter()
+        .map(|index| CallFrame {
+            source_id: Some("work".into()),
+            span: prefix.len()..prefix.len() + name.len(),
+            callback: Some(Callback {
+                name: name.into(),
+                index,
+            }),
+        })
+        .collect();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(program.eval(&input).unwrap_err(), expected);
+        let report = program.eval_detailed(&input).unwrap_err();
+        assert_eq!(report.error, expected);
+        assert_eq!(report.limit_reason, Some(LimitReason::Work));
+        assert_eq!(report.frames, frames);
     }
 }

@@ -106,6 +106,55 @@ fn aggregate_precision(source: &str, expected: Number) {
     check(source, expected);
 }
 
+// All three terms and their exact total are binary fractions. Force a second
+// summation pass with four cancelling terms whose first subtotal overflows.
+#[test_case([Int(9_007_199_254_740_993), Int(-9_007_199_254_740_992), Float(0.5)], 1.5; "integer rounds down")]
+#[test_case([Int(9_007_199_254_740_995), Int(-9_007_199_254_740_996), Float(-0.5)], -1.5; "integer rounds up")]
+#[test_case([Int(i64::MIN), Int(i64::MAX), Float(0.25)], -0.75; "opposite limits")]
+#[test_case([Float(1e20), Float(-1e20), Float(0.75)], 0.75; "small floating term")]
+fn aggregate_correction_survives_rescaling(terms: [Number; 3], total: f64) {
+    let p = parse("[sum(@xs),mean(@xs)]")
+        .unwrap()
+        .bind(&["xs"])
+        .unwrap();
+    let optimized = p.optimized();
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let [a, b, c] = order.map(|i| terms[i].clone());
+        for rescale in [false, true] {
+            let mut xs = vec![Null];
+            if rescale {
+                xs.extend([Float(1e308), Float(1e308), Float(-1e308), Float(-1e308)]);
+            }
+            xs.extend([a.clone(), Null, b.clone(), c.clone()]);
+            let input = [List(xs.into())];
+            let mean = total / if rescale { 7.0 } else { 3.0 };
+            let expected = Ok(Some(List([Float(total), Float(mean)].into())));
+            for program in [&p, &optimized] {
+                assert_eq!(program.eval(&input), expected, "{input:?}");
+            }
+        }
+    }
+}
+
+#[test_case(f64::MAX; "positive largest finite value")]
+#[test_case(-f64::MAX; "negative largest finite magnitude")]
+fn rescaling_keeps_a_finite_total_when_the_first_pair_overflows(n: f64) {
+    // n + n - n is exactly n. Dividing each term by three rounds the
+    // terms far enough that restoring the scale can produce infinity.
+    let p = parse("sum(@xs)").unwrap().bind(&["xs"]).unwrap();
+    let input = [List([Float(n), Float(n), Float(-n)].into())];
+    for program in [&p, &p.optimized()] {
+        assert_eq!(program.eval(&input), Ok(Some(Float(n))));
+    }
+}
+
 #[test]
 fn adjacent_table_positions_survive_binding() {
     let p = parse("[max(@a,@b), @a > @b, sum([@a,0.5,-@b])]")

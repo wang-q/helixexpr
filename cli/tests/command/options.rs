@@ -264,3 +264,16 @@ fn short_help_stays_brief_and_long_help_has_examples() {
         assert_eq!(help.contains("Examples:"), flag == "--help");
     }
 }
+
+#[test_case::test_case(&["stdin"]; "positional stdin")]
+#[test_case::test_case(&["-"]; "positional dash")]
+#[test_case::test_case(&["-F","stdin"]; "file stdin")]
+#[test_case::test_case(&["-F","-"]; "file dash")]
+#[test_case::test_case(&["-E","print(1)","-F","stdin"]; "unused script still reserves stdin")]
+#[test_case::test_case(&["-F","-","-E","print(1)"]; "unused script still reserves dash")]
+fn stream_names_cannot_be_script_paths(args: &[&str]) {
+    let out = run(args);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"hxe: Expected a script file, not stdin\n");
+}

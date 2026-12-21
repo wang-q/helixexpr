@@ -1,4 +1,5 @@
-use helixexpr::{Value::*, parse};
+use helixexpr::{Kind, Value, Value::*, eval_row, parse};
+use test_case::test_case;
 
 #[test]
 fn drawing_inputs() {
@@ -97,7 +98,7 @@ fn row_positions_are_independent_of_shadowing_and_headers() {
 fn quoted_stream_name_requires_a_physical_column_even_without_headers() {
     let expr = parse(r#"@"__x""#).unwrap();
     let err = expr.bind_row(&[], &["__x"]).unwrap_err();
-    assert_eq!((err.kind, err.span), (helixexpr::Kind::UnknownName, 0..6));
+    assert_eq!((err.kind, err.span), (Kind::UnknownName, 0..6));
     let row = expr.bind_row(&["__x"], &["__x"]).unwrap();
     for p in [&row, &row.optimized()] {
         assert_eq!(p.input_indices(), &[1]);
@@ -127,7 +128,7 @@ fn invalid_column_references() {
 
 #[test]
 fn host_arity_ranges_and_lazy_output() {
-    use helixexpr::{Kind, parse_with_registry};
+    use helixexpr::parse_with_registry;
     let registry = |name: &str| match name {
         "print" | "eprint" => Some(1..=usize::MAX),
         "pair" => Some(1..=2),
@@ -188,7 +189,7 @@ fn host_failure_points_to_call() {
 
 #[test]
 fn unregistered_at_runtime() {
-    use helixexpr::{Error, Kind, parse_with_functions};
+    use helixexpr::{Error, parse_with_functions};
 
     let p = parse_with_functions("foo(1)", &[("foo", 1)])
         .unwrap()
@@ -310,7 +311,7 @@ fn canonical_column_numbers_and_name_boundaries() {
 fn default_requires_a_bound_input_even_for_accumulators() {
     let expr = parse("default(@__sum,0)+@1 as @__sum").unwrap();
     let err = expr.bind_row(&["value"], &[]).err().unwrap();
-    assert_eq!(err.kind, helixexpr::Kind::UnknownName);
+    assert_eq!(err.kind, Kind::UnknownName);
     assert_eq!(err.span, 8..14);
     let p = expr.bind_row(&["value"], &["__sum"]).unwrap();
     for q in [&p, &p.optimized()] {
@@ -319,6 +320,59 @@ fn default_requires_a_bound_input_even_for_accumulators() {
                 q.eval(&[Text("10".into()), Int(10), seed]),
                 Ok(Some(Int(expected)))
             );
+        }
+    }
+}
+
+// Adapted from the conversion boundaries in CEL conversions.textproto. The
+// three Rust accessors deliberately accept different sets of input types.
+#[test_case(Int(9_007_199_254_740_993), None, Some(9_007_199_254_740_992.), Some(9_007_199_254_740_993); "integer beyond consecutive doubles")]
+#[test_case(Float(-0.), Some(-0.), Some(-0.), Some(0); "minus zero")]
+#[test_case(Float(-2.75), Some(-2.75), Some(-2.75), Some(-2); "negative fractional value")]
+#[test_case(Float(f64::INFINITY), Some(f64::INFINITY), Some(f64::INFINITY), None; "infinity")]
+#[test_case(Float(f64::NAN), Some(f64::NAN), Some(f64::NAN), None; "nan")]
+#[test_case(Float(9_223_372_036_854_775_808.), Some(9_223_372_036_854_775_808.), Some(9_223_372_036_854_775_808.), None; "float above signed range")]
+#[test_case(Text("2.75".into()), None, None, Some(2); "numeric spelling")]
+#[test_case(Text("9223372036854775808".into()), None, None, None; "integer text overflow")]
+#[test_case(Text("x".into()), None, None, None; "invalid spelling")]
+#[test_case(Bool(true), None, None, Some(1); "boolean")]
+#[test_case(Null, None, None, None; "missing")]
+#[test_case(List([Int(1)].into()), None, None, None; "singleton list")]
+fn numeric_accessors(
+    value: Value,
+    stored: Option<f64>,
+    numeric: Option<f64>,
+    integer: Option<i64>,
+) {
+    assert_eq!(value.as_float().map(f64::to_bits), stored.map(f64::to_bits));
+    assert_eq!(value.as_f64().map(f64::to_bits), numeric.map(f64::to_bits));
+    assert_eq!(value.as_int(), integer);
+}
+
+#[test_case("@missing", &["列"], &["7"], Kind::UnknownName, 0..8; "unknown header")]
+#[test_case("@2", &["列"], &["7","8"], Kind::Bounds, 0..2; "missing position before width mismatch")]
+#[test_case(" @列 ", &["列"], &["7","8"], Kind::Arity, 0..6; "whole source on wrong width")]
+#[test_case("@列; @1", &["列"], &["9223372036854775808"], Kind::Overflow, 0..4; "first header reference")]
+#[test_case("@2; @列", &["列","b"], &["9223372036854775808","9223372036854775808"], Kind::Overflow, 4..8; "prepare by column number")]
+#[test_case("if(false,@列,7)", &["列"], &["9223372036854775808"], Kind::Overflow, 9..13; "prepare even unselected input")]
+fn one_shot_and_prebound_row_errors(
+    source: &str,
+    headers: &[&str],
+    fields: &[&str],
+    kind: Kind,
+    span: std::ops::Range<usize>,
+) {
+    let expected = helixexpr::Error { kind, span };
+    assert_eq!(
+        eval_row(source, fields, Some(headers)).unwrap_err(),
+        expected
+    );
+    match parse(source).unwrap().bind_row(headers, &[]) {
+        Err(error) => assert_eq!(error, expected),
+        Ok(p) => {
+            for program in [&p, &p.optimized()] {
+                assert_eq!(program.eval_row(fields).unwrap_err(), expected);
+            }
         }
     }
 }

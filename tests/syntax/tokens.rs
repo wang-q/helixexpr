@@ -126,3 +126,62 @@ fn quoted_names(name: &str) {
     }
     value(&format!("[['{name}',88]]:\"{name}\""), Value::Int(88));
 }
+
+// CEL parse.textproto places a gap at every token boundary. Include the
+// White_Space scalars that are not ASCII and a comment containing an LF.
+#[test_case("\t\n\u{b}\u{c}\r "; "ASCII")]
+#[test_case("\u{85}\u{a0}\u{1680}"; "nel nbsp ogham")]
+#[test_case("\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}"; "typographic")]
+#[test_case("\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}"; "line paragraph and wide")]
+fn whitespace_at_every_token_boundary(scalars: &str) {
+    let tokens = [
+        "", "[", "[", "'a//b'", ",", "2e+1", "]", "]", ":", "'a//b'", "as", "@数", ";",
+        "[", "@数", ",", "3", "]", "|", "map", "(", "x", "=>", "-", "@x", "**", "2",
+        ")", "",
+    ];
+    let expected =
+        parse("[['a//b',20.0]]:'a//b' as @数; [@数,3] | map(x=>-(@x**2))").unwrap();
+    for scalar in scalars.chars() {
+        let source = tokens.join(&scalar.to_string());
+        assert_eq!(
+            parse(&source).expect(&source),
+            expected,
+            "U+{:04X}",
+            scalar as u32
+        );
+        value(
+            &source,
+            Value::List([Value::Float(-400.), Value::Int(-9)].into()),
+        );
+    }
+}
+
+#[test_case("\r"; "carriage return")]
+#[test_case("\u{b}"; "vertical tab")]
+#[test_case("\u{c}"; "form feed")]
+#[test_case("\u{85}"; "next line")]
+#[test_case("\u{2028}"; "line separator")]
+#[test_case("\u{2029}"; "paragraph separator")]
+fn only_lf_ends_a_comment(separator: &str) {
+    let source = format!("3// hidden{separator}+100; @错误 ++\n+2");
+    assert_eq!(parse(&source).unwrap(), parse("3+2").unwrap());
+    value(&source, Value::Int(5));
+}
+
+#[test_case('\0'; "nul")]
+#[test_case('\u{180e}'; "mongolian vowel separator")]
+#[test_case('\u{200b}'; "zero width space")]
+#[test_case('\u{200c}'; "non joiner")]
+#[test_case('\u{200d}'; "joiner")]
+#[test_case('\u{2060}'; "word joiner")]
+#[test_case('\u{feff}'; "byte order mark")]
+fn invisible_non_whitespace_is_only_data(ch: char) {
+    let prefix = "'中'; ";
+    let source = format!("{prefix}{ch}1");
+    reject(
+        &source,
+        Kind::Syntax,
+        prefix.len()..prefix.len() + ch.len_utf8(),
+    );
+    value(&format!("// {ch}\n[['{ch}',1]]:'{ch}'"), Value::Int(1));
+}

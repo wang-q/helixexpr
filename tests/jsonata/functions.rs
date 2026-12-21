@@ -15,3 +15,31 @@ fn accumulate(src: &str, n: i64) {
 fn callbacks(src: &str, want: Vec<i64>) {
     check(src, List(want.into_iter().map(Int).collect()));
 }
+
+// JSONata implementation-tests.js uses a permutation of 100,000 numbers.
+// For repeated keys also check stability, as in Perl t/op/sort.t.
+#[test_case("sort(@items)", false; "permutation")]
+#[test_case("sort_by(@items,x=>@x)", false; "identity projection")]
+#[test_case("@items | sort_by(x=>@x%31)", true; "equal keys preserve input order")]
+fn large_sort(source: &str, ties: bool) {
+    const N: i64 = 100_000;
+    let items = || (0..N).map(|i| i * 7919 % N);
+    let input = [List(items().map(Int).collect())];
+    let expected: Vec<_> = if ties {
+        (0..31)
+            .flat_map(|k| items().filter(move |n| n % 31 == k))
+            .collect()
+    } else {
+        (0..N).collect()
+    };
+    let p = parse(source).unwrap().bind(&["items"]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let Some(List(actual)) = program.eval(&input).unwrap() else {
+            panic!("{source} did not return a list");
+        };
+        assert_eq!(actual.len(), expected.len());
+        for (i, (value, &n)) in actual.iter().zip(&expected).enumerate() {
+            assert_eq!(value, &Int(n), "{source}, position {i}");
+        }
+    }
+}

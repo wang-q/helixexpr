@@ -113,13 +113,20 @@ fn borrowed_and_owned_captures_charge_the_same_nodes() {
             assert_eq!(borrowed.call(Null), Ok(Int(n as i64)));
             assert_eq!(owned.call(vec![Null]), Ok(Int(n as i64)));
         }
-        let large = [Text("x".repeat(999_996).into())];
-        let expected = Err(Error {
-            kind: Limit,
-            span: 3..6,
-        });
-        assert_eq!(q.eval(&large).map(|_| ()), expected);
-        assert_eq!(q.capture(&large).map(|_| ()), expected);
+    }
+}
+
+#[test_case(999_996, 3..6; "storing the capture")]
+#[test_case(999_997, 7..9; "visiting the free variable")]
+#[test_case(999_998, 3..6; "visiting the body root")]
+#[test_case(999_999, 0..1; "entering the lambda")]
+fn capture_exhausts_work_at_the_same_node(bytes: usize, span: std::ops::Range<usize>) {
+    let p = parse("x=>len(@a)").unwrap().bind(&["a"]).unwrap();
+    let input = [Text("x".repeat(bytes).into())];
+    let expected = Err(Error { kind: Limit, span });
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.eval(&input).map(|_| ()), expected);
+        assert_eq!(q.capture(&input).map(|_| ()), expected);
     }
 }
 
@@ -147,6 +154,9 @@ fn borrowed_and_owned_captures_limit_the_same_chain() {
 #[test_case(999_992, Ok(Int(42)); "one unit to spare")]
 #[test_case(999_993, Ok(Int(42)); "exact fit")]
 #[test_case(999_994, Err(10..11); "index literal exceeds remaining budget")]
+#[test_case(999_995, Err(7..9); "reading parameter exceeds remaining budget")]
+#[test_case(999_996, Err(3..6); "entering body exceeds remaining budget")]
+#[test_case(999_997, Err(3..6); "no room to allocate the slot")]
 #[test_case(1_000_000, Err(3..6); "argument alone exceeds budget")]
 fn borrowed_and_owned_calls_charge_the_whole_argument(
     bytes: usize,
@@ -364,4 +374,56 @@ fn type_and_is_list_leave_the_function_body_unevaluated() {
         "(x=>1%false) as @f; [type(@f),is_list(@f)]",
         List([Text("lambda".into()), Bool(false)].into()),
     );
+}
+
+#[test_case("first([x=>@x])", "first", Some(&[4]), 4; "container")]
+#[test_case("if(true,x=>@x,x=>0)", "if", Some(&[4]), 4; "conditional")]
+#[test_case("(x=>@x) as @__f; @__f", "@__f", Some(&[4]), 4; "session binding")]
+#[test_case("1 as @x; @x", "@x", None, 1; "nonfunction")]
+#[test_case("(x,y)=>@x+@y", "(", Some(&[3,4]), 7; "binary lambda")]
+#[test_case("()=>1", "(", Some(&[]), 1; "nullary lambda")]
+fn capture_only_accepts_statically_known_unary_functions(
+    source: &str,
+    token: &str,
+    args: Option<&[i64]>,
+    result: i64,
+) {
+    let p = parse(source).unwrap().bind(&[]).unwrap();
+    let at = source.rfind(token).unwrap();
+    let expected = Error {
+        kind: Type,
+        span: at..at + token.len(),
+    };
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.capture(&[]).map(|_| ()).unwrap_err(), expected);
+        let value = q.eval(&[]).unwrap().unwrap();
+        if let Some(args) = args {
+            let Lambda(f) = value else {
+                panic!("expected a function for {source}")
+            };
+            assert_eq!(f.arity(), args.len());
+            assert_eq!(
+                f.call(args.iter().copied().map(Int).collect()),
+                Ok(Int(result))
+            );
+        } else {
+            assert_eq!(value, Int(result));
+        }
+    }
+}
+
+#[test_case("int('坏'); x=>@x", &[], Type, 0..3; "earlier statement")]
+#[test_case("x=>@x+@名", &["名"], Arity, 0..10; "missing binding")]
+fn capture_checks_prerequisites_before_returning_a_closure(
+    source: &str,
+    names: &[&str],
+    kind: Kind,
+    span: std::ops::Range<usize>,
+) {
+    let p = parse(source).unwrap().bind(names).unwrap();
+    let expected = Error { kind, span };
+    for q in [&p, &p.optimized()] {
+        assert_eq!(q.capture(&[]).map(|_| ()).unwrap_err(), expected);
+        assert_eq!(q.eval(&[]).unwrap_err(), expected);
+    }
 }

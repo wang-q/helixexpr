@@ -153,3 +153,21 @@ fn check_and_short_circuit_unchanged_by_template_inspection(source: &str) {
     assert!(skipped.status.success() && skipped.stderr.is_empty());
     assert_eq!(skipped.stdout, b"1\n");
 }
+
+#[test]
+fn retained_state_failure_keeps_print_and_only_the_last_complete_record() {
+    let path =
+        std::env::temp_dir().join(format!("hxe-retained-{}.tsv", std::process::id()));
+    std::fs::write(&path, b"previous\n").unwrap();
+    let source = r#"print(@__index); fmt("%(:500000)",0) as @s; if(@1,[@s,@s],[@s]) as @__v; len(@__v)"#;
+    let out = piped(
+        &["-HE", source, "-o", path.to_str().unwrap()],
+        b"x\n0\n1\n0\n",
+    );
+    let rows = std::fs::read(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"1\n2\n");
+    assert_eq!(rows, b"len(@__v)\n1\n");
+    assert_eq!(out.stderr, b"hxe: stdin:3: Limit at bytes 73..76 (Retained session state exceeds the size limit)\n");
+}

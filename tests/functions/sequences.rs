@@ -410,3 +410,32 @@ fn null_bound_as_an_input() {
         );
     }
 }
+
+// The exact product of the binary64 approximation to 0.1 and 10 exceeds
+// one by 2^-54. Rounding before subtracting one would produce zero.
+#[test_case("nth(range(-1,0.5,0.1),10)", Float(5.551115123125783e-17); "one rounding ascending")]
+#[test_case("nth(range(1,-0.5,-0.1),10)", Float(-5.551115123125783e-17); "one rounding descending")]
+#[test_case("range(1.0,1,0.1)", List([].into()); "equal mixed endpoints")]
+#[test_case("range(2,3,-1.0)", List([].into()); "descending step towards larger end")]
+#[test_case("range(2,1,1.0)", List([].into()); "ascending step towards smaller end")]
+#[test_case("range(0,1.0000000000000009,1)", List([Float(0.)].into()); "four ULPs above one")]
+#[test_case("range(0,1.0000000000000011,1)", List([Float(0.),Float(1.)].into()); "five ULPs above one")]
+#[test_case("range(9007199254740992,9007199254740994,1.5)", List([Float(9007199254740992.)].into()); "rounded item reaches endpoint")]
+#[test_case("range(-9007199254740992,-9007199254740994,-1.5)", List([Float(-9007199254740992.)].into()); "rounded item reaches lower endpoint")]
+#[test_case("range(0.0,5e-324,1e308)", List([Float(0.)].into()); "positive quotient underflows to zero")]
+#[test_case("range(1e308,-1e308,-1e308)", List([Float(1e308),Float(0.)].into()); "negative distance overflows")]
+fn floating_range_endpoints(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("range(1,1,-0.0)"; "negative zero on empty interval")]
+#[test_case("range(NaN,1,1)"; "nan start")]
+#[test_case("range(1,NaN,-1)"; "nan end")]
+#[test_case("range(1,1,NaN)"; "nan step on empty interval")]
+#[test_case("range(Inf,Inf,-1)"; "equal infinite endpoints")]
+#[test_case("range(1,2,-Inf)"; "infinite step even in wrong direction")]
+#[test_case("range(9007199254740991.0,9007199254740996,1)"; "ascending step stalls after advancing")]
+#[test_case("range(-9007199254740991.0,-9007199254740996,-1)"; "descending step stalls after advancing")]
+fn floating_range_domain(source: &str) {
+    fails_at_call(source, Eval, Domain);
+}

@@ -110,3 +110,38 @@ fn a_short_circuit_cannot_skip_field_preparation(source: &str) {
         assert_eq!(err.span, start..start + 2);
     }
 }
+
+#[test_case::test_case(1; "too few fields")]
+#[test_case::test_case(3; "too many fields")]
+fn width_errors_precede_decoding_and_do_not_change_the_session(width: usize) {
+    let source = "  @名 as @__v; @__v  ";
+    let expr = parse(source).unwrap();
+    let new =
+        || Session::new(&expr, &["名", "other"], &[("__v", Value::Int(7))]).unwrap();
+    let fields = vec![&b"\xff"[..]; width];
+    for mut session in [new(), new().optimized()] {
+        let report = session
+            .eval_fields_with_reason(
+                &fields,
+                1,
+                "rows",
+                |_, _| unreachable!(),
+                &mut |_, _| unreachable!(),
+            )
+            .unwrap_err();
+        assert_eq!(report.error.kind, Kind::Arity);
+        assert_eq!(report.error.span, 0..source.len());
+        assert_eq!(report.reason, None);
+        let err = session
+            .eval_detailed("", &vec![Value::Null; width], 1, "rows")
+            .unwrap_err();
+        assert_eq!(err.error, report.error);
+        assert!(err.frames.is_empty());
+        assert_eq!(session.get("__v"), Some(&Value::Int(7)));
+        assert_eq!(
+            session.eval_fields(&[b"9", b"\xff"], 1, "rows"),
+            Ok(Some(Value::Int(9)))
+        );
+        assert_eq!(session.get("__v"), Some(&Value::Int(9)));
+    }
+}
