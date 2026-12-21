@@ -17,6 +17,36 @@ fn grouped_result_labels(flag: &str, columns: &str, fields: &str) {
     assert_eq!(next.stdout, b"base\tresult\n9\t-9\n");
 }
 
+#[test]
+fn literal_types_and_escapes_distinguish_result_columns() {
+    let source = r#"[type(1.0),type(1),len("\n"),len("\\n"),len('a"b')]"#;
+    let out = piped(&["-HE", source], b"x\n3\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"type(1.0)\ttype(1)\tlen(\"\\n\")\tlen(\"\\\\n\")\tlen('a\"b')\nfloat\tint\t1\t2\t3\n"
+    );
+
+    // The last label contains both quotes, so read it by position.
+    let read_back = concat!(
+        r#"[@"type(1)" as @i,@"type(1.0)" as @f,"#,
+        r#"@'len("\\n")' as @two,@'len("\n")' as @one,@5 as @three]"#
+    );
+    let next = piped(&["-HE", read_back], &out.stdout);
+    assert!(next.status.success() && next.stderr.is_empty(), "{next:?}");
+    assert_eq!(next.stdout, b"i\tf\ttwo\tone\tthree\nint\tfloat\t2\t1\t3\n");
+}
+
+#[test]
+fn float_literal_labels_do_not_change_numeric_fields() {
+    let out = piped(&["-HE", "[1.0,1,0.00001,-0.0,1e20]"], b"x\n3\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"1.0\t1\t1e-5\t-0.0\t1e20\n1\t1\t0.00001\t-0.0\t1e20\n"
+    );
+}
+
 #[test_case::test_case(&["-H"], b"x\na\n"; "named columns")]
 #[test_case::test_case(&["--header-hash1"], b"# comment\nx\na\n"; "after comments")]
 fn controls_in_labels_do_not_create_rows_or_fields(flags: &[&str], data: &[u8]) {

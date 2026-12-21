@@ -68,7 +68,69 @@ fn grouping(source: &str, expected: &str) {
     assert_eq!(round_trip(&tree), expected, "{source}");
 }
 
+#[test_case("[1,1.0,1e0]", "[1, 1.0, 1.0]"; "integral float")]
+#[test_case("(-0.0)**3", "(-0.0) ** 3"; "signed zero")]
+#[test_case("1.25E+02", "125.0"; "whole result of an exponent")]
+#[test_case("1e20", "1e20"; "outside the integer range")]
+#[test_case("1.7976931348623157e308", "1.7976931348623157e308"; "largest finite float")]
+#[test_case("5e-324", "5e-324"; "smallest positive float")]
+#[test_case("[1e999,-Inf]", "[Inf, -Inf]"; "infinities")]
+#[test_case(r#"len('a"b')"#, r#"len('a"b')"#; "double quote")]
+#[test_case(r#"q(It's OK)"#, r#""It's OK""#; "single quote")]
+#[test_case(r#"q(He said "It's OK!")"#, r#"q(He said "It's OK!")"#; "both quotes")]
+#[test_case(r#"q('"\\\(\))"#, r#"q('"\\\(\))"#; "backslash and parentheses in q text")]
+#[test_case(r#"q(\n)"#, r#""\\n""#; "raw backslash n")]
+#[test_case(r#""a\""#, r#""a\\""#; "trailing backslash")]
+#[test_case(r#"'\d+\t'"#, r#""\\d+\t""#; "unknown and known escapes")]
+#[test_case("len('中\t文\r\n')", r#"len("中\t文\r\n")"#; "actual control characters")]
+#[test_case("q('\"\t中\n)", "q('\"\t中\n)"; "controls inside q text")]
+fn literal(source: &str, expected: &str) {
+    assert_eq!(round_trip(&parse(source).expect(source)), expected);
+}
+
+// Exercise both ends of each finite binary64 exponent, including subnormals.
+#[test_case(0; "lowest significand")]
+#[test_case(1; "next significand")]
+#[test_case((1_u64 << 52) - 1; "highest significand")]
+fn finite_float_round_trip(fraction: u64) {
+    for exponent in 0..0x7ff_u64 {
+        let n = f64::from_bits(exponent << 52 | fraction);
+        round_trip(&Expr::float(n));
+    }
+}
+
+#[test_case("中"; "plain text")]
+#[test_case("中'"; "single quote")]
+#[test_case("中\""; "double quote")]
+#[test_case("中'\""; "both quotes")]
+fn adjacent_escapes_round_trip(prefix: &str) {
+    let mut labels = std::collections::BTreeSet::new();
+    let characters = [
+        '\\', '\'', '"', '(', ')', '\t', '\r', '\n', '\0', 't', 'r', 'n', '0',
+    ];
+    for a in characters {
+        for b in characters {
+            let tree = Expr::string(format!("{prefix}{a}{b}"));
+            round_trip(&tree);
+            let label = tree.header_name(&[]);
+            assert!(!label.contains(char::is_control), "{tree:?}");
+            assert!(labels.insert(label), "{tree:?}");
+        }
+    }
+}
+
+#[test]
+fn nan_is_still_a_float_literal() {
+    let text = Expr::float(f64::NAN).format();
+    assert_eq!(text, "NaN");
+    assert!(matches!(parse(&text), Ok(Expr::Float(n)) if n.is_nan()));
+}
+
 #[test_case(r#"len("\n")"#, r#"len("\n")"#; "line feed")]
+#[test_case(r#"len("\\n")"#, r#"len("\\n")"#; "literal backslash n")]
+#[test_case("len(q('\"\t中\n))", r#"len(q('"\t中\n))"#; "controls in q text")]
+#[test_case(r#"len(q('"\t中\n))"#, r#"len(q('"\\t中\\n))"#; "backslashes in q text")]
+#[test_case(r#"@'a\n':"b\t""#, r#"@"a\n":"b\t""#; "column and field names keep backslashes")]
 #[test_case("len('中\t文\r\n')", r#"len("中\t文\r\n")"#; "literal controls")]
 #[test_case("1 | f(_,q(a\tb))", r#"1 | f(_, "a\tb")"#; "in a pipe argument")]
 #[test_case("@r:'a\nb'", r#"@r:"a\nb""#; "in a field name")]

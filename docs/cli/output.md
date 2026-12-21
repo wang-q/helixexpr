@@ -116,7 +116,18 @@ $ hxe -HE '[-@__index**2,(-@__index)**2,replace(@cut,"\n","")]' docs/data/diamon
 -9	9	Premium
 ```
 
-下游脚本按列名取值时，可以用 `as` 固定名字。下面第一列直接输出记录序号，最后一列给同一个值取名 `n`。中间的 `@1` 沿用输入表头中的 `carat`。
+列名里的有限浮点数保留小数点或指数。文本按[字面量规则](../spec/syntax.md#文本)选择引号或 `q(...)`，一个反斜杠写成两个。下面第三列数的是一个换行符，第四列数的是反斜杠和字母 `n`。
+
+```console
+$ hxe -HE '[type(1.0),type(1),len("\n"),len("\\n")]' docs/data/diamonds.tsv
+type(1.0)	type(1)	len("\n")	len("\\n")
+float	int	1	2
+float	int	1	2
+float	int	1	2
+```
+
+下游脚本按列名取值时，可以用 `as` 固定名字。若列名同时含有单引号和双引号，无法直接写成[引号名字](../spec/syntax.md#名字和引用)，也可以按列号读取。
+下面第一列直接输出记录序号，最后一列给同一个值取名 `n`。中间的 `@1` 沿用输入表头中的 `carat`。
 
 ```console
 $ hxe -HE '[@__index,@1,@__index as @n]' docs/data/diamonds.tsv

@@ -717,7 +717,8 @@ fn test_float_edge_cases_format() {
     assert_eq!(negative.format(), "-123.456");
 
     let zero = Expr::float(0.0);
-    assert_eq!(zero.format(), "0");
+    assert_eq!(zero.format(), "0.0");
+    assert_eq!(Expr::float(-0.0).format(), "-0.0");
 }
 
 #[test]
@@ -732,10 +733,10 @@ fn test_large_int_format() {
 #[test]
 fn test_string_with_special_chars_format() {
     let string_with_quotes = Expr::string("hello \"world\"");
-    assert_eq!(string_with_quotes.format(), "\"hello \"world\"\"");
+    assert_eq!(string_with_quotes.format(), r#"'hello "world"'"#);
 
     let string_with_newline = Expr::string("hello\nworld");
-    assert_eq!(string_with_newline.format(), "\"hello\nworld\"");
+    assert_eq!(string_with_newline.format(), r#""hello\nworld""#);
 }
 
 #[test]
@@ -798,15 +799,14 @@ fn test_float_formatting() {
     assert_eq!(negative_float.format(), "-2.5");
 
     let zero_float = Expr::float(0.0);
-    assert_eq!(zero_float.format(), "0");
+    assert_eq!(zero_float.format(), "0.0");
 }
 
 #[test]
 fn test_string_escaping_in_format() {
-    // Note: format() doesn't actually escape quotes in strings,
-    // it just wraps them in double quotes
     let string = Expr::string("hello \"world\"");
-    assert_eq!(string.format(), "\"hello \"world\"\"");
+    assert_eq!(string.format(), r#"'hello "world"'"#);
+    assert_eq!(parse(&string.format()).unwrap(), string);
 }
 
 #[test]

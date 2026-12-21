@@ -5,9 +5,9 @@ use std::fmt::Write;
 
 impl Expr {
     /// Display the last expression with the parentheses required by its grouping.
-    /// A terminated statement keeps its semicolon. Earlier statements, comments
-    /// and original literal spellings are not retained. Use [Self::header_name]
-    /// to derive a single TSV column label.
+    /// A terminated statement keeps its semicolon. Literals retain their type
+    /// and value, but their spelling may change. Earlier statements and comments
+    /// are omitted. Use [Self::header_name] to derive a single TSV column label.
     pub fn format(&self) -> String {
         let mut printer = Printer::default();
         printer.expr(self, End, End);
@@ -76,8 +76,11 @@ impl Printer {
             }
             Expr::Underscore => self.text.push('_'),
             Expr::Int(n) => write!(self.text, "{n}").unwrap(),
+            // Keep a decimal point or exponent on integral floats. Infinities
+            // use the language's capitalized spelling, as in structured values.
+            Expr::Float(n) if n.is_finite() => write!(self.text, "{n:?}").unwrap(),
             Expr::Float(n) => write!(self.text, "{}", Value::Float(*n)).unwrap(),
-            Expr::String(s) => write!(self.text, "\"{s}\"").unwrap(),
+            Expr::String(s) => self.string(s),
             Expr::Bool(b) => write!(self.text, "{b}").unwrap(),
             Expr::Null => self.text.push_str("null"),
             Expr::List(items) => self.delimited('[', items, ']'),
@@ -161,6 +164,34 @@ impl Printer {
                 }
             }
         }
+    }
+
+    fn string(&mut self, s: &str) {
+        // The lexer finds the closing quote before it decodes escapes.
+        // Only q(...) can contain both quotes, and it has its own escapes.
+        let (open, close) = if !s.contains('"') {
+            ("\"", '"')
+        } else if !s.contains('\'') {
+            ("'", '\'')
+        } else {
+            ("q(", ')')
+        };
+        let raw = close == ')';
+        self.text.push_str(open);
+        for ch in s.chars() {
+            match ch {
+                '\\' => self.text.push_str("\\\\"),
+                '(' | ')' if raw => {
+                    self.text.push('\\');
+                    self.text.push(ch);
+                }
+                '\n' if !raw => self.text.push_str("\\n"),
+                '\r' if !raw => self.text.push_str("\\r"),
+                '\t' if !raw => self.text.push_str("\\t"),
+                _ => self.text.push(ch),
+            }
+        }
+        self.text.push(close);
     }
 
     fn quoted_name(&mut self, name: &str) {

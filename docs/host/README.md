@@ -248,8 +248,9 @@ fn main() {
     let grouped = ast::parse("(-@x)**2").unwrap();
     assert_eq!(grouped.format(), "(-@x) ** 2");
     assert_eq!(ast::parse(&grouped.format()).unwrap(), grouped);
-    let size = ast::parse(r#"len("\n")"#).unwrap();
-    assert_eq!(size.header_name(&[]), r#"len("\n")"#);
+    let sizes = ast::parse(r#"[1e0, len("\n"), len("\\n")]"#).unwrap();
+    assert_eq!(sizes.format(), r#"[1.0, len("\n"), len("\\n")]"#);
+    assert_eq!(sizes.header_names(&[]), ["1.0", r#"len("\n")"#, r#"len("\\n")"#]);
 
     let update = ast::parse("@position + 1 as @position").unwrap();
     assert_eq!(update.get_mutate_target().as_deref(), Some("position"));
@@ -273,8 +274,10 @@ fn main() {
 `get_mutate_target` 要求返回的表达式本身是绑定，所以数组中的 `as @offset` 只提供列名。
 
 `format()` 显示最后一个表达式，保留影响分组的括号。例如 `1+(2*3)` 显示为 `1 + 2 * 3`，`(1+2)*3` 则显示为 `(1 + 2) * 3`。
-若最后一项是语句，显示时保留末尾分号。`header_name()` 和 `header_names()` 还会转义列名里的控制字符。
-显示文本不保留此前的语句、注释和字面量的原始写法。要重新执行或标出错误位置，请保留原始源码。
+若最后一项是语句，显示时保留末尾分号。字面量保留类型和值，写法可能改变。例如 `1e0` 显示为 `1.0`，`q(a"b)` 显示为 `'a"b'`。
+
+`header_name()` 和 `header_names()` 还会转义列名里的控制字符。比如同时含有两种引号和换行的文本，`format()` 在 `q(...)` 中保留实际换行，列名则用可见的 `\n` 替代它。
+显示文本省略此前的语句和注释。要重新执行或标出错误位置，请保留原始源码。
 
 要让刚才的 `shift` 真正参与计算，继续[注册自己的函数](functions.md#宿主调用)。需要按表头读取位置时，见[表格输入](rows.md#表格输入)。
 要查完整的类型和方法签名，在 HelixExpr 仓库根目录运行 `cargo doc --locked -p helixexpr --no-deps --open`。

@@ -49,7 +49,10 @@ fn moving_parentheses_changes_result(
 ) {
     let tree = parse(plain).unwrap();
     assert_eq!(tree, parse(explicit).unwrap(), "{plain}");
-    assert_ne!(tree, parse(alternate).unwrap(), "{alternate}");
+    let other_tree = parse(alternate).unwrap();
+    assert_ne!(tree, other_tree, "{alternate}");
+    display::round_trip(&tree);
+    display::round_trip(&other_tree);
     value(plain, expected.clone());
     value(explicit, expected);
     value(alternate, other);

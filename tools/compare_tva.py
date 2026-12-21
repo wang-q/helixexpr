@@ -261,7 +261,7 @@ def redirected(root):
 
 
 def boundaries():
-    # Generated labels must preserve grouping and occupy one TSV field.
+    # Generated labels must preserve grouping and literals in one TSV field.
     # The result bytes after the header stay identical.
     for expr, old, new, row in [
         ("[-@x**2,(-@x)**2]", b"-@x ** 2\t-@x ** 2", b"-@x ** 2\t(-@x) ** 2", b"-9\t9"),
@@ -269,6 +269,12 @@ def boundaries():
         ("1-(2-3)", b"1 - 2 - 3", b"1 - (2 - 3)", b"2"),
         ("(5 | abs()) + 1", b"5 | abs() + 1", b"(5 | abs()) + 1", b"6"),
         ("(1<2)==true", b"1 < 2 == true", b"(1 < 2) == true", b"true"),
+        ("[type(1.0),type(1)]", b"type(1)\ttype(1)", b"type(1.0)\ttype(1)", b"float\tint"),
+        ("type(-0.0)", b"type(-0)", b"type(-0.0)", b"float"),
+        ("type(1e20)", b"type(100000000000000000000)", b"type(1e20)", b"float"),
+        ("""len('a"b')""", b'len("a"b")', b"""len('a"b')""", b"3"),
+        (r"""len(q(a'"\(x\)))""", b"""len("a'"(x)")""", rb"""len(q(a'"\(x\)))""", b"6"),
+        (r'len("\\n")', rb'len("\n")', rb'len("\\n")', b"2"),
         (r'len("\n")', b'len("\n")', rb'len("\n")', b"1"),
         (r'len("\r")', b'len("\r")', rb'len("\r")', b"1"),
         (r'len("\t")', b'len("\t")', rb'len("\t")', b"1"),
