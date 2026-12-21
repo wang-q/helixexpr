@@ -222,6 +222,8 @@
 | `regex_extract("ab","(a)(b)",-1.0)` | 求值 | Bounds | `0..13` |
 | `strptime("2000-01-01","%F")` | 求值 | Domain | `0..8` |
 | `strftime("2024-01-01T00:00:00+08:00","%F")` | 结果 | string | `"2023-12-31"` |
+| `strptime(strftime("1969-12-31T23:59:59Z","%s"),"%s")` | 结果 | datetime | `1969-12-31T23:59:59Z` |
+| `"-1.250" \| strptime("%s%.f")` | 结果 | datetime | `1969-12-31T23:59:59.250Z` |
 | `group_by(["b","a","b"],x=>@x)==[["b",["b","b"]],["a",["a"]]]` | 结果 | bool | `true` |
 | `group_by([],x=>1)==[]` | 结果 | bool | `true` |
 | `group_by(null,x=>@x)` | 结果 | null | `null` |

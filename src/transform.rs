@@ -5,7 +5,7 @@ use crate::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{
     Utc,
-    format::{Fixed, Item, Parsed, StrftimeItems, parse},
+    format::{Fixed, Item, Numeric, Parsed, StrftimeItems, parse_and_remainder},
 };
 use sha2::{Digest, Sha256};
 
@@ -49,16 +49,42 @@ pub(super) fn strptime(args: &[Value], budget: &mut EvalState) -> Result<Value, 
         return Err(Kind::Type);
     };
     budget.spend(s.len() + fmt.len())?;
-    // Chrono consumes %Z without resolving the zone name.
-    let fields = StrftimeItems::new(fmt).map(|item| match item {
-        Item::Fixed(Fixed::TimezoneName) => Item::Error,
-        item => item,
-    });
     let mut parsed = Parsed::new();
-    parse(&mut parsed, s, fields).map_err(|_| Kind::Domain)?;
+    let mut rest: &str = s;
+    for item in StrftimeItems::new(fmt) {
+        // Chrono consumes %Z without resolving the zone name.
+        if matches!(item, Item::Fixed(Fixed::TimezoneName)) {
+            return Err(Kind::Domain);
+        }
+        // Chrono formats negative %s but only parses nonnegative values.
+        if matches!(item, Item::Numeric(Numeric::Timestamp, _)) {
+            let field = rest.trim_start();
+            if let Some(digits) = field.strip_prefix('-') {
+                let end = 1 + digits.bytes().take_while(u8::is_ascii_digit).count();
+                let timestamp = field[..end].parse().map_err(|_| Kind::Domain)?;
+                parsed.set_timestamp(timestamp).map_err(|_| Kind::Domain)?;
+                rest = &field[end..];
+                continue;
+            }
+        }
+        rest = parse_and_remainder(&mut parsed, rest, std::iter::once(item))
+            .map_err(|_| Kind::Domain)?;
+    }
+    if !rest.is_empty() {
+        return Err(Kind::Domain);
+    }
     // Default only missing offsets. Never retry an invalid offset as UTC.
     if parsed.offset().is_none() {
         parsed.set_offset(0).map_err(|_| Kind::Domain)?;
+    }
+    // Chrono may subtract a second when resolving a timestamp with %S = 60.
+    // The leap second before the first representable local second is out of range.
+    if parsed.second() == Some(60)
+        && parsed.timestamp().and_then(|timestamp| {
+            timestamp.checked_add(i64::from(parsed.offset().unwrap_or_default()))
+        }) == Some(chrono::DateTime::<Utc>::MIN_UTC.timestamp())
+    {
+        return Err(Kind::Domain);
     }
     let date = parsed
         .to_datetime()
