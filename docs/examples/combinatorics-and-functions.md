@@ -129,3 +129,59 @@ range(1, 101)
 ```
 
 结果为 `[true,true,true,true,false]`。`range(1,@n)` 不包含 `@n`，因此只累加真因子。此写法适合说明定义和检查小范围候选数；逐个枚举因子会随着输入变大而变慢。
+
+### [Knapsack problem/0-1](https://wang-q.github.io/helixexpr/#knapsack)
+
+从 Rosetta Code 给出的物品中挑选一部分，总重量不超过 400 dag，并让总价值尽可能高。[0/1 背包题目](https://rosettacode.org/wiki/Knapsack_problem/0-1)规定每件物品最多取一件。每个容量格保存当前最大价值和对应的物品名。
+
+```helixexpr
+[["map",9,150],["compass",13,35],["water",153,200],["sandwich",50,160],
+ ["glucose",15,60],["tin",68,45],["banana",27,60],["apple",39,40],
+ ["cheese",23,30],["beer",52,10],["suntan cream",11,70],["camera",32,30],
+ ["T-shirt",24,15],["trousers",48,10],["umbrella",73,40],
+ ["waterproof trousers",42,70],["waterproof overclothes",43,75],
+ ["note-case",22,80],["sunglasses",7,20],["towel",18,12],
+ ["socks",4,50],["book",30,10]] as @items;
+((previous,entry,capacity) =>
+  if(@capacity >= item(@entry,1),
+    ((skip,take) =>
+      if(item(@skip,0) >= item(@take,0), @skip, @take))(
+        item(@previous,@capacity),
+        [item(item(@previous,@capacity-item(@entry,1)),0)+item(@entry,2),
+         concat(item(item(@previous,@capacity-item(@entry,1)),1),[item(@entry,0)])]),
+    item(@previous,@capacity))) as @update;
+reduce(@items, map(range(401), c => [0,[]]), (previous,entry) =>
+  map(range(401), capacity => @update(@previous,@entry,@capacity))) as @result;
+item(@result,400) as @answer;
+[first(@answer),
+ sum(map(filter(@items,entry => contains(last(@answer),first(@entry))),
+         entry => item(@entry,1))),
+ last(@answer)]
+```
+
+结果为 `[1030,396,["map","compass","water","sandwich","glucose","banana","suntan cream","waterproof trousers","waterproof overclothes","note-case","sunglasses","socks"]]`，总重量为 396 dag。每件物品都更新 0 到 400 dag 的最佳结果。某个容量格比较不选当前物品和选当前物品两种方案，并保留价值较高者；同值时沿用原方案。`reduce` 只保留最后一行状态，因此物品处理完后直接读取容量 400 的格子。
+
+### [Gray code](https://wang-q.github.io/helixexpr/#gray-code)
+
+生成三位 binary reflected Gray code，并验证解码结果。[Rosetta Code 题目](https://rosettacode.org/wiki/Gray_code)要求展示二进制、Gray code 和解码后的值。这里用前缀递推生成两种编码，再以逐位异或的等价规则恢复二进制。
+
+```helixexpr
+range(2)
+  | scan(["0","1"], (codes, step) =>
+      concat(map(@codes, code => join(["0",@code], "")),
+             map(@codes, code => join(["1",@code], ""))))
+  | last() as @binary;
+range(2)
+  | scan(["0","1"], (codes, step) =>
+      concat(map(@codes, code => join(["0",@code], "")),
+             map(reverse(@codes), code => join(["1",@code], ""))))
+  | last() as @gray;
+((code) =>
+  scan(split(@code,""), [0,[]], ([previous,bits],bit) =>
+    [(int(@previous)+int(@bit))%2,
+     concat(@bits,[str((int(@previous)+int(@bit))%2)])])
+    | last() | last() | join("")) as @decode;
+zip(@binary, @gray, map(@gray, code => @decode(@code)))
+```
+
+每行依次是普通二进制、Gray code 和解码结果。相邻 Gray code 只改变一位。解码时，当前二进制位等于上一个二进制位与当前 Gray 位的异或；扫描状态保存前一位和已恢复的前缀。两轮 `scan` 分别生成三位普通二进制和 Gray code。

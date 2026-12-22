@@ -26,6 +26,7 @@
 | [找出最长公共子串](text-and-groups.md#longest-common-substring) | [Longest common substring](https://wang-q.github.io/helixexpr/#longest-common-substring) |
 | [检查 Luhn 校验](text-and-groups.md#luhn-test-of-credit-card-numbers) | [Luhn test of credit card numbers](https://wang-q.github.io/helixexpr/#luhn-test) |
 | [按字母表偏移加密文本](text-and-groups.md#caesar-cipher) | [Caesar cipher](https://wang-q.github.io/helixexpr/#caesar-cipher) |
+| [按指定列宽折行](text-and-groups.md#word-wrap) | [Word wrap](https://wang-q.github.io/helixexpr/#word-wrap) |
 
 还可以看[清理字段、保留编号前导零并区分空值](fields.md#区分缺列空字段和缺失标记)。
 
@@ -55,6 +56,7 @@
 | [把连续整数压缩成区间](sequences-and-matrices.md#range-extraction) | [Range extraction](https://wang-q.github.io/helixexpr/#range-extraction) |
 | [展开带负号的整数区间](sequences-and-matrices.md#range-expansion) | [Range expansion](https://wang-q.github.io/helixexpr/#range-expansion) |
 | [统计周长不超过 100 的毕达哥拉斯三元组](sequences-and-matrices.md#pythagorean-triples) | [Pythagorean triples](https://wang-q.github.io/helixexpr/#pythagorean-triples) |
+| [计算两个矩阵的乘积](sequences-and-matrices.md#matrix-multiplication) | [Matrix multiplication](https://wang-q.github.io/helixexpr/#matrix-multiplication) |
 
 实际的位置数据也可参照[计算到起点的距离并保留缺失值](positions.md#给缺失的位置留空)。
 
@@ -72,6 +74,10 @@
 | [按后缀表达式进行计算](stepwise-algorithms.md#parsingrpn-calculator-algorithm) | [Parsing/RPN calculator algorithm](https://wang-q.github.io/helixexpr/#rpn-calculator) |
 | [生成冰雹数列](stepwise-algorithms.md#hailstone-sequence) | [Hailstone sequence](https://wang-q.github.io/helixexpr/#collatz) |
 | [求解汉诺塔移动步骤](stepwise-algorithms.md#towers-of-hanoi) | [Towers of Hanoi](https://wang-q.github.io/helixexpr/#towers-of-hanoi) |
+| [找出最长递增子序列](stepwise-algorithms.md#longest-increasing-subsequence) | [Longest increasing subsequence](https://wang-q.github.io/helixexpr/#lis) |
+| [生成 Hamming 数列前 20 项](stepwise-algorithms.md#hamming-numbers) | [Hamming numbers](https://wang-q.github.io/helixexpr/#hamming-numbers) |
+| [求 Josephus 问题的幸存编号](stepwise-algorithms.md#josephus-problem) | [Josephus problem](https://wang-q.github.io/helixexpr/#josephus) |
+| [求图中各节点的最短距离](stepwise-algorithms.md#dijkstras-algorithm) | [Dijkstra's algorithm](https://wang-q.github.io/helixexpr/#dijkstra) |
 
 ### 组合、函数与数论
 
@@ -85,6 +91,8 @@
 | [用埃拉托斯特尼筛法求素数](combinatorics-and-functions.md#sieve-of-eratosthenes) | [Sieve of Eratosthenes](https://wang-q.github.io/helixexpr/#sieve) |
 | [找出 100 扇门中最后打开的门](combinatorics-and-functions.md#100-doors) | [100 doors](https://wang-q.github.io/helixexpr/#one-hundred-doors) |
 | [按因子和判断完全数](combinatorics-and-functions.md#perfect-numbers) | [Perfect numbers](https://wang-q.github.io/helixexpr/#perfect-numbers) |
+| [求解 0/1 背包问题](combinatorics-and-functions.md#knapsack-problem0-1) | [Knapsack problem/0-1](https://wang-q.github.io/helixexpr/#knapsack) |
+| [生成并解码 Gray code](combinatorics-and-functions.md#gray-code) | [Gray code](https://wang-q.github.io/helixexpr/#gray-code) |
 
 ### 条件与输出
 

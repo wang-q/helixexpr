@@ -138,7 +138,7 @@ def check(browser, base):
         topic.dispatchEvent(new Event("change"));
     """)
     wait_for("the selected example topic", lambda: js("""
-        return document.querySelector("#matches").textContent === "9 examples" &&
+        return document.querySelector("#matches").textContent === "10 examples" &&
             document.querySelectorAll("#entries h2").length === 1 &&
             !!document.querySelector('#entries a[href="./#luhn-test"]') &&
             !!document.querySelector('#entries a[href="./#clean-fields"]');

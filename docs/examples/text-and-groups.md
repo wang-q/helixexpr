@@ -161,3 +161,21 @@ range(1, len(@chars) + 1)
 ```
 
 结果为 `WKH TXLFN EURZQ IRA MXPSV RYHU WKH ODCB GRJ.`。字符 `Z` 加三后回到 `C`。示例只处理大写英文字母，其他字符原样保留；按题目约定，偏移量为 1 到 25。
+
+### [Word wrap](https://wang-q.github.io/helixexpr/#word-wrap)
+
+按 20 和 30 个字符两种宽度换行。[Rosetta Code 题目](https://rosettacode.org/wiki/Word_wrap)要求对一段文字展示两种列宽下的结果。这里逐词处理，若下一个词会超出宽度，就结束当前行。
+
+```helixexpr
+((words,width) =>
+  reduce(@words, ["",[]], ([line,lines],word) =>
+    if(is_empty(@line), [@word,@lines],
+      if(len(@line)+1+len(@word) <= @width,
+        [join([@line,@word]," "),@lines],
+        [@word,concat(@lines,[@line])]))) ) as @wrap;
+[@wrap(split("Rosetta Code examples show how a small set of functions can express useful algorithms."," "),20),
+ @wrap(split("Rosetta Code examples show how a small set of functions can express useful algorithms."," "),30)]
+  | map(state => join(concat(last(@state),[first(@state)]),"\n"))
+```
+
+宽度 20 时，`examples show how a` 正好占 20 个字符。当前行加上一个空格和下一个单词会超宽时，回调把当前行放入已完成行，再从新单词开始。这个贪心方法不拆分超长单词，也不处理段落间的空行。

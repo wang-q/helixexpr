@@ -190,3 +190,83 @@ concat([27], take_while(@steps, n => @n != 1), [1])
 ```
 
 结果含七步移动。第一步先把 A 柱顶部的盘移到 C，第二步把 A 柱剩下的大盘移到 B。递归函数将自身作为首个参数传入。盘数增加时，移动数按 `2^n - 1` 增长。
+
+### [Longest increasing subsequence](https://wang-q.github.io/helixexpr/#lis)
+
+从给定序列中找一条最长的严格递增子序列，保留原有先后次序。[Rosetta Code 题目](https://rosettacode.org/wiki/Longest_increasing_subsequence)提供了两组输入，这里使用较长的一组。状态保存每个位置结束时能得到的最佳子序列。
+
+```helixexpr
+[0,8,4,12,2,10,6,14,1,9,5,13,3,11,7,15] as @xs;
+scan(@xs, [[]], (paths,x) =>
+  concat(@paths, [
+    concat([[@x]],
+      filter(@paths, p => count(@p) > 0 and last(@p) < @x)
+        | map(p => concat(@p, [@x])))
+      | sort_by(p => -count(@p))
+      | first()])) as @states;
+last(@states)
+  | filter(p => count(@p) > 0)
+  | sort_by(p => -count(@p))
+  | first()
+```
+
+结果为 `[0,4,6,9,13,15]`，长度是 6。处理新数时，先单独以它开头，再尝试接到所有末项更小的已有子序列后面，保留其中最长的一条。并列时取先生成的候选。这个动态规划检查每个数之前的状态，并对候选排序，工作量约随输入长度的平方乘以对数增长。
+
+### [Hamming numbers](https://wang-q.github.io/helixexpr/#hamming-numbers)
+
+生成前 20 个只含质因数 2、3、5 的数。[Rosetta Code 题目](https://rosettacode.org/wiki/Hamming_numbers)还要求更大的项。序列从 1 开始，每个候选分别是已有数乘以 2、3、5；每次取最小候选，并推进所有产生该值的下标。
+
+```helixexpr
+range(19)
+  | scan([[1],0,0,0], ([values,i2,i3,i5],step) =>
+      ((n2,n3,n5) =>
+        ((next) =>
+          [concat(@values,[@next]),
+           @i2 + if(@n2 == @next,1,0),
+           @i3 + if(@n3 == @next,1,0),
+           @i5 + if(@n5 == @next,1,0)])(min(@n2,@n3,@n5)))
+        (2 * item(@values,@i2),
+         3 * item(@values,@i3),
+         5 * item(@values,@i5)))
+  | last()
+  | first()
+```
+
+结果从 `[1,2,3,4,5,6,8,9,10,12,15,16,18,20,24,25,27,30,32,36]` 开始。6 同时是 2×3 和 3×2，所以两个下标都要前进，避免把 6 加入两次。状态保存已生成序列和三个候选位置，只计算到第 20 项。
+
+### [Josephus problem](https://wang-q.github.io/helixexpr/#josephus)
+
+41 名囚徒从 0 开始编号，每次数到第三人就移除，求最后留下的编号。[Rosetta Code 题目](https://rosettacode.org/wiki/Josephus_problem)给出了这个具体问题。这里直接使用幸存者递推式，不模拟每一轮的淘汰名单。
+
+```helixexpr
+reduce(range(2,42), 0, (survivor,n) => (@survivor + 3) % @n)
+```
+
+结果为 `30`。一个人时幸存者编号为 0。人数从 `n-1` 增至 `n` 时，新编号是旧结果加 3 后对 `n` 取余。编号从 1 开始时，结果相应为 31。
+
+### [Dijkstra's algorithm](https://wang-q.github.io/helixexpr/#dijkstra)
+
+从节点 0 出发，求到图中各节点的最短距离。[Rosetta Code 题目](https://rosettacode.org/wiki/Dijkstra%27s_algorithm)要求实现 Dijkstra 算法。这里用邻接矩阵表示无向带权图，`null` 表示没有直接边。
+
+```helixexpr
+[[0,7,9,null,null,14],[7,0,10,15,null,null],
+ [9,10,0,11,null,2],[null,15,11,0,6,null],
+ [null,null,null,6,0,9],[14,null,2,null,9,0]] as @graph;
+((graph,dist,visited,from,to) =>
+  if(item(item(@graph,@from),@to) == null or contains(@visited,@to),
+    item(@dist,@to),
+    if(item(@dist,@to) == null,
+      item(@dist,@from) + item(item(@graph,@from),@to),
+      min(item(@dist,@to),
+          item(@dist,@from) + item(item(@graph,@from),@to))))) as @relax;
+reduce(range(6), [[0,null,null,null,null,null],[]], ([dist,visited],step) =>
+  ((u) =>
+    [map(range(6),v => @relax(@graph,@dist,@visited,@u,@v)),
+     concat(@visited,[@u])])
+  (first(sort_by(
+    filter(range(6),v => not contains(@visited,@v) and item(@dist,@v) != null),
+    v => item(@dist,@v))))) as @state;
+first(@state)
+```
+
+结果为 `[0,7,9,20,20,11]`。每轮先从未访问且已有暂定距离的节点中选距离最小者，再用它更新邻居。节点 2 的距离是 9，经节点 2 到节点 5 的总距离为 11。算法要求边权非负；这里的图连通，所以六轮后每个节点都已处理。

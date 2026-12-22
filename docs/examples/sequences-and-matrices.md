@@ -167,3 +167,18 @@ range(1, @limit + 1)
 ```
 
 结果 `[17,7]` 分别表示符合周长上限的三元组数和本原三元组数。`sqrt` 只生成待检验的候选 `c`，平方相等条件会排除非整数根。搜索上限直接取周长上限，适合题目的 100；若要处理很大的上限，这个双重枚举需要改用更高效的生成算法。
+
+### [Matrix multiplication](https://wang-q.github.io/helixexpr/#matrix-multiplication)
+
+将一个 `2 × 3` 矩阵乘以一个 `3 × 2` 矩阵。[Rosetta Code 题目](https://rosettacode.org/wiki/Matrix_multiplication)允许任意维度，只要求左矩阵的列数等于右矩阵的行数。这里按结果的行列位置计算每个点积。
+
+```helixexpr
+[[1,2,3],[4,5,6]] as @a;
+[[7,8],[9,10],[11,12]] as @b;
+map(range(len(@a)), i =>
+  map(range(len(first(@b))), j =>
+    sum(map(range(len(@b)), k =>
+      item(item(@a,@i),@k) * item(item(@b,@k),@j)))))
+```
+
+结果为 `[[58,64],[139,154]]`。第一格是 `1×7 + 2×9 + 3×11 = 58`。外层遍历左矩阵的行，内层遍历右矩阵的列，最内层把同一位置的元素相乘并求和。示例假定输入维度相容且各行等长。

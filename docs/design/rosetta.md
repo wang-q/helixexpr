@@ -221,6 +221,7 @@ Python 的 `zip` 遇到短行就停止。若直接按首行宽度遍历，`[[1,2
 | [最长公共子串](../examples/text-and-groups.md#longest-common-substring) | 枚举非空片段，用 `contains` 找另一段文本中的连续匹配 | 候选数量随首段长度平方增长。并列答案按首段中的出现顺序取一个 |
 | [Luhn 校验](../examples/text-and-groups.md#luhn-test-of-credit-card-numbers) | 从右端配上下标，用同一映射处理各位数字 | 整数转文本会丢失前导零。这里只接受题目给出的非负整数格式 |
 | [凯撒密码](../examples/text-and-groups.md#caesar-cipher) | 字符位置加偏移后用 `%` 循环回到字母表开头 | 示例只接受大写英文字母和 1 到 25 的偏移 |
+| [文本折行](../examples/text-and-groups.md#word-wrap) | 逐词累计当前行宽，超限时提交整行 | 贪心方案不拆分长单词，也不保证全局排版最优 |
 | [分组排名](../examples/records-and-statistics.md#top-rank-per-group) | 各组内稳定排序后取前几行，再展开成一张表 | 整组都要排序。并列时按输入顺序截取，名额不会自动增加 |
 | [倒排索引](../examples/records-and-statistics.md#inverted-index) | 每份文件内先去重，按词收集文件名，再逐词筛选 | 每查一个词，`lookup` 都要检查整个关联列表。未命中的词和空查询有不同的含义 |
 | [每月最后一个星期五](../examples/records-and-statistics.md#last-friday-of-each-month) | 筛出星期五，按年月切段，取每段末项 | 依赖日期递增。乱序时同月可能分成多段，末项也未必最晚 |
@@ -236,6 +237,7 @@ Python 的 `zip` 遇到短行就停止。若直接按首行宽度遍历，`[[1,2
 | [区间压缩](../examples/sequences-and-matrices.md#range-extraction) | 用数值减下标，连续整数就有相同的分段键 | 输入须严格递增，恰好两项的连续段仍要逐项列出 |
 | [区间展开](../examples/sequences-and-matrices.md#range-expansion) | 按短横线前是否有数字区分分隔符与负号 | 输入须符合区间格式。右端点单独追加，避免最大整数加一溢出 |
 | [毕达哥拉斯三元组](../examples/sequences-and-matrices.md#pythagorean-triples) | 先由平方和生成候选斜边，再用等式和周长筛选 | 双重枚举适合上限 100。求本原组时，正整数三元组只需检查 `gcd(a,b)` |
+| [矩阵乘法](../examples/sequences-and-matrices.md#matrix-multiplication) | 按行列坐标组合两个矩阵中的元素，再对乘积求和 | 先约定维度相容，示例不做形状校验 |
 | [阶乘](../examples/stepwise-algorithms.md#factorial) | 用 `scan` 依次求出整列阶乘 | 初值不在结果里，要补上 0! |
 | [斐波那契数列](../examples/stepwise-algorithms.md#fibonacci-sequence) | 用两个相邻值表示递推状态 | 取每步的第一项，要让第一次更新恰好给出第 0 项 |
 | [杨辉三角](../examples/stepwise-algorithms.md#pascals-triangle) | 两端补零后配对求和，边缘和内部用同一条规则 | `scan` 不含初值，要单独补回第一行 |
@@ -246,6 +248,10 @@ Python 的 `zip` 遇到短行就停止。若直接按首行宽度遍历，`[[1,2
 | [逆波兰表达式计算](../examples/stepwise-algorithms.md#parsingrpn-calculator-algorithm) | `reduce` 用数组保存操作数，遇到运算符就弹出右操作数和左操作数 | 示例假定表达式合法。运算符分支越多，嵌套判断越长 |
 | [冰雹数列](../examples/stepwise-algorithms.md#hailstone-sequence) | `scan` 保存每一步的当前值，`take_while` 截出到达 1 的前缀 | 必须先给扫描设有限上限；数组操作会算完上限内的所有步数 |
 | [汉诺塔](../examples/stepwise-algorithms.md#towers-of-hanoi) | 递归返回两段子问题的移动，再接上移动最大盘的那一步 | 移动数随盘数指数增长，递归深度也随盘数增加 |
+| [最长递增子序列](../examples/stepwise-algorithms.md#longest-increasing-subsequence) | 每个位置只保存一条以当前位置结束的最佳序列 | 并列时按候选生成顺序取一条，候选排序使工作量约为平方乘对数 |
+| [Hamming 数列](../examples/stepwise-algorithms.md#hamming-numbers) | 维护乘 2、3、5 的三个候选下标，同时推进并列的最小值 | 示例只生成前 20 项，序列数组每步都扩展一项 |
+| [Josephus 问题](../examples/stepwise-algorithms.md#josephus-problem) | 用幸存者递推式逐步增加人数，不必模拟淘汰名单 | 示例采用从 0 开始的编号，题目也给出从 1 开始的说法 |
+| [Dijkstra 算法](../examples/stepwise-algorithms.md#dijkstras-algorithm) | 每轮选出距离最小的未访问节点，再更新其邻居 | 要求边权非负；邻接矩阵里的 `null` 表示无直接边 |
 | [笛卡尔积](../examples/combinatorics-and-functions.md#cartesian-product-of-two-or-more-lists) | 用初值 `[[]]` 表示一种空组合，每一步扩展已有组合 | 最后一组为空时结果为空，之前各步仍会生成中间组合 |
 | [幂集](../examples/combinatorics-and-functions.md#power-set) | 从 `[[]]` 开始，保留已有子集，再逐一添加新元素生成另一组子集 | 先去重。每多一个不同元素，结果的子集数就翻倍 |
 | [N 皇后](../examples/combinatorics-and-functions.md#n-queens-problem) | 逐列扩展部分棋盘，只留下不冲突的行号 | 逐个比较已有皇后，搜索量随棋盘大小增长很快 |
@@ -254,6 +260,8 @@ Python 的 `zip` 遇到短行就停止。若直接按首行宽度遍历，`[[1,2
 | [素数筛](../examples/combinatorics-and-functions.md#sieve-of-eratosthenes) | `take_while` 限定需要检查的因子，`contains` 跳过已筛掉的数 | 每轮筛除倍数都要扫描并生成新的候选数组 |
 | [100 扇门](../examples/combinatorics-and-functions.md#100-doors) | 因子数为奇数的门号恰好是完全平方数 | 采用原题列出的计数优化，代码没有模拟每一轮切换 |
 | [完全数](../examples/combinatorics-and-functions.md#perfect-numbers) | 直接按定义累加小于自身的因子 | 对单个候选数逐项枚举因子，适合小范围检查 |
+| [0/1 背包](../examples/combinatorics-and-functions.md#knapsack-problem0-1) | 每个容量格比较选与不选当前物品，并保留对应名称 | 状态行随容量增长，示例保留每个格子的已选物品以便恢复答案 |
+| [Gray code](../examples/combinatorics-and-functions.md#gray-code) | 正序加 0 前缀、逆序加 1 前缀，再用前缀异或解码 | 示例生成三位编码，位数增加时列表规模按二倍增长 |
 | [Hello World](../examples/conditionals-and-output.md#hello-world) | 直接返回文本 | 末尾加分号会丢弃结果。宿主决定怎样展示返回值 |
 | [FizzBuzz](../examples/conditionals-and-output.md#fizzbuzz) | 独立判断两个条件，拼出 `FizzBuzz`，空串时用 `default` 取原数 | 改用嵌套的 `if` 时，需先判断 15 的倍数 |
 | [99 Bottles of Beer](../examples/conditionals-and-output.md#99-bottles-of-beer) | 用 `fmt` 在一节中重复引用当前瓶数，再用空行连接各节 | 示例统一使用复数。若要求歌词中的单复数正确，还需处理 1 |
