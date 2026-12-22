@@ -60,6 +60,8 @@ kbd{font:12px var(--mono);color:var(--muted)}
 .error #value{color:#ffbea9}.error #status:before{background:#ffbea9}
 #guide{margin:34px 0 15px;font-size:21px;letter-spacing:-.5px}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.example-groups{display:grid;gap:26px}
+.example-group h2{font-size:19px;letter-spacing:-.02em;margin-bottom:12px}
 article{background:white;border:1px solid var(--edge);border-radius:13px;padding:18px 21px}
 h3{font-size:15px}
 code{font:14px var(--mono);display:block;margin:10px 0}
@@ -84,9 +86,9 @@ footer{padding:24px 0}
 #entries small{color:var(--purple);font-weight:600}
 #entries h3{font-size:17px;margin:6px 0 12px}
 #entries pre{font:13px/1.6 var(--mono);overflow:auto;background:#f5f6fc;padding:12px;border-radius:8px}
-#entries.cards pre{white-space:pre-wrap;overflow-wrap:anywhere}
-#entries.cards pre span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
-#entries.cards code{overflow-wrap:anywhere}
+#entries .cards pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#entries .cards pre span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+#entries .cards code{overflow-wrap:anywhere}
 .chapters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;align-items:start}
 .chapters article,.reader article{min-width:0;overflow-wrap:anywhere}
 .chapters h2{color:var(--muted);font-size:14px;margin-bottom:8px}

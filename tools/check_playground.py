@@ -73,7 +73,7 @@ def check(browser, base):
 
     browser.visit(base)
     result('[["the", 3], ["brown", 2], ["fox", 2], ["quick", 2], ["dog", 1], ["jumps", 1], ["lazy", 1], ["over", 1]]')
-    if js('return document.querySelector("#explanation").hash') != "#manual/examples/rosetta/text-and-groups.md#word-frequency":
+    if js('return document.querySelector("#explanation").hash') != "#manual/examples/text-and-groups.md#word-frequency":
         raise RuntimeError("The initial example should open the word frequency explanation")
     js("""
         [...document.querySelectorAll(".choices button")]
@@ -124,6 +124,25 @@ def check(browser, base):
         return document.querySelector("#entries a")?.hash === "#words" &&
             !!document.querySelector('#entries a[href="./#distance-script"]');
     """))
+    headings = js('return [...document.querySelectorAll("#entries h2")].map(h => h.textContent)')
+    if headings != [
+        "Text and groups", "Records and statistics",
+        "Pairs, matrices and ranges", "Stepwise algorithms",
+        "Combinatorics, functions and number theory",
+        "Conditionals and output",
+    ]:
+        raise RuntimeError(f"Examples should be grouped by handbook topic, got {headings!r}")
+    js("""
+        const topic = document.querySelector("#topic");
+        topic.value = "Text and groups";
+        topic.dispatchEvent(new Event("change"));
+    """)
+    wait_for("the selected example topic", lambda: js("""
+        return document.querySelector("#matches").textContent === "9 examples" &&
+            document.querySelectorAll("#entries h2").length === 1 &&
+            !!document.querySelector('#entries a[href="./#luhn-test"]') &&
+            !!document.querySelector('#entries a[href="./#clean-fields"]');
+    """))
     if js('return !!document.querySelector(\'#entries a[href="./#offset"]\')'):
         raise RuntimeError("Basic expressions leaked into the task library")
     js('document.querySelector("#reference").click()')
@@ -143,8 +162,8 @@ def check(browser, base):
     """))
 
     # Firefox imposes a minimum window width. Use the page's real layout in a narrow frame.
-    for page, marker in [("", "#source"), ("library.html", "#entries.cards a"),
-                         ("library.html#reference", "#entries.cards a"),
+    for page, marker in [("", "#source"), ("library.html", "#entries .cards a"),
+                         ("library.html#reference", "#entries .cards a"),
                          ("library.html#" + section, ".reader article")]:
         js("""
             document.getElementById("narrow-check")?.remove();

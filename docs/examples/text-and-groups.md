@@ -1,10 +1,9 @@
-# Rosetta Code：文本和分组
+# 文本和分组
 
-[Rosetta Code 题目索引](README.md) · [全部示例](../README.md#rosetta-code)
+[示例索引](README.md#按主题选示例) · [全部示例](README.md#按主题选示例)
 
-## 文本和分组
 
-先比较前三题。[词频](text-and-groups.md#word-frequency)只保留次数，[变位词](text-and-groups.md#anagrams)还要保留原词，[游程编码](text-and-groups.md#run-length-encoding)连相同字符出现在哪一段都要保留。选函数时，先看[分组后还需要哪些信息](../../design/rosetta.md#分组时哪些信息不能丢)。
+先比较前三题。[词频](text-and-groups.md#word-frequency)只保留次数，[变位词](text-and-groups.md#anagrams)还要保留原词，[游程编码](text-and-groups.md#run-length-encoding)连相同字符出现在哪一段都要保留。选函数时，先看[分组后还需要哪些信息](../design/rosetta.md#分组时哪些信息不能丢)。
 
 ### [Word frequency](https://wang-q.github.io/helixexpr/#words)
 
@@ -21,7 +20,7 @@
 
 `lower` 让开头的 `The` 和后面的 `the` 一起计数。`The` 后面有两个空格，`split(" ")` 会在这里产生一个空串，`filter` 将它去掉。
 
-[frequency](../../functions/collections.md#frequency) 按首次出现顺序返回每个词和它的频数。[数组形参](../../spec/functions.md#数组形参) `[word,n]` 拆开每一对。排序键的第一项是频数的相反数，第二项是单词。结果为 `[["the",3],["brown",2],["fox",2],["quick",2],["dog",1],["jumps",1],["lazy",1],["over",1]]`。
+[frequency](../functions/collections.md#frequency) 按首次出现顺序返回每个词和它的频数。[数组形参](../spec/functions.md#数组形参) `[word,n]` 拆开每一对。排序键的第一项是频数的相反数，第二项是单词。结果为 `[["the",3],["brown",2],["fox",2],["quick",2],["dog",1],["jumps",1],["lazy",1],["over",1]]`。
 
 只取前三项并逐行输出时，也可以给统计结果排两次序。先用 `sort` 按每对的首项排列单词，再利用 `sort_by` 的稳定性保留同频词的顺序。两次排序都只处理八个不同的词。
 
@@ -44,7 +43,7 @@ map(@groups, g => count(@g)) | max() as @size;
 filter(@groups, g => count(@g) == @size)
 ```
 
-`eat`、`tea` 和 `ate` 的字母排序后都是 `["a","e","t"]`。[collect_by](../../functions/higher-order.md#collect_by) 直接用这个数组作键，`last` 取出每组的原词。最大组有三个单词，按分组键第一次出现的顺序返回两组。
+`eat`、`tea` 和 `ate` 的字母排序后都是 `["a","e","t"]`。[collect_by](../functions/higher-order.md#collect_by) 直接用这个数组作键，`last` 取出每组的原词。最大组有三个单词，按分组键第一次出现的顺序返回两组。
 
 ```text
 [["eat","tea","ate"],["stop","pots","post"]]
@@ -54,7 +53,7 @@ filter(@groups, g => count(@g) == @size)
 
 ### [Run-length encoding](https://wang-q.github.io/helixexpr/#run-length)
 
-把连续相同的字符记成一对「字符、次数」，再还原原文。[Haskell 示例](https://rosettacode.org/wiki/Run-length_encoding#Haskell)用 `group` 找出连续段。这里用 [chunk_by](../../functions/higher-order.md#chunk_by) 按字符切段。
+把连续相同的字符记成一对「字符、次数」，再还原原文。[Haskell 示例](https://rosettacode.org/wiki/Run-length_encoding#Haskell)用 `group` 找出连续段。这里用 [chunk_by](../functions/higher-order.md#chunk_by) 按字符切段。
 
 ```helixexpr
 split("AAABBA", "")
@@ -84,7 +83,7 @@ split("AAABBA", "")
 @chars == reverse(@chars)
 ```
 
-去掉空格和标点后得到 `amanaplanacanalpanama`。`split("")` 把它拆成字符数组，[`==`](../../spec/operators.md#比较) 逐项比较原数组和反转后的数组，结果为 `true`。如果输入只有标点，两边都是空数组，结果也为 `true`。
+去掉空格和标点后得到 `amanaplanacanalpanama`。`split("")` 把它拆成字符数组，[`==`](../spec/operators.md#比较) 逐项比较原数组和反转后的数组，结果为 `true`。如果输入只有标点，两边都是空数组，结果也为 `true`。
 
 也可以先拆开文本，再用 `filter` 保留字母和数字。下面的 `"A1, a2"` 变成 `a1a2`，首尾字符不同。
 
@@ -143,3 +142,22 @@ range(1, len(@chars) + 1)
 ```
 
 结果为 `[true,false,false,true]`。下标从数字最右端开始计数，因此不必根据号码总长度分开处理。这里接受整数输入并用十进制文本拆位，适用于题目给出的号码；若号码可能有前导零，应改用文本输入以保留它们。
+
+### [Caesar cipher](https://wang-q.github.io/helixexpr/#caesar-cipher)
+
+把句子中的大写字母向后移动三位，空格和标点保持原样。[Rosetta Code 题目](https://rosettacode.org/wiki/Caesar_cipher)展示了不同字母表和偏移量下的替换。这里先用字母表查出原字符的位置，再加偏移并循环回到开头。
+
+```helixexpr
+"ABCDEFGHIJKLMNOPQRSTUVWXYZ" | split("") as @letters;
+((text, shift) =>
+  split(@text, "")
+    | map(ch =>
+        if(contains(@letters, @ch),
+          item(@letters,
+            (first(filter_index(@letters, x => @x == @ch)) + @shift) % 26),
+          @ch))
+    | join("")) as @caesar;
+@caesar("THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG.", 3)
+```
+
+结果为 `WKH TXLFN EURZQ IRA MXPSV RYHU WKH ODCB GRJ.`。字符 `Z` 加三后回到 `C`。示例只处理大写英文字母，其他字符原样保留；按题目约定，偏移量为 1 到 25。

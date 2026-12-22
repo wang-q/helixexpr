@@ -1,8 +1,7 @@
-# Rosetta Code：逐步计算
+# 逐步计算
 
-[Rosetta Code 题目索引](README.md) · [全部示例](../README.md#rosetta-code)
+[示例索引](README.md#按主题选示例) · [全部示例](README.md#按主题选示例)
 
-## 逐步计算
 
 算下一步要记住多少东西？[阶乘](stepwise-algorithms.md#factorial)只要上一个乘积，[斐波那契数列](stepwise-algorithms.md#fibonacci-sequence)要记住两个数，[编辑距离](stepwise-algorithms.md#levenshtein-distance)要保留上一整行。[细胞自动机](stepwise-algorithms.md#elementary-cellular-automaton)用三项窗口生成下一代，[逆波兰计算](stepwise-algorithms.md#parsingrpn-calculator-algorithm)展示每个 token 处理后的栈。可以对照[累计标准差](records-and-statistics.md#cumulative-standard-deviation)怎样用三个数概括此前的全部观测。
 
@@ -16,7 +15,7 @@ range(1, 11)
   | concat([1], _)
 ```
 
-[scan](../../functions/higher-order.md#scan) 从 1 开始，依次乘上 1 到 10，记录每一步的乘积。初值不在结果中，所以用 `concat` 在开头补上 0!。结果为 `[1,1,2,6,24,120,720,5040,40320,362880,3628800]`。
+[scan](../functions/higher-order.md#scan) 从 1 开始，依次乘上 1 到 10，记录每一步的乘积。初值不在结果中，所以用 `concat` 在开头补上 0!。结果为 `[1,1,2,6,24,120,720,5040,40320,362880,3628800]`。
 
 只求 5! 时用 `reduce` 取最终乘积。求 0! 时 `range(1,1)` 为空，归约直接返回初值 1。最后一条命令把 0! 到 5! 拼成一行。
 
@@ -39,7 +38,7 @@ range(20)
   | map(pair => first(@pair))
 ```
 
-回调用[数组形参](../../spec/functions.md#数组形参)拆开上一步的状态 `[a,b]`，返回 `[b,a+b]`。`range(20)` 控制步数。第二个形参 `i` 接收当前步的序号，递推式用不到它。`scan` 从第一次更新开始记录，所以把初值设为 `[1,0]`。前三步依次得到 `[0,1]`、`[1,1]`、`[1,2]`，取各对的第一项就得到 0、1、1。做 20 次更新，得到 `[0,1,1,2,3,5,8,13,21,34,55,89,144,233,377,610,987,1597,2584,4181]`。
+回调用[数组形参](../spec/functions.md#数组形参)拆开上一步的状态 `[a,b]`，返回 `[b,a+b]`。`range(20)` 控制步数。第二个形参 `i` 接收当前步的序号，递推式用不到它。`scan` 从第一次更新开始记录，所以把初值设为 `[1,0]`。前三步依次得到 `[0,1]`、`[1,1]`、`[1,2]`，取各对的第一项就得到 0、1、1。做 20 次更新，得到 `[0,1,1,2,3,5,8,13,21,34,55,89,144,233,377,610,987,1597,2584,4181]`。
 
 ### [Pascal's triangle](https://wang-q.github.io/helixexpr/#pascal)
 
@@ -54,7 +53,7 @@ range(5)
   | concat([[1]], _)
 ```
 
-例如从 `[1,2,1]` 出发，补零后得到 `[0,1,2,1,0]`。四个窗口依次为 `[0,1]`、`[1,2]`、`[2,1]`、`[1,0]`，分别求和得到 `[1,3,3,1]`。[scan](../../functions/higher-order.md#scan) 保留每次计算出的新行，最后用管道占位符把这五行接到初始行后面。
+例如从 `[1,2,1]` 出发，补零后得到 `[0,1,2,1,0]`。四个窗口依次为 `[0,1]`、`[1,2]`、`[2,1]`、`[1,0]`，分别求和得到 `[1,3,3,1]`。[scan](../functions/higher-order.md#scan) 保留每次计算出的新行，最后用管道占位符把这五行接到初始行后面。
 
 ```text
 [[1],[1,1],[1,2,1],[1,3,3,1],[1,4,6,4,1],[1,5,10,10,5,1]]
@@ -100,7 +99,7 @@ concat([@seed], @rows)
 
 ### [Equilibrium index](https://wang-q.github.io/helixexpr/#equilibrium)
 
-找出左右两边之和相等的所有下标，两边都不计当前位置。[Python 的两遍扫描](https://rosettacode.org/wiki/Equilibrium_index#Python)先算总和，再逐项更新。这里用 [scan](../../functions/higher-order.md#scan) 一次算出所有前缀和，最后一项就是总和。
+找出左右两边之和相等的所有下标，两边都不计当前位置。[Python 的两遍扫描](https://rosettacode.org/wiki/Equilibrium_index#Python)先算总和，再逐项更新。这里用 [scan](../functions/higher-order.md#scan) 一次算出所有前缀和，最后一项就是总和。
 
 ```helixexpr
 (xs => (scan(@xs, 0, (s, x) => @s + @x) as @prefix)
@@ -110,7 +109,7 @@ concat([@seed], @rows)
 @equilibrium([-7, 1, 5, 2, -4, 3, 0])
 ```
 
-`zip` 把每个前缀和 `@p` 与原数组中同一位置的值 `@x` 配成一对。从 0 开始计数，下标 3 处是 `[1,2]`。左边的和为 1 − 2 = −1，右边的和为 0 − 1 = −1。下标 6 的右边没有元素，和为 0，恰好也等于左边的和。因此 [filter_index](../../functions/higher-order.md#filter-和-filter_index) 返回 `[3,6]`。`@equilibrium([])` 返回 `[]`。
+`zip` 把每个前缀和 `@p` 与原数组中同一位置的值 `@x` 配成一对。从 0 开始计数，下标 3 处是 `[1,2]`。左边的和为 1 − 2 = −1，右边的和为 0 − 1 = −1。下标 6 的右边没有元素，和为 0，恰好也等于左边的和。因此 [filter_index](../functions/higher-order.md#filter-和-filter_index) 返回 `[3,6]`。`@equilibrium([])` 返回 `[]`。
 
 ### [Levenshtein distance](https://wang-q.github.io/helixexpr/#levenshtein)
 
@@ -128,7 +127,7 @@ concat([@seed], @rows)
 @distance(@xs, @ys)
 ```
 
-把两段文本各自拆成字符数组，再用[定长数组解构](../../spec/evaluation.md#定长数组解构)一次绑定 `@xs` 和 `@ys`。每一格记录两个前缀之间的距离。第一行是把空串变成 `sitting` 的各个前缀所需的步数，从 0 到 7。往下每读一个字符，第一格就多一次删除。`scan` 不输出初值，要用 `concat` 把 `@start` 补回行首。
+把两段文本各自拆成字符数组，再用[定长数组解构](../spec/evaluation.md#定长数组解构)一次绑定 `@xs` 和 `@ys`。每一格记录两个前缀之间的距离。第一行是把空串变成 `sitting` 的各个前缀所需的步数，从 0 到 7。往下每读一个字符，第一格就多一次删除。`scan` 不输出初值，要用 `concat` 把 `@start` 补回行首。
 
 先看表的左上角，行对应源文本的前缀，列对应目标文本的前缀。
 
@@ -138,9 +137,9 @@ concat([@seed], @rows)
 | `k` | 1 | 1 | 2 |
 | `ki` | 2 | 2 | 1 |
 
-[zip](../../functions/collections.md#zip) 把目标字符、左上格和正上格排在一起。左边一格来自 `scan` 的上一步。以 `k` 和 `s` 为例，从左边插入和从上面删除都要 2 步，从左上角替换只要 1 步，因此这一格填 1。下一对字符都是 `i`，直接沿用左上格的 1，`ki` 到 `si` 仍只需一步。
+[zip](../functions/collections.md#zip) 把目标字符、左上格和正上格排在一起。左边一格来自 `scan` 的上一步。以 `k` 和 `s` 为例，从左边插入和从上面删除都要 2 步，从左上角替换只要 1 步，因此这一格填 1。下一对字符都是 `i`，直接沿用左上格的 1，`ki` 到 `si` 仍只需一步。
 
-算到完整表格的右下角，`kitten` 到 `sitting` 的距离是 3。把 `k` 换成 `s`，把 `e` 换成 `i`，末尾再加 `g` 即可。这里按 [Unicode 标量](../../functions/sequences.md#split)比较，`"中😀"` 到 `"中😄"` 只要替换一次。
+算到完整表格的右下角，`kitten` 到 `sitting` 的距离是 3。把 `k` 换成 `s`，把 `e` 换成 `i`，末尾再加 `g` 即可。这里按 [Unicode 标量](../functions/sequences.md#split)比较，`"中😀"` 到 `"中😄"` 只要替换一次。
 
 ### [Parsing/RPN calculator algorithm](https://wang-q.github.io/helixexpr/#rpn-calculator)
 
@@ -162,3 +161,32 @@ zip(@tokens, @states)
 ```
 
 处理 `*` 后栈是 `[3,8]`。处理 `-` 后是 `[3,8,-4]`，这让后面的两个 `^` 清楚展示右操作数和左操作数的顺序。每行保留当前 token 和新栈，最后一行的栈为 `[3.0001220703125]`。示例假定输入是空格分隔的合法整数与二元运算符。
+
+### [Hailstone sequence](https://wang-q.github.io/helixexpr/#collatz)
+
+从 27 开始，偶数除以 2，奇数乘以 3 再加 1，直到得到 1。[Rosetta Code 的 Hailstone sequence 题目](https://rosettacode.org/wiki/Hailstone_sequence)要求显示这条数列。这里用 [scan](../functions/higher-order.md#scan) 逐步更新当前值，再在结果中接回起点。
+
+```helixexpr
+range(120)
+  | scan(27, (n, step) =>
+      if(@n % 2 == 0, floor(@n / 2), 3 * @n + 1)) as @steps;
+concat([27], take_while(@steps, n => @n != 1), [1])
+```
+
+`scan` 每次记录更新后的值，所以开头还要补上 27。27 在 111 步后到达 1，序列共有 112 项，最大值是 9232。`range(120)` 给扫描设定有限上限，`take_while` 只保留第一次出现 1 之前的项，最后再补回这个终点。数组操作会先算出 120 步，因此这里也会执行到达 1 后的九步；换起始数时要确保扫描上限足够到达 1。
+
+### [Towers of Hanoi](https://wang-q.github.io/helixexpr/#towers-of-hanoi)
+
+把三只盘从 A 柱移到 C 柱，不能让大盘压在小盘上。[Rosetta Code 题目](https://rosettacode.org/wiki/Towers_of_Hanoi)的递归解法会先移动上面的小盘，再移动最大盘，最后把小盘移到目标柱。每次移动表示为 `[起点,终点]`。
+
+```helixexpr
+((self, n, from, to, spare) =>
+  if(@n == 0, [],
+    concat(
+      @self(@self, @n - 1, @from, @spare, @to),
+      [[@from, @to]],
+      @self(@self, @n - 1, @spare, @to, @from)))) as @hanoi;
+@hanoi(@hanoi, 3, "A", "C", "B")
+```
+
+结果含七步移动。第一步先把 A 柱顶部的盘移到 C，第二步把 A 柱剩下的大盘移到 B。递归函数将自身作为首个参数传入。盘数增加时，移动数按 `2^n - 1` 增长。

@@ -1,8 +1,7 @@
-# Rosetta Code：组合、函数与数论
+# 组合、函数与数论
 
-[Rosetta Code 题目索引](README.md) · [全部示例](../README.md#rosetta-code)
+[示例索引](README.md#按主题选示例) · [全部示例](README.md#按主题选示例)
 
-## 组合、函数与数论
 
 [笛卡尔积](combinatorics-and-functions.md#cartesian-product-of-two-or-more-lists)从每组各选一项，[幂集](combinatorics-and-functions.md#power-set)对每个元素都可以选或不选。[N 皇后](combinatorics-and-functions.md#n-queens-problem)逐列扩展时会剔除冲突的部分棋盘。再看[函数组合](combinatorics-and-functions.md#function-composition)怎样返回函数，[最大公约数](combinatorics-and-functions.md#greatest-common-divisor)怎样把函数自身作为参数传入。
 
@@ -30,7 +29,7 @@
 @power([1, 2, 3, 4])
 ```
 
-只读到 1 时有 `[[],[1]]`。读到 2 后追加 `[[2],[1,2]]`，子集数翻倍。[unique](../../functions/collections.md#去重和查找) 先去掉输入中的重复项，四个不同元素一共产生 16 个子集。
+只读到 1 时有 `[[],[1]]`。读到 2 后追加 `[[2],[1,2]]`，子集数翻倍。[unique](../functions/collections.md#去重和查找) 先去掉输入中的重复项，四个不同元素一共产生 16 个子集。
 
 试着比较 `@power([])` 和 `@power([[]])`。空集只有一个子集，结果是 `[[]]`。第二个输入含有一个元素，这个元素本身是空集，结果是 `[[],[[]]]`。内层 `concat` 中的 `[@x]` 让整个元素占一个位置。
 
@@ -54,7 +53,7 @@ reduce(range(@n), [[]], (boards, col) =>
 
 ### [Function composition](https://wang-q.github.io/helixexpr/#compose)
 
-给定两个一元函数，怎样把它们合成一个新函数？[Raku 示例](https://rosettacode.org/wiki/Function_composition#Raku)用 `∘` 表示组合。这里让 `@compose(@f, @g)` 返回一个[闭包](../../spec/functions.md#闭包)，它先调用 `@g`，再把结果交给 `@f`。
+给定两个一元函数，怎样把它们合成一个新函数？[Raku 示例](https://rosettacode.org/wiki/Function_composition#Raku)用 `∘` 表示组合。这里让 `@compose(@f, @g)` 返回一个[闭包](../spec/functions.md#闭包)，它先调用 `@g`，再把结果交给 `@f`。
 
 ```helixexpr
 ((f, g) => x => @f(@g(@x))) as @compose;
@@ -80,7 +79,7 @@ reduce(range(@n), [[]], (boards, col) =>
 
 继续取余，依次得到 `(12,6)`、`(6,0)`。第二个数为 0 时，`if` 直接返回第一个数 6，跳过取余和递归。试着用 `(0,18)` 和 `(18,0)` 运行，哪一组会多做一次取余？
 
-这里用[匿名函数递归](../../spec/functions.md#用匿名函数递归)。调用时，第一个 `@gcd` 指定要调用的函数，括号里的 `@gcd` 把它传给形参 `self`。这样函数体内就能用 `@self` 继续求下一对数的最大公约数。
+这里用[匿名函数递归](../spec/functions.md#用匿名函数递归)。调用时，第一个 `@gcd` 指定要调用的函数，括号里的 `@gcd` 把它传给形参 `self`。这样函数体内就能用 `@self` 继续求下一对数的最大公约数。
 
 ### [Sieve of Eratosthenes](https://wang-q.github.io/helixexpr/#sieve)
 
@@ -97,9 +96,9 @@ range(2, @limit + 1) as @numbers;
         @candidates))
 ```
 
-不超过 100 的合数至少有一个不超过 10 的素因子。`@numbers` 按升序排列，[take_while](../../functions/higher-order.md#take_while-和-partition) 遇到 11 就停。`reduce` 只遍历 2 到 10，初始候选数组仍包含 2 到 100。
+不超过 100 的合数至少有一个不超过 10 的素因子。`@numbers` 按升序排列，[take_while](../functions/higher-order.md#take_while-和-partition) 遇到 11 就停。`reduce` 只遍历 2 到 10，初始候选数组仍包含 2 到 100。
 
-[contains](../../functions/sequences.md#contains) 检查 p 是否还在候选数组里。轮到 4 时，它已被 2 筛掉，直接沿用当前数组。轮到 5 时，从 25 开始筛，因为 10、15、20 都已被更小的素数筛掉。最后剩下 25 个素数。
+[contains](../functions/sequences.md#contains) 检查 p 是否还在候选数组里。轮到 4 时，它已被 2 筛掉，直接沿用当前数组。轮到 5 时，从 25 开始筛，因为 10、15、20 都已被更小的素数筛掉。最后剩下 25 个素数。
 
 ```text
 [2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97]
@@ -119,3 +118,14 @@ range(1, 101)
 ```
 
 结果为 `[1,4,9,16,25,36,49,64,81,100]`。因子通常成对出现，例如 12 的因子有 `(1,12)`、`(2,6)`、`(3,4)`。完全平方数的平方根与自己配成同一个因子，因子数才是奇数。这是题目提到的优化思路，代码没有模拟 100 轮逐扇门切换。
+
+### [Perfect numbers](https://wang-q.github.io/helixexpr/#perfect-numbers)
+
+一个正整数若等于所有小于自身的正因子之和，就叫完全数。[Rosetta Code 题目](https://rosettacode.org/wiki/Perfect_numbers)要求找出这类数。这里检查一组小数值，筛出 6、28、496 和 8128。
+
+```helixexpr
+((n) => sum(filter(range(1, @n), d => @n % @d == 0)) == @n) as @perfect;
+[6, 28, 496, 8128, 12] | map(n => @perfect(@n))
+```
+
+结果为 `[true,true,true,true,false]`。`range(1,@n)` 不包含 `@n`，因此只累加真因子。此写法适合说明定义和检查小范围候选数；逐个枚举因子会随着输入变大而变慢。

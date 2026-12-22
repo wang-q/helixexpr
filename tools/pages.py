@@ -19,9 +19,14 @@ docs = root / "docs"
 # Each handbook starts at its README. Read siblings in the order they
 # first appear there, independently of the runnable example catalog.
 topics = {
-    ".": "Examples", "examples": "Examples", "examples/rosetta": "Examples",
+    ".": "Examples", "examples": "Examples",
     "spec": "Language", "functions": "Functions", "cli": "CLI",
     "host": "Rust", "design": "Background",
+}
+rosetta_files = {
+    "examples/text-and-groups.md", "examples/records-and-statistics.md",
+    "examples/sequences-and-matrices.md", "examples/stepwise-algorithms.md",
+    "examples/combinatorics-and-functions.md", "examples/conditionals-and-output.md",
 }
 example_index = "examples/README.md"
 quick_index = "spec/quick.md"
@@ -108,7 +113,7 @@ for path, chapter in reference.items():
             if slug in programs:
                 raise ValueError(f"Duplicate example #{slug} in {path}")
             programs[slug] = (dest, source)
-            if path.startswith("examples/rosetta/") and path != "examples/rosetta/README.md":
+            if path in rosetta_files:
                 rosetta.append((heading_text(title), slug))
 
 # Check both links and the order of the task index against the chapter.
@@ -124,12 +129,21 @@ for section, _, slug in rows:
 # Other programs need only a library label, not another table of links.
 labels = json.loads((root / "site/labels.json").read_text(encoding="utf-8"))
 examples = []
+rosetta_topics = {
+    "examples/text-and-groups.md": "Text and groups",
+    "examples/records-and-statistics.md": "Records and statistics",
+    "examples/sequences-and-matrices.md": "Pairs, matrices and ranges",
+    "examples/stepwise-algorithms.md": "Stepwise algorithms",
+    "examples/combinatorics-and-functions.md": "Combinatorics, functions and number theory",
+    "examples/conditionals-and-output.md": "Conditionals and output",
+}
 for topic, names in {"Rosetta Code": {slug: name for name, slug in rosetta}, **labels}.items():
     for slug, name in names.items():
         if slug not in programs:
             raise ValueError(f"Missing or already listed program #{slug} in {topic}")
         section, source = programs.pop(slug)
-        examples.append(dict(topic=topic, name=name, id=slug, source=source, section=section))
+        examples.append(dict(topic=rosetta_topics.get(section.split("#")[0], topic),
+                             name=name, id=slug, source=source, section=section))
 if programs:
     raise ValueError(f"Unlisted examples: {list(programs)}")
 

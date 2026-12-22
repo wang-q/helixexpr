@@ -1,7 +1,8 @@
 {
-  "Table tasks": {
-    "distance-script": "Skip missing positions",
-    "clean-fields": "Clean fields",
+  "Text and groups": {
+    "clean-fields": "Clean fields"
+  },
+  "Records and statistics": {
     "price-stages": "Mark, filter and sum",
     "price-filter": "Filter prices",
     "running-prices": "Running prices",
@@ -10,6 +11,9 @@
     "totals-by-cut": "Totals by cut",
     "order-quantity": "Fill in a missing quantity",
     "order-summary": "Summarize orders"
+  },
+  "Pairs, matrices and ranges": {
+    "distance-script": "Skip missing positions"
   },
   "Values": {
     "types": "Mixed values",

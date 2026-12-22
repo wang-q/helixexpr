@@ -2,7 +2,7 @@ export const docs = "https://github.com/wang-q/helixexpr/blob/main/docs/";
 export const topicsFor = items => [...new Set(Array.from(items, item => item.topic))];
 
 // Use the same headings for the reader, search results and fragment links.
-// Some headings are themselves links, e.g. the Rosetta Code tasks.
+// Some headings are themselves links, including task examples.
 export function indexManual(reference) {
   const chapters = new Map();
   for (const [file, {topic, text}] of Object.entries(reference)) {
@@ -58,9 +58,9 @@ const previous = new Map([
   ["EXAMPLES.md", ["examples/README.md", "examples/playground.md", "spec/quick.md"]],
   ["examples/README.md", ["examples/README.md", "spec/quick.md"]],
   ["examples/rosetta.md", [
-    "examples/rosetta/text-and-groups.md", "examples/rosetta/records-and-statistics.md",
-    "examples/rosetta/sequences-and-matrices.md", "examples/rosetta/stepwise-algorithms.md",
-    "examples/rosetta/combinatorics-and-functions.md", "examples/rosetta/conditionals-and-output.md",
+    "examples/text-and-groups.md", "examples/records-and-statistics.md",
+    "examples/sequences-and-matrices.md", "examples/stepwise-algorithms.md",
+    "examples/combinatorics-and-functions.md", "examples/conditionals-and-output.md",
   ]],
   ["guide/README.md", ["examples/tutorial.md"]],
   ["language/README.md", ["examples/tutorial.md"]],
@@ -68,9 +68,9 @@ const previous = new Map([
   ["guide/scripts.md", ["examples/tutorial.md", "spec/troubleshooting.md"]],
   ["QUICK.md", ["spec/quick.md"]],
   ["expr/rosetta.md", [
-    "examples/rosetta/text-and-groups.md", "examples/rosetta/records-and-statistics.md",
-    "examples/rosetta/sequences-and-matrices.md", "examples/rosetta/stepwise-algorithms.md",
-    "examples/rosetta/combinatorics-and-functions.md", "examples/rosetta/conditionals-and-output.md",
+    "examples/text-and-groups.md", "examples/records-and-statistics.md",
+    "examples/sequences-and-matrices.md", "examples/stepwise-algorithms.md",
+    "examples/combinatorics-and-functions.md", "examples/conditionals-and-output.md",
   ]],
   ["expr/literals.md", ["language/values.md"]],
   ["expr/variables.md", ["language/variables.md"]],
@@ -191,7 +191,7 @@ const moved = new Map([
   ["functions/collections.md#take-和-drop", "functions/sequences.md#take-和-drop"],
   ["functions/collections.md#concat", "functions/sequences.md#concat"],
   ["functions/collections.md#位置与数量", "functions/sequences.md#位置与数量"],
-  ["cli/recipes.md", "examples/README.md#表格处理实例"],
+  ["cli/recipes.md", "examples/README.md#按主题选示例"],
   ["functions/collections.md#用分隔符拼接", "functions/sequences.md#join"],
   ["functions/collections.md#通用函数", "functions/sequences.md"],
   ["functions/collections.md#lenis_empty-和-contains", "functions/sequences.md#长度和空值"],

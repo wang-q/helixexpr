@@ -48,7 +48,7 @@ assert.equal(trace, examples[5].source);
 assert.deepEqual(evaluate(wasm, trace.replace("print(@x * 2)", "@x * 2")), {
   type:"Int", value:"12", events:[["stderr","Doubling each value\n"]]
 });
-assert.equal(examples[0].section, "examples/rosetta/text-and-groups.md#word-frequency");
+assert.equal(examples[0].section, "examples/text-and-groups.md#word-frequency");
 assert.deepEqual(JSON.parse(evaluate(wasm, examples[0].source).value).slice(0, 3),
   [["the", 3], ["brown", 2], ["fox", 2]]);
 for (const [i, value] of [
@@ -434,6 +434,9 @@ assert.equal(catalog.find(e => e.id === "power").section, "spec/operators.md#乘
 assert.equal(catalog.find(e => e.id === "short").section, "spec/operators.md#条件选择与短路");
 assert.equal(catalog.find(e => e.id === "order").section, "spec/values.md#固定键和动态键");
 assert.equal(catalog.find(e => e.id === "distance-script").section, "examples/positions.md#给缺失的位置留空");
+assert.equal(catalog.find(e => e.id === "distance-script").topic, "Pairs, matrices and ranges");
+assert.equal(catalog.find(e => e.id === "clean-fields").topic, "Text and groups");
+assert.equal(catalog.find(e => e.id === "price-stages").topic, "Records and statistics");
 assert.equal(catalog.find(e => e.id === "demo-rows").section, "spec/troubleshooting.md#模拟逐行输入");
 assert.equal(catalog.find(e => e.id === "clean-fields").section, "examples/fields.md#区分缺列空字段和缺失标记");
 assert.equal(catalog.find(e => e.id === "slice-or-length").section, "functions/sequences.md#位置与数量");
@@ -446,19 +449,31 @@ assert.equal(catalog.find(e => e.id === "price-stages").section, "examples/total
 assert.equal(catalog.find(e => e.id === "countdown").section, "spec/diagnostics.md#深度");
 // Readers should see the same exercises in order, through the final TSV script.
 const tasks = [...chapters]
-  .filter(([file]) => file.startsWith("examples/rosetta/") && file !== "examples/rosetta/README.md")
+  .filter(([file]) => ["examples/text-and-groups.md", "examples/records-and-statistics.md",
+    "examples/sequences-and-matrices.md", "examples/stepwise-algorithms.md",
+    "examples/combinatorics-and-functions.md", "examples/conditionals-and-output.md"].includes(file))
   .flatMap(([, chapter]) => chapter.sections.filter(s => s.body.includes("```helixexpr")));
 assert.deepEqual(catalog.slice(0, tasks.length).map(e => e.section), tasks.map(s => s.id));
 const review = chapters.get("design/rosetta.md").sections.find(s => s.title === "逐题速查");
-assert.deepEqual(Array.from(review.body.matchAll(/^\| \[[^\]]+\]\(\.\.\/(examples\/rosetta\/[^)]+)\)/gm),
+assert.deepEqual(Array.from(review.body.matchAll(/^\| \[[^\]]+\]\(\.\.\/(examples\/[^)]+)\)/gm),
   match => match[1]), tasks.map(s => s.id));
 assert.deepEqual(topicsFor(catalog.filter(e => e.section.startsWith("examples/"))),
-  ["Rosetta Code", "Table tasks"]);
+  ["Text and groups", "Records and statistics",
+   "Pairs, matrices and ranges", "Stepwise algorithms",
+   "Combinatorics, functions and number theory",
+   "Conditionals and output"]);
 for (const e of catalog) {
-  assert.equal(e.section.startsWith("examples/"), ["Rosetta Code", "Table tasks"].includes(e.topic), e.id);
+  assert.equal(e.section.startsWith("examples/"),
+    ["Text and groups", "Records and statistics",
+     "Pairs, matrices and ranges", "Stepwise algorithms",
+     "Combinatorics, functions and number theory",
+     "Conditionals and output"].includes(e.topic), e.id);
 }
 assert.deepEqual([...chapters.keys()].slice(0, 2), ["README.md", "examples/README.md"]);
-assert.ok(chapters.has("examples/rosetta/README.md"));
+assert.ok(chapters.has("examples/README.md"));
+for (const file of ["examples/text-and-groups.md", "examples/records-and-statistics.md",
+  "examples/sequences-and-matrices.md", "examples/stepwise-algorithms.md",
+  "examples/combinatorics-and-functions.md", "examples/conditionals-and-output.md"]) assert.ok(chapters.has(file));
 for (const [file, chapter] of chapters) {
   if (file.startsWith("examples/")) assert.equal(chapter.topic, "Examples", file);
   if (file.startsWith("spec/")) assert.equal(chapter.topic, "Language", file);
@@ -488,8 +503,8 @@ for (const name of topicsFor(chapters.values())) {
 assert.equal(manualLink(chapters, "functions/README.md", "higher-order.md#map"), "#manual/functions/higher-order.md#map");
 assert.equal(manualLink(chapters, "spec/syntax.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
 assert.equal(manualLink(chapters, "examples/README.md", "https://wang-q.github.io/helixexpr/library.html"), "./library.html");
-assert.equal(manualLink(chapters, "examples/README.md", "rosetta/text-and-groups.md#word-frequency"),
-  "#manual/examples/rosetta/text-and-groups.md#word-frequency");
+assert.equal(manualLink(chapters, "examples/README.md", "text-and-groups.md#word-frequency"),
+  "#manual/examples/text-and-groups.md#word-frequency");
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
   ["examples/tutorial.md", "spec/README.md#读懂一条管道"],
@@ -557,7 +572,7 @@ for (const [bookmark, target] of [
   ["MIGRATION.md#早期版本的语法和求值变化", "spec/README.md"],
   ["MIGRATION.md#高阶函数的回调实参", "functions/higher-order.md#实参和回调何时执行"],
   ["README.md#查写法", "README.md#查写法和规则"],
-  ["cli/recipes.md", "examples/README.md#表格处理实例"],
+  ["cli/recipes.md", "examples/README.md#按主题选示例"],
   ["cli/recipes.md#保留编号开头的零", "examples/fields.md#保留编号开头的零"],
   ["cli/recipes.md#返回值和下一行的初值", "examples/totals.md#返回值和下一行的初值"],
   ["cli/input.md#与-gnu-parallel-一起使用", "examples/files.md#与-gnu-parallel-一起使用"],
@@ -639,9 +654,9 @@ for (const [bookmark, target] of [
   ["spec/02-grammar.md#核验用例", "spec/cases.md#02-文法"],
   ["spec/10-extensions.md#" + encodeURIComponent("核验用例"), "spec/cases.md#10-宿主与扩展"],
   ["QUICK.md#类型判断", "spec/quick.md#类型判断"],
-  ["expr/rosetta.md#fizzbuzz", "examples/rosetta/conditionals-and-output.md#fizzbuzz"],
-  ["examples/rosetta.md#word-frequency", "examples/rosetta/text-and-groups.md#word-frequency"],
-  ["examples/rosetta.md#roman-numeralsdecode", "examples/rosetta/sequences-and-matrices.md#roman-numeralsdecode"],
+  ["expr/rosetta.md#fizzbuzz", "examples/conditionals-and-output.md#fizzbuzz"],
+  ["examples/rosetta.md#word-frequency", "examples/text-and-groups.md#word-frequency"],
+  ["examples/rosetta.md#roman-numeralsdecode", "examples/sequences-and-matrices.md#roman-numeralsdecode"],
   ["no-such-file.md#标准环境", "README.md"],
   ["expr/functions.md#类型判断", "spec/values.md#类型判断"],
   ["expr/functions.md#高阶函数", "functions/higher-order.md#高阶函数"],

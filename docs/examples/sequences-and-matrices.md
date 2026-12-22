@@ -1,8 +1,7 @@
-# Rosetta Code：配对、矩阵与区间
+# 配对、矩阵与区间
 
-[Rosetta Code 题目索引](README.md) · [全部示例](../README.md#rosetta-code)
+[示例索引](README.md#按主题选示例) · [全部示例](README.md#按主题选示例)
 
-## 配对、矩阵与区间
 
 配对时要留意两端。[点积](sequences-and-matrices.md#dot-product)先检查长度，[多边形面积](sequences-and-matrices.md#shoelace-formula-for-polygonal-area)把末点连回起点，[罗马数字](sequences-and-matrices.md#roman-numeralsdecode)在末尾补零。[螺旋矩阵](sequences-and-matrices.md#spiral-matrix)按格子所在的环直接算值，[罗马数字编码](sequences-and-matrices.md#roman-numeralsencode)按符号值逐步扣除。最后两题可以连起来运行，检查[区间展开](sequences-and-matrices.md#range-expansion)能否还原[压缩前的数组](sequences-and-matrices.md#range-extraction)。
 
@@ -18,7 +17,7 @@ if(count(@a) == count(@b),
   null)
 ```
 
-`[x,y]` 只能检查已经配成的每一对。三项乘积依次为 `4`、`-6`、`5`，相加得 `3`。试着删掉第二个向量的末项。单独用 [zip](../../functions/collections.md#zip) 会在较短的向量结束时停止，算出前两项的和 `-2`。这里约定维度不同时返回 `null`。
+`[x,y]` 只能检查已经配成的每一对。三项乘积依次为 `4`、`-6`、`5`，相加得 `3`。试着删掉第二个向量的末项。单独用 [zip](../functions/collections.md#zip) 会在较短的向量结束时停止，算出前两项的和 `-2`。这里约定维度不同时返回 `null`。
 
 ### [Matrix transposition](https://wang-q.github.io/helixexpr/#transpose)
 
@@ -32,7 +31,7 @@ if(all(@rows, row => count(@row) == @width),
   null)
 ```
 
-用首行的长度确定列数，再用 `all` 核对每一行的长度。行长不一时返回 `null`，无论短行在前还是在后。空矩阵的 `first([])` 是 `null`，[`len(null)`](../../functions/sequences.md#lencount-和-char_len) 是 0，所以 `[]` 和没有列的矩阵 `[[],[]]` 都返回 `[]`。
+用首行的长度确定列数，再用 `all` 核对每一行的长度。行长不一时返回 `null`，无论短行在前还是在后。空矩阵的 `first([])` 是 `null`，[`len(null)`](../functions/sequences.md#lencount-和-char_len) 是 0，所以 `[]` 和没有列的矩阵 `[[],[]]` 都返回 `[]`。
 
 外层 `map` 遍历从 0 开始的列号。内层回调捕获当前的 `@col`，依次从每行取出同一列。第 0 列组成新矩阵的第一行 `[1,3,5]`，第 1 列组成第二行 `[2,4,6]`。
 
@@ -87,7 +86,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
       | sum())
 ```
 
-结果是 `[4,58,1994]`。以 `IV` 为例，查表得到 `[1,5]`，末尾补零得到 `[1,5,0]`。[window](../../functions/collections.md#window) 取出相邻两项 `[1,5]` 和 `[5,0]`。`[v,next]` 分别绑定当前值和右邻值。若 `@v` 小于 `@next`，就把 `@v` 取负。两对分别贡献 −1 和 5，相加得 4。
+结果是 `[4,58,1994]`。以 `IV` 为例，查表得到 `[1,5]`，末尾补零得到 `[1,5,0]`。[window](../functions/collections.md#window) 取出相邻两项 `[1,5]` 和 `[5,0]`。`[v,next]` 分别绑定当前值和右邻值。若 `@v` 小于 `@next`，就把 `@v` 取负。两对分别贡献 −1 和 5，相加得 4。
 
 补的 0 保证最后一个符号总是参与加法。把 `IV` 换成 `VI`，相同的两个符号就会算出 6。
 
@@ -124,7 +123,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
        21, 22, 23, 24, 25, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39])
 ```
 
-前七个数减去各自的下标，得到 `[0,0,0,1,2,2,2]`。[chunk_by](../../functions/higher-order.md#chunk_by) 据此切出三段，去掉下标后是 `[[0,1,2],[4],[6,7,8]]`。后面相邻的 11 和 12 只有两项，仍写成 `11,12`。完整结果是 `"0-2,4,6-8,11,12,14-25,27-33,35-39"`。
+前七个数减去各自的下标，得到 `[0,0,0,1,2,2,2]`。[chunk_by](../functions/higher-order.md#chunk_by) 据此切出三段，去掉下标后是 `[[0,1,2],[4],[6,7,8]]`。后面相邻的 11 和 12 只有两项，仍写成 `11,12`。完整结果是 `"0-2,4,6-8,11,12,14-25,27-33,35-39"`。
 
 ### [Range expansion](https://wang-q.github.io/helixexpr/#range-expansion)
 
@@ -141,7 +140,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
 @expand("-6,-3--1,3-5,7-11,14,15,17-20")
 ```
 
-[替换模板](../../functions/regex.md#替换模板)中的 `$1` 放回匹配到的数字，`-3--1` 变成 `-3:-1`。拆开后得到两个端点 −3 和 −1。[range](../../functions/collections.md#范围生成) 不含右端点，`@closed` 把它补回。只有一个数时两端相等，`range` 为空，补回的就是这个数。
+[替换模板](../functions/regex.md#替换模板)中的 `$1` 放回匹配到的数字，`-3--1` 变成 `-3:-1`。拆开后得到两个端点 −3 和 −1。[range](../functions/collections.md#范围生成) 不含右端点，`@closed` 把它补回。只有一个数时两端相等，`range` 为空，补回的就是这个数。
 
 ```text
 [-6,-3,-2,-1,3,4,5,7,8,9,10,11,14,15,17,18,19,20]

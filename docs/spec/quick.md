@@ -1,6 +1,6 @@
 # HelixExpr 表达式速查
 
-[规范目录](README.md) · [读懂一条管道](README.md#读懂一条管道) · [函数索引](../functions/README.md) · [Rosetta Code](../examples/rosetta/README.md)
+[规范目录](README.md) · [读懂一条管道](README.md#读懂一条管道) · [函数索引](../functions/README.md) · [完整示例](../examples/README.md#按主题选示例)
 
 点小节标题查规则。在[在线速查](https://wang-q.github.io/helixexpr/library.html#reference)中可以按函数名或表达式搜索，点击结果即可试算。
 类型列沿用浏览器显示的名称。例如 `type(null)` 的结果是文本 `"null"`，所以类型写 `Text`。
@@ -158,7 +158,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 
 ## 调用和管道
 
-`_` 代表左边传来的值。看[阶乘](../examples/rosetta/stepwise-algorithms.md#factorial)怎样把初值补到结果前面，再把 `concat([1], _)` 改成 `concat([1])`。管道默认把数组传给第一个参数，补上的 1 就移到了末尾。
+`_` 代表左边传来的值。看[阶乘](../examples/stepwise-algorithms.md#factorial)怎样把初值补到结果前面，再把 `concat([1], _)` 改成 `concat([1])`。管道默认把数组传给第一个参数，补上的 1 就移到了末尾。
 
 ### [管道和占位符](functions.md#管道)
 
@@ -320,7 +320,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 
 ## 数组和排序
 
-想看不同的分组操作用在什么地方，可以对照[统计词频](../examples/rosetta/text-and-groups.md#word-frequency)、[按字母分组](../examples/rosetta/text-and-groups.md#anagrams)和[按连续段编码](../examples/rosetta/text-and-groups.md#run-length-encoding)。
+想看不同的分组操作用在什么地方，可以对照[统计词频](../examples/text-and-groups.md#word-frequency)、[按字母分组](../examples/text-and-groups.md#anagrams)和[按连续段编码](../examples/text-and-groups.md#run-length-encoding)。
 
 [生成序列](#生成序列) · [下标与切片](#下标与切片) · [组合与分组](#组合与分组) · [查找和去重](#查找和去重) · [按键取值](#按键取值) · [映射与筛选](#映射与筛选) · [稳定排序](#稳定排序)
 

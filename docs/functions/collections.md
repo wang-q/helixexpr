@@ -177,7 +177,7 @@ $ hxe -E '[1.0,1,"1",null,null,NaN,NaN] | frequency() | str()'
 和 [unique](#去重和查找) 一样，按[集合比较规则](../spec/operators.md#集合比较)合并相同的值，保留首次出现的类型。函数和含函数的数组报 `Type`。
 若原值全是文本，结果可当作[关联列表](../spec/values.md#关联列表)查找。统计某一列时先用 `map` 提取该列。要按同样的规则保留每组的全部记录，用 [collect_by](higher-order.md#collect_by)。
 
-按次数降序排列用 `sort_by(p=>-last(@p))`，同频时保留首次出现顺序。若要同频时按字母排序，见[词频示例](../examples/rosetta/text-and-groups.md#word-frequency)。
+按次数降序排列用 `sort_by(p=>-last(@p))`，同频时保留首次出现顺序。若要同频时按字母排序，见[词频示例](../examples/text-and-groups.md#word-frequency)。
 
 ## 数组与空值
 

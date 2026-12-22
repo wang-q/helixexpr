@@ -1,12 +1,12 @@
 # HelixExpr 文档
 
-[Rosetta Code](examples/rosetta/README.md) · [表格处理实例](examples/README.md#表格处理实例) · [语言规范](spec/README.md) · [函数索引](functions/README.md) · [hxe 参数](cli/options.md) · [按错误名查找](spec/troubleshooting.md#按错误名查找)
+[主题示例](examples/README.md#按主题选示例) · [语言规范](spec/README.md) · [函数索引](functions/README.md) · [hxe 参数](cli/options.md) · [按错误名查找](spec/troubleshooting.md#按错误名查找)
 
 ## 开始使用
 
-一段英文里哪个词出现最多？[运行词频统计](https://wang-q.github.io/helixexpr/#words)，把第一行改成 `"Red blue red BLUE"` 再点 Run。两个词都出现两次，为什么 `blue` 排在前面？[看排序键怎样决定次序](examples/rosetta/text-and-groups.md#word-frequency)。
+一段英文里哪个词出现最多？[运行词频统计](https://wang-q.github.io/helixexpr/#words)，把第一行改成 `"Red blue red BLUE"` 再点 Run。两个词都出现两次，为什么 `blue` 排在前面？[看排序键怎样决定次序](examples/text-and-groups.md#word-frequency)。
 
-- **在浏览器里做题**。从 [Rosetta Code 题目索引](examples/README.md#rosetta-code)挑一道题。可以把[连续整数压缩成区间](examples/rosetta/sequences-and-matrices.md#range-extraction)，再[展开区间](examples/rosetta/sequences-and-matrices.md#range-expansion)核对原数组。想看递推怎样一步步更新，试试[杨辉三角](examples/rosetta/stepwise-algorithms.md#pascals-triangle)。
+- **在浏览器里做题**。从 [主题示例索引](examples/README.md#按主题选示例)挑一道题。可以把[连续整数压缩成区间](examples/sequences-and-matrices.md#range-extraction)，再[展开区间](examples/sequences-and-matrices.md#range-expansion)核对原数组。想看递推怎样一步步更新，试试[杨辉三角](examples/stepwise-algorithms.md#pascals-triangle)。
 - **手里有一张表**。先用 [hxe 处理第一张表](cli/README.md)，再试试[清理字段](examples/fields.md)、[按条件累计](examples/totals.md#只累计达标行)或[筛出一整月的延误航班](examples/flights.md#筛出延误的航班)。
 - **在 Rust 中接入**。从[一次绑定，多次求值](host/README.md#一次绑定多次求值)开始，按需学习[复用程序](host/README.md#语法树和解析缓存)、[逐行求值](host/rows.md)或[注册函数](host/functions.md)。
 

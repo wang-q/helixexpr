@@ -182,22 +182,35 @@ async function load() {
   }
 
   function examples(term) {
-    entries.className = "cards";
-    for (const example of groups[mode]) {
-      if (topic.value && topic.value !== example.topic) continue;
-      if (![example.topic, example.name, example.source].some(t => t.toLowerCase().includes(term))) continue;
-      const card = link("", "./#" + example.id);
-      if (example.expected !== undefined) {
-        card.append(element("small", example.topic + " · " + example.name + " ↗"),
-          element("pre", example.source), element("code", "→ " + example.expected));
-      } else {
-        const preview = element("pre");
-        preview.append(element("span", example.source));
-        card.append(element("small", example.topic), element("h3", example.name + " ↗"), preview);
+    entries.className = "example-groups";
+    let count = 0;
+    for (const name of topicsFor(groups[mode])) {
+      if (topic.value && topic.value !== name) continue;
+      const items = groups[mode].filter(example => example.topic === name &&
+        [example.topic, example.name, example.source].some(t => t.toLowerCase().includes(term)));
+      if (!items.length) continue;
+      const group = element("section");
+      group.className = "example-group";
+      group.append(element("h2", name));
+      const cards = element("div");
+      cards.className = "cards";
+      for (const example of items) {
+        const card = link("", "./#" + example.id);
+        if (example.expected !== undefined) {
+          card.append(element("small", example.topic + " · " + example.name + " ↗"),
+            element("pre", example.source), element("code", "→ " + example.expected));
+        } else {
+          const preview = element("pre");
+          preview.append(element("span", example.source));
+          card.append(element("h3", example.name + " ↗"), preview);
+        }
+        cards.append(card);
       }
-      entries.append(card);
+      group.append(cards);
+      entries.append(group);
+      count += items.length;
     }
-    return entries.childElementCount;
+    return count;
   }
 
   function render() {

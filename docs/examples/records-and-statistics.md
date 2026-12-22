@@ -1,10 +1,9 @@
-# Rosetta Code：记录、查询与统计
+# 记录、查询与统计
 
-[Rosetta Code 题目索引](README.md) · [全部示例](../README.md#rosetta-code)
+[示例索引](README.md#按主题选示例) · [全部示例](README.md#按主题选示例)
 
-## 记录、查询与统计
 
-[部门排名](records-and-statistics.md#top-rank-per-group)要保留入选者的整条记录，[倒排索引](records-and-statistics.md#inverted-index)只需为每个词留下文件名。[最大连续子段和](records-and-statistics.md#greatest-subsequential-sum)要比较所有连续片段，也把空片段纳入比较。对照[按切工汇总价格](../grouping.md#按键分组求和)，看看什么时候可以提前丢掉其他列。
+[部门排名](records-and-statistics.md#top-rank-per-group)要保留入选者的整条记录，[倒排索引](records-and-statistics.md#inverted-index)只需为每个词留下文件名。[最大连续子段和](records-and-statistics.md#greatest-subsequential-sum)要比较所有连续片段，也把空片段纳入比较。对照[按切工汇总价格](grouping.md#按键分组求和)，看看什么时候可以提前丢掉其他列。
 
 ### [Top rank per group](https://wang-q.github.io/helixexpr/#top-per-group)
 
@@ -27,7 +26,7 @@
 
 外层按部门编号升序排列，内层按薪资降序排列。`take(@n)` 放在回调里，每个部门都有三个名额。部门 D050 只有两人，全部入选。D101 有五人，入选的三人工资依次为 53500、41500 和 32000。四个部门共返回十条记录。
 
-[稳定排序](../../functions/higher-order.md#稳定排序)让同薪员工保留输入顺序。若最后一个名额有两人同薪，排在前面的人入选。试着把 `take(@n)` 移到 `flat_map` 外面，就只会留下整张结果表的前三行。
+[稳定排序](../functions/higher-order.md#稳定排序)让同薪员工保留输入顺序。若最后一个名额有两人同薪，排在前面的人入选。试着把 `take(@n)` 移到 `flat_map` 外面，就只会留下整张结果表的前三行。
 
 ### [Inverted index](https://wang-q.github.io/helixexpr/#inverted-index)
 
@@ -53,7 +52,7 @@
       filter(@files, file => contains(@hits, @file)))
 ```
 
-按空格分词，忽略大小写，标点留在词中。`a.txt` 里的 `red` 出现两次，文件内先去重，这个文件在 `@index:red` 中就只占一项。把最后一段换成 `@index`，可以看到这张[关联列表](../../spec/values.md#关联列表)。
+按空格分词，忽略大小写，标点留在词中。`a.txt` 里的 `red` 出现两次，文件内先去重，这个文件在 `@index:red` 中就只占一项。把最后一段换成 `@index`，可以看到这张[关联列表](../spec/values.md#关联列表)。
 
 ```text
 [["red",["a.txt","c.txt"]],["fox",["a.txt","b.txt"]],
@@ -78,7 +77,7 @@ range(1, @days + 1)
 
 所有日期按 UTC 处理。`%j` 是从 001 开始的年内日序，闰年 12 月 31 日为 366。`%u` 从星期一的 1 数到星期日的 7，所以用 `"5"` 筛出星期五。
 
-日期按先后顺序生成，同一个月的星期五一定相邻。[chunk_by](../../functions/higher-order.md#chunk_by) 在 `%Y-%m` 变化时切出新的一段，`last` 取出每段最晚的日期。键里包含年份，即使输入只列出不同年份的一月，也能分开处理。换成无序的日期时，需要先排序。
+日期按先后顺序生成，同一个月的星期五一定相邻。[chunk_by](../functions/higher-order.md#chunk_by) 在 `%Y-%m` 变化时切出新的一段，`last` 取出每段最晚的日期。键里包含年份，即使输入只列出不同年份的一月，也能分开处理。换成无序的日期时，需要先排序。
 
 ```text
 ["2024-01-26","2024-02-23","2024-03-29","2024-04-26",
@@ -98,9 +97,9 @@ range(1, @days + 1)
       mean(slice(@xs, @n / 2 - 1, @n / 2 + 1))))
 ```
 
-四组结果依次为 `[5,4.5,2.0,null]`。第一组有三个数，直接取中间项，整数不会因求均值而损失精度。第二组排序后为 `[2,3,6,8]`，取下标 1 和 2 的平均值。[slice](../../functions/sequences.md#slice) 不包含终点，所以右下标要加 1。
+四组结果依次为 `[5,4.5,2.0,null]`。第一组有三个数，直接取中间项，整数不会因求均值而损失精度。第二组排序后为 `[2,3,6,8]`，取下标 1 和 2 的平均值。[slice](../functions/sequences.md#slice) 不包含终点，所以右下标要加 1。
 
-第三组去掉 `null` 后只剩 1 和 3，平均值是浮点数 `2.0`。没有有效观测值时切片为空，[mean](../../functions/numbers.md#sum-和-mean) 返回 `null`。
+第三组去掉 `null` 后只剩 1 和 3，平均值是浮点数 `2.0`。没有有效观测值时切片为空，[mean](../functions/numbers.md#sum-和-mean) 返回 `null`。
 
 ### [Greatest subsequential sum](https://wang-q.github.io/helixexpr/#greatest-subsequence)
 
