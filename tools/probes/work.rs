@@ -1,0 +1,257 @@
+// Replay fixed inputs at different work limits using the evaluator's test internals.
+use crate::{
+    Kind, Program, Value, Value::*, diagnostic::EvalState, parse_with_registry,
+};
+use std::{
+    fs::File,
+    io::{BufWriter, Write},
+};
+
+fn eval(p: &Program<'_>, limit: usize, inputs: &[Value]) -> String {
+    let mut remaining = limit;
+    let mut calls = Vec::new();
+    let mut host = |name: &str, args: &[Value]| {
+        calls.push(format!("{name} {args:?}"));
+        match name {
+            "event" => Ok(args[0].clone()),
+            "fail" => Err(Kind::Domain),
+            "split" | "concat" | "range" => Ok(List([Int(3), Int(4)].into())),
+            "contains" => Ok(Text("custom".into())),
+            "regex_extract" | "regex_replace" | "regex_match" => Ok(Bool(true)),
+            _ => Err(Kind::UnknownName),
+        }
+    };
+    let r = EvalState::detailed(&p.code, |state| {
+        state.remaining = limit;
+        let result = p.eval_in(inputs, &mut host, state);
+        remaining = state.remaining;
+        result
+    });
+    format!("{} {r:?} {calls:?}", limit - remaining)
+}
+
+#[test]
+fn compare_work_and_host_events() {
+    let open =
+        |name| BufWriter::new(File::create(std::env::var_os(name).unwrap()).unwrap());
+    let mut file = open("HELIXEXPR_PROBE_TRANSCRIPT");
+    let mut input_file = open("HELIXEXPR_PROBE_INPUTS");
+    let mut cases: Vec<String> = vec![];
+    for op in ["len", "count", "is_empty", "first", "last"] {
+        for (s, d) in [
+            ("''", "''"),
+            ("''", "','"),
+            ("'a'", "''"),
+            ("'a,'", "','"),
+            ("'aaa'", "'aa'"),
+            ("',aa,,,b,,,'", "','"),
+            ("'甲乙乙甲乙乙丙'", "'乙乙'"),
+            ("'é中🦊'", "''"),
+            ("'ababa'", "'aba'"),
+            ("'ab'", "'aba'"),
+            ("'aaaa'", "'aa'"),
+            ("null", "','"),
+            ("1", "null"),
+            ("[1]", "2"),
+            ("null", "fail()"),
+            ("event('a,b')", "event(',')"),
+            ("fail()", "event(',')"),
+            ("'a'", "fail()"),
+            ("event('')", "event('')"),
+            ("@pat", "@bad"),
+            ("[x=>@x]", "1"),
+            ("@a", "@b"),
+        ] {
+            cases.push(format!("{op}(split({s},{d}))"));
+            cases.push(format!("split({s},{d}) | {op}()"));
+            cases.push(format!("if(false,{op}(split({s},{d})),event(0))"));
+        }
+    }
+    for op in ["sum", "mean", "min", "max"] {
+        for r in [
+            "0",
+            "3",
+            "-1",
+            "7,-8,-3",
+            "1,12,0",
+            "0,1,-1",
+            "1.0,1.0,0.5",
+            "-1.0,1.8,0.1",
+            "-9223372036854775808,-9223372036854775805,1",
+            "9223372036854775802,9223372036854775807,1",
+            "-9223372036854775808,9223372036854775807,9223372036854775807",
+            "9223372036854775807,-9223372036854775808,-9223372036854775808",
+            "9007199254740992.0,9007199254740996.0,1.0",
+            "9007199254740992,9007199254740996,1",
+            "event(8)",
+            "event(1),event(-2),event(-1)",
+            "event(1),fail(),event(2)",
+            "@a",
+            "null",
+            "[]",
+            "NaN",
+            "@b",
+            "499998",
+            "499999",
+            "1000000",
+        ] {
+            cases.push(format!("{op}(range({r}))"));
+        }
+    }
+    for x in [
+        "",
+        "a",
+        "a\\tb",
+        "é🦊",
+        "'\\n'",
+        "\\r\\n",
+        "\\\\",
+        "\u{007f}",
+        "\u{0085}",
+        "\u{009f}",
+        "\u{001f}",
+        "\\\"",
+        "x\\t中😀\\n",
+        "\\n\\t\\r\\\\",
+        "\\\"\\\"\\\\é",
+    ] {
+        for op in ["str", "event"] {
+            let t = if x.contains('"') {
+                format!("'{x}'")
+            } else {
+                format!(r#""{x}""#)
+            };
+            cases.push(format!("{op}([[{t}],[{t},null],false,-1,0.5])"));
+        }
+    }
+    for s in [
+        "concat([],[],[],[])",
+        "concat(['txt'],@b,[],[null])",
+        "concat([1],2,[],[3])",
+        "concat(null,[1,2])",
+        "concat([1],null,3)",
+        "concat([1],[],null)",
+        "concat(event([1]),event(2),fail())",
+        "concat(event([1]),event([2]),event([3]))",
+        "concat(['a',[],['abc']],event(@b))",
+        "concat([1],@b,@b,@b)",
+        "concat(['a'],[x=>@x]) | len()",
+        "concat(@b,@b) as @c; [@c,@b]",
+        "concat([1,2],[],[3]) as @c; [@c,concat(@c,@c)]",
+        "scan(range(8),[],(a,i)=>concat(@a,[event(@i)]))",
+        "reduce(range(8),[],(a,i)=>concat(@a,[event(@i)]))",
+        "if(event(true),regex_match('a','a'),regex_match('a','a'))",
+        "[regex_match('a','a'),regex_extract('a','a'),regex_replace('a','a','b')]",
+        "if(false,regex_match('a','('),regex_extract('a','('))",
+        "if(false,regex_match('a','('),regex_match('b','('))",
+        "regex_match(event('a'),'('); regex_match(event('b'),'(')",
+        "split('a,,b',',') as @s; [len(@s),@s]",
+        "first(split(concat('',''),','))",
+        "event('aaa') | split('aa') | last()",
+        "len(split('a,b,c',',') as @s);@s",
+        "len(split('a,b,c',',')) as @n; event(@n)",
+        "event('中'); len(split('a,b,c',','))",
+        "event('中'); min(range(1,7))",
+        "map(['a','b','a,b',''],x=>event(last(split(@x,','))))",
+        "len(split('abc' as @s, @s))",
+        "map(['a','b','a,b',''],x=>len(split(event(@x),event(','))))",
+    ] {
+        cases.push(s.into());
+    }
+    for op in ["len", "count", "is_empty", "first", "last"] {
+        for array in ["map", "filter", "filter_index", "take_while"] {
+            for a in [
+                "[],x=>fail()",
+                "[1,2,3],x=>event(@x)",
+                "null,event(1)",
+                "null,fail()",
+                "1,event(2)",
+                "@b,x=>event(@x)",
+                "range(3),x=>if(@x==2,fail(),event(true))",
+                "range(3),if(true,x=>event(@x),x=>fail())",
+                "range(3),x=>event([[@x]])",
+                "range(4),x=>@x==1",
+                "range(5),x=>@x<2",
+                "range(4),x=>null",
+                "[0,1,2],x=>if(@x==1,fail(),event(false))",
+            ] {
+                cases.push(format!("{op}({array}({a}))"));
+            }
+        }
+        cases.push(format!(
+            "reduce(range(96),null,(a,i)=>[@a]) as @d; {op}(map([1],x=>@d))"
+        ));
+        cases.push(format!("reduce(range(96),null,(a,i)=>[@a]) as @d; {op}(map([1,2],x=>if(@x==2,fail(),@d)))"));
+    }
+    let list = (0..32)
+        .map(|k| format!("['{:02}',{k}]", k % 28))
+        .collect::<Vec<_>>()
+        .join(",");
+    for expr in [
+        "[@r:'01',@r:'01']",
+        "[assoc(@r,'02'),lookup(@r,'02'),@r:'02']",
+        "[lookup(@r,'missing'),lookup(@r,'missing')]",
+        "[lookup(@r,'99'),lookup(@r,'99')]",
+        "[@r:'16',assoc(@r,'16'),lookup(@r,'06')]",
+        "[lookup(@r,'26'),event('中'),lookup(@r,'26')]",
+        "map([@r,@r],x=>@x:'02')",
+        "map(range(4),x=>@r:'02')",
+        "[@r:'02',@r:'03',@r:'02']",
+    ] {
+        cases.push(format!("[{list}] as @r; {expr}"));
+        cases.push(format!("[{list},1] as @r; {expr}"));
+    }
+    cases.push(format!(
+        "[{list}] as @a; @a:'26'; concat([['26',999]],@a) as @b; @b:'26'"
+    ));
+    let mut count = 0usize;
+    for (ix, src) in cases.iter().enumerate() {
+        writeln!(input_file, "{src:?}").unwrap();
+        for overridden in [false, true] {
+            if overridden
+                && !["range(", "split(", "concat(", "regex_"]
+                    .iter()
+                    .any(|s| src.contains(s))
+            {
+                continue;
+            }
+            let exp = parse_with_registry(src, |name| match name {
+                "event" => Some(1..=1),
+                "fail" => Some(0..=0),
+                "range" if overridden => Some(1..=3),
+                "split" if overridden => Some(2..=2),
+                "concat" if overridden => Some(1..=usize::MAX),
+                "regex_match" if overridden => Some(2..=2),
+                "regex_extract" if overridden => Some(2..=3),
+                "regex_replace" if overridden => Some(3..=3),
+                _ => None,
+            })
+            .unwrap_or_else(|e| panic!("{src} {e:?}"))
+            .with_source_id("original");
+            let plain = exp.bind(&["a", "b", "pat", "bad"]).unwrap();
+            let optimized = plain.optimized();
+            let inputs = [
+                Int(1),
+                List([Int(1), Float(2.0), Int(3)].into()),
+                Text("(A)".into()),
+                Text("(".into()),
+            ];
+            let mut sample = vec![1_000_000];
+            sample.extend(0..=220);
+            sample.extend([
+                221, 240, 259, 272, 298, 299, 305, 333, 420, 550, 990, 999, 1_000,
+                999_990, 999_996, 999_997, 999_998, 999_999,
+            ]);
+            for limit in sample {
+                let result = eval(&plain, limit, &inputs);
+                let second = eval(&optimized, limit, &inputs);
+                assert_eq!(result, second, "{src} with {limit}, override {overridden}");
+                writeln!(file, "{ix} {overridden} {limit} {result}").unwrap();
+                count += 1;
+            }
+        }
+    }
+    input_file.flush().unwrap();
+    file.flush().unwrap();
+    println!("{} scripts, {count} pairs", cases.len());
+}

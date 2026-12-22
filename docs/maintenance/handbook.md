@@ -75,3 +75,12 @@ cargo test --locked -p helixexpr --lib handbook
 2. [站点构建](../../tools/pages.py)按各章在入口中第一次出现的顺序排版。只有新增整本手册时才要更新 `topics`。在线手册从维护目录中只收录[改写旧脚本](migration.md)，放在背景资料末尾。
 3. 更新指向原小节的链接。用[书签测试](../../site/test.mjs)写出旧链接应当打开的新小节，再在[在线手册](../../site/manual.mjs)里记录去向。保留原例的运行链接。
 4. 核对[手册测试](../../cli/tests/handbook.rs)涉及的章节路径，运行[相应测试和站点构建](README.md#复核命令)。按[开发说明](../../README.md#local-development)预览，试一次从目录进正文、从正文运行示例、从示例返回讲解。
+
+### 浏览器复核
+
+本机已有 Firefox 与 geckodriver 时，可用[浏览器复测脚本](../../tools/check_playground.py)检查建好的页面。它在本机临时启动静态站点，验证选例、编辑后执行、重置、带多字节字符的诊断选区，以及从编辑器进手册再回到原例。另用 375 像素宽检查编辑器和手册是否超出视口。其他布局和交互按改动手动核对。
+
+```sh
+python3 tools/pages.py
+python3 tools/check_playground.py
+```
