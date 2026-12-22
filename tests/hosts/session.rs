@@ -176,6 +176,64 @@ fn seed_validation_and_read_only_inputs() {
 }
 
 #[test]
+fn fixed_seeds_and_writes_share_the_same_retention_limit() {
+    use helixexpr::{Error, LimitReason};
+
+    let source = "@first as @__a; @last as @__z; @__a";
+    let expr = parse(source).unwrap().with_source_id("retention");
+    // Each text costs one unit plus its bytes, leaving two units for writes.
+    let seed = Text("中".repeat(166_666).into());
+    let initial = [
+        ("__m", seed.clone()),
+        ("__n", seed.clone()),
+        ("__z", Int(0)),
+    ];
+    for optimized in [false, true] {
+        let mut s = Session::new(&expr, &["first", "last"], &initial).unwrap();
+        if optimized {
+            s = s.optimized();
+        }
+        assert_eq!(s.eval("", &[Int(1), Int(2)], 1, "a"), Ok(Some(Int(1))));
+        let at = source.rfind("@__a").unwrap();
+        let error = s
+            .eval_detailed("", &[Int(3), Text("x".into())], 2, "a")
+            .unwrap_err();
+        assert_eq!(
+            error.error,
+            Error {
+                kind: Kind::Limit,
+                span: at..source.len()
+            }
+        );
+        assert_eq!(error.limit_reason, Some(LimitReason::Retained));
+        assert_eq!(error.source_id.as_deref(), Some("retention"));
+        assert_eq!(s.get("__a"), Some(&Int(1)));
+        assert_eq!(s.get("__z"), Some(&Int(2)));
+        assert_eq!(s.get("__m"), Some(&seed));
+        assert_eq!(s.get("__n"), Some(&seed));
+        s.rebind(&["last", "first"]).unwrap();
+        assert_eq!(s.eval("", &[Int(5), Int(4)], 3, "b"), Ok(Some(Int(4))));
+        s.reset();
+        assert_eq!(s.get("__a"), Some(&Null));
+        assert_eq!(s.get("__z"), Some(&Int(0)));
+        assert_eq!(s.eval("", &[Int(7), Int(6)], 1, "c"), Ok(Some(Int(6))));
+    }
+}
+
+#[test]
+fn a_read_only_session_can_use_the_full_retention_limit_at_creation() {
+    let expression = parse("1").unwrap();
+    let seed = Text("a".repeat(999_999).into());
+    let mut s = Session::new(&expression, &[], &[("__full", seed.clone())]).unwrap();
+    assert_eq!(s.eval("", &[], 1, "a"), Ok(Some(Int(1))));
+    assert_eq!(s.get("__full"), Some(&seed));
+    let error = Session::new(&expression, &[], &[("__full", seed), ("__extra", Null)])
+        .err()
+        .unwrap();
+    assert_eq!((error.kind, error.span), (Kind::Limit, 0..1));
+}
+
+#[test]
 fn closures_read_the_binding_visible_at_definition() {
     let expr =
         parse("(x=>@x+@__sum) as @f; @__sum+20 as @__sum; [@f(1),@__sum]").unwrap();

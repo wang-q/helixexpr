@@ -46,6 +46,7 @@ pub struct Session<'s> {
     initial: Vec<Value>,
     state: Vec<Value>,
     exports: Vec<(usize, usize)>,
+    export_budget: usize,
 }
 
 impl<'s> Session<'s> {
@@ -150,9 +151,13 @@ impl<'s> Session<'s> {
         let mut names = vec!["__index".to_owned(), "__file".to_owned()];
         let mut state = Vec::new();
         let mut exports = Vec::new();
+        // The remaining retention budget already excludes every seed. Add
+        // back the values that row evaluation can replace.
+        let mut export_budget = budget;
         for (name, value) in values {
             if let Some(&slot) = targets.get(name) {
                 exports.push((slot, state.len()));
+                export_budget += value.info().retained;
             }
             names.push(name.to_owned());
             state.push(value);
@@ -164,6 +169,7 @@ impl<'s> Session<'s> {
             initial: state.clone(),
             state,
             exports,
+            export_budget,
         })
     }
 
@@ -439,15 +445,10 @@ impl<'s> Session<'s> {
             budget,
         )?;
         let result = p.eval_result(&mut slots, budget, host)?;
-        // Exports follow state order. Include unchanged seeds in the same budget.
-        let mut retained = LIMIT;
-        let mut pending = self.exports.iter().copied().peekable();
-        for (i, old) in self.state.iter().enumerate() {
-            let value = match pending.next_if(|&(_, index)| index == i) {
-                Some((slot, _)) => &slots[slot],
-                None => old,
-            };
-            retain(value, &mut retained)
+        // Read-only seeds already use their share of the retention budget.
+        let mut retained = self.export_budget;
+        for &(slot, _) in &self.exports {
+            retain(&slots[slot], &mut retained)
                 .map_err(|reason| p.code.last_term().error(budget.limit(reason)))?;
         }
         for &(slot, i) in &self.exports {
