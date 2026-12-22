@@ -289,6 +289,7 @@ impl Program<'_> {
             });
         }
         self.eval_statements_from(
+            Vec::new(),
             self.code.layout.arity,
             |i, _| Ok(inputs[i].clone()),
             host,
@@ -299,13 +300,15 @@ impl Program<'_> {
     // Initialize input slots and keep each statement's bindings for later use.
     pub(super) fn eval_statements_from(
         &self,
+        mut slots: Vec<Value>,
         external_slots: usize,
         mut input: impl FnMut(usize, &mut EvalState) -> Result<Value, Kind>,
         host: &mut Host<'_>,
         budget: &mut EvalState,
     ) -> Result<Vec<Value>, Error> {
         let e = &self.code;
-        let mut slots = Vec::with_capacity(e.slot_count());
+        debug_assert!(slots.is_empty());
+        slots.reserve_exact(e.slot_count());
         slots.resize(e.locals, Value::Null);
         // Convert every referenced field before charging the inputs or
         // running a statement. In particular, later conversion errors win
@@ -630,6 +633,7 @@ impl Program<'_> {
         }
         let mut budget = EvalState::new(LIMIT);
         let mut slots = self.eval_statements_from(
+            Vec::new(),
             self.code.layout.arity,
             |index, _| {
                 if index == 0 {

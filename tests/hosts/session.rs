@@ -253,6 +253,42 @@ fn closures_read_the_binding_visible_at_definition() {
 }
 
 #[test]
+fn escaped_row_functions_keep_their_values_after_retries_and_rebinds() {
+    let e =
+        parse("@name as @local; default(@__n,0)+int(@n) as @__n; () => [@local,@__n]")
+            .unwrap();
+    for optimized in [false, true] {
+        let mut s = Session::new(&e, &["name", "n"], &[]).unwrap();
+        if optimized {
+            s = s.optimized();
+        }
+        let Some(Lambda(first)) = s.eval_fields(&[b"first", b"2"], 1, "a").unwrap()
+        else {
+            panic!("expected function");
+        };
+        assert_eq!(
+            s.eval_fields(&[b"discard", b"bad"], 2, "a")
+                .unwrap_err()
+                .kind,
+            Kind::Type,
+        );
+        assert_eq!(s.get("__n"), Some(&Int(2)));
+        s.rebind(&["n", "name"]).unwrap();
+        let Some(Lambda(next)) = s.eval_fields(&[b"5", b"next"], 2, "b").unwrap() else {
+            panic!("expected function");
+        };
+        s.reset();
+        assert_eq!(s.get("__n"), Some(&Null));
+        for (f, text, sum) in [(first, "first", 2), (next, "next", 7)] {
+            assert_eq!(
+                f.call(vec![]),
+                Ok(List([Text(text.into()), Int(sum)].into()))
+            );
+        }
+    }
+}
+
+#[test]
 fn once_has_no_row_metadata_and_no_state_leak() {
     let source =
         parse("default(@__sum,0)+1 as @__sum; [@__sum,@0,@__file,@__index]").unwrap();

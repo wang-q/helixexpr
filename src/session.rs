@@ -8,6 +8,8 @@ use crate::{
 };
 use std::{borrow::Cow, collections::BTreeMap};
 
+const MAX_SPARE_SLOTS: usize = 64;
+
 /// A record that can supply text by physical position without first
 /// materializing all fields. See [Session::eval_text_with_reason].
 pub trait TextRow {
@@ -47,6 +49,7 @@ pub struct Session<'s> {
     state: Vec<Value>,
     exports: Vec<(usize, usize)>,
     export_budget: usize,
+    spare_slots: Vec<Value>,
 }
 
 impl<'s> Session<'s> {
@@ -170,6 +173,7 @@ impl<'s> Session<'s> {
             state,
             exports,
             export_budget,
+            spare_slots: Vec::new(),
         })
     }
 
@@ -425,6 +429,8 @@ impl<'s> Session<'s> {
         budget: &mut EvalState,
     ) -> Result<Option<Value>, Error> {
         let p = &self.program;
+        // Only the success path returns storage. An aborted row drops it.
+        let spare = std::mem::take(&mut self.spare_slots);
         if width != p.code.layout.arity - self.names.len() - 1 {
             return Err(Error {
                 kind: Kind::Arity,
@@ -434,6 +440,7 @@ impl<'s> Session<'s> {
         let base = width + 1;
         let external_slots = base + 2;
         let mut slots = p.eval_statements_from(
+            spare,
             external_slots,
             |i, state| match i {
                 i if i < base => field(i, state),
@@ -454,6 +461,10 @@ impl<'s> Session<'s> {
         for &(slot, i) in &self.exports {
             self.state[i] = std::mem::replace(&mut slots[slot], Value::Null);
         }
+        if slots.capacity() <= MAX_SPARE_SLOTS {
+            slots.clear();
+            self.spare_slots = slots;
+        }
         Ok(result)
     }
 }
@@ -463,6 +474,40 @@ mod tests {
     use super::*;
     use crate::parse;
     use std::sync::Arc;
+
+    #[test]
+    fn successful_rows_reuse_empty_storage_and_failed_rows_release_it() {
+        let expr = parse("1 as @__flag; int(@value)").unwrap();
+        let mut s = Session::new(&expr, &["other", "value"], &[]).unwrap();
+        assert_eq!(s.eval_fields(&[b"", b"1"], 1, ""), Ok(Some(Value::Int(1))));
+        assert!(s.spare_slots.is_empty() && s.spare_slots.capacity() > 0);
+        let address = s.spare_slots.as_ptr();
+        s.rebind(&["value", "other"]).unwrap();
+        assert_eq!(s.eval_fields(&[b"2", b""], 2, ""), Ok(Some(Value::Int(2))));
+        assert_eq!(s.spare_slots.as_ptr(), address);
+        assert!(s.spare_slots.is_empty());
+        assert_eq!(
+            s.eval_fields(&[b"bad", b""], 3, "").unwrap_err().kind,
+            Kind::Type
+        );
+        assert_eq!(s.spare_slots.capacity(), 0);
+        assert_eq!(s.get("__flag"), Some(&Value::Int(1)));
+        assert_eq!(s.eval_fields(&[b"3", b""], 3, ""), Ok(Some(Value::Int(3))));
+        assert!(s.spare_slots.capacity() > 0);
+        assert_eq!(s.eval_fields(&[b"4"], 4, "").unwrap_err().kind, Kind::Arity);
+        assert_eq!(s.spare_slots.capacity(), 0);
+    }
+
+    #[test_case::test_case(MAX_SPARE_SLOTS, true; "at the limit")]
+    #[test_case::test_case(MAX_SPARE_SLOTS + 1, false; "one slot above")]
+    fn large_frames_are_not_kept_between_rows(slots: usize, reuse: bool) {
+        let source = "1 as @x;".repeat(slots) + "@x";
+        let expr = parse(&source).unwrap();
+        let mut s = Session::new(&expr, &[], &[]).unwrap();
+        assert_eq!(s.eval_fields(&[], 1, ""), Ok(Some(Value::Int(1))));
+        assert!(s.spare_slots.is_empty());
+        assert_eq!(s.spare_slots.capacity() != 0, reuse);
+    }
 
     #[test]
     fn optimized_rebind_keeps_prepared_code_even_after_a_failed_bind() {
