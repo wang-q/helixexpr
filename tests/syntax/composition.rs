@@ -113,6 +113,77 @@ fn truncate_and_restore(source: &str) {
     }
 }
 
+// Some prefixes end at complete programs, others end in an unfinished token,
+// and a complete syntax tree can still fail static call checks.
+#[test_case("// 中\n@源 as @x; (@x | max(_, @'甲 乙')) // ®\n;", None; "comments and names")]
+#[test_case("(x=>@x+@中) as @f; [@f(1), @f(1,2)]", Some(Kind::Arity); "alias with extra argument")]
+#[test_case("q(😀\\)\\\\) as @名; fmt('%(@名) %(@外)',@1)", None; "escaped delimiter and hidden reads")]
+#[test_case("(@列 | map(x=>@x:'名') | first()) as @__值; @__值", None; "fields and session target")]
+#[test_case("1 as @x; if(false,missing(@中),@x)", Some(Kind::UnknownName); "unselected invalid call")]
+#[test_case("(@中 | if(true,_,2)) | max(_, @外 | abs())", None; "nested placeholders")]
+fn complete_and_truncated_programs_agree_across_entry_points(
+    source: &str,
+    problem: Option<Kind>,
+) {
+    for end in source.char_indices().map(|(i, _)| i).chain([source.len()]) {
+        let part = &source[..end];
+        let syntax = parse(part);
+        if let Ok(tree) = &syntax {
+            display::round_trip(tree);
+        }
+        let checked = helixexpr::parse(part);
+        let recorded = helixexpr::parse_with_result_ast(part, |_| None);
+        if end == source.len() {
+            assert!(syntax.is_ok());
+            assert_eq!(checked.as_ref().err().map(|e| e.kind), problem);
+        }
+        match checked {
+            Ok(expr) => {
+                let (other, result) = recorded.expect(part);
+                assert_eq!(expr.references(), other.references(), "{part:?}");
+                assert_eq!(
+                    result.as_ref(),
+                    syntax.expect(part).result_expr(),
+                    "{part:?}"
+                );
+            }
+            Err(error) => {
+                assert_eq!(recorded.expect_err(part), error, "{part:?}");
+                assert!(
+                    part.get(error.span.clone()).is_some(),
+                    "{part:?}: {error:?}"
+                );
+                // A closed inner call can fail its signature check before
+                // the syntax-only reader reaches an unfinished outer call.
+                if error.kind == Kind::Syntax {
+                    assert_eq!(syntax.expect_err(part), error, "{part:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn inner_call_is_checked_before_the_outer_closing_parenthesis() {
+    let source = "1 as @x; if(false,missing(@中)";
+    assert_eq!(
+        parse(source).unwrap_err(),
+        Error {
+            kind: Kind::Syntax,
+            span: 31..31
+        }
+    );
+    let error = Error {
+        kind: Kind::UnknownName,
+        span: 18..25,
+    };
+    assert_eq!(helixexpr::parse(source).unwrap_err(), error);
+    assert_eq!(
+        helixexpr::parse_with_result_ast(source, |_| None).unwrap_err(),
+        error
+    );
+}
+
 #[test_case("(x=>@x+1) as @f; [@f(1),(@f)(2),3|@f(),4|@f(_)]",Some(Value::List([Value::Int(2),Value::Int(3),Value::Int(4),Value::Int(5)].into())); "direct aliases and applications")]
 #[test_case("1 as @x; fmt('%(@x) %()',3 as @x)",Some(Value::Text("1 3".into())); "hidden capture before argument binding")]
 #[test_case("2 | fmt('%() %(@1)',_)",Some(Value::Text("2 7".into())); "explicit pipe with hidden capture")]

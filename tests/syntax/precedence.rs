@@ -256,6 +256,41 @@ fn prefix(op: UnaryOp) -> &'static str {
     }
 }
 
+// Construct the tree directly from the grouping rules. Each sign binds
+// outside the power starting at its operand, even inside another exponent.
+#[test_matrix([Neg, Pos], [Neg, Pos], [Neg, Pos], [Neg, Pos])]
+fn signed_powers_under_not(a: UnaryOp, b: UnaryOp, c: UnaryOp, d: UnaryOp) {
+    let [w, x, y, z] = [a, b, c, d].map(prefix);
+    let source = format!("not {w}2 ** {x}3 ** {y}4 + {z}5 < 6 and 7");
+    let exponent = Expr::unary(
+        b,
+        Expr::binary(Pow, Expr::Int(3), Expr::unary(c, Expr::Int(4))),
+    );
+    let power = Expr::unary(a, Expr::binary(Pow, Expr::Int(2), exponent));
+    let sum = Expr::binary(Add, power, Expr::unary(d, Expr::Int(5)));
+    let comparison = Expr::binary(Lt, sum, Expr::Int(6));
+    let tree = Expr::binary(And, Expr::unary(Not, comparison), Expr::Int(7));
+    assert_eq!(parse(&source).unwrap(), tree);
+    display::round_trip(&tree);
+}
+
+#[test_case("not -@中 ** +2 < -3 * +4 ", "eq"; "numeric then text")]
+#[test_case("not +1 ge -2 ** -3 + @中 ", "<="; "text then numeric")]
+#[test_case("not not -@中 == +2 ** -3 ", ">"; "double not")]
+fn signs_do_not_separate_comparisons(left: &str, op: &str) {
+    let source = format!("{left}{op} -5");
+    let span = left.len()..left.len() + op.len();
+    reject(&source, Kind::Syntax, span.clone());
+    let error = helixexpr::parse_with_result_ast(&source, |_| None).unwrap_err();
+    assert_eq!(
+        error,
+        Error {
+            kind: Kind::Syntax,
+            span
+        }
+    );
+}
+
 // CEL-Go unparser_test.go exercises adjacent unary operators. HelixExpr
 // retains both nodes, including when two negations have the same net effect.
 #[test_matrix([Pos, Neg, Not], [Pos, Neg, Not])]
