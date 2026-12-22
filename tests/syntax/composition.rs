@@ -209,6 +209,85 @@ fn checked_syntax_is_captured_before_lowering(source: &str, result: Option<Value
     }
 }
 
+fn many_external_bindings(prefix: &str) -> String {
+    use std::fmt::Write;
+    let mut source = prefix.to_owned();
+    // Repeated lookups miss the locals, even though each statement binds one.
+    for i in 0..640 {
+        writeln!(source, "@源 as @field{i};").unwrap();
+    }
+    source
+}
+
+#[test]
+fn large_scopes_restore_shadowed_names_after_nested_blocks() {
+    let mut source = many_external_bindings("1 as @名; (a=>@a+10) as @f;");
+    source.push_str(
+        "[(名=>[if(true,2 as @名,0),@名,(名=>@名)(3),@名])(4), \
+         false and (5 as @名), if(true,7 as @新,0), @名, @f(2), @新]",
+    );
+    let syntax = parse(&source).unwrap();
+    let (expr, tree) = helixexpr::parse_with_result_ast(&source, |_| None).unwrap();
+    assert_eq!(tree.as_ref(), syntax.result_expr());
+    let refs = expr.references();
+    assert_eq!(refs.len(), 641);
+    assert!(refs[..640].iter().all(|r| r.spelling == "@源"));
+    assert_eq!(refs[640].spelling, "@新");
+    use Value::{Bool, Int, List};
+    let expected = List(
+        [
+            List([Int(2), Int(4), Int(3), Int(4)].into()),
+            Bool(false),
+            Int(7),
+            Int(1),
+            Int(12),
+            Int(9),
+        ]
+        .into(),
+    );
+    let p = expr.bind(&["新", "源"]).unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(program.eval(&[Int(9), Int(7)]), Ok(Some(expected.clone())));
+    }
+}
+
+#[test]
+fn large_scopes_resolve_hidden_format_captures_before_argument_bindings() {
+    let mut source = many_external_bindings("1 as @名;");
+    source.push_str("[fmt('%(@名) %() %() %(@外)',2 as @名,3 as @外),@名,@外]");
+    let expr = helixexpr::parse(&source).unwrap();
+    let refs = expr.references();
+    let capture = refs.last().unwrap();
+    assert_eq!(refs.len(), 641);
+    assert_eq!(capture.spelling, "@外");
+    assert_eq!(capture.span.start, source.find("%(@外)").unwrap() + 2);
+    use Value::{Int, List, Text};
+    let p = expr.bind(&["源", "外"]).unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(
+            program.eval(&[Int(7), Int(4)]),
+            Ok(Some(List([Text("1 2 3 4".into()), Int(2), Int(3)].into()))),
+        );
+    }
+}
+
+#[test]
+fn large_scopes_keep_the_arity_of_earlier_function_aliases() {
+    let mut source = many_external_bindings("(x=>@x) as @函数;");
+    source.push_str("@函数()");
+    let at = source.rfind("@函数").unwrap();
+    let error = Error {
+        kind: Kind::Arity,
+        span: at..at + "@函数".len(),
+    };
+    assert!(parse(&source).is_ok());
+    assert_eq!(helixexpr::parse(&source).unwrap_err(), error);
+    assert_eq!(
+        helixexpr::parse_with_result_ast(&source, |_| None).unwrap_err(),
+        error
+    );
+}
+
 #[test_case("unregistered(1)",Kind::UnknownName,0..12; "host not registered")]
 #[test_case("(x=>@x) as @f; @f()",Kind::Arity,15..17; "known alias")]
 #[test_case("2 | abs(_,3)",Kind::Arity,4..7; "explicit pipe")]

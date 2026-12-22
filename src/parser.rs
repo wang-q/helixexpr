@@ -7,7 +7,10 @@ use crate::{
     program::{Call, Code, Id, Input, Lambda, Node},
 };
 use chumsky::prelude::*;
+use scope::{Binding, Scope};
 use std::ops::{Range, RangeInclusive};
+
+mod scope;
 
 /// Parse and check static calls using only built-ins. To enable the standard
 /// environment, use [parse_with_registry] with [crate::standard::arity].
@@ -221,7 +224,7 @@ fn read_program(
         pairs,
         i: 0,
         pipe: Pipe::Outside,
-        scope: Vec::new(),
+        scope: Scope::default(),
         source,
         code: Code::default(),
     }
@@ -235,13 +238,6 @@ pub(super) fn ident(s: &str) -> bool {
             "Inf" | "NaN" | "true" | "false" | "null" | "and" | "or" | "not" | "as"
         )
         && s.starts_with(|c: char| c.is_alphabetic() || c == '_')
-}
-
-#[derive(Clone, Copy)]
-enum Binding {
-    Parameter(usize),
-    Slot(usize),
-    Lambda(Id),
 }
 
 #[derive(Clone, Copy)]
@@ -295,7 +291,7 @@ struct Reader<'s, 'f> {
     pairs: Vec<usize>,
     i: usize,
     pipe: Pipe,
-    scope: Vec<(&'s str, Binding)>,
+    scope: Scope<'s>,
     source: &'s str,
     code: Code,
 }
@@ -669,7 +665,7 @@ impl<'s> Reader<'s, '_> {
         if name.starts_with("__") && !word.starts_with("@__") {
             return self.input(Input::QuotedColumn(name.into()), span, written);
         }
-        let Some(binding) = self.lookup(name, scope) else {
+        let Some(binding) = self.scope.lookup(name, scope) else {
             return self.input(Input::Name(name.into()), span, written);
         };
         if written && let Some(tree) = &mut self.tree {
@@ -686,14 +682,6 @@ impl<'s> Reader<'s, '_> {
         }
     }
 
-    fn lookup(&self, name: &str, scope: usize) -> Option<Binding> {
-        self.scope[..scope]
-            .iter()
-            .rev()
-            .find(|(n, _)| *n == name)
-            .map(|&(_, b)| b)
-    }
-
     fn lambda(
         &mut self,
         before: usize,
@@ -706,10 +694,7 @@ impl<'s> Reader<'s, '_> {
         let body = self.read(Precedence::End, depth + 1)?;
         if let Some(tree) = &mut self.tree {
             tree.compose(1, &span, |tree| {
-                let params = self.scope[before..end]
-                    .iter()
-                    .map(|(name, _)| name.to_string())
-                    .collect();
+                let params = self.scope.names(before, end).map(str::to_owned).collect();
                 tree.lambda(params)
             })?;
         }
