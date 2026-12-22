@@ -126,6 +126,93 @@ fn invalid_column_references() {
     );
 }
 
+fn wide_headers() -> Vec<String> {
+    (0..1024).map(|i| format!("c{i}")).collect()
+}
+
+fn many_column_references() -> String {
+    (900..960).rev().map(|i| format!("@c{i},")).collect()
+}
+
+#[test]
+fn wide_bindings_keep_first_occurrences_and_the_current_layout() {
+    let mut names = wide_headers();
+    names[300] = "c959".into();
+    names[1019] = "c900".into();
+    names[1000] = "__tag".into();
+    let source = format!("[{}@c900,@'__tag',@'extra',@1]", many_column_references());
+    let expr = parse(&source).unwrap();
+    assert_eq!(expr.references().len(), 64);
+    let headers: Vec<_> = names.iter().map(String::as_str).collect();
+    let reversed: Vec<_> = headers.iter().rev().copied().collect();
+    for headers in [&headers, &reversed] {
+        let p = expr.bind_row(headers, &["extra", "c900"]).unwrap();
+        let lookup = |key: &str| headers.iter().position(|&s| s == key).unwrap() + 1;
+        let mut positions: Vec<_> =
+            (900..960).rev().map(|i| lookup(&format!("c{i}"))).collect();
+        positions.extend([lookup("c900"), lookup("__tag"), names.len() + 1, 1]);
+        let expected = List(
+            positions
+                .iter()
+                .map(|&i| Int(i as i64))
+                .collect::<Vec<_>>()
+                .into(),
+        );
+        positions.sort_unstable();
+        positions.dedup();
+        assert_eq!(p.input_indices(), positions);
+        let values: Vec<_> = (0..=names.len() + 2).map(|i| Int(i as i64)).collect();
+        for q in [&p, &p.optimized()] {
+            assert_eq!(q.eval(&values), Ok(Some(expected.clone())));
+        }
+    }
+}
+
+#[test]
+fn wide_session_rebind_preserves_quoted_columns_and_reserved_inputs() {
+    let mut names = wide_headers();
+    names[111] = "__tag".into();
+    names[1001] = "__tag".into();
+    let source = format!("[{}@__tag,@'__tag']", many_column_references());
+    let expr = parse(&source).unwrap();
+    let headers: Vec<_> = names.iter().map(String::as_str).collect();
+    let mut session =
+        helixexpr::Session::new(&expr, &headers, &[("__tag", Int(-1))]).unwrap();
+    let reversed: Vec<_> = headers.iter().rev().copied().collect();
+    for (names, tag) in [(&headers, 111), (&reversed, 22)] {
+        session.rebind(names).unwrap();
+        let fields: Vec<_> = (0..names.len()).map(|i| Int(i as i64)).collect();
+        let Some(List(output)) = session.eval("", &fields, 1, "").unwrap() else {
+            panic!("expected array");
+        };
+        assert_eq!(&output.as_slice()[60..], &[Int(-1), Int(tag)]);
+    }
+}
+
+#[test_case("@'__未知',@2048", Kind::UnknownName, "@'__未知'"; "unknown before bounds")]
+#[test_case("@2048,@'__未知'", Kind::Bounds, "@2048"; "bounds before unknown")]
+#[test_case("fmt('%(@未知)',@2048)", Kind::Bounds, "@2048"; "explicit arguments before template captures")]
+fn wide_binding_reports_the_first_problem(tail: &str, kind: Kind, spelling: &str) {
+    let names = wide_headers();
+    let headers: Vec<_> = names.iter().map(String::as_str).collect();
+    let source = format!(
+        "[{},{}]",
+        many_column_references().trim_end_matches(','),
+        tail
+    );
+    let at = source.find(spelling).unwrap();
+    assert_eq!(
+        parse(&source)
+            .unwrap()
+            .bind_row(&headers, &["__未知"])
+            .unwrap_err(),
+        helixexpr::Error {
+            kind,
+            span: at..at + spelling.len()
+        },
+    );
+}
+
 #[test]
 fn host_arity_ranges_and_lazy_output() {
     use helixexpr::parse_with_registry;

@@ -15,6 +15,9 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+mod columns;
+use columns::{Columns, MIN_INDEXED_COLUMNS};
+
 pub(super) type Id = usize;
 
 #[derive(Clone, Copy)]
@@ -357,30 +360,17 @@ impl Code {
 
         // Resolve in parse order so the first error is independent of the
         // physical layout. Do not allocate a bitmap as wide as the input.
-        let find_column = |name: &str| columns.iter().position(|&n| n == name);
-        let find_extra = |name: &str| extra.iter().position(|n| n.as_ref() == name);
-        let mut input_slots = Vec::with_capacity(self.inputs.len());
-        for (id, input) in &self.inputs {
-            let unknown = || self[*id].error(Kind::UnknownName);
-            let physical = match input {
-                Input::QuotedColumn(name) if headers.is_some() => {
-                    offset + find_column(name).ok_or_else(unknown)?
-                }
-                Input::QuotedColumn(name) => find_extra(name).ok_or_else(unknown)?,
-                Input::Name(name) if session && name.starts_with("__") => {
-                    offset + width + find_extra(name).ok_or_else(unknown)?
-                }
-                Input::Name(name) => {
-                    offset
-                        + find_column(name)
-                            .or_else(|| find_extra(name).map(|i| width + i))
-                            .ok_or_else(unknown)?
-                }
-                Input::Column(i) if headers.is_some() && *i <= width => *i,
-                Input::Column(_) => return Err(self[*id].error(Kind::Bounds)),
+        let mut input_slots =
+            if columns.len() < MIN_INDEXED_COLUMNS || self.inputs.len() < 2 {
+                self.physical_inputs(offset, width, extra, session, |name| {
+                    columns.iter().position(|&header| header == name)
+                })?
+            } else {
+                let mut columns = Columns::new(columns);
+                self.physical_inputs(offset, width, extra, session, |name| {
+                    columns.find(name, &self.inputs, session)
+                })?
             };
-            input_slots.push(physical);
-        }
         let mut used = input_slots.clone();
         used.sort_unstable();
         used.dedup();
@@ -394,6 +384,40 @@ impl Code {
             used,
             arity,
         }))
+    }
+
+    fn physical_inputs<'a>(
+        &'a self,
+        offset: usize,
+        width: usize,
+        extra: &[impl AsRef<str>],
+        session: bool,
+        mut find_column: impl FnMut(&'a str) -> Option<usize>,
+    ) -> Result<Vec<usize>, Error> {
+        let find_extra = |name: &str| extra.iter().position(|n| n.as_ref() == name);
+        let mut input_slots = Vec::with_capacity(self.inputs.len());
+        for (id, input) in &self.inputs {
+            let unknown = || self[*id].error(Kind::UnknownName);
+            let physical = match input {
+                Input::QuotedColumn(name) if offset != 0 => {
+                    offset + find_column(name).ok_or_else(unknown)?
+                }
+                Input::QuotedColumn(name) => find_extra(name).ok_or_else(unknown)?,
+                Input::Name(name) if session && name.starts_with("__") => {
+                    offset + width + find_extra(name).ok_or_else(unknown)?
+                }
+                Input::Name(name) => {
+                    offset
+                        + find_column(name)
+                            .or_else(|| find_extra(name).map(|i| width + i))
+                            .ok_or_else(unknown)?
+                }
+                Input::Column(i) if offset != 0 && *i <= width => *i,
+                Input::Column(_) => return Err(self[*id].error(Kind::Bounds)),
+            };
+            input_slots.push(physical);
+        }
+        Ok(input_slots)
     }
 }
 
