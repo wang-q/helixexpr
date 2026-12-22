@@ -1,6 +1,6 @@
 //! Text operations, Unicode scalar positions and output byte accounting.
 use crate::{
-    Kind, LimitReason, Value,
+    Kind, LimitReason, SharedText, Value,
     Value::{Bool, Int, List, Null, Text},
     diagnostic::EvalState,
     value::{exact_index, output_text, scalar_text},
@@ -106,15 +106,42 @@ pub(super) fn substr(args: &[Value], budget: &mut EvalState) -> Result<Value, Ki
         Some(n) if n < 0 => size + n,
         Some(n) => start.saturating_add(n),
     };
-    let offset = start.max(0);
-    let count = end.saturating_sub(offset).max(0);
+    let start = start.clamp(0, size);
+    let end = end.clamp(start, size);
     budget.spend(s.len())?;
-    budget.output(
-        s.chars()
-            .skip(usize::try_from(offset).unwrap_or(usize::MAX))
-            .take(usize::try_from(count).unwrap_or(usize::MAX))
-            .collect(),
-    )
+    let part = scalar_slice(s, start as usize, end as usize);
+    budget.spend(part.len())?;
+    Ok(Text(if part.len() == s.len() {
+        s.clone()
+    } else {
+        part.into()
+    }))
+}
+
+// Both scalar indices have already been clipped. Keep the original UTF-8
+// and locate the end from the nearer side of the remaining text.
+fn scalar_slice(s: &SharedText, start: usize, end: usize) -> &str {
+    if start == end {
+        return "";
+    }
+    if s.len() == s.char_len() {
+        return &s[start..end];
+    }
+    let mut chars = s.chars();
+    if start > 0 {
+        chars.nth(start - 1);
+    }
+    let suffix = s.char_len() - end;
+    if suffix < end - start {
+        if suffix > 0 {
+            chars.nth_back(suffix - 1);
+        }
+        chars.as_str()
+    } else {
+        let rest = chars.as_str();
+        chars.nth(end - start - 1);
+        &rest[..rest.len() - chars.as_str().len()]
+    }
 }
 
 pub(super) fn truncate(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
