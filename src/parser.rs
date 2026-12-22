@@ -65,6 +65,22 @@ pub(super) fn read_syntax(source: &str) -> Result<ast::Expr, Error> {
 
 type Registry<'a> = dyn Fn(&str) -> Option<RangeInclusive<usize>> + 'a;
 
+type Token<'s> = (&'s str, Range<usize>);
+
+// Chumsky collects directly from the token iterator. Discard comments
+// before they ever take up space in the vector.
+struct Tokens<'s>(Vec<Token<'s>>);
+
+impl<'s> FromIterator<Token<'s>> for Tokens<'s> {
+    fn from_iter<T: IntoIterator<Item = Token<'s>>>(iter: T) -> Self {
+        Self(
+            iter.into_iter()
+                .filter(|(word, _)| !word.starts_with("//"))
+                .collect(),
+        )
+    }
+}
+
 fn read_program(
     source: &str,
     lookup: Option<&Registry<'_>>,
@@ -139,9 +155,9 @@ fn read_program(
         },
     )
     .padded();
-    let mut tokens = token
+    let Tokens(tokens) = token
         .repeated()
-        .collect::<Vec<_>>()
+        .collect::<Tokens>()
         .then_ignore(end())
         .parse(source)
         .into_result()
@@ -152,7 +168,6 @@ fn read_program(
                 span: span.start..span.end,
             }
         })?;
-    tokens.retain(|(word, _)| !word.starts_with("//"));
     let mut pairs = vec![0; tokens.len()];
     let mut opens = Vec::new();
     for (i, (word, span)) in tokens.iter().enumerate() {
@@ -251,7 +266,7 @@ impl Operator {
 struct Reader<'s, 'f> {
     tree: Option<&'f mut ast::Builder>,
     registry: Option<&'f Registry<'f>>,
-    tokens: Vec<(&'s str, Range<usize>)>,
+    tokens: Vec<Token<'s>>,
     pairs: Vec<usize>,
     i: usize,
     pipe: Pipe,

@@ -156,6 +156,21 @@ fn whitespace_at_every_token_boundary(scalars: &str) {
     }
 }
 
+#[test_case("// 中😀\n", 11..11; "only comments")]
+#[test_case("missing() // )\n. // ok\n#", 23..24; "lexing precedes dot and signature checks")]
+#[test_case("// 中\n1. // trailing", 8..9; "dot after a multibyte comment")]
+#[test_case("// 中\n1 + // 😀", 18..18; "end of input after a comment")]
+fn comments_do_not_change_diagnostic_byte_ranges(source: &str, span: Range<usize>) {
+    reject(source, Kind::Syntax, span);
+}
+
+#[test]
+fn only_parens_in_tokens_affect_grouping() {
+    let source = "((x // )😀\n)=>q(中\\))) (7)";
+    assert_eq!(parse(source).unwrap(), parse("(x=>q(中\\)))(7)").unwrap());
+    value(source, Value::Text("中)".into()));
+}
+
 #[test_case("\r"; "carriage return")]
 #[test_case("\u{b}"; "vertical tab")]
 #[test_case("\u{c}"; "form feed")]
