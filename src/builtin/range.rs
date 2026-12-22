@@ -1,5 +1,5 @@
 //! Validate and charge the complete range before any consumer visits it.
-use super::Builtin;
+use super::ListQuery;
 use crate::{
     Kind, LimitReason, SharedList, Value, Value::*, diagnostic::EvalState, value::number,
 };
@@ -68,25 +68,8 @@ impl Series {
     }
 }
 
-pub(crate) enum RangeQuery {
-    Length,
-    Empty,
-    First,
-    Last,
-}
-
-impl RangeQuery {
-    pub fn for_builtin(op: Builtin) -> Option<Self> {
-        match op {
-            Builtin::Len | Builtin::Count => Some(Self::Length),
-            Builtin::IsEmpty => Some(Self::Empty),
-            Builtin::First => Some(Self::First),
-            Builtin::Last => Some(Self::Last),
-            _ => None,
-        }
-    }
-
-    pub fn apply(&self, items: Series) -> Value {
+impl ListQuery {
+    pub fn range(&self, items: Series) -> Value {
         match self {
             Self::Length => Int(items.len() as i64),
             Self::Empty => Bool(items.len() == 0),

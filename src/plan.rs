@@ -1,7 +1,7 @@
 //! Choose how to execute a resolved built-in without changing its arguments.
 use crate::{
     Value,
-    builtin::{Builtin, MemberIndex, RangeQuery, RegexOp},
+    builtin::{Builtin, ListQuery, MemberIndex, RegexOp},
     diagnostic::LIMIT,
     program::{Cached, Call, Code, Id, Node},
     transform::{Pattern, PatternSource},
@@ -16,9 +16,10 @@ pub(super) struct BuiltinCall {
 impl std::fmt::Debug for BuiltinCall {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let name = match &self.plan {
-            Plan::Ordinary(op) | Plan::KnownLambda(op, _) | Plan::RangeQuery(op, _) => {
-                op.name()
-            }
+            Plan::Ordinary(op)
+            | Plan::KnownLambda(op, _)
+            | Plan::RangeQuery(op, _)
+            | Plan::SplitQuery(op, _) => op.name(),
             Plan::Regex(op, _) => op.name(),
             Plan::Members(_) => Builtin::Contains.name(),
         };
@@ -31,7 +32,8 @@ pub(super) enum Plan {
     KnownLambda(Builtin, Box<Value>),
     Regex(RegexOp, PatternSource),
     Members(Box<Members>),
-    RangeQuery(Builtin, RangeQuery),
+    RangeQuery(Builtin, ListQuery),
+    SplitQuery(Builtin, ListQuery),
 }
 
 pub(super) enum Fold {
@@ -65,11 +67,8 @@ pub(super) struct Members {
 
 impl Code {
     pub fn array_input(&self, id: Id) -> ArrayInput {
-        match self[id].node {
-            Node::Builtin(BuiltinCall {
-                plan: Plan::Ordinary(Builtin::Range),
-                ..
-            }) => ArrayInput::Range,
+        match self[id].node.ordinary_builtin() {
+            Some((Builtin::Range, _)) => ArrayInput::Range,
             _ => ArrayInput::Value,
         }
     }
@@ -90,10 +89,12 @@ impl Code {
     pub fn builtin(&mut self, op: Builtin, args: Vec<Id>) -> Node {
         let plan = if op == Builtin::Contains && self.reserve_members(args[0]) {
             Plan::Members(Box::default())
-        } else if let Some(query) = RangeQuery::for_builtin(op)
-            && let ArrayInput::Range = self.array_input(args[0])
-        {
-            Plan::RangeQuery(op, query)
+        } else if let Some(query) = ListQuery::for_builtin(op) {
+            match self[args[0]].node.ordinary_builtin() {
+                Some((Builtin::Range, _)) => Plan::RangeQuery(op, query),
+                Some((Builtin::Split, _)) => Plan::SplitQuery(op, query),
+                _ => Plan::Ordinary(op),
+            }
         } else if let [id] = args.as_slice()
             && matches!(self[*id].node, Node::Lambda(_))
             && let Some(value) = op.on_known_lambda()
@@ -123,6 +124,16 @@ impl Code {
 }
 
 impl Node {
+    pub fn ordinary_builtin(&self) -> Option<(Builtin, &[Id])> {
+        match self {
+            Self::Builtin(BuiltinCall {
+                plan: Plan::Ordinary(op),
+                args,
+            }) => Some((*op, args)),
+            _ => None,
+        }
+    }
+
     pub fn literal_pattern(&self) -> Option<(Id, &Pattern)> {
         match self {
             Node::Builtin(BuiltinCall {
@@ -139,6 +150,36 @@ impl Node {
 mod tests {
     use super::*;
     use crate::{Value::*, parse, parse_with_functions};
+    use test_case::test_case;
+
+    #[test_case("len(split(@s,@d))", true; "direct length")]
+    #[test_case("split(@s,@d) | count()", true; "implicit pipe")]
+    #[test_case("@s | split(@d) | is_empty()", true; "two implicit pipes")]
+    #[test_case("split(@s,@d) | first(_)", false; "placeholder binds the array")]
+    #[test_case("split(@s,@d) as @a; last(@a)", false; "local binding")]
+    #[test_case("(a=>last(@a))(split(@s,@d))", false; "array passed to a function")]
+    #[test_case("(x=>first(split(@x,@d)))(@s)", true; "direct use inside a function")]
+    #[test_case("split(@s,@d)", false; "full result")]
+    fn only_direct_builtin_split_queries_skip_array_construction(
+        source: &str,
+        direct: bool,
+    ) {
+        let expr = parse(source).unwrap();
+        let queries = expr
+            .terms
+            .iter()
+            .filter(|t| {
+                matches!(
+                    t.node,
+                    Node::Builtin(BuiltinCall {
+                        plan: Plan::SplitQuery(..),
+                        ..
+                    })
+                )
+            })
+            .count();
+        assert_eq!(queries, usize::from(direct));
+    }
 
     #[test]
     fn only_builtin_membership_of_literal_lists_reserves_space() {

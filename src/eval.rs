@@ -515,7 +515,18 @@ impl BuiltinCall {
             Plan::KnownLambda(_, result) => Ok((**result).clone()),
             Plan::RangeQuery(_, query) => {
                 let items = range_input(terms, args[0], slots, budget, host, depth + 1)?;
-                Ok(query.apply(items))
+                Ok(query.range(items))
+            }
+            Plan::SplitQuery(_, query) => {
+                let split = &terms[args[0]];
+                split.enter(depth + 1, budget)?;
+                apply_eager(
+                    split,
+                    split.node.children().expect("split arguments"),
+                    budget,
+                    |id, budget| run(terms, id, slots, budget, host, depth + 2),
+                    |values, budget| query.split(values, budget),
+                )
             }
             Plan::Members(cache) => {
                 let list =

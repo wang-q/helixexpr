@@ -4,7 +4,7 @@ mod range;
 mod sequences;
 mod text;
 
-pub(super) use range::{RangeQuery, Series};
+pub(super) use range::Series;
 pub(super) use sequences::{MemberIndex, contains};
 
 use crate::{
@@ -145,6 +145,25 @@ builtins! {
     Match => "regex_match", 2..=2;
     Extract => "regex_extract", 2..=3;
     Replace => "regex_replace", 3..=3;
+}
+
+pub(super) enum ListQuery {
+    Length,
+    Empty,
+    First,
+    Last,
+}
+
+impl ListQuery {
+    pub fn for_builtin(op: Builtin) -> Option<Self> {
+        match op {
+            Builtin::Len | Builtin::Count => Some(Self::Length),
+            Builtin::IsEmpty => Some(Self::Empty),
+            Builtin::First => Some(Self::First),
+            Builtin::Last => Some(Self::Last),
+            _ => None,
+        }
+    }
 }
 
 pub(super) enum Resolved {

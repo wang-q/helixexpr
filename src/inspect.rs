@@ -3,7 +3,6 @@ use crate::{
     DateFormatError, Error, Expression, FormatError, Kind, Value,
     builtin::Builtin,
     format,
-    plan::Plan,
     program::{Input, Node},
     transform,
 };
@@ -126,15 +125,12 @@ impl Expression<'_> {
     pub fn date_warnings(&self) -> Vec<DateWarning> {
         let mut warnings = Vec::new();
         for term in self.terms.iter() {
-            let Node::Builtin(call) = &term.node else {
-                continue;
-            };
-            let parsing = match call.plan {
-                Plan::Ordinary(Builtin::Strptime) => true,
-                Plan::Ordinary(Builtin::Strftime) => false,
+            let (args, parsing) = match term.node.ordinary_builtin() {
+                Some((Builtin::Strptime, args)) => (args, true),
+                Some((Builtin::Strftime, args)) => (args, false),
                 _ => continue,
             };
-            let format = &self.terms[call.args[1]];
+            let format = &self.terms[args[1]];
             if let Node::Literal(Value::Text(text)) = &format.node
                 && let Some(problem) = transform::date_format_error(text, parsing)
             {

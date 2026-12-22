@@ -1,4 +1,5 @@
 //! Text operations, Unicode scalar positions and output byte accounting.
+use super::ListQuery;
 use crate::{
     Kind, LimitReason, SharedText, Value,
     Value::{Bool, Int, List, Null, Text},
@@ -38,20 +39,78 @@ pub(super) fn wordcount(input: &Value, budget: &mut EvalState) -> Result<Value, 
     Ok(Int(s.split_whitespace().count() as i64))
 }
 
-pub(super) fn split(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
+fn split_input<'a>(
+    args: &'a [Value],
+    budget: &mut EvalState,
+) -> Result<(&'a SharedText, &'a str), Kind> {
     let [Text(s), Text(sep)] = args else {
         return Err(Kind::Type);
     };
     budget.spend(s.len() + sep.len())?;
-    let mut parts = Vec::new();
-    for part in s.split(sep.as_str()) {
+    Ok((s, sep))
+}
+
+// Both paths charge every field in forward order, even for first and last.
+fn visit_parts<'a>(
+    s: &'a str,
+    sep: &str,
+    budget: &mut EvalState,
+    mut visit: impl FnMut(&'a str),
+) -> Result<(), Kind> {
+    for part in s.split(sep) {
         if sep.is_empty() && part.is_empty() {
             continue;
         }
         budget.spend(part.len() + 1)?;
-        parts.push(Text(part.into()));
+        visit(part);
     }
+    Ok(())
+}
+
+pub(super) fn split(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
+    let (s, sep) = split_input(args, budget)?;
+    // Keep the first allocation small even when the separator never occurs.
+    let mut parts = Vec::with_capacity((s.len() + 1).min(8));
+    visit_parts(s, sep, budget, |part| parts.push(Text(part.into())))?;
     Ok(List(parts.into()))
+}
+
+impl ListQuery {
+    pub fn split(&self, args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
+        let (s, sep) = split_input(args, budget)?;
+        // Each scalar accounts for its bytes and one list slot. Fall back
+        // to individual charges if the full result might exceed the budget.
+        let scalar_cost = s.len() + s.char_len();
+        if sep.is_empty() && scalar_cost <= budget.remaining {
+            budget.spend(scalar_cost)?;
+            return Ok(match self {
+                Self::Length => Int(s.char_len() as i64),
+                Self::Empty => Bool(s.is_empty()),
+                Self::First => s
+                    .chars()
+                    .next()
+                    .map_or(Null, |c| Text(c.to_string().into())),
+                Self::Last => s
+                    .chars()
+                    .next_back()
+                    .map_or(Null, |c| Text(c.to_string().into())),
+            });
+        }
+        let mut count = 0;
+        let mut selected = None;
+        visit_parts(s, sep, budget, |part| {
+            if matches!(self, Self::Last) || (count == 0 && matches!(self, Self::First))
+            {
+                selected = Some(part);
+            }
+            count += 1;
+        })?;
+        Ok(match self {
+            Self::Length => Int(count),
+            Self::Empty => Bool(count == 0),
+            Self::First | Self::Last => selected.map_or(Null, |part| Text(part.into())),
+        })
+    }
 }
 
 pub(super) fn join(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
