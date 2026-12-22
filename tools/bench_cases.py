@@ -253,6 +253,30 @@ def heap_cases():
                expected="é\n".encode("utf-8"), stdin=True)
     yield Case("concat/reduce", "len(reduce(range(900),[],(a,i)=>concat(@a,[@i])))", expected=b"900\n")
     yield Case("concat/scan", "len(scan(range(650),[],(a,i)=>concat(@a,[@i])))", expected=b"650\n")
+    # Descending keys make first-seen order observable even with equal counts.
+    for distinct in (8, 1200, 12000):
+        words = [f"w{i:05d}" for i in range(distinct, 0, -1)]
+        repeats = 12000 // distinct
+        data = (",".join(words * repeats) + "\n").encode()
+        expected = ("\t".join(f'["{word}",{repeats}]' for word in words) + "\n").encode()
+        for name, operation in [
+            ("group", "group_by(w=>@w) | map(g=>[first(@g),count(last(@g))])"),
+            ("count", "frequency()"),
+        ]:
+            yield Case(f"frequency/{name}-{distinct}", f"split(@1,',') | {operation}",
+                       group=data, expected=expected)
+    for name, pairs in [("zip", "zip(@xs,drop(@xs,1))"), ("window", "window(@xs,2)")]:
+        source = f"range(8192) as @xs; {pairs} | map(p=>last(@p)-first(@p))"
+        yield Case(f"delta/{name}", source, expected=b"1\t" * 8190 + b"1\n")
+    for width in (3, 49):
+        count = 8192 - width + 1
+        expected = ("\t".join(str(i + width // 2) for i in range(count)) + "\n").encode()
+        for name, operation in [
+            ("slice", f"range({count}) | map(i=>mean(slice(@xs,@i,@i+{width})))"),
+            ("saved", f"window(@xs,{width}) as @ws; @ws | map(w=>mean(@w))"),
+            ("window", f"window(@xs,{width}) | map(w=>mean(@w))"),
+        ]:
+            yield Case(f"moving-mean/{name}-{width}", f"range(8192) as @xs; {operation}", expected=expected)
     yield Case("frame/arithmetic", "@1+2", group=b"3\n", repeats=4000, expected=b"5\n")
     yield Case("frame/column", "@1", group=b"3\n", repeats=4000, expected=b"3\n")
     for name, source, data, expected in [

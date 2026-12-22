@@ -276,6 +276,32 @@
 | `"中"; nth([10,20,30],-0.9)` | 求值 | Domain | `7..10` |
 | `[10,20,30] \| slice(0,1.7)` | 求值 | Domain | `13..18` |
 | `grouped(null,1.7)` | 求值 | Domain | `0..7` |
+| `chunk_by([1,1,2,1],x=>@x)==[[1,1],[2],[1]]` | 结果 | bool | `true` |
+| `chunk_by([1,1.0,true,null,null],x=>@x)==[[1,1.0],[true],[null,null]]` | 结果 | bool | `true` |
+| `chunk_by([],x=>int("bad"))==[]` | 结果 | bool | `true` |
+| `chunk_by(null,x=>@x)` | 结果 | null | `null` |
+| `chunk_by([1],x=>[y=>@y])` | 求值 | Type | `0..8` |
+| `chunk_by([1],(x,y)=>@x)` | 检查 | Arity | `0..8` |
+| `window([1,2,3,4],3)==[[1,2,3],[2,3,4]]` | 结果 | bool | `true` |
+| `window([null],1.0)==[[null]]` | 结果 | bool | `true` |
+| `window([1],2)==[]` | 结果 | bool | `true` |
+| `window(null,2)` | 结果 | null | `null` |
+| `window(null,0)` | 求值 | Domain | `0..6` |
+| `window([],1.5)` | 求值 | Domain | `0..6` |
+| `window([1,2,3,4,5,6],3,2)==[[1,2,3],[3,4,5]]` | 结果 | bool | `true` |
+| `window([1,2,3,4,5],2,2)==[[1,2],[3,4]]` | 结果 | bool | `true` |
+| `last(window([1,2,3,4,5],2,3.0))==[4,5]` | 结果 | bool | `true` |
+| `window(null,2,0)` | 求值 | Domain | `0..6` |
+| `"中"; window([],1,-1)` | 求值 | Domain | `7..13` |
+| `window([1],1,1.5)` | 求值 | Domain | `0..6` |
+| `window([1],1,null)` | 求值 | Type | `0..6` |
+| `frequency(["b","a","b"])==[["b",2],["a",1]]` | 结果 | bool | `true` |
+| `frequency([1.0,1,true,null,null])==[[1.0,2],[true,1],[null,2]]` | 结果 | bool | `true` |
+| `is_float(first(first(frequency([1.0,1]))))` | 结果 | bool | `true` |
+| `last(first(frequency([NaN,NaN])))` | 结果 | int | `2` |
+| `frequency([])==[]` | 结果 | bool | `true` |
+| `frequency(null)` | 结果 | null | `null` |
+| `frequency([[x=>@x]])` | 求值 | Type | `0..9` |
 
 ## 08 错误
 
@@ -336,6 +362,7 @@
 | `len(reduce(range(96),null,(a,x)=>[@a]))` | 结果 | int | `1` |
 | `len(reduce(range(97),null,(a,x)=>[@a]))` | 求值 | Limit | `33..34` |
 | `len(scan(range(96),null,(a,x)=>[@a]))` | 求值 | Limit | `4..8` |
+| `first(window(range(2000),1000))` | 求值 | Limit | `6..12` |
 
 ## 10 宿主与扩展
 

@@ -155,20 +155,21 @@ true	false	true	false	false
 
 ### 集合比较
 
-比较两个数组、查找数组成员和排序时，整数和浮点数混在一起也要保留[数值精度](#比较)。遇到 NaN 时，三种操作的结果不同。下面的规则同样适用于嵌套数组。
+比较数组、查找成员、计数和排序时，整数和浮点数混在一起也要保留[数值精度](#比较)。各操作对 NaN 的处理如下，同样适用于嵌套数组。
 
 | 操作 | NaN 的处理 |
 | --- | --- |
 | `==`、`!=` | NaN 与任何数都不相等。两个只含 NaN 的数组也不相等 |
-| [`contains`](../functions/sequences.md#contains)、[`unique`](../functions/collections.md#去重和查找) | 在数组中，所有 NaN 互相匹配。其他值按[值相等](#比较)比较 |
+| [`contains`](../functions/sequences.md#contains)、[`unique`](../functions/collections.md#去重和查找)、[`frequency`](../functions/collections.md#frequency) | 在数组中，所有 NaN 互相匹配。其他值按[值相等](#比较)比较 |
 | [`sort`、`sort_by`](../functions/higher-order.md#排序键的顺序) | NaN 排在其他数值之后，多个 NaN 并列 |
+| [`chunk_by`](../functions/higher-order.md#chunk_by) | 相邻的 NaN 键归入同一段 |
 
 ```console
 $ hxe -E '[[NaN]==[NaN],contains([NaN],NaN),unique([NaN,NaN]),sort([NaN,Inf,1])]'
 false	true	[NaN]	[1,Inf,NaN]
 ```
 
-`==`、`!=`、`contains` 和 `unique` 收到函数或含函数的值都报 `Type`。
+`==`、`!=`、`contains`、`unique` 和 `frequency` 收到函数或含函数的值都报 `Type`。
 要对含有函数的记录排序，可以[只比较选出的字段](../functions/higher-order.md#同一个键对应多条记录)。
 
 ## 真假

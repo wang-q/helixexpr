@@ -1,12 +1,28 @@
-//! Validate and charge the complete range before any consumer visits it.
-use super::ListQuery;
+//! Validate and charge a complete range or set of windows before any visits.
+use super::{
+    ListQuery,
+    sequences::{optional_list, positive_size},
+};
 use crate::{
-    Kind, LimitReason, SharedList, Value, Value::*, diagnostic::EvalState, value::number,
+    Kind, LimitReason, SharedList, Value,
+    Value::*,
+    diagnostic::{EvalState, MAX_DEPTH},
+    value::number,
 };
 
 pub(crate) enum Series {
     List(SharedList),
-    Integers { start: i64, step: i64, count: usize },
+    Integers {
+        start: i64,
+        step: i64,
+        count: usize,
+    },
+    Windows {
+        items: SharedList,
+        width: usize,
+        step: usize,
+        count: usize,
+    },
 }
 
 // The offset may exceed i64. The sum lies inside the endpoints.
@@ -16,7 +32,7 @@ pub(crate) fn integer_at(start: i64, step: i64, index: usize) -> Value {
 }
 
 impl Series {
-    pub fn range(args: &[Value], budget: &mut EvalState) -> Result<Self, Kind> {
+    pub(super) fn range(args: &[Value], budget: &mut EvalState) -> Result<Self, Kind> {
         let (start, end, step) = match args {
             [end] => (&Int(0), end, &Int(1)),
             [start, end] => (start, end, &Int(1)),
@@ -42,10 +58,39 @@ impl Series {
         Ok(Self::Integers { start, step, count })
     }
 
+    pub(super) fn window(
+        args: &[Value],
+        budget: &mut EvalState,
+    ) -> Result<Option<Self>, Kind> {
+        let items = optional_list(&args[0])?;
+        let width = positive_size(&args[1])?;
+        let step = args.get(2).map_or(Ok(1), positive_size)?;
+        let Some(items) = items else { return Ok(None) };
+        let windows = items.windows(width).step_by(step);
+        let count = windows.len();
+        // Charge overlapping positions even for queries and short circuits.
+        budget.spend(count.saturating_mul(width.saturating_add(1)))?;
+        // Only selected items gain a level. The deepest item might be in a
+        // gap or the incomplete tail, outside every returned window.
+        if args[0].info().depth >= MAX_DEPTH
+            && windows
+                .flatten()
+                .any(|item| item.info().depth >= MAX_DEPTH - 1)
+        {
+            return Err(budget.limit(LimitReason::Depth));
+        }
+        Ok(Some(Self::Windows {
+            items: items.clone(),
+            width,
+            step,
+            count,
+        }))
+    }
+
     pub fn len(&self) -> usize {
         match self {
             Self::List(items) => items.len(),
-            Self::Integers { count, .. } => *count,
+            Self::Integers { count, .. } | Self::Windows { count, .. } => *count,
         }
     }
 
@@ -55,6 +100,12 @@ impl Series {
         match self {
             Self::List(items) => items[index].clone(),
             Self::Integers { start, step, .. } => integer_at(*start, *step, index),
+            Self::Windows {
+                items, width, step, ..
+            } => {
+                let start = index * step;
+                List(items[start..start + width].to_vec().into())
+            }
         }
     }
 
@@ -64,12 +115,15 @@ impl Series {
             Self::Integers { start, step, count } => {
                 List((0..count).map(|i| integer_at(start, step, i)).collect())
             }
+            Self::Windows { count, .. } => {
+                List((0..count).map(|i| self.item(i)).collect())
+            }
         }
     }
 }
 
 impl ListQuery {
-    pub fn range(&self, items: Series) -> Value {
+    pub fn series(&self, items: Series) -> Value {
         match self {
             Self::Length => Int(items.len() as i64),
             Self::Empty => Bool(items.len() == 0),

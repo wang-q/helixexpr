@@ -15,7 +15,7 @@
 | 管道里的 `_` 代表什么？ | [语言规范](../spec/functions.md#嵌套管道和回调) | 用最小例子区分管道值和匿名函数参数。精确预期放进[核验用例](conformance.md#维护核验用例) |
 | `map` 和 `flat_map` 怎样选？ | [函数库](../functions/higher-order.md#flat_map) | 把同一输入交给两个函数，展示结果的层次。[回调规则](../functions/higher-order.md#实参和回调何时执行)集中说明 |
 | 换文件后怎样重新找列？ | [hxe 输入](../cli/input.md#列顺序和行宽变化)或 [Rust 表格接口](../host/rows.md#行宽与列名) | 区分 hxe 自动处理的步骤和 Rust 调用方要显式传入的内容 |
-| 旧脚本还能运行，为什么结果变了？ | [改写旧脚本](migration.md) | 按脚本来源给出旧写法、结果差别和改法。复现输入和测试见[规范核验](conformance.md#反查实现) |
+| 开发时怎样复测历史差异？ | [兼容性复测用例](migration.md) | 按脚本来源给出旧写法、结果差别和改法。复现输入和测试见[规范核验](conformance.md#反查实现) |
 
 [入门与实例](../examples/README.md)把需要按顺序完成的练习串成[一篇教程](../examples/tutorial.md)。可以独立运行的表格实例按任务分篇，报错和结果差异集中在[排错篇](../examples/troubleshooting.md)。
 
@@ -72,7 +72,7 @@ cargo test --locked -p helixexpr --lib handbook
 ## 新增或移动章节
 
 1. 手册的第一篇正文写在本目录的 `README.md` 里，按阅读顺序链接同目录各章。每章也要链接回入口。新子目录的入口与上一级的 `README.md` 同样互相链接。
-2. [站点构建](../../tools/pages.py)按各章在入口中第一次出现的顺序排版。只有新增整本手册时才要更新 `topics`。在线手册从维护目录中只收录[改写旧脚本](migration.md)，放在背景资料末尾。
+2. [站点构建](../../tools/pages.py)按各章在入口中第一次出现的顺序排版。只有新增整本手册时才要更新 `topics`。在线手册不收录维护目录。TVA 的显著差异仅在[兼容性决定](tva.md)中记录，面向用户的章节直接说明现行用法。
 3. 更新指向原小节的链接。用[书签测试](../../site/test.mjs)写出旧链接应当打开的新小节，再在[在线手册](../../site/manual.mjs)里记录去向。保留原例的运行链接。
 4. 核对[手册测试](../../cli/tests/handbook.rs)涉及的章节路径，运行[相应测试和站点构建](README.md#复核命令)。按[开发说明](../../README.md#local-development)预览，试一次从目录进正文、从正文运行示例、从示例返回讲解。
 

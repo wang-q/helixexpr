@@ -50,6 +50,49 @@ fn is_late_jfk(row: &str) -> bool {
 }
 
 #[test]
+fn daily_counts_changes_and_seven_day_means() {
+    let (_, data) = input();
+    // Supply one array in file order. Derive the reference from calendar days
+    // independently of whether records for the same day are adjacent.
+    let mut counts = [0_i64; 31];
+    let mut days = Vec::with_capacity(ROWS);
+    for row in data.lines().skip(1) {
+        let day = row.split('\t').nth(2).unwrap();
+        counts[day.parse::<usize>().unwrap() - 1] += 1;
+        days.push(day);
+    }
+    let input = days.join(",") + "\n";
+    let source = "split(@1,',') as @days; \
+        frequency(@days) | map(p=>last(@p)) as @daily; \
+        chunk_by(@days,d=>@d) | map(g=>count(@g)) as @runs; \
+        concat([@daily==@runs], @daily, \
+            window(@daily,2) | map(p=>last(@p)-first(@p)), \
+            window(@daily,7) | map(w=>mean(@w)), \
+            window(@daily,7,7) | map(w=>sum(@w)))";
+    let out = super::piped(&["-E", source], input.as_bytes());
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty(), "{out:?}");
+
+    let mut expected = String::from("true");
+    for n in counts {
+        write!(expected, "\t{n}").unwrap();
+    }
+    for day in 1..31 {
+        write!(expected, "\t{}", counts[day] - counts[day - 1]).unwrap();
+    }
+    for start in 0..25 {
+        let total = counts[start..start + 7].iter().sum::<i64>();
+        write!(expected, "\t{}", total as f64 / 7.).unwrap();
+    }
+    let (weeks, _) = counts.as_chunks::<7>();
+    for week in weeks {
+        write!(expected, "\t{}", week.iter().sum::<i64>()).unwrap();
+    }
+    expected.push('\n');
+    assert_eq!(out.stdout, expected.as_bytes());
+}
+
+#[test]
 fn filters_late_arrivals_and_preserves_original_fields() {
     let (source, data) = input();
     let mut expected = format!("{HEADER}\n");

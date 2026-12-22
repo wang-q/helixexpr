@@ -140,6 +140,7 @@ examples! {
     "base64", ["'中'"], Text("5Lit".into());
     "ceil", ["-1.2"], Int(-1);
     "char_len", ["'é😀'"], Int(2);
+    "chunk_by", ["[1,1,2,1]", "x=>@x"], List([ints(&[1,1]),ints(&[2]),ints(&[1])].into());
     "concat", ["'a'","null","3","'b'"], Text("a3b".into());
     "contains", ["[3,4]","4.0"], Bool(true);
     "cos", ["0"], Float(1.);
@@ -156,6 +157,7 @@ examples! {
     "float", ["'2.5'"], Float(2.5);
     "floor", ["-1.2"], Int(-2);
     "fmt", ["'%(2)%%%(1)'","3","'四'"], Text("四%3".into());
+    "frequency", ["[2,1,2]"], List([ints(&[2,2]),ints(&[1,1])].into());
     "group_by", ["[1,2]","x=>'a'"], List([List([Text("a".into()),ints(&[1,2])].into())].into());
     "grouped", ["[1,2,3]","2"], List([ints(&[1,2]),ints(&[3])].into());
     "if", ["false","1","2"], Int(2);
@@ -221,6 +223,7 @@ examples! {
     "unbase64", ["'5Lit'"], Text("中".into());
     "unique", ["[2,1,2]"], ints(&[2,1]);
     "upper", ["'ß'"], Text("SS".into());
+    "window", ["[3,1,4,1,5]", "2", "3"], List([ints(&[3,1]),ints(&[1,5])].into());
     "wordcount", ["'x　中'"], Int(2);
     "zip", ["[1,2]","[3]","[4,5]"], List([ints(&[1,3,4])].into());
 }

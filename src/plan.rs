@@ -18,7 +18,7 @@ impl std::fmt::Debug for BuiltinCall {
         let name = match &self.plan {
             Plan::Ordinary(op)
             | Plan::KnownLambda(op, _)
-            | Plan::RangeQuery(op, _)
+            | Plan::SeriesQuery(op, _)
             | Plan::SplitQuery(op, _) => op.name(),
             Plan::Regex(op, _) => op.name(),
             Plan::Members(_) => Builtin::Contains.name(),
@@ -32,7 +32,7 @@ pub(super) enum Plan {
     KnownLambda(Builtin, Box<Value>),
     Regex(RegexOp, PatternSource),
     Members(Box<Members>),
-    RangeQuery(Builtin, ListQuery),
+    SeriesQuery(Builtin, ListQuery),
     SplitQuery(Builtin, ListQuery),
 }
 
@@ -56,7 +56,7 @@ impl Plan {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ArrayInput {
     Value,
-    Range,
+    Series,
 }
 
 #[derive(Default)]
@@ -68,7 +68,7 @@ pub(super) struct Members {
 impl Code {
     pub fn array_input(&self, id: Id) -> ArrayInput {
         match self[id].node.ordinary_builtin() {
-            Some((Builtin::Range, _)) => ArrayInput::Range,
+            Some((op, _)) if op.is_series() => ArrayInput::Series,
             _ => ArrayInput::Value,
         }
     }
@@ -91,7 +91,9 @@ impl Code {
             Plan::Members(Box::default())
         } else if let Some(query) = ListQuery::for_builtin(op) {
             match self[args[0]].node.ordinary_builtin() {
-                Some((Builtin::Range, _)) => Plan::RangeQuery(op, query),
+                Some((producer, _)) if producer.is_series() => {
+                    Plan::SeriesQuery(op, query)
+                }
                 Some((Builtin::Split, _)) => Plan::SplitQuery(op, query),
                 _ => Plan::Ordinary(op),
             }
@@ -151,6 +153,29 @@ mod tests {
     use super::*;
     use crate::{Value::*, parse, parse_with_functions};
     use test_case::test_case;
+
+    #[test_case("window(@xs,3) | map(w=>mean(@w))", true; "direct window callback")]
+    #[test_case("window(@xs,3,@step) | map(w=>mean(@w))", true; "callback with a variable step")]
+    #[test_case("@xs | window(2,3) | last()", true; "last with a step")]
+    #[test_case("first(window(@xs,2))", true; "direct window query")]
+    #[test_case("@xs | window(2) | count()", true; "implicit pipes")]
+    #[test_case("window(@xs,2) as @ws; map(@ws,w=>@w)", false; "saved windows")]
+    #[test_case("window(@xs,2) | map(_,w=>@w)", false; "placeholder binds the windows")]
+    #[test_case("window(@xs,2)", false; "returned windows")]
+    fn only_direct_window_consumers_skip_array_construction(source: &str, direct: bool) {
+        let expr = parse(source).unwrap();
+        let streamed = expr.terms.iter().any(|t| {
+            matches!(
+                t.node,
+                Node::ArrayCall(_, ArrayInput::Series, _)
+                    | Node::Builtin(BuiltinCall {
+                        plan: Plan::SeriesQuery(..),
+                        ..
+                    })
+            )
+        });
+        assert_eq!(streamed, direct);
+    }
 
     #[test_case("len(split(@s,@d))", true; "direct length")]
     #[test_case("split(@s,@d) | count()", true; "implicit pipe")]

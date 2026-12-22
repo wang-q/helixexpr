@@ -55,7 +55,7 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 4. 对照普通程序和 `optimized()` 的类型、值、首次错误和输出顺序。错误断言同时检查 `Kind` 与原始源码中的 UTF-8 字节范围，起点从零计，终点不包含在内。
    覆盖多字节字符、空值、数值边界及资源上限。畸形输入不得触发 panic。
 5. 公共语义变化同步更新对应小节的规则、示例和[核验用例](docs/spec/cases.md)。语言构造写在 `docs/spec/`，具体函数的行为写在签名链接到的小节。签名表统一放在[函数索引](docs/functions/README.md)，格式说明保留在 `docs/functions/fmt.md`。Rust 接口变化核对 `docs/host/`、Rustdoc、README 及示例。
-   设计取舍写入 `docs/design/` 的对应主题，改写办法按脚本来源写入[改写旧脚本](docs/maintenance/migration.md)，原版对照及确认记录见[兼容性决定](docs/maintenance/tva.md)。
+   设计取舍写入 `docs/design/` 的对应主题，用户文档直接说明现行用法。完整承接 TVA `expr` 的功能，显著差异仅供开发复核，记录在[兼容性决定](docs/maintenance/tva.md)和[复测用例](docs/maintenance/migration.md)，不放入在线手册。
 
 ## 修改 hxe 与表格处理
 

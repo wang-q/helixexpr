@@ -15,6 +15,37 @@ fn slices(source: &str, expected: Vec<Value>) {
     check(source, List(expected.into()));
 }
 
+#[test_case("window([],1)", vec![]; "empty input")]
+#[test_case("window([null],1)", vec![List([Null].into())]; "null occupies one position")]
+#[test_case("window([1,2],2.0)", vec![List([Int(1),Int(2)].into())]; "exact length with a float width")]
+#[test_case("window([1,2],9223372036854775807)", vec![]; "larger than any input")]
+#[test_case("window([1,2,3],2,9223372036854775807)", vec![List([Int(1),Int(2)].into())]; "huge step keeps the first window")]
+#[test_case("window([1,2,3,4,5,6],3,2.0)", vec![List([Int(1),Int(2),Int(3)].into()),List([Int(3),Int(4),Int(5)].into())]; "overlap with an integral float step")]
+#[test_case("[1,2,3,4,5] | window(2,2)", vec![List([Int(1),Int(2)].into()),List([Int(3),Int(4)].into())]; "disjoint windows drop the short tail")]
+#[test_case("3 | window(['中',null,1,4,5],2,_)", vec![List([Text("中".into()),Null].into()),List([Int(4),Int(5)].into())]; "gaps between windows")]
+#[test_case("[1,2,3] | window(_,2)", vec![List([Int(1),Int(2)].into()),List([Int(2),Int(3)].into())]; "default step with an explicit receiver")]
+#[test_case("[8,5,9,9] | window(2) | map(p=>last(@p)-first(@p))", vec![Int(-3),Int(4),Int(0)]; "adjacent differences")]
+#[test_case("window([1,2,6,4,5],3) | map(w=>mean(@w))", vec![Float(3.),Float(4.),Float(5.)]; "moving means")]
+#[test_case("window([1,null,null,4],2) | map(w=>mean(@w))", vec![Float(1.),Null,Float(4.)]; "missing observations keep their positions")]
+#[test_case("window([x=>@x+1,x=>@x*2],1) | map(w=>first(@w)(3))", vec![Int(4),Int(6)]; "functions are valid payloads")]
+fn full_window(source: &str, expected: Vec<Value>) {
+    check(source, List(expected.into()));
+}
+
+#[test_case("frequency([])", List([].into()); "empty array")]
+#[test_case("frequency(null)", Null; "missing input")]
+#[test_case("frequency([null,1,null])", List([List([Null,Int(2)].into()),List([Int(1),Int(1)].into())].into()); "null is counted")]
+#[test_case("frequency(['中','', '中','甲','']) | lookup('中')", Int(2); "text pairs support lookup")]
+#[test_case("frequency(['b','a','a','b','c']) | sort_by(p=>-last(@p)) | map(p=>first(@p)) | join('')",
+    Text("bac".into()); "stable ties retain first occurrence")]
+#[test_case("frequency(['b','a','a','b','c']) | sort_by(p=>[-last(@p),first(@p)]) | map(p=>first(@p)) | join('')",
+    Text("abc".into()); "explicit tiebreaker")]
+#[test_case("frequency(map(range(10000),i=>@i%2))",
+    List([List([Int(0),Int(5000)].into()),List([Int(1),Int(5000)].into())].into()); "many repeats")]
+fn counts_in_first_seen_order(source: &str, expected: Value) {
+    check(source, expected);
+}
+
 #[test_case("slice(1,2)"; "slice integer")]
 #[test_case("item(1,2)"; "item integer")]
 #[test_case("slice(1.5,2)"; "slice float")]
@@ -111,6 +142,9 @@ fn check_array_sources(
 }
 
 #[test_case("slice(@xs,1)", List([Int(3)].into()); "slice")]
+#[test_case("window(@xs,2) | map(w=>sum(@w))", List([Int(5)].into()); "window input")]
+#[test_case("chunk_by(@xs,x=>true) | first()", List([Int(2),Int(3)].into()); "chunk input")]
+#[test_case("frequency(@xs) | map(p=>last(@p))", List([Int(1),Int(1)].into()); "frequency input")]
 #[test_case("sum(@xs)", Int(5); "sum")]
 #[test_case("mean(@xs)", Float(2.5); "mean")]
 #[test_case("min(@xs)", Int(2); "min")]
@@ -197,6 +231,8 @@ fn array_access_rejects_fractional_bound_indices(
 #[test_case("take(@xs,0.5)", "take"; "take short fraction")]
 #[test_case("drop(@xs,-1.9)", "drop"; "drop negative fraction")]
 #[test_case("grouped(@xs,1.9)", "grouped"; "grouped fractional size")]
+#[test_case("window(@xs,1.9)", "window"; "window fractional width")]
+#[test_case("window(@xs,1,1.9)", "window"; "window fractional step")]
 fn array_positions_and_sizes_reject_fractions(expr: &str, token: &str) {
     let xs = List([Int(10), Int(20), Int(30)].into());
     check_array_sources(expr, "[10,20,30]", xs, |source| {
@@ -223,6 +259,21 @@ fn array_positions_and_sizes_reject_fractions(expr: &str, token: &str) {
 #[test_case("grouped(@xs,'2')", Type, "grouped"; "grouped text size")]
 #[test_case("grouped(@xs,0)", Domain, "grouped"; "grouped zero size")]
 #[test_case("grouped(@xs,1.9)", Domain, "grouped"; "grouped fractional size")]
+#[test_case("window(@xs,'2')", Type, "window"; "window text width")]
+#[test_case("window(@xs,0)", Domain, "window"; "window zero width")]
+#[test_case("window(@xs,-1)", Domain, "window"; "window negative width")]
+#[test_case("@xs | window(1.9)", Domain, "window"; "window fractional width")]
+#[test_case("window(@xs,NaN)", Domain, "window"; "window nan width")]
+#[test_case("window(@xs,1e30)", Overflow, "window"; "window overflowing width")]
+#[test_case("window(@xs,1,null)", Type, "window"; "window null step")]
+#[test_case("window(@xs,1,'2')", Type, "window"; "window text step")]
+#[test_case("@xs | window(1,0)", Domain, "window"; "window zero step")]
+#[test_case("window(@xs,1,-1)", Domain, "window"; "window negative step")]
+#[test_case("window(@xs,1,1.5)", Domain, "window"; "window fractional step")]
+#[test_case("window(@xs,1,Inf)", Domain, "window"; "window infinite step")]
+#[test_case("window(@xs,1,NaN)", Domain, "window"; "window nan step")]
+#[test_case("window(@xs,1,1e30)", Overflow, "window"; "window overflowing step")]
+#[test_case("window(@xs,0,'bad')", Domain, "window"; "width checked before step")]
 #[test_case("@xs | join(_,1)", Type, "join"; "piped join numeric separator")]
 #[test_case("join(@xs,null)", Type, "join"; "join null separator")]
 fn validates_array_parameters_when_input_is_missing_or_empty(
@@ -247,6 +298,8 @@ fn validates_array_parameters_when_input_is_missing_or_empty(
 #[test_case("slice(@xs,1.0)"; "slice without end")]
 #[test_case("slice(@xs,-3,2)"; "slice with end")]
 #[test_case("grouped(@xs,1.0)"; "grouped")]
+#[test_case("window(@xs,1.0)"; "window")]
+#[test_case("window(@xs,1.0,2)"; "window with a step")]
 #[test_case("join(@xs,',')"; "join")]
 fn propagates_missing_array_with_valid_parameters(expr: &str) {
     check_array_sources(expr, "null", Null, |_| Ok(Null));
@@ -359,6 +412,9 @@ fn sequence_boundaries(source: &str, expected: Value) {
 
 #[test_case("grouped([1],0.9)", Domain; "grouped fractional size below one")]
 #[test_case("grouped([],-1)", Domain; "grouped negative size on empty list")]
+#[test_case("window('abc',0)", Type; "window validates input before width")]
+#[test_case("window(range(131071),65536)", Limit; "window cost exceeds 32 bits")]
+#[test_case("frequency('abc')", Type; "frequency requires an array")]
 #[test_case("truncate('abc',-1)", Bounds; "truncate negative width")]
 #[test_case("range(0,Inf)", Domain; "range infinite end")]
 #[test_case("range(0,1,1e-30)", Limit; "range too many fractional steps")]

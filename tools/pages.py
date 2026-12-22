@@ -83,9 +83,6 @@ for directory, topic in topics.items():
             raise ValueError(f"Duplicate manual chapter: {path}")
         reference[path] = dict(topic=topic, text=sources[file])
 
-# The script upgrade guide is the only maintenance note for manual readers.
-upgrade = "maintenance/migration.md"
-reference[upgrade] = dict(topic=topics["design"], text=sources[docs / upgrade])
 for file in documents:
     path = file.relative_to(docs).as_posix()
     if not path.startswith("maintenance/") and path not in reference:

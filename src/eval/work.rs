@@ -216,6 +216,9 @@ fn range_before_short_circuit(
 #[test_case("regex_extract(event('a'),event('(a)'),event(1))", 7+2+4+1+3+1+1, Text("a".into()), vec![Text("a".into()),Text("(a)".into()),Int(1)]; "three regex arguments in order")]
 #[test_case("concat(event('a'),event('b'),event('c'),event('d'))", 9+4*2+4, Text("abcd".into()), vec![Text("a".into()),Text("b".into()),Text("c".into()),Text("d".into())]; "variadic arguments in order")]
 #[test_case("len(range(event(4)))", 4+1+4, Int(4), vec![Int(4)]; "consume the range length")]
+#[test_case("first(window([1,2,3],2))", 7+3+2*3, List([Int(1),Int(2)].into()), vec![]; "first pays for overlapping tail")]
+#[test_case("map(window([1,2,3],2),w=>sum(@w))", 7+3+2*3+2*6, List([Int(3),Int(5)].into()), vec![]; "charge all windows before map")]
+#[test_case("any(window([1,2,3],2),w=>event(true))", 7+3+2*3+1+3, Bool(true), vec![Bool(true)]; "charge skipped windows before event")]
 #[test_case("map(range(3),x=>@x)", 3+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "integer range callback")]
 #[test_case("map(range(0.0,3),x=>@x)", 4+3+3*3, List([Float(0.),Float(1.),Float(2.)].into()), vec![]; "float range callback uses actual values")]
 #[test_case("map([0,1,2],x=>@x)", 5+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "materialized array callback")]
@@ -283,6 +286,7 @@ fn nested_callbacks_record_each_visit_to_the_same_host_site() {
 // A failed charge leaves earlier charges intact. In particular a query
 // selecting the first field must still charge later, unselected fields.
 #[test_case("first(split('中,😀',','))", 12, 4, 6..11; "scan before the first field")]
+#[test_case("first(window([1,2,3],2))", 15, 10, 6..12; "all overlapping slots charged together")]
 #[test_case("first(split('中,😀',','))", 16, 13, 6..11; "incomplete first field")]
 #[test_case("first(split('中,😀',','))", 21, 17, 6..11; "incomplete last field")]
 #[test_case("len(split('中😀',''))", 19, 15, 4..9; "incomplete last scalar")]
@@ -420,6 +424,7 @@ fn eager_operands_enter_left_to_right(limit: usize, span: std::ops::Range<usize>
 
 #[test_case("contains([0],0)", 10..11; "cached list element")]
 #[test_case("first(range(1))", 12..13; "range endpoint")]
+#[test_case("first(window([1],1))", 14..15; "window input element")]
 #[test_case("first(split('中',','))", 12..17; "split source")]
 #[test_case("all(range(1),x=>true)", 10..11; "range before callback")]
 #[test_case("1+2", 0..1; "folded binary operands")]

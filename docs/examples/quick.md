@@ -350,12 +350,15 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `flatten([[1],2])` | List | `[1, 2]` |
 | `zip([1,2],[3])` | List | `[[1, 3]]` |
 | `grouped([1,2,3],2)` | List | `[[1, 2], [3]]` |
+| `window([1,2,3],2)` | List | `[[1, 2], [2, 3]]` |
+| `window([1,2,3,4,5,6],3,2)` | List | `[[1, 2, 3], [3, 4, 5]]` |
 
 ### [查找和去重](../functions/collections.md#去重和查找)
 
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
 | `unique([1,1.0,"1",1])` | List | `[1, "1"]` |
+| `frequency(["b","a","b"])` | List | `[["b", 2], ["a", 1]]` |
 | `contains([1,2],2)` | Bool | `true` |
 | `contains([NaN],NaN)` | Bool | `true` |
 | `unique([1,"1",1.0,true,null,"null",NaN,NaN])` | List | `[1, "1", true, null, "null", NaN]` |
@@ -384,6 +387,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `any([1,"bad"],x=>int(@x)>0)` | Bool | `true` |
 | `all([0,"bad"],x=>int(@x)>0)` | Bool | `false` |
 | `group_by(["b","a","b"],x=>@x)` | List | `[["b", ["b", "b"]], ["a", ["a"]]]` |
+| `chunk_by(["b","b","a","b"],x=>@x)` | List | `[["b", "b"], ["a"], ["b"]]` |
 | `scan([2,3,4],1,(a,x)=>@a*@x)` | List | `[2, 6, 24]` |
 | `filter_index([1,2,3],x=>@x>1)` | List | `[1, 2]` |
 

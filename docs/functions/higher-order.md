@@ -13,6 +13,7 @@
 | 符合条件的原值，或它们在原数组中的位置 | [filter 和 filter_index](#filter-和-filter_index) |
 | 是否有一项或所有项满足条件 | [any 和 all](#any-和-all) |
 | 开头连续达标的原值，或分成两组的原值 | [take_while 和 partition](#take_while-和-partition) |
+| 相邻且键相同的连续记录 | [chunk_by](#chunk_by) |
 | 每个文本键对应的全部记录 | [group_by](#group_by) |
 | 最终累计值，或每一步的累计值 | [reduce](#reduce)、[scan](#scan) |
 | 按指定键排列的原值 | [sort_by](#稳定排序) |
@@ -87,6 +88,23 @@ $ hxe -E '[take_while([1,2,1],x=>@x<2),partition([1,2,1],x=>@x<2)]'
 $ hxe -E '[filter([true,1,false],x=>@x),partition([true,1,false],x=>@x)]'
 [true,1]	[[true],[1,false]]
 ```
+
+### chunk_by
+
+`chunk_by` 按输入顺序为每一项计算一次键。第一项开启一段，之后只要键与前一项不同就开新段。结果中每一段都是非空数组，保留原记录及其顺序。键只用于确定分界。输入为 `[]` 时返回 `[]`，输入为 `null` 时返回 `null`。
+
+下面每条记录包含采样时刻和设备状态。设备在时刻 4 离线过，时刻 9 的在线记录就要单独成段。改用 [group_by](#group_by) 会把三条在线记录放到一起。
+
+```console
+$ hxe -E '[[1,"在线"],[3,"在线"],[4,"离线"],[9,"在线"]] | chunk_by(r=>last(@r)) | str()'
+[[[1,"在线"],[3,"在线"]],[[4,"离线"]],[[9,"在线"]]]
+$ hxe -E 'chunk_by([1,1.0,"1",null,null],x=>@x) | str()'
+[[1,1.0],["1"],[null,null]]
+```
+
+按[排序键的顺序](#排序键的顺序)并列的键属于同一段。相邻的 `1` 和 `1.0` 可以合并，文本 `"1"` 另开一段。相邻的 `null` 互相匹配，`NaN` 也一样。若键是函数或包含函数的数组，即使只有一项，也在 `chunk_by` 处报 `Type`，后面的记录不再取键。
+
+统计段长见[游程编码](../examples/rosetta.md#run-length-encoding)。每段长度固定时用 [grouped](collections.md#grouped)。
 
 ### group_by
 

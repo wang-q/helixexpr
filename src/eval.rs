@@ -367,24 +367,25 @@ pub(super) fn run(
     terms[id].run(terms, slots, budget, host, depth)
 }
 
-// A direct range has no folded value. Keep its own call site and depth even
-// when no list is needed for the result.
-pub(super) fn range_input(
+// Direct series calls are never folded. Keep their call site and depth
+// even when a consumer does not need a materialized list.
+pub(super) fn series_input(
     terms: &BoundCode,
     id: Id,
     slots: &mut [Value],
     budget: &mut EvalState,
     host: &mut Host<'_>,
     depth: usize,
-) -> Result<Series, Error> {
+) -> Result<Option<Series>, Error> {
     let t = &terms[id];
     t.enter(depth, budget)?;
+    let (op, args) = t.node.ordinary_builtin().expect("series producer");
     apply_eager(
         t,
-        t.node.children().expect("range arguments"),
+        args,
         budget,
         |id, budget| run(terms, id, slots, budget, host, depth + 1),
-        |values, budget| Series::range(values, budget),
+        |values, budget| op.series(values, budget),
     )
 }
 
@@ -564,9 +565,11 @@ impl BuiltinCall {
                 })
             }
             Plan::KnownLambda(_, result) => Ok((**result).clone()),
-            Plan::RangeQuery(_, query) => {
-                let items = range_input(terms, args[0], slots, budget, host, depth + 1)?;
-                Ok(query.range(items))
+            Plan::SeriesQuery(op, query) => {
+                match series_input(terms, args[0], slots, budget, host, depth + 1)? {
+                    Some(items) => Ok(query.series(items)),
+                    None => op.apply(&mut [Value::Null], budget).map_err(|k| t.error(k)),
+                }
             }
             Plan::SplitQuery(_, query) => {
                 let split = &terms[args[0]];

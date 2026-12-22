@@ -612,6 +612,7 @@ fn direct_rust_calls_preserve_their_definition_and_callback_frames() {
 }
 
 #[test_case("group_by(['ok',1],@key)","group_by", "x=>@x",1; "group key type belongs to caller")]
+#[test_case("chunk_by([1,2],@key)", "chunk_by", "x=>if(@x==2,y=>@y,@x)",1; "chunk key type belongs to caller")]
 #[test_case("sort_by([1,2],@key)", "sort_by", "x=>if(@x==2,y=>@y,@x)",1; "sort key type belongs to caller")]
 fn invalid_key_from_a_foreign_function_is_rejected_at_the_operation(
     source: &str,
@@ -752,6 +753,7 @@ fn an_overdeep_value_is_rejected_at_construction_before_commit() {
 #[test_case("filter_index", "x", "true")]
 #[test_case("flat_map", "x", "[]")]
 #[test_case("group_by", "x", "'中'")]
+#[test_case("chunk_by", "x", "'中'")]
 #[test_case("map", "x", "@x")]
 #[test_case("partition", "x", "false")]
 #[test_case("reduce", "(a,x)", "@a+@x")]

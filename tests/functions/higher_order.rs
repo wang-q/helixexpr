@@ -7,6 +7,7 @@ use test_case::test_case;
 
 #[test_case("all(x=>@x>0)", Bool(true))]
 #[test_case("any(x=>@x==3)", Bool(true))]
+#[test_case("chunk_by(x=>@x>1)", List([ints(&[5,3]),ints(&[1])].into()))]
 #[test_case("map(x=>@x+1)", ints(&[6,4,2]))]
 #[test_case("filter(x=>@x<4)", ints(&[3,1]))]
 #[test_case("filter_index(x=>@x<4)", ints(&[1,2]))]
@@ -21,6 +22,51 @@ fn descending_range_matches_a_saved_list(call: &str, expected: Value) {
     for input in ["range(5,0,-2)", "range(5,0,-2) as @xs; @xs"] {
         check(&format!("{input} | {call}"), expected.clone());
     }
+}
+
+#[test_case("count()", Int(3); "length")]
+#[test_case("first()", ints(&[1,2]); "first window")]
+#[test_case("last()", ints(&[3,4]); "last window")]
+#[test_case("map(w=>first(@w))", ints(&[1,2,3]); "map")]
+#[test_case("map(first([w=>sum(@w)]))", ints(&[3,5,7]); "stored callback")]
+#[test_case("filter(w=>sum(@w)>4)", List([ints(&[2,3]),ints(&[3,4])].into()); "filter reads selected windows again")]
+#[test_case("filter(w=>true)", List([ints(&[1,2]),ints(&[2,3]),ints(&[3,4])].into()); "unused callback parameter")]
+#[test_case("scan(0,(acc,w)=>@acc+last(@w))", ints(&[2,5,9]); "scan")]
+#[test_case("reduce(0,(acc,w)=>@acc+first(@w))", Int(6); "reduce")]
+#[test_case("any(w=>first(@w)==1 or int('bad'))", Bool(true); "short circuit")]
+#[test_case("map(w=>x=>@x+sum(@w)) | map(f=>@f(10))", ints(&[13,15,17]); "windows escape into closures")]
+fn windows_match_a_saved_list(call: &str, expected: Value) {
+    for input in ["window([1,2,3,4],2)", "window([1,2,0,2,3,0,3,4,0],2,3)"] {
+        check(&format!("{input} | {call}"), expected.clone());
+        check(&format!("{input} as @ws; @ws | {call}"), expected.clone());
+    }
+}
+
+#[test_case("len(window(null,2))", Int(0); "length of missing value")]
+#[test_case("is_empty(window(null,2))", Bool(true); "missing value is empty")]
+#[test_case("first(window(null,2))", Null; "first of missing value")]
+#[test_case("map(window(null,2),1)", Null; "missing skips dynamic check")]
+#[test_case("reduce(window(null,2),5,1)", Int(5); "missing input returns seed")]
+#[test_case("count(window([1],2))", Int(0); "too short")]
+#[test_case("last(window([],1))", Null; "no last window")]
+#[test_case("count(window([1],9223372036854775807))", Int(0); "huge size yields no windows")]
+#[test_case("last(window([1,2,3],1,9223372036854775807))", ints(&[1]); "last with a huge step")]
+#[test_case("count(window(range(2000),1000,1000))", Int(2); "only selected windows count towards the work limit")]
+fn missing_or_short_window_inputs(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("count(window(null,2))", Type,"count"; "count requires an array")]
+#[test_case("map(window([],2),1)", Type,"map"; "empty checks callback")]
+#[test_case("first(window(null,0))", Domain,"window"; "width checked before first")]
+#[test_case("reduce(window([1],0),int('bad'),1)", Domain,"window"; "width checked before seed")]
+#[test_case("reduce(window([1],2,0),int('bad'),1)", Domain,"window"; "step checked before seed even if no window fits")]
+#[test_case("is_empty(window(range(2000),1000))", Limit,"window"; "charge complete output before query")]
+#[test_case("first(window(reduce(range(96),null,(a,x)=>[@a]),1))", Limit,"window"; "query checks full result depth")]
+#[test_case("any(window(reduce(range(96),null,(a,x)=>[@a]),1),w=>true)", Limit,"window"; "consumer checks full result depth")]
+#[test_case("first(window([1,2,reduce(range(95),null,(a,x)=>[@a])],1,2))", Limit,"window"; "query checks depth of later selected windows")]
+fn window_errors_precede_consumption(source: &str, kind: helixexpr::Kind, token: &str) {
+    fails_on(source, Eval, kind, token);
 }
 
 fn ints(items: &[i64]) -> Value {
@@ -42,17 +88,21 @@ fn range_validation_precedes_the_consumer(source: &str, kind: helixexpr::Kind) {
     fails_on(source, Eval, kind, "range");
 }
 
-#[test_case("map(range(3),x=>@x)", "range", Int(3), ints(&[8]), ints(&[8]); "inner range is a host call")]
-#[test_case("len(range(3))", "range", Int(3), ints(&[8]), Int(1); "query reads host result")]
-#[test_case("range(3) | first()", "first", ints(&[0,1,2]), Int(8), Int(8); "outer query receives a real list")]
-fn range_with_a_host_override(
+#[test_case("map(range(3),x=>@x)", "range", vec![Int(3)], ints(&[8]), ints(&[8]); "inner range is a host call")]
+#[test_case("len(range(3))", "range", vec![Int(3)], ints(&[8]), Int(1); "query reads host result")]
+#[test_case("range(3) | first()", "first", vec![ints(&[0,1,2])], Int(8), Int(8); "outer query receives a real list")]
+#[test_case("window([1,2,3],2) | first()", "window", vec![ints(&[1,2,3]),Int(2)], ints(&[8]), Int(8); "host windows before a query")]
+#[test_case("window([1,2,3],2,3) | last()", "window", vec![ints(&[1,2,3]),Int(2),Int(3)], ints(&[8]), Int(8); "host override with a step")]
+#[test_case("map(window([1,2,3],2),x=>@x+1)", "window", vec![ints(&[1,2,3]),Int(2)], ints(&[8]), ints(&[9]); "host windows before map")]
+#[test_case("window([1,2,3],2) | count()", "count", vec![List([ints(&[1,2]),ints(&[2,3])].into())], Int(9), Int(9); "host receives complete windows")]
+fn series_calls_respect_host_overrides(
     source: &str,
     name: &str,
-    argument: Value,
+    arguments: Vec<Value>,
     returned: Value,
     expected: Value,
 ) {
-    let p = parse_with_functions(source, &[(name, 1)])
+    let p = parse_with_functions(source, &[(name, arguments.len())])
         .unwrap()
         .bind(&[])
         .unwrap();
@@ -61,12 +111,51 @@ fn range_with_a_host_override(
         let result = program.eval_with(&[], &mut |callee, args| {
             calls += 1;
             assert_eq!(callee, name);
-            assert_eq!(args, std::slice::from_ref(&argument));
+            assert_eq!(args, arguments);
             Ok(returned.clone())
         });
         assert_eq!(result, Ok(Some(expected.clone())));
         assert_eq!(calls, 1);
     }
+}
+
+#[test_case("", &[]; "empty")]
+#[test_case("AAABBA", &[3,2,1]; "a key reappears")]
+#[test_case("AAAABB", &[4,2]; "same totals different boundaries")]
+#[test_case("青青青青", &[4]; "one run")]
+#[test_case("青山青山", &[1,1,1,1]; "all boundaries")]
+fn run_lengths(input: &str, expected: &[i64]) {
+    check(
+        &format!("split('{input}','') | chunk_by(x=>@x) | map(g=>count(@g))"),
+        ints(expected),
+    );
+}
+
+#[test]
+fn chunk_by_preserves_records_when_a_device_changes_state() {
+    let row = |time, online| List([Int(time), Bool(online)].into());
+    check(
+        "[[1,true],[3,true],[4,false],[9,true]] | chunk_by(r=>last(@r))",
+        List(
+            [
+                List([row(1, true), row(3, true)].into()),
+                List([row(4, false)].into()),
+                List([row(9, true)].into()),
+            ]
+            .into(),
+        ),
+    );
+}
+
+#[test_case("chunk_by([],x=>int('bad'))", ints(&[]); "empty skips body")]
+#[test_case("chunk_by(null,1)", Null; "null skips dynamic callable check")]
+#[test_case("chunk_by([null,null,1,null],x=>@x) | map(g=>count(@g))", ints(&[2,1,1]); "null is a key")]
+#[test_case("2 as @n; (x=>floor(@x/@n)) as @f; 1 as @n; chunk_by(range(5),@f)",
+    List([ints(&[0,1]),ints(&[2,3]),ints(&[4])].into()); "stored callback captures the original binding")]
+#[test_case("first(first(chunk_by([x=>@x+2],x=>'f')))(3)", Int(5); "function as a record")]
+#[test_case("count(chunk_by(range(10000),x=>@x%2))", Int(10000); "many singletons")]
+fn chunk_values(source: &str, expected: Value) {
+    check(source, expected);
 }
 
 #[test_case(r#"group_by(@xs,x=>first(@x))"#; "ordinary")]
@@ -104,6 +193,10 @@ fn group_values(source: &str, expected: Value) {
     check(source, expected);
 }
 
+#[test_case("chunk_by(1,x=>@x)", Eval, Type, "chunk_by"; "non-array input")]
+#[test_case("chunk_by([],1)", Eval, Type, "chunk_by"; "empty validates callback type")]
+#[test_case("'中'; chunk_by([1,2],x=>if(@x==2,y=>@y,@x))", Eval, Type, "chunk_by"; "invalid key after a valid one")]
+#[test_case("chunk_by([1])", Check, Arity, "chunk_by"; "missing callback")]
 #[test_case("group_by([1],x=>@x)", Eval, Type, "group_by"; "numeric key")]
 #[test_case("['中',null] | group_by(x=>@x)", Eval, Type, "group_by"; "null key after a valid one")]
 #[test_case("group_by([],1)", Eval, Type, "group_by"; "empty validates callback type")]

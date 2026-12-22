@@ -152,7 +152,8 @@ fn repeated_literal_membership_uses_exact_keys_across_bindings() {
 #[test_case(false; "top level")]
 #[test_case(true; "inside a shared sublist")]
 fn keys_distinguish_equality_membership_and_stable_order(nested: bool) {
-    let source = "[@a==@b,contains([@a],@b),unique([@a,@b]),sort([@a,@b]),sort_by([@a,@b],x=>@x)]";
+    let source = "[@a==@b,contains([@a],@b),unique([@a,@b]),sort([@a,@b]),\
+         sort_by([@a,@b],x=>@x),chunk_by([@a,@b],x=>@x),frequency([@a,@b])]";
     let p = parse(source).unwrap().bind(&["a", "b"]).unwrap();
     let optimized = p.optimized();
     let wrap = |v: &Value| {
@@ -176,6 +177,16 @@ fn keys_distinguish_equality_membership_and_stable_order(nested: bool) {
             sorted.reverse();
         }
         let sorted = List(sorted.into());
+        let chunks = if order.is_eq() {
+            List([List(args.clone().into())].into())
+        } else {
+            List(args.clone().map(|v| List([v].into())).into())
+        };
+        let counts = if order.is_eq() {
+            List([List([args[0].clone(), Int(2)].into())].into())
+        } else {
+            List(args.clone().map(|v| List([v, Int(1)].into())).into())
+        };
         let expected = List(
             [
                 Bool(equal),
@@ -183,6 +194,8 @@ fn keys_distinguish_equality_membership_and_stable_order(nested: bool) {
                 distinct,
                 sorted.clone(),
                 sorted,
+                chunks,
+                counts,
             ]
             .into(),
         );
@@ -206,8 +219,10 @@ fn keys_distinguish_equality_membership_and_stable_order(nested: bool) {
 #[test_case("contains([],@r)", "contains"; "empty haystack")]
 #[test_case("contains([2,@r],2)", "contains"; "already found")]
 #[test_case("unique([@r])", "unique"; "single distinct item")]
+#[test_case("frequency([@r])", "frequency"; "single counted item")]
 #[test_case("sort([@r])", "sort"; "nothing to reorder")]
 #[test_case("sort_by([1],n=>@r)", "sort_by"; "invalid projected key")]
+#[test_case("chunk_by([1],n=>@r)", "chunk_by"; "invalid key even for a single item")]
 fn nested_functions_in_keys(expression: &str, token: &str) {
     let source = format!("['甲',[[x=>@x]]] as @r; {expression}");
     fails_on(&source, Eval, Kind::Type, token);

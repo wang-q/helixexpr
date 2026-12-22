@@ -221,6 +221,53 @@ for (const {name, source, section} of examples) {
 }
 const chapters = indexManual(JSON.parse(await readFile(process.argv[5], "utf8")));
 
+// Check the larger sieve against trial division, independently of the example.
+const primes = [];
+for (let n = 2; n <= 10000; n++) {
+  let d = 2;
+  while (d * d <= n && n % d !== 0) d++;
+  if (d * d > n) primes.push(n);
+}
+
+// Exercise the published programs with other inputs. Keep the rendered values
+// as strings so that JSON parsing cannot round a large integer or hide a Float.
+for (const [id, pattern, input, expected] of [
+  ["fizzbuzz", /\s+\| join\("\\n"\)$/, " | slice(12, 16)", '[13, 14, "FizzBuzz", 16]'],
+  ["fib", /range\(20\)/, "range(0)", "[]"],
+  ["fib", /range\(20\)/, "range(1)", "[0]"],
+  ["palindrome", /^"[^"]*"/, '"A1, a!"', "true"],
+  ["palindrome", /^"[^"]*"/, '"A1, a2"', "false"],
+  ["palindrome", /^"[^"]*"/, '"!?"', "true"],
+  ["words", /^"[^"]*"/, '"  Fox  brown FOX brown   0  "', '[["brown", 2], ["fox", 2], ["0", 1]]'],
+  ["words", /^"[^"]*"/, '"   "', "[]"],
+  ["sieve", /^100\b/, "1", "[]"],
+  ["sieve", /^100\b/, "2", "[2]"],
+  ["sieve", /^100\b/, "49", "[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]"],
+  ["sieve", /^100\b/, "10000", "[" + primes.join(", ") + "]"],
+  ["gcd", /48, 18/, "0, 18", "18"],
+  ["gcd", /48, 18/, "18, 0", "18"],
+  ["gcd", /48, 18/, "1000000, 750000", "250000"],
+  ["median", /^\[.*\]/, "[[1,null,3],[null],[0,null,0],[9007199254740993]]",
+    "[2.0, null, 0.0, 9007199254740993]"],
+  ["transpose", /^\[.*\]/, "[]", "[]"],
+  ["transpose", /^\[.*\]/, "[[],[]]", "[]"],
+  ["transpose", /^\[.*\]/, "[[1,2],[3]]", "null"],
+  ["transpose", /^\[.*\]/, "[[1],[2,3]]", "null"],
+  ["run-length", /"AAABBA"/, '""', '[[], ""]'],
+  ["run-length", /"AAABBA"/, '"AAAABB"', '[[["A", 4], ["B", 2]], "AAAABB"]'],
+  ["run-length", /"AAABBA"/, '"中中😀中"', '[[["中", 2], ["😀", 1], ["中", 1]], "中中😀中"]'],
+  ["roman-decode", /^\["IV".*\]/m, '["I", "V", "VI", "IX"]', "[1, 5, 6, 9]"],
+  ["pascal", /range\(5\)/, "range(0)", "[[1]]"],
+  ["last-fridays", /^[\s\S]+?(?=\| filter\()/,
+    '["2023-01-27T00:00:00Z","2024-01-19T00:00:00Z","2024-01-26T00:00:00Z","2024-01-27T00:00:00Z"] ',
+    '["2023-01-27", "2024-01-26"]'],
+]) {
+  const {source} = catalog.find(e => e.id === id);
+  assert.match(source, pattern, id);
+  const code = source.replace(pattern, input);
+  assert.equal(evaluateExample(id, code).value, expected, code);
+}
+
 // Compare all tutorial inputs, including rows that do not affect the result.
 const positions = await readFile(new URL("../docs/data/positions.tsv", import.meta.url), "utf8");
 const values = positions.trimEnd().split("\n").slice(1).map(line => line.split("\t")[1]);
@@ -305,8 +352,10 @@ for (const [file, chapter] of chapters) {
   if (file.startsWith("examples/")) assert.equal(chapter.topic, tutorial.topic, file);
 }
 assert.ok(!topicsFor(chapters.values()).includes("Migration"));
-assert.deepEqual([...chapters.keys()].filter(file => file.startsWith("maintenance/")), ["maintenance/migration.md"]);
-assert.equal(chapters.get("maintenance/migration.md").topic, "Background");
+assert.ok(![...chapters.keys()].some(file => file.startsWith("maintenance/")));
+for (const chapter of chapters.values()) {
+  assert.ok(chapter.sections.every(s => !s.body.includes("maintenance/migration.md")), chapter.title);
+}
 assert.equal(chapters.get("spec/README.md").topic, "Language");
 assert.ok(!topicsFor(catalog).includes("Rust"));
 assert.ok(topicsFor(chapters.values()).includes("Rust"));
@@ -320,7 +369,6 @@ assert.equal(manualLink(chapters, "examples/tutorial.md", "https://wang-q.github
 assert.equal(manualLink(chapters, "examples/README.md", "https://wang-q.github.io/helixexpr/library.html"), "./library.html");
 assert.equal(manualLink(chapters, "examples/README.md", "tutorial.md#第一条表达式"),
   "#manual/examples/tutorial.md#第一条表达式");
-assert.equal(manualLink(chapters, "README.md", "maintenance/migration.md"), "#manual/maintenance/migration.md");
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
   ["spec/syntax.md#分组规则", "spec/operators.md#分组规则"],
@@ -349,23 +397,30 @@ for (const [bookmark, target] of [
   ["examples/playground.md#快速示例", "examples/troubleshooting.md#在网页上重现终端命令"],
   ["examples/playground.md#模拟逐行输入", "examples/troubleshooting.md#模拟逐行输入"],
   ["TROUBLESHOOTING.md#检查通过后仍然报错", "examples/troubleshooting.md#检查通过后仍然报错"],
-  ["migration/README.md", "maintenance/migration.md"],
-  ["migration/README.md#tva-的迁移范围", "maintenance/migration.md#从-tva-换到-hxe"],
-  ["migration/README.md#先迁移一条命令", "maintenance/migration.md#改写表达式"],
-  ["migration/README.md#核对错误类别和位置", "maintenance/migration.md#核对输出和错误"],
-  ["migration/expressions.md", "maintenance/migration.md#改写表达式"],
-  ["migration/expressions.md#文本连接与连续加号", "maintenance/migration.md#核对计算结果"],
+  ["maintenance/migration.md", "cli/README.md"],
+  ["maintenance/migration.md#改写表达式", "spec/functions.md#调用约定"],
+  ["maintenance/migration.md#核对计算结果", "spec/operators.md#分组规则"],
+  ["maintenance/migration.md#条件和跨行累计", "examples/totals.md"],
+  ["maintenance/migration.md#核对输出和错误", "examples/troubleshooting.md"],
+  ["maintenance/migration.md#高阶函数的回调实参", "functions/higher-order.md#实参和回调何时执行"],
+  ["migration/expressions.md#高阶函数的回调实参", "functions/higher-order.md#实参和回调何时执行"],
+  ["migration/README.md", "cli/README.md"],
+  ["migration/README.md#tva-的迁移范围", "cli/README.md"],
+  ["migration/README.md#先迁移一条命令", "spec/functions.md#调用约定"],
+  ["migration/README.md#核对错误类别和位置", "spec/diagnostics.md#位置"],
+  ["migration/expressions.md", "spec/functions.md#调用约定"],
+  ["migration/expressions.md#文本连接与连续加号", "spec/operators.md#分组规则"],
   ["migration/expressions.md#类型判断", "spec/values.md#类型判断"],
-  ["migration/expressions.md#连续求值", "maintenance/migration.md#条件和跨行累计"],
-  ["migration/helixexpr.md", "maintenance/migration.md#升级早期-helixexpr-脚本"],
-  ["migration/helixexpr.md#从早期记录改用关联列表", "maintenance/migration.md#从早期记录改用关联列表"],
-  ["migration/helixexpr.md#" + encodeURIComponent("q-文本和同名函数"), "maintenance/migration.md#负号和-q-文本"],
-  ["MIGRATION.md", "maintenance/migration.md"],
-  ["MIGRATION.md#兼容性审核清单", "maintenance/migration.md#核对输出和错误"],
-  ["MIGRATION.md#第-32-项的诊断对照", "maintenance/migration.md#核对输出和错误"],
-  ["MIGRATION.md#跨行变量的初值", "maintenance/migration.md#条件和跨行累计"],
-  ["MIGRATION.md#早期版本的语法和求值变化", "maintenance/migration.md#升级早期-helixexpr-脚本"],
-  ["MIGRATION.md#高阶函数的回调实参", "maintenance/migration.md#高阶函数的回调实参"],
+  ["migration/expressions.md#连续求值", "examples/totals.md"],
+  ["migration/helixexpr.md", "spec/README.md"],
+  ["migration/helixexpr.md#从早期记录改用关联列表", "spec/values.md#关联列表"],
+  ["migration/helixexpr.md#" + encodeURIComponent("q-文本和同名函数"), "spec/syntax.md#文本"],
+  ["MIGRATION.md", "cli/README.md"],
+  ["MIGRATION.md#兼容性审核清单", "examples/troubleshooting.md#能运行但结果不对"],
+  ["MIGRATION.md#第-32-项的诊断对照", "spec/diagnostics.md"],
+  ["MIGRATION.md#跨行变量的初值", "examples/totals.md"],
+  ["MIGRATION.md#早期版本的语法和求值变化", "spec/README.md"],
+  ["MIGRATION.md#高阶函数的回调实参", "functions/higher-order.md#实参和回调何时执行"],
   ["README.md#查写法", "README.md#查写法和规则"],
   ["cli/recipes.md", "examples/README.md#表格处理实例"],
   ["cli/recipes.md#保留编号开头的零", "examples/fields.md#保留编号开头的零"],
@@ -454,7 +509,7 @@ for (const [bookmark, target] of [
   ["expr/functions.md#日期时间", "functions/datetime.md#日期时间"],
   ["expr/syntax.md#输出与错误", "examples/troubleshooting.md#输出与错误"],
   ["CLI.md#表头和分隔符", "cli/input.md#表头和分隔符"],
-  ["LANGUAGE.md#从-tva-迁移", "maintenance/migration.md#改写表达式"],
+  ["LANGUAGE.md#从-tva-迁移", "spec/functions.md#调用约定"],
   ["LANGUAGE.md#快速示例", "examples/troubleshooting.md#在网页上重现终端命令"],
   ["HOST.md#连续求值环境", "host/rows.md#连续求值环境"],
   ["HOST.md#调用函数值", "host/functions.md#调用函数值"],
@@ -469,7 +524,7 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 97);
+assert.equal(functions.length, 100);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
   .map(f => [f.signature, f.result]), [["substr(s, start, length?)", "文本"]]);
@@ -484,18 +539,22 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 208);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 212);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
-for (const example of catalog) {
-  const result = evaluate(wasm, example.source);
-  assert.ok(!result.error, example.id + ": " + JSON.stringify(result));
-  if (example.id === "output-channels") assert.deepEqual(result.events,[["stdout","out\n"],["stderr","err\n"]]);
-  const native = spawnSync(process.argv[4], [], {input:example.source, encoding:"utf8"});
-  assert.equal(native.status, 0, example.id + ": " + (native.error ?? native.stderr));
+function evaluateExample(id, source) {
+  const result = evaluate(wasm, source);
+  assert.ok(!result.error, id + ": " + JSON.stringify(result));
+  const native = spawnSync(process.argv[4], [], {input:source, encoding:"utf8"});
+  assert.equal(native.status, 0, id + ": " + (native.error ?? native.stderr));
   const output = channel => (result.events ?? []).filter(([name]) => name === channel)
     .map(([, text]) => text).join("");
-  assert.equal(native.stdout, output("stdout") + result.type + "\n" + result.value + "\n", example.id);
-  assert.equal(native.stderr, output("stderr"), example.id);
+  assert.equal(native.stdout, output("stdout") + result.type + "\n" + result.value + "\n", id);
+  assert.equal(native.stderr, output("stderr"), id);
+  return result;
+}
+for (const example of catalog) {
+  const result = evaluateExample(example.id, example.source);
+  if (example.id === "output-channels") assert.deepEqual(result.events,[["stdout","out\n"],["stderr","err\n"]]);
   if (example.expected !== undefined) {
     assert.deepEqual(result, {type:example.name, value:example.expected}, example.source);
   } else assert.deepEqual(JSON.parse(result.value), expected[example.id], example.name);

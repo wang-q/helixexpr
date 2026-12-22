@@ -4,7 +4,7 @@ use crate::{
     Value::*,
     builtin::{Series, integer_at},
     diagnostic::EvalState,
-    eval::{range_input, run},
+    eval::{run, series_input},
     plan::ArrayInput,
     program::{BoundCode, Id, Node, Term},
     value,
@@ -72,6 +72,7 @@ macro_rules! array_functions {
 array_functions! {
     All => "all", UNARY;
     Any => "any", UNARY;
+    ChunkBy => "chunk_by", UNARY;
     Filter => "filter", UNARY;
     FilterIndex => "filter_index", UNARY;
     FlatMap => "flat_map", UNARY;
@@ -113,14 +114,10 @@ impl Call<'_> {
     ) -> Result<Value, Error> {
         let signature = self.operation.signature();
         let input = match source {
-            ArrayInput::Range => Ok(range_input(
-                self.terms,
-                args[0],
-                slots,
-                budget,
-                host,
-                self.depth + 1,
-            )?),
+            ArrayInput::Series => {
+                series_input(self.terms, args[0], slots, budget, host, self.depth + 1)?
+                    .ok_or(Null)
+            }
             ArrayInput::Value => {
                 match run(self.terms, args[0], slots, budget, host, self.depth + 1)? {
                     List(items) => Ok(Series::List(items)),
@@ -172,13 +169,29 @@ impl Call<'_> {
                 budget,
                 host,
             ),
+            Series::Windows { .. } => {
+                // A predicate or key selector may need the original window
+                // again when it stores the record. Keep just that window.
+                let mut cached: Option<(usize, Value)> = None;
+                let read = |index| {
+                    if let Some((i, value)) = &cached
+                        && *i == index
+                    {
+                        return value.clone();
+                    }
+                    let value = items.item(index);
+                    cached = Some((index, value.clone()));
+                    value
+                };
+                self.apply(function, (items.len(), read), acc, slots, budget, host)
+            }
         })
     }
 
     fn apply(
         self,
         function: Callable<'_, Function>,
-        (len, item): (usize, impl Fn(usize) -> Value),
+        (len, mut item): (usize, impl FnMut(usize) -> Value),
         mut acc: Value,
         slots: &mut [Value],
         budget: &mut EvalState,
@@ -227,6 +240,7 @@ impl Call<'_> {
         }
         let short_circuit = matches!(operation, Any | All);
         let mut keyed: Vec<(Value, Value)> = Vec::new();
+        let mut chunk: Option<(Value, Vec<Value>)> = None;
         let mut rejected = Vec::new();
         let mut groups = Groups::default();
         // Only read the current item. Short-circuiting leaves the tail untouched.
@@ -259,13 +273,28 @@ impl Call<'_> {
                 }
             };
             let item = match operation {
-                SortBy => {
+                SortBy | ChunkBy => {
                     budget
                         .charge(&result)
                         .and_then(|_| result.check_key())
                         .map_err(|k| item_error(budget, index, k))?;
                     charge(budget, 1)?;
-                    keyed.push((result, item(index)));
+                    if operation == SortBy {
+                        keyed.push((result, item(index)));
+                    } else if let Some((key, items)) = &mut chunk
+                        && key.key_order(&result).is_eq()
+                    {
+                        items.push(item(index));
+                    } else {
+                        // Only the current run needs a key. A returning key
+                        // starts a new run, even if it occurred before.
+                        charge(budget, 1)?;
+                        if let Some((_, items)) =
+                            chunk.replace((result, vec![item(index)]))
+                        {
+                            out.push(List(items.into()));
+                        }
+                    }
                     continue;
                 }
                 Map => result,
@@ -311,6 +340,9 @@ impl Call<'_> {
         }
         if operation == GroupBy {
             return Ok(groups.finish());
+        }
+        if let Some((_, items)) = chunk {
+            out.push(List(items.into()));
         }
         if operation == Partition {
             budget.spend(2).map_err(|k| t.error(k))?;

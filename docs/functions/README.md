@@ -14,13 +14,14 @@
 | 清理文本、提取内容或生成标签 | [大小写与替换](text.md#文本处理)、[正则表达式](regex.md#正则表达式)、[拆分和拼接](sequences.md#拆分和拼接)、[格式化](fmt.md)、[编码和摘要](text.md#编码和摘要) |
 | 计算日期和时间 | [解析、比较与显示](datetime.md)、[读取当前时间](datetime.md#读取当前时间) |
 | 生成数组，取一项或合并多组数据 | [生成序列](collections.md#范围生成)、[按下标取值](collections.md#数组操作)、[按键取值](../spec/values.md#关联列表)、[组合和分组](collections.md#修改和组合数组)、[空数组和缺失的数组](collections.md#数组与空值) |
+| 按出现次序分析一组数据 | [统计频次](collections.md#frequency)、[切分连续段](higher-order.md#chunk_by)、[滑动窗口](collections.md#window)、[按键汇总](higher-order.md#group_by) |
 | 判断是否有元素满足条件，或是否全部满足 | [any 和 all](higher-order.md#any-和-all) |
 | 对每一项使用同一个函数 | [映射、筛选和归约](higher-order.md#高阶函数)、[稳定排序](higher-order.md#稳定排序)、[编写回调](../spec/functions.md#lambda-参数) |
 | 查看运行环境或中间结果 | [读取进程信息](environment.md#时钟版本和进程信息)、[打印并返回一个值](environment.md#输出和返回值) |
 
 ## 内置函数
 
-核心提供以下 90 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
+核心提供以下 93 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
 例如 `substr(s, start, length?)` 接受两个或三个参数，`zip(xs, ys, ...)` 至少需要两个。
 两张签名表和各项链接中的函数规则都是[语言规范](../spec/README.md#适用范围)的一部分。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
@@ -33,6 +34,7 @@
 | [`base64(s)`](text.md#编码和摘要) | 文本 | 将 UTF-8 编码成 Base64 |
 | [`ceil(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向上取整 |
 | [`char_len(s)`](sequences.md#lencount-和-char_len) | 整数 | 文本的 Unicode 标量数 |
+| [`chunk_by(xs, key)`](higher-order.md#chunk_by) | 数组 | 把相邻且键相同的原值放在同一段，按输入顺序返回各段 |
 | [`concat(x, ...)`](sequences.md#concat) | 文本或数组 | 按首参拼接文本或连接数组 |
 | [`contains(x, part)`](sequences.md#contains) | 布尔 | 检查子串或数组成员，子串查找遇到 `null` 报 `Type` |
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
@@ -49,6 +51,7 @@
 | [`float(x)`](numbers.md#int-和-float) | 浮点 | 转为双精度数 |
 | [`floor(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向下取整 |
 | [`fmt(template, ...)`](fmt.md#格式化) | 文本 | 把参数或绑定值填入模板 |
+| [`frequency(xs)`](collections.md#frequency) | 数组 | 按首次出现顺序返回每个不同值和它的出现次数 |
 | [`group_by(xs, key)`](higher-order.md#group_by) | 数组 | 按文本键分组，返回按键首次出现顺序排列的关联列表 |
 | [`grouped(xs, size)`](collections.md#grouped) | 数组 | 按组长切分，保留最后不足一组的部分 |
 | [`if(condition, yes, no)`](../spec/operators.md#条件选择与短路) | 值 | 只求选中一支，三个实参都要写 |
@@ -114,6 +117,7 @@
 | [`unbase64(s)`](text.md#编码和摘要) | 文本 | 将 Base64 还原为 UTF-8 文本 |
 | [`unique(xs)`](collections.md#去重和查找) | 数组 | 去重，保留最先出现的一项 |
 | [`upper(s)`](text.md#trimupper-和-lower) | 文本 | 转大写 |
+| [`window(xs, size, step?)`](collections.md#window) | 数组 | 从第一项起按步长取完整窗口，默认每次向右移动一项 |
 | [`wordcount(s)`](text.md#wordcount) | 整数 | 按空白分词并计数 |
 | [`zip(xs, ys, ...)`](collections.md#zip) | 数组 | 按位置组成多个数组，长度取最短 |
 

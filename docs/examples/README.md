@@ -19,7 +19,7 @@
 
 ## 按任务选示例
 
-查看单个表达式的写法、结果和类型，用[单行速查](quick.md)。想练习递归、筛法或词频统计，见[九道编程题](rosetta.md)。
+查看单个表达式的写法、结果和类型，用[单行速查](quick.md)。想练习递归、筛法或词频统计，见[二十道编程题](rosetta.md)。
 
 下表左栏打开讲解和完整源码，右栏在浏览器里运行同一段程序。也可以在[在线示例库](https://wang-q.github.io/helixexpr/library.html)搜索函数名或表达式。
 
@@ -149,4 +149,15 @@
 | [判断回文](rosetta.md#palindrome-detection) | [Palindrome detection](https://wang-q.github.io/helixexpr/#palindrome) |
 | [统计词频并排序](rosetta.md#word-frequency) | [Word frequency](https://wang-q.github.io/helixexpr/#words) |
 | [用埃拉托斯特尼筛法求素数](rosetta.md#sieve-of-eratosthenes) | [Sieve of Eratosthenes](https://wang-q.github.io/helixexpr/#sieve) |
-| [求最大公约数](rosetta.md#greatest-common-divisor) | [Greatest common divisor](https://wang-q.github.io/helixexpr/#gcd) |
+| [用辗转相除法求最大公约数](rosetta.md#greatest-common-divisor) | [Greatest common divisor](https://wang-q.github.io/helixexpr/#gcd) |
+| [配对相乘再求和](rosetta.md#dot-product) | [Dot product](https://wang-q.github.io/helixexpr/#dot-product) |
+| [把矩阵的列变成行](rosetta.md#matrix-transposition) | [Matrix transposition](https://wang-q.github.io/helixexpr/#transpose) |
+| [检查英语句子是否包含全部字母](rosetta.md#pangram-checker) | [Pangram checker](https://wang-q.github.io/helixexpr/#pangram) |
+| [逐步检查方括号配对](rosetta.md#balanced-brackets) | [Balanced brackets](https://wang-q.github.io/helixexpr/#balanced-brackets) |
+| [找出并列最大的变位词组](rosetta.md#anagrams) | [Anagrams](https://wang-q.github.io/helixexpr/#anagrams) |
+| [按连续段编码并还原文本](rosetta.md#run-length-encoding) | [Run-length encoding](https://wang-q.github.io/helixexpr/#run-length) |
+| [把罗马数字转成整数](rosetta.md#roman-numeralsdecode) | [Roman numerals/Decode](https://wang-q.github.io/helixexpr/#roman-decode) |
+| [求奇数项和偶数项的中位数](rosetta.md#averagesmedian) | [Averages/Median](https://wang-q.github.io/helixexpr/#median) |
+| [列出多组参数的全部组合](rosetta.md#cartesian-product-of-two-or-more-lists) | [Cartesian product of two or more lists](https://wang-q.github.io/helixexpr/#cartesian-product) |
+| [逐行生成杨辉三角](rosetta.md#pascals-triangle) | [Pascal's triangle](https://wang-q.github.io/helixexpr/#pascal) |
+| [找出每月最后一个星期五](rosetta.md#last-friday-of-each-month) | [Last Friday of each month](https://wang-q.github.io/helixexpr/#last-fridays) |

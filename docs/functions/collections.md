@@ -9,7 +9,8 @@
 | 一个元素 | [`first` 和 `last`](#first-和-last) 取首尾，[`item` 和 `nth`](#itemnth-和-replace_nth) 按下标取值 |
 | 按键读取的字段 | [`@r:key`、`lookup` 和 `assoc`](../spec/values.md#关联列表) |
 | 元素个数或一段子数组 | [`count` 和 `len`](sequences.md#lencount-和-char_len)、[`slice`](sequences.md#slice)、[`take` 和 `drop`](sequences.md#take-和-drop) |
-| 新的分组 | [`grouped`](#grouped) 按固定长度分组，[`zip`](#zip) 按下标配对，[`flatten`](#flatten-和-reverse) 展开一层 |
+| 新的分组 | [`grouped`](#grouped) 按固定长度分组，[`window`](#window) 取滑动窗口，[`zip`](#zip) 按下标配对，[`flatten`](#flatten-和-reverse) 展开一层 |
+| 不同的值或出现次数 | [`unique`](#去重和查找) 去重，[`frequency`](#frequency) 统计频次 |
 | 选出的几项或一个总值 | [映射、筛选、排序和归约](higher-order.md)、[统计](numbers.md#数值与缺省值) |
 
 ## 范围生成
@@ -105,12 +106,40 @@ $ hxe -E '[zip(["x","x","y"],[1,2]),zip([1,2],null),zip([1,2],[3])]'
 
 `grouped` 用第二个参数指定每组的长度，从头开始分组，不足一组的尾部单独保留。
 组长须是[整数值](sequences.md#位置与数量)，小于 1 报 `Domain`。首参为 `null` 时[检查组长后返回 `null`](#数组与空值)。
-按相同文本键分组用 [`group_by`](higher-order.md#group_by)。
+按键的变化切分连续段用 [`chunk_by`](higher-order.md#chunk_by)，收集同一文本键下的全部记录用 [`group_by`](higher-order.md#group_by)。
 
 ```console
 $ hxe -E '[grouped([1,2,3,4,5],2),grouped([1,2,3],2.0)]'
 [[1,2],[3,4],[5]]	[[1,2],[3]]
 ```
+
+### window
+
+`window` 从第一项起，每次取连续的 `size` 项。相邻窗口的起点相隔 `step` 项，省略步长时每次向右移动一项。
+只保留完整窗口。输入为空数组或长度不足时返回 `[]`。
+
+```console
+$ hxe -E '[8,5,9,9] | window(2) | map(p => last(@p) - first(@p))'
+-3	4	0
+$ hxe -E '[1,2,6,4,5] | window(3) | map(w => mean(@w))'
+3	4	5
+```
+
+第一条计算相邻差，第二条计算连续三项的移动平均。`null` 元素占一个位置，是否参与统计由后续操作决定。例如 `window([1,null,null,4],2) | map(w=>mean(@w))` 得 `[1.0,null,4.0]`。
+
+步长小于宽度时，相邻窗口重叠。步长等于宽度时，窗口首尾相接，和 [grouped](#grouped) 的区别是末尾不足一组的部分会被丢弃。步长大于宽度时，两个窗口之间会跳过一些项。
+
+```console
+$ hxe -E '[1,2,3,4,5,6,7] | window(3,2)'
+[1,2,3]	[3,4,5]	[5,6,7]
+$ hxe -E '[1,2,3,4,5,6,7] as @xs; [window(@xs,3,3),grouped(@xs,3)]'
+[[1,2,3],[4,5,6]]	[[1,2,3],[4,5,6],[7]]
+$ hxe -E '[1,2,3,4,5,6,7] | window(3,4)'
+[1,2,3]	[5,6,7]
+```
+
+宽度和步长都须是大于零的[整数值](sequences.md#位置与数量)，零或负数报 `Domain`。首参为 `null` 时仍依次检查宽度和步长，两者合法才返回 `null`。
+每个窗口和其中的每个位置都占用[工作量](../spec/diagnostics.md#工作量和容量)，包括多次出现的同一项。
 
 ## 去重和查找
 
@@ -128,6 +157,24 @@ $ hxe -E '[unique([1,1.0,"1",1]),unique([null,NaN,null,NaN]),unique([[NaN],[NaN]
 `unique([9007199254740992.0,9007199254740992,9007199254740993])` 保留第一个浮点数和最后一个整数。
 前两项数值相等，第三项比它们大 1。
 
+### frequency
+
+`frequency` 给每个不同的值配上出现次数，按首次出现顺序返回 `[原值,次数]` 组成的数组。次数是整数。输入为 `[]` 时返回 `[]`，输入为 `null` 时返回 `null`，数组中的 `null` 会计数。
+
+```console
+$ hxe -E '["b","a","b","c","a"] | frequency() | str()'
+[["b",2],["a",2],["c",1]]
+$ hxe -E 'frequency(["中","文","中"]) | lookup("中")'
+2
+$ hxe -E '[1.0,1,"1",null,null,NaN,NaN] | frequency() | str()'
+[[1.0,2],["1",1],[null,2],[NaN,2]]
+```
+
+和 [unique](#去重和查找) 一样，按[集合比较规则](../spec/operators.md#集合比较)合并相同的值，保留首次出现的类型。函数和含函数的数组报 `Type`。
+若原值全是文本，结果可当作[关联列表](../spec/values.md#关联列表)查找。统计某一列时先用 `map` 提取该列。要保留每组的全部记录，请用 [group_by](higher-order.md#group_by)。
+
+按次数降序排列用 `sort_by(p=>-last(@p))`，同频时保留首次出现顺序。若要同频时按字母排序，见[词频示例](../examples/rosetta.md#word-frequency)。
+
 ## 数组与空值
 
 单看 `first(@xs)` 的结果，分不清数组缺失、数组为空、第一项为空这三种情况。
@@ -142,8 +189,8 @@ $ hxe -E 'map([null,[],[null]],xs=>[is_null(@xs),len(@xs),first(@xs),reverse(@xs
 需要按键读取时，[`assoc` 和 `lookup`](../spec/values.md#关联列表) 接受空数组，拒绝 `null`。
 数组中的空值是否参与计算，见[数值统计](numbers.md#数值与缺省值)和[高阶函数的回调](higher-order.md#实参和回调何时执行)。
 
-`nth`、`replace_nth`、`grouped`、[`slice`](sequences.md#slice) 和 [`join`](sequences.md#join) 都先[求出全部实参](../spec/evaluation.md#一次求值)。
-首参为 `null` 时，仍检查下标、组长或分隔符。参数符合要求就返回 `null`，越界等依赖数组内容的检查只对实际数组进行。
+`nth`、`replace_nth`、`grouped`、`window`、[`slice`](sequences.md#slice) 和 [`join`](sequences.md#join) 都先[求出全部实参](../spec/evaluation.md#一次求值)。
+首参为 `null` 时，仍检查下标、组长、窗口宽度和步长或分隔符。参数符合要求就返回 `null`，越界等依赖数组内容的检查只对实际数组进行。
 
 ```console
 $ hxe -E 'str([nth(null,2),replace_nth(null,999,42)])'

@@ -107,10 +107,12 @@ builtins! {
     Lookup => "lookup", 2..=2;
     Assoc => "assoc", 2..=2;
     Grouped => "grouped", 2..=2;
+    Window => "window", 2..=3;
     Slice => "slice", 2..=3;
     Take => "take", 2..=2;
     Drop => "drop", 2..=2;
     Unique => "unique", 1..=1;
+    Frequency => "frequency", 1..=1;
     Contains => "contains", 2..=2;
     Flatten => "flatten", 1..=1;
     Reverse => "reverse", 1..=1;
@@ -202,8 +204,24 @@ pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
 }
 
 impl Builtin {
+    pub fn is_series(self) -> bool {
+        matches!(self, Self::Range | Self::Window)
+    }
+
     pub fn can_fold(self) -> bool {
-        !matches!(self, Self::Range | Self::Split)
+        !self.is_series() && self != Self::Split
+    }
+
+    pub fn series(
+        self,
+        args: &[Value],
+        budget: &mut EvalState,
+    ) -> Result<Option<Series>, Kind> {
+        match self {
+            Self::Range => Series::range(args, budget).map(Some),
+            Self::Window => Series::window(args, budget),
+            _ => unreachable!("only ranges and windows have series plans"),
+        }
     }
 
     // These queries can answer without materializing a lexically known lambda.
@@ -269,7 +287,9 @@ impl Builtin {
             }
             Self::Min => numeric::extrema(args, Ordering::Less, budget),
             Self::Max => numeric::extrema(args, Ordering::Greater, budget),
-            Self::Range => Series::range(args, budget).map(Series::materialize),
+            Self::Range | Self::Window => {
+                Ok(self.series(args, budget)?.map_or(Null, Series::materialize))
+            }
             Self::Count | Self::Len => sequences::length(&args[0], self == Self::Count),
             Self::First | Self::Last => {
                 sequences::endpoint(&args[0], self == Self::First)
@@ -290,6 +310,7 @@ impl Builtin {
                 sequences::cut(&args[0], &args[1], self == Self::Take, budget)
             }
             Self::Unique => sequences::unique(&args[0], budget),
+            Self::Frequency => sequences::frequency(&args[0], budget),
             Self::Contains => sequences::contains(&args[0], &args[1], budget, None),
             Self::Flatten => sequences::flatten(&args[0], budget),
             Self::Reverse | Self::Sort => sequences::reorder(

@@ -107,9 +107,7 @@ assert_eq!(
 ```
 
 See the [Rust host guide](docs/host/README.md) for reusable programs,
-row sessions, custom functions, diagnostics and shared values. See the
-[migration guide](docs/maintenance/migration.md) for scripts coming from TVA
-or earlier HelixExpr versions.
+row sessions, custom functions, diagnostics and shared values.
 
 ## Documentation
 

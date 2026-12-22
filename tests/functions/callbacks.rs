@@ -14,6 +14,7 @@ fn ints(items: &[i64]) -> Value {
 // Include a repeated value and make the short-circuit calls stop in the middle.
 #[test_case("all", "x=>visit(@x)", Bool(false), &[3,0]; "all")]
 #[test_case("any", "x=>visit(@x)==0", Bool(true), &[3,0]; "any")]
+#[test_case("chunk_by", "x=>visit(@x)%2", List([ints(&[3]),ints(&[0,2]),ints(&[3])].into()), &[3,0,2,3]; "chunk_by")]
 #[test_case("take_while", "x=>visit(@x)", ints(&[3]), &[3,0]; "take_while")]
 #[test_case("filter", "x=>visit(@x)", ints(&[3,2,3]), &[3,0,2,3]; "filter")]
 #[test_case("filter_index", "x=>visit(@x)", ints(&[0,2,3]), &[3,0,2,3]; "filter_index")]
@@ -65,6 +66,7 @@ fn visit_order_and_result(name: &str, callback: &str, expected: Value, visits: &
 
 #[test_case("all")]
 #[test_case("any")]
+#[test_case("chunk_by")]
 #[test_case("filter")]
 #[test_case("filter_index")]
 #[test_case("flat_map")]

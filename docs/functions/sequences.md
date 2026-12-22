@@ -66,7 +66,7 @@ hxe: Type at bytes 0..8
 ## 位置与数量
 
 位置从 0 开始。设 `n` 为数组元素数或文本的 Unicode 标量数，负位置 `i` 先换成 `n+i`。
-起点、终点、切分点、长度、[数组下标](collections.md#itemnth-和-replace_nth)和[组长](collections.md#grouped)都要求整数值，例如 `1`、`1.0` 和 `2/2`。
+起点、终点、切分点、长度、[数组下标](collections.md#itemnth-和-replace_nth)、[组长](collections.md#grouped)和[窗口的宽度与步长](collections.md#window)都要求整数值，例如 `1`、`1.0` 和 `2/2`。
 数值有小数部分或非有限时报 `Domain`，超出有符号 64 位整数范围报 `Overflow`，数字文本等非数值报 `Type`。
 需要取整时显式调用 [`int`、`floor`、`ceil` 或 `round`](numbers.md#absceilfloorround-和-sqrt)。
 

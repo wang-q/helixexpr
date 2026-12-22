@@ -1,6 +1,6 @@
 //! Array operations and the rules shared by arrays and text.
 use crate::{
-    Kind, Value,
+    Kind, SharedList, Value,
     Value::*,
     diagnostic::{EvalState, LIMIT},
     value::{compare_int_float, exact_index, output_text, scalar_text},
@@ -33,7 +33,7 @@ pub(super) fn length(input: &Value, list_only: bool) -> Result<Value, Kind> {
 }
 
 // Validate the receiver first. A missing array still requires valid indices.
-fn optional_list(input: &Value) -> Result<Option<&[Value]>, Kind> {
+pub(super) fn optional_list(input: &Value) -> Result<Option<&SharedList>, Kind> {
     match input {
         List(items) => Ok(Some(items)),
         Null => Ok(None),
@@ -42,7 +42,9 @@ fn optional_list(input: &Value) -> Result<Option<&[Value]>, Kind> {
 }
 
 pub(super) fn endpoint(input: &Value, first: bool) -> Result<Value, Kind> {
-    let items = optional_list(input)?.unwrap_or_default();
+    let Some(items) = optional_list(input)? else {
+        return Ok(Null);
+    };
     let item = if first { items.first() } else { items.last() };
     Ok(item.cloned().unwrap_or(Null))
 }
@@ -96,18 +98,24 @@ pub(super) fn replace_nth(
     Ok(List(out.into()))
 }
 
+pub(super) fn positive_size(size: &Value) -> Result<usize, Kind> {
+    let size = exact_index(size)?;
+    if size < 1 {
+        return Err(Kind::Domain);
+    }
+    // Even on 32-bit targets, a larger size still exceeds every possible list.
+    Ok(usize::try_from(size).unwrap_or(usize::MAX))
+}
+
 pub(super) fn grouped(
     input: &Value,
     size: &Value,
     budget: &mut EvalState,
 ) -> Result<Value, Kind> {
     let items = optional_list(input)?;
-    let size = exact_index(size)?;
-    if size < 1 {
-        return Err(Kind::Domain);
-    }
+    let size = positive_size(size)?;
     let Some(items) = items else { return Ok(Null) };
-    let chunks = items.chunks(usize::try_from(size).unwrap_or(usize::MAX));
+    let chunks = items.chunks(size);
     budget.spend(items.len() + chunks.len())?;
     Ok(List(chunks.map(|c| List(c.to_vec().into())).collect()))
 }
@@ -158,7 +166,7 @@ pub(super) fn cut(
     }
 }
 
-// Deduplication compares integer and float keys exactly.
+// Deduplication and counting compare integer and float keys exactly.
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
 enum Key<'a> {
     Integer(i64),
@@ -187,12 +195,22 @@ fn key(v: &Value) -> Key<'_> {
     }
 }
 
+fn checked_keys<'a>(
+    input: &'a Value,
+    budget: &mut EvalState,
+) -> Result<Option<&'a SharedList>, Kind> {
+    let items = optional_list(input)?;
+    if items.is_some() {
+        budget.charge(input)?;
+        input.check_key()?;
+    }
+    Ok(items)
+}
+
 pub(super) fn unique(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
-    let Some(items) = optional_list(input)? else {
+    let Some(items) = checked_keys(input, budget)? else {
         return Ok(Null);
     };
-    budget.charge(input)?;
-    input.check_key()?;
     let mut seen = std::collections::BTreeSet::new();
     let mut out = Vec::new();
     for item in items {
@@ -200,6 +218,27 @@ pub(super) fn unique(input: &Value, budget: &mut EvalState) -> Result<Value, Kin
             budget.spend(1)?;
             out.push(item.clone());
         }
+    }
+    Ok(List(out.into()))
+}
+
+pub(super) fn frequency(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
+    let Some(items) = checked_keys(input, budget)? else {
+        return Ok(Null);
+    };
+    let mut counts = std::collections::BTreeMap::new();
+    for item in items {
+        // Remember the first representative and its position for each key.
+        let next = counts.len();
+        let (_, _, count) = counts.entry(key(item)).or_insert((next, item, 0));
+        if *count == 0 {
+            budget.spend(3)?;
+        }
+        *count += 1;
+    }
+    let mut out = vec![Null; counts.len()];
+    for (index, value, count) in counts.into_values() {
+        out[index] = List([value.clone(), Int(count)].into());
     }
     Ok(List(out.into()))
 }
@@ -343,7 +382,11 @@ pub(super) fn zip(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind>
 
 fn list_arguments(args: &[Value]) -> Result<Vec<&[Value]>, Kind> {
     args.iter()
-        .map(|v| Ok(optional_list(v)?.unwrap_or_default()))
+        .map(|v| {
+            Ok(optional_list(v)?
+                .map(SharedList::as_slice)
+                .unwrap_or_default())
+        })
         .collect()
 }
 
