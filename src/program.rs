@@ -123,6 +123,14 @@ impl Code {
             .expect("nonempty program");
         &self.nodes[id]
     }
+
+    pub(super) fn root_mask(&self) -> Vec<bool> {
+        let mut roots = vec![false; self.len()];
+        for &id in self.statements.iter().chain(&self.result) {
+            roots[id] = true;
+        }
+        roots
+    }
 }
 
 impl std::ops::Deref for Code {
@@ -283,11 +291,7 @@ impl<'s> Expression<'s> {
         if self.terms.persistent.is_empty() {
             return Vec::new();
         }
-        let mut roots = vec![false; self.terms.len()];
-        for &id in self.terms.statements.iter().chain(&self.terms.result) {
-            roots[id] = true;
-        }
-        roots
+        self.terms.root_mask()
     }
 
     /// Resolve all input names, including references in unselected branches.

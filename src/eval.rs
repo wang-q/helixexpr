@@ -6,7 +6,7 @@ use crate::{
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
     plan::{BuiltinCall, Fold, Members, Plan},
-    program::{BoundCode, Cached, Call, Id, Node, Term},
+    program::{BoundCode, Cached, Call, Code, Id, Node, Term},
     transform, value,
 };
 
@@ -102,11 +102,55 @@ pub(super) fn no_host(_: &str, _: &[Value]) -> Result<Value, Kind> {
     Err(Kind::UnknownName)
 }
 
+fn unselected_argument(code: &Code, node: &Node) -> Option<usize> {
+    let Node::Call(op @ (Call::If | Call::Binary(BinaryOp::And | BinaryOp::Or)), args) =
+        node
+    else {
+        return None;
+    };
+    let Node::Literal(value) = &code[args[0]].node else {
+        return None;
+    };
+    let truthy = value::truthy(value);
+    match op {
+        Call::If => Some(if truthy { 2 } else { 1 }),
+        Call::Binary(BinaryOp::And) if !truthy => Some(1),
+        Call::Binary(BinaryOp::Or) if truthy => Some(1),
+        _ => None,
+    }
+}
+
+fn folding_mask(code: &Code) -> Option<Vec<bool>> {
+    if !code
+        .iter()
+        .any(|t| unselected_argument(code, &t.node).is_some())
+    {
+        return None;
+    }
+    // Each term only refers to earlier terms. Mark all uses, including a
+    // lambda shared by several calls, before visiting the term itself.
+    let mut live = code.root_mask();
+    for (id, term) in code.iter().enumerate().rev() {
+        if live[id]
+            && let Some(children) = term.node.children()
+        {
+            let skip = unselected_argument(code, &term.node);
+            for (i, &child) in children.iter().enumerate() {
+                if Some(i) != skip {
+                    live[child] = true;
+                }
+            }
+        }
+    }
+    Some(live)
+}
+
 impl Program<'_> {
     /// Fold successful constant scalar calls whose recorded cost is sufficient
     /// to replay them. All candidates share a work budget, separate from each
-    /// evaluation. Other optimized bindings of the same expression reuse
-    /// this pass. Keep failures and budget-dependent checks lazy.
+    /// evaluation. Skip branches ruled out by literal conditions. Other
+    /// optimized bindings of the same expression reuse this pass. Keep
+    /// failures and budget-dependent checks lazy.
     pub fn optimized(&self) -> Self {
         let mut copy = self.clone();
         copy.optimize();
@@ -122,10 +166,14 @@ impl Program<'_> {
 
     fn fold_constants(&self) {
         let terms = &self.code;
-        // Even a branch that is never taken can contain many large constants.
-        // Stop caching when the pass runs out of work, leaving the code intact.
+        // Dynamic branches can contain many large constants. Stop caching
+        // when the pass runs out of work, leaving the code intact.
         let mut budget = EvalState::new(LIMIT);
+        let live = folding_mask(terms);
         for i in 0..terms.len() {
+            if live.as_ref().is_some_and(|mask| !mask[i]) {
+                continue;
+            }
             let before = budget.remaining;
             if before == 0 {
                 break;
@@ -625,7 +673,7 @@ mod folding {
     }
 
     #[test]
-    fn unused_branches_share_one_folding_budget() {
+    fn dynamic_branches_share_one_folding_budget() {
         let source = "if(@live,[fmt('%(:600000)',0),fmt('%(:600000)',1)],[1])";
         let p = parse(source).unwrap().bind(&["live"]).unwrap();
         let opt = p.optimized();
@@ -641,5 +689,99 @@ mod folding {
             let at = source.rfind("fmt").unwrap();
             assert_eq!(err.span, at..at + 3);
         }
+    }
+
+    #[test_case("if(false,regex_match('中','('),true)", true; "false if branch")]
+    #[test_case("if(true,false,regex_match('中','('))", false; "true if branch")]
+    #[test_case("true or regex_match('中','(')", true; "short circuit or")]
+    #[test_case("false and regex_match('中','(')", false; "short circuit and")]
+    #[test_case("if('',regex_match('中','('),true)", true; "falsy text")]
+    #[test_case("false | if(regex_match('中','('),true)", true; "piped condition")]
+    #[test_case("map([0],x=>if(false,regex_match('中','('),@x))==[0]", true; "callback body")]
+    fn literal_branches_skip_preparation_but_keep_inspection(
+        source: &str,
+        expected: bool,
+    ) {
+        let expr = parse(source).unwrap();
+        let warning = expr.regex_warnings().pop().unwrap();
+        assert_eq!(warning.kind, Kind::Domain);
+        assert_eq!(&source[warning.span], "'('");
+        let pattern = expr
+            .terms
+            .iter()
+            .find_map(|t| t.node.literal_pattern())
+            .unwrap()
+            .1;
+        for _ in 0..2 {
+            let p = expr.bind(&[]).unwrap().optimized();
+            assert!(pattern.get().is_none());
+            assert_eq!(p.eval(&[]), Ok(Some(Value::Bool(expected))));
+            assert!(pattern.get().is_none());
+        }
+    }
+
+    #[test]
+    fn other_occurrences_keep_shared_lambda_reachable() {
+        let expr =
+            parse("(x=>regex_match('x','x')) as @f; if(false,@f(1),@f(2))").unwrap();
+        let pattern = expr
+            .terms
+            .iter()
+            .find_map(|t| t.node.literal_pattern())
+            .unwrap()
+            .1;
+        let opt = expr.bind(&[]).unwrap().optimized();
+        assert!(matches!(pattern.get(), Some(Ok(_))));
+        assert_eq!(opt.eval(&[]), Ok(Some(Value::Bool(true))));
+    }
+
+    #[test]
+    fn host_or_dynamic_condition_keeps_both_arguments_reachable() {
+        let expr = crate::parse_with_functions(
+            "if(false,regex_match('a','a'),false)",
+            &[("if", 3)],
+        )
+        .unwrap();
+        let p = expr.bind(&[]).unwrap().optimized();
+        let pattern = expr
+            .terms
+            .iter()
+            .find_map(|t| t.node.literal_pattern())
+            .unwrap()
+            .1;
+        assert!(matches!(pattern.get(), Some(Ok(_))));
+        assert_eq!(
+            p.eval_with(&[], &mut |name, args| {
+                assert_eq!(name, "if");
+                assert_eq!(
+                    args,
+                    [Value::Bool(false), Value::Bool(true), Value::Bool(false)]
+                );
+                Ok(args[1].clone())
+            }),
+            Ok(Some(Value::Bool(true)))
+        );
+
+        let expr = parse("if(@live,regex_match('a','a'),regex_match('b','b'))").unwrap();
+        let p = expr.bind(&["live"]).unwrap().optimized();
+        let patterns = expr.terms.iter().filter_map(|t| t.node.literal_pattern());
+        let states: Vec<_> = patterns
+            .map(|(_, p)| matches!(p.get(), Some(Ok(_))))
+            .collect();
+        assert_eq!(states, [true, true]);
+        for live in [true, false] {
+            assert_eq!(p.eval(&[Value::Bool(live)]), Ok(Some(Value::Bool(true))));
+        }
+    }
+
+    #[test]
+    fn skipped_constants_leave_work_for_following_statements() {
+        let p = parse("if(false,fmt('%(:750000)',0),null); len(fmt('%(:400000)',1))")
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+        let opt = p.optimized();
+        assert!(opt.code.last_term().folded.get().is_some());
+        assert_eq!(opt.eval(&[]), Ok(Some(Value::Int(400000))));
     }
 }
