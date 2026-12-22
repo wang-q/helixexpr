@@ -81,6 +81,37 @@ fn quoted_output_charges_each_scalar_when_a_segment_does_not_fit(
     }
 }
 
+#[test_case(6, 6, false; "opening quote only")]
+#[test_case(7, 7, false; "one byte of the escape")]
+#[test_case(8, 8, false; "escape without closing quote")]
+#[test_case(10, 10, true; "fully quoted scalar")]
+fn two_byte_escapes_preserve_partial_charges(work: usize, used: usize, succeeds: bool) {
+    for (source, display) in [
+        (r#"str(['"'])"#, r#"["\""]"#),
+        (r#"str(['\\'])"#, r#"["\\"]"#),
+    ] {
+        let p = script(source).bind(&[]).unwrap();
+        for q in [&p, &p.optimized()] {
+            let outcome = observe(q, &[], work);
+            assert_eq!(outcome.used, used, "{source}");
+            assert!(outcome.events.is_empty());
+            if succeeds {
+                assert_eq!(outcome.result, Ok(Some(Text(display.into()))));
+            } else {
+                let error = outcome.result.unwrap_err();
+                assert_eq!(
+                    error.error,
+                    Error {
+                        kind: Kind::Limit,
+                        span: 0..3
+                    }
+                );
+                assert_eq!(error.limit_reason, Some(LimitReason::Work));
+            }
+        }
+    }
+}
+
 #[test_case(18, 4, false; "input scan does not fit")]
 #[test_case(27, 19, false; "selected prefix does not fit")]
 #[test_case(30, 28, false; "suffix does not fit after charging the prefix")]

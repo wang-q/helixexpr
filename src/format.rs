@@ -596,7 +596,16 @@ impl Output<'_> {
             }
             self.plain_segment(&s[start..i])?;
             match ch {
-                '"' | '\\' => write!(self, "\\{ch}")?,
+                '"' | '\\' => {
+                    let escape = if ch == '"' { "\\\"" } else { "\\\\" };
+                    if self.budget.remaining >= 2 {
+                        self.write_str(escape)?;
+                    } else {
+                        // At one remaining byte retain the leading backslash.
+                        self.write_char('\\')?;
+                        self.write_char(ch)?;
+                    }
+                }
                 '\n' => self.write_str("\\n")?,
                 '\r' => self.write_str("\\r")?,
                 '\t' => self.write_str("\\t")?,
