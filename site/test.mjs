@@ -48,7 +48,7 @@ assert.equal(trace, examples[5].source);
 assert.deepEqual(evaluate(wasm, trace.replace("print(@x * 2)", "@x * 2")), {
   type:"Int", value:"12", events:[["stderr","Doubling each value\n"]]
 });
-assert.equal(examples[0].section, "examples/rosetta.md#word-frequency");
+assert.equal(examples[0].section, "examples/rosetta/text-and-groups.md#word-frequency");
 assert.deepEqual(JSON.parse(evaluate(wasm, examples[0].source).value).slice(0, 3),
   [["the", 3], ["brown", 2], ["fox", 2]]);
 for (const [i, value] of [
@@ -276,6 +276,29 @@ for (const [id, pattern, input, expected] of [
     '["2023-01-27T00:00:00Z","2024-01-19T00:00:00Z","2024-01-26T00:00:00Z","2024-01-27T00:00:00Z"] ',
     '["2023-01-27", "2024-01-26"]'],
   ["compose", /\[1, 2, 3\]/, "[-1, 0]", "[[0, 2], [-1, 1]]"],
+  ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[-8,-3,-6]", "[0, []]"],
+  ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[]", "[0, []]"],
+  ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[5]", "[5, [5]]"],
+  ["spiral-matrix", /^5/, "1", "[[0]]"],
+  ["spiral-matrix", /^5/, "2", "[[0, 1], [3, 2]]"],
+  ["roman-encode", /^3999/, "4", '"IV"'],
+  ["roman-encode", /^3999/, "1", '"I"'],
+  ["elementary-cellular", /range\(12\)/, "range(3)",
+    '"          #          \\n         ###         \\n        ##  #        \\n       ## ####       "'],
+  ["rpn-calculator", /^"[^"]*"/, '"10 2 3 * -"',
+    '[["10", [10]], ["2", [10, 2]], ["3", [10, 2, 3]], ["*", [10, 6]], ["-", [4]]]'],
+  ["rpn-calculator", /^"[^"]*"/, '"12 3 / 2 +"',
+    '[["12", [12]], ["3", [12, 3]], ["/", [4.0]], ["2", [4.0, 2]], ["+", [6.0]]]'],
+  ["longest-common-substring", /"thisisatest" as @a;\n"testing123testing" as @b;/,
+    '"abc" as @a;\n"xyz" as @b;', "null"],
+  ["longest-common-substring", /"thisisatest" as @a;\n"testing123testing" as @b;/,
+    '"abxxcd" as @a;\n"abyycd" as @b;', '"ab"'],
+  ["luhn-test", /\[49927398716, 49927398717, 1234567812345678, 1234567812345670\]/,
+    "[0, 1]", "[true, false]"],
+  ["one-hundred-doors", /^range\(1, 101\)/, "range(1, 10)", "[1, 4, 9]"],
+  ["pythagorean-triples", /^100 as @limit/, "12 as @limit", "[1, 1]"],
+  ["n-queens", /^8/, "4", "2"],
+  ["n-queens", /^8/, "2", "0"],
   ["power-set", /\[1, 2, 3, 4\]/, "[]", "[[]]"],
   ["power-set", /\[1, 2, 3, 4\]/, "[[]]", "[[], [[]]]"],
   ["power-set", /\[1, 2, 3, 4\]/, "[2,1,2]", "[[], [2], [1], [2, 1]]"],
@@ -422,19 +445,20 @@ assert.equal(catalog.find(e => e.id === "order-summary").section, "examples/grou
 assert.equal(catalog.find(e => e.id === "price-stages").section, "examples/totals.md#一次处理一个数组");
 assert.equal(catalog.find(e => e.id === "countdown").section, "spec/diagnostics.md#深度");
 // Readers should see the same exercises in order, through the final TSV script.
-const tasks = chapters.get("examples/rosetta.md").sections.filter(s => s.body.includes("```helixexpr"));
+const tasks = [...chapters]
+  .filter(([file]) => file.startsWith("examples/rosetta/") && file !== "examples/rosetta/README.md")
+  .flatMap(([, chapter]) => chapter.sections.filter(s => s.body.includes("```helixexpr")));
 assert.deepEqual(catalog.slice(0, tasks.length).map(e => e.section), tasks.map(s => s.id));
 const review = chapters.get("design/rosetta.md").sections.find(s => s.title === "逐题速查");
-assert.deepEqual(Array.from(review.body.matchAll(/^\| \[[^\]]+\]\(\.\.\/(examples\/rosetta\.md#[^)]+)\)/gm),
+assert.deepEqual(Array.from(review.body.matchAll(/^\| \[[^\]]+\]\(\.\.\/(examples\/rosetta\/[^)]+)\)/gm),
   match => match[1]), tasks.map(s => s.id));
 assert.deepEqual(topicsFor(catalog.filter(e => e.section.startsWith("examples/"))),
   ["Rosetta Code", "Table tasks"]);
 for (const e of catalog) {
   assert.equal(e.section.startsWith("examples/"), ["Rosetta Code", "Table tasks"].includes(e.topic), e.id);
 }
-assert.deepEqual([...chapters.keys()].slice(0, 3), [
-  "README.md", "examples/README.md", "examples/rosetta.md",
-]);
+assert.deepEqual([...chapters.keys()].slice(0, 2), ["README.md", "examples/README.md"]);
+assert.ok(chapters.has("examples/rosetta/README.md"));
 for (const [file, chapter] of chapters) {
   if (file.startsWith("examples/")) assert.equal(chapter.topic, "Examples", file);
   if (file.startsWith("spec/")) assert.equal(chapter.topic, "Language", file);
@@ -464,8 +488,8 @@ for (const name of topicsFor(chapters.values())) {
 assert.equal(manualLink(chapters, "functions/README.md", "higher-order.md#map"), "#manual/functions/higher-order.md#map");
 assert.equal(manualLink(chapters, "spec/syntax.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
 assert.equal(manualLink(chapters, "examples/README.md", "https://wang-q.github.io/helixexpr/library.html"), "./library.html");
-assert.equal(manualLink(chapters, "examples/README.md", "rosetta.md#word-frequency"),
-  "#manual/examples/rosetta.md#word-frequency");
+assert.equal(manualLink(chapters, "examples/README.md", "rosetta/text-and-groups.md#word-frequency"),
+  "#manual/examples/rosetta/text-and-groups.md#word-frequency");
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
   ["examples/tutorial.md", "spec/README.md#读懂一条管道"],
@@ -615,7 +639,9 @@ for (const [bookmark, target] of [
   ["spec/02-grammar.md#核验用例", "spec/cases.md#02-文法"],
   ["spec/10-extensions.md#" + encodeURIComponent("核验用例"), "spec/cases.md#10-宿主与扩展"],
   ["QUICK.md#类型判断", "spec/quick.md#类型判断"],
-  ["expr/rosetta.md#fizzbuzz", "examples/rosetta.md#fizzbuzz"],
+  ["expr/rosetta.md#fizzbuzz", "examples/rosetta/conditionals-and-output.md#fizzbuzz"],
+  ["examples/rosetta.md#word-frequency", "examples/rosetta/text-and-groups.md#word-frequency"],
+  ["examples/rosetta.md#roman-numeralsdecode", "examples/rosetta/sequences-and-matrices.md#roman-numeralsdecode"],
   ["no-such-file.md#标准环境", "README.md"],
   ["expr/functions.md#类型判断", "spec/values.md#类型判断"],
   ["expr/functions.md#高阶函数", "functions/higher-order.md#高阶函数"],

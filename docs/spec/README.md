@@ -2,7 +2,7 @@
 
 [文档目录](../README.md) · [读懂一条管道](#读懂一条管道) · [规范目录](#规范目录) · [单行速查](quick.md) · [函数索引](../functions/README.md) · [如何判定一致](#如何判定一致)
 
-HelixExpr 按顺序执行语句，再求可选的结果表达式。失败时会指出错误类别和源码范围。下例用一条管道说明值怎样传递，更多完整程序见 [Rosetta Code](../examples/rosetta.md)。
+HelixExpr 按顺序执行语句，再求可选的结果表达式。失败时会指出错误类别和源码范围。下例用一条管道说明值怎样传递，更多完整程序见 [Rosetta Code](../examples/rosetta/README.md)。
 
 ## 读懂一条管道
 

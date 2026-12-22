@@ -1,0 +1,145 @@
+# Rosetta Code：文本和分组
+
+[Rosetta Code 题目索引](README.md) · [全部示例](../README.md#rosetta-code)
+
+## 文本和分组
+
+先比较前三题。[词频](text-and-groups.md#word-frequency)只保留次数，[变位词](text-and-groups.md#anagrams)还要保留原词，[游程编码](text-and-groups.md#run-length-encoding)连相同字符出现在哪一段都要保留。选函数时，先看[分组后还需要哪些信息](../../design/rosetta.md#分组时哪些信息不能丢)。
+
+### [Word frequency](https://wang-q.github.io/helixexpr/#words)
+
+统计每个单词出现的次数。按频数降序排列，同频时按字母顺序排列。
+
+```helixexpr
+"The  quick brown fox jumps over the lazy dog the quick brown fox"
+  | lower()
+  | split(" ")
+  | filter(word => not is_empty(@word))
+  | frequency()
+  | sort_by([word,n] => [-@n, @word])
+```
+
+`lower` 让开头的 `The` 和后面的 `the` 一起计数。`The` 后面有两个空格，`split(" ")` 会在这里产生一个空串，`filter` 将它去掉。
+
+[frequency](../../functions/collections.md#frequency) 按首次出现顺序返回每个词和它的频数。[数组形参](../../spec/functions.md#数组形参) `[word,n]` 拆开每一对。排序键的第一项是频数的相反数，第二项是单词。结果为 `[["the",3],["brown",2],["fox",2],["quick",2],["dog",1],["jumps",1],["lazy",1],["over",1]]`。
+
+只取前三项并逐行输出时，也可以给统计结果排两次序。先用 `sort` 按每对的首项排列单词，再利用 `sort_by` 的稳定性保留同频词的顺序。两次排序都只处理八个不同的词。
+
+```console
+$ hxe -E '"the quick brown fox jumps over the lazy dog the quick brown fox" | split(" ") | frequency() | sort() | sort_by(p=>-last(@p)) | take(3) | map(p => join(@p,": ")) | join("\n")'
+the: 3
+brown: 2
+fox: 2
+```
+
+### [Anagrams](https://wang-q.github.io/helixexpr/#anagrams)
+
+哪些单词可以通过重新排列字母互相转换？参考 [Python 的分组方法](https://rosettacode.org/wiki/Anagrams#Python)，把原题的词典缩成九个小写单词，找出所有并列最大的组。
+
+```helixexpr
+["eat", "stop", "tea", "tan", "pots", "ate", "ant", "post", "bat"]
+  | collect_by(word => split(@word, "") | sort())
+  | map(pair => last(@pair)) as @groups;
+map(@groups, g => count(@g)) | max() as @size;
+filter(@groups, g => count(@g) == @size)
+```
+
+`eat`、`tea` 和 `ate` 的字母排序后都是 `["a","e","t"]`。[collect_by](../../functions/higher-order.md#collect_by) 直接用这个数组作键，`last` 取出每组的原词。最大组有三个单词，按分组键第一次出现的顺序返回两组。
+
+```text
+[["eat","tea","ate"],["stop","pots","post"]]
+```
+
+试着加上 `"tops"`，现在只有第二组达到四个单词。
+
+### [Run-length encoding](https://wang-q.github.io/helixexpr/#run-length)
+
+把连续相同的字符记成一对「字符、次数」，再还原原文。[Haskell 示例](https://rosettacode.org/wiki/Run-length_encoding#Haskell)用 `group` 找出连续段。这里用 [chunk_by](../../functions/higher-order.md#chunk_by) 按字符切段。
+
+```helixexpr
+split("AAABBA", "")
+  | chunk_by(c => @c)
+  | map(group => [first(@group), count(@group)]) as @runs;
+@runs
+  | flat_map([ch,n] => map(range(@n), i => @ch))
+  | join("") as @text;
+[@runs, @text]
+```
+
+首尾的 `A` 被 `B` 隔开，分成长度为 3 和 1 的两段。若用 `group_by` 把四个 `A` 合并，就无法区分 `AAABBA` 和 `AAAABB`。解码时，`[ch,n]` 拆开每一对。内层回调记住这一段的 `@ch`，把它重复 `@n` 次，再用 `join` 拼回原文。空串产生零段，解码后仍是空串。
+
+```text
+[[["A",3],["B",2],["A",1]],"AAABBA"]
+```
+
+### [Palindrome detection](https://wang-q.github.io/helixexpr/#palindrome)
+
+先转成小写，只保留 `a` 到 `z` 和 `0` 到 `9`，再判断正读和倒读是否相同。
+
+```helixexpr
+"A man, a plan, a canal: Panama"
+  | lower()
+  | regex_replace("[^a-z0-9]", "")
+  | split("") as @chars;
+@chars == reverse(@chars)
+```
+
+去掉空格和标点后得到 `amanaplanacanalpanama`。`split("")` 把它拆成字符数组，[`==`](../../spec/operators.md#比较) 逐项比较原数组和反转后的数组，结果为 `true`。如果输入只有标点，两边都是空数组，结果也为 `true`。
+
+也可以先拆开文本，再用 `filter` 保留字母和数字。下面的 `"A1, a2"` 变成 `a1a2`，首尾字符不同。
+
+```console
+$ hxe -E '"A1, a2" | lower() | split("") | filter(c => (@c ge "a" and @c le "z") or (@c ge "0" and @c le "9")) as @chars; @chars == reverse(@chars)'
+false
+```
+
+### [Pangram checker](https://wang-q.github.io/helixexpr/#pangram)
+
+一句话是否用到了全部 26 个英文字母？[Python 示例](https://rosettacode.org/wiki/Pangram_checker#Python)检查字母表是否为句中字母集合的子集。这里用 `all` 逐个检查字母。
+
+```helixexpr
+split("abcdefghijklmnopqrstuvwxyz", "") as @letters;
+["The quick brown fox jumps over the lazy dog.",
+ "The quick brown fox jumps over the lazy cat."]
+  | map(line => lower(@line))
+  | map(line => all(@letters, ch => contains(@line, @ch)))
+```
+
+结果是 `[true,false]`。把 `dog` 换成 `cat` 后，句子里少了哪些字母？把 `all` 换成 `filter`，再给 `contains` 加上前缀 `not`，就能列出缺少的字母 `d` 和 `g`。
+
+### [Longest common substring](https://wang-q.github.io/helixexpr/#longest-common-substring)
+
+找出两个文本共有的最长连续片段。[Rosetta Code 题目](https://rosettacode.org/wiki/Longest_common_substring)指定的输入是 `thisisatest` 和 `testing123testing`，结果为 `test`。这里枚举第一个文本的所有非空子串，保留也出现在第二个文本中的项，再按长度降序排列。
+
+```helixexpr
+"thisisatest" as @a;
+"testing123testing" as @b;
+split(@a, "") as @chars;
+range(1, len(@chars) + 1)
+  | flat_map(n => range(len(@chars) - @n + 1)
+      | map(i => join(slice(@chars, @i, @i + @n), "")))
+  | filter(s => contains(@b, @s))
+  | sort_by(s => -len(@s))
+  | first()
+```
+
+子串长度从短到长枚举，最后用稳定排序按长度降序排列。同长度时保留第一个文本中的先后顺序。此题要求一个最长子串，`first` 因此只返回一个；若有多个并列答案，可以在排序后筛出长度相同的全部项。
+
+### [Luhn test of credit card numbers](https://wang-q.github.io/helixexpr/#luhn-test)
+
+按 [Rosetta Code 的题目](https://rosettacode.org/wiki/Luhn_test_of_credit_card_numbers)给出的四个号码检查 Luhn 校验。先从右往左配上从 0 开始的下标，再将奇数下标上的数字翻倍。翻倍结果大于 9 时减 9，最后检查总和能否被 10 整除。
+
+```helixexpr
+((n) =>
+  (zip(reverse(map(split(str(@n), ""), ch => int(@ch))),
+       range(len(split(str(@n), ""))))
+    | map([d,i] =>
+        if(@i % 2 == 1,
+          if(@d * 2 > 9, @d * 2 - 9, @d * 2),
+          @d))
+    | sum()) % 10 == 0) as @luhn;
+[49927398716, 49927398717, 1234567812345678, 1234567812345670]
+  | map(n => @luhn(@n))
+```
+
+结果为 `[true,false,false,true]`。下标从数字最右端开始计数，因此不必根据号码总长度分开处理。这里接受整数输入并用十进制文本拆位，适用于题目给出的号码；若号码可能有前导零，应改用文本输入以保留它们。

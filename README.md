@@ -126,7 +126,7 @@ row sessions, custom functions, diagnostics and shared values.
 
 [Documentation index](docs/README.md) · [Online manual](https://wang-q.github.io/helixexpr/library.html#manual)
 
-- [Rosetta Code](docs/examples/rosetta.md) · [Word frequency](docs/examples/rosetta.md#word-frequency) · [Run-length encoding](docs/examples/rosetta.md#run-length-encoding) · [Pascal's triangle](docs/examples/rosetta.md#pascals-triangle)
+- [Rosetta Code](docs/examples/rosetta/README.md) · [Word frequency](docs/examples/rosetta/text-and-groups.md#word-frequency) · [Run-length encoding](docs/examples/rosetta/text-and-groups.md#run-length-encoding) · [Pascal's triangle](docs/examples/rosetta/stepwise-algorithms.md#pascals-triangle)
 - [TSV examples](docs/examples/README.md#表格处理实例)
 - [Language specification](docs/spec/README.md) · [Quick reference](docs/spec/quick.md)
 - [Function index](docs/functions/README.md)

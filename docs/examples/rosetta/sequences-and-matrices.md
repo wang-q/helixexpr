@@ -1,0 +1,170 @@
+# Rosetta Code：配对、矩阵与区间
+
+[Rosetta Code 题目索引](README.md) · [全部示例](../README.md#rosetta-code)
+
+## 配对、矩阵与区间
+
+配对时要留意两端。[点积](sequences-and-matrices.md#dot-product)先检查长度，[多边形面积](sequences-and-matrices.md#shoelace-formula-for-polygonal-area)把末点连回起点，[罗马数字](sequences-and-matrices.md#roman-numeralsdecode)在末尾补零。[螺旋矩阵](sequences-and-matrices.md#spiral-matrix)按格子所在的环直接算值，[罗马数字编码](sequences-and-matrices.md#roman-numeralsencode)按符号值逐步扣除。最后两题可以连起来运行，检查[区间展开](sequences-and-matrices.md#range-expansion)能否还原[压缩前的数组](sequences-and-matrices.md#range-extraction)。
+
+### [Dot product](https://wang-q.github.io/helixexpr/#dot-product)
+
+两个向量的点积是对应位置的乘积之和。参考 [Python 的写法](https://rosettacode.org/wiki/Dot_product#Python)，先检查长度，再用 `zip` 配对。
+
+```helixexpr
+[1, 3, -5] as @a;
+[4, -2, -1] as @b;
+if(count(@a) == count(@b),
+  zip(@a, @b) | map([x,y] => @x * @y) | sum(),
+  null)
+```
+
+`[x,y]` 只能检查已经配成的每一对。三项乘积依次为 `4`、`-6`、`5`，相加得 `3`。试着删掉第二个向量的末项。单独用 [zip](../../functions/collections.md#zip) 会在较短的向量结束时停止，算出前两项的和 `-2`。这里约定维度不同时返回 `null`。
+
+### [Matrix transposition](https://wang-q.github.io/helixexpr/#transpose)
+
+把三行两列的矩阵转成两行三列。用 [Haskell 示例](https://rosettacode.org/wiki/Matrix_transposition#Haskell)中的小矩阵，观察每个数去了哪里。
+
+```helixexpr
+[[1, 2], [3, 4], [5, 6]] as @rows;
+len(first(@rows)) as @width;
+if(all(@rows, row => count(@row) == @width),
+  range(@width) | map(col => map(@rows, row => item(@row, @col))),
+  null)
+```
+
+用首行的长度确定列数，再用 `all` 核对每一行的长度。行长不一时返回 `null`，无论短行在前还是在后。空矩阵的 `first([])` 是 `null`，[`len(null)`](../../functions/sequences.md#lencount-和-char_len) 是 0，所以 `[]` 和没有列的矩阵 `[[],[]]` 都返回 `[]`。
+
+外层 `map` 遍历从 0 开始的列号。内层回调捕获当前的 `@col`，依次从每行取出同一列。第 0 列组成新矩阵的第一行 `[1,3,5]`，第 1 列组成第二行 `[2,4,6]`。
+
+### [Spiral matrix](https://wang-q.github.io/helixexpr/#spiral-matrix)
+
+按顺时针方向把 `0` 到 `n² - 1` 填进方阵。[Rust 实现](https://rosettacode.org/wiki/Spiral_matrix#Rust)逐步转向。这里直接根据每个格子所在的环和环上位置计算数值。
+
+```helixexpr
+5 as @n;
+map(range(@n), r =>
+  map(range(@n), c =>
+    ([layer, side] =>
+      @n * @n - @side * @side
+      + if(@r == @layer, @c - @layer,
+          if(@c == @n - @layer - 1, @side - 1 + @r - @layer,
+            if(@r == @n - @layer - 1,
+              2 * (@side - 1) + @n - @layer - 1 - @c,
+              3 * (@side - 1) + @n - @layer - 1 - @r))))
+    ([min([@r, @c, @n - 1 - @r, @n - 1 - @c]),
+      @n - 2 * min([@r, @c, @n - 1 - @r, @n - 1 - @c])])))
+```
+
+每个格子的 `layer` 是它到最近一条边的距离，`side` 是该环的边长。环里较早填入的格子数由外层方阵面积减去当前环面积得到。结果第一行是 `[0,1,2,3,4]`，最后一行是 `[12,11,10,9,8]`。把 `5` 改成 `1` 或 `2`，可检查最小方阵。
+
+### [Shoelace formula for polygonal area](https://wang-q.github.io/helixexpr/#shoelace)
+
+按边界顺序给出简单多边形的顶点，用鞋带公式求面积。[Python 示例](https://rosettacode.org/wiki/Shoelace_formula_for_polygonal_area#Python)将两列坐标错开一位。这里把首个顶点接到末尾，让最后一条边也能被 `window(2)` 取到。
+
+```helixexpr
+(([x1,y1], [x2,y2]) => @x1 * @y2 - @x2 * @y1) as @cross;
+(points => (concat(@points, [first(@points)])
+  | window(2)
+  | map([a,b] => @cross(@a, @b))
+  | sum()
+  | abs()) / 2) as @area;
+@area([[3, 4], [5, 11], [12, 8], [9, 5], [5, 6]])
+```
+
+`[a,b]` 拆出一条边的两个端点，`@cross` 再把每个点拆成两个坐标。第一条边贡献 3 × 11 − 4 × 5 = 13，末点回到起点的边贡献 5 × 4 − 6 × 3 = 2。五条边合计 −60，取绝对值再除以 2，面积是 `30.0`，hxe 默认显示 `30`。倒过来遍历顶点，和变成 60，面积不变。
+
+### [Roman numerals/Decode](https://wang-q.github.io/helixexpr/#roman-decode)
+
+给定写法正确的大写罗马数字，计算它的整数值。参考 [Python 的相邻比较法](https://rosettacode.org/wiki/Roman_numerals/Decode#Python)，当前符号比右邻小时减去它，否则加上它。
+
+```helixexpr
+zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
+["IV", "LVIII", "MCMXCIV"]
+  | map(s => split(@s, "") | map(ch => lookup(@values, @ch)))
+  | map(xs => concat(@xs, [0])
+      | window(2)
+      | map([v,next] => if(@v < @next, -@v, @v))
+      | sum())
+```
+
+结果是 `[4,58,1994]`。以 `IV` 为例，查表得到 `[1,5]`，末尾补零得到 `[1,5,0]`。[window](../../functions/collections.md#window) 取出相邻两项 `[1,5]` 和 `[5,0]`。`[v,next]` 分别绑定当前值和右邻值。若 `@v` 小于 `@next`，就把 `@v` 取负。两对分别贡献 −1 和 5，相加得 4。
+
+补的 0 保证最后一个符号总是参与加法。把 `IV` 换成 `VI`，相同的两个符号就会算出 6。
+
+### [Roman numerals/Encode](https://wang-q.github.io/helixexpr/#roman-encode)
+
+把 `1` 到 `3999` 的整数编码成罗马数字。[Rust 实现](https://rosettacode.org/wiki/Roman_numerals/Encode#Rust)按降序符号值反复扣除。这里用同样的贪心顺序，并用 `range` 重复拼接符号。
+
+```helixexpr
+3999 as @n;
+[[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],
+ [50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]]
+  | reduce([@n, ""], ([left, text], [value, symbol]) =>
+      [@left - floor(@left / @value) * @value,
+       concat(@text,
+         map(range(floor(@left / @value)), i => @symbol) | join(""))])
+  | last()
+```
+
+结果是 `"MMMCMXCIX"`。每个符号值只在剩余值足够时重复添加。先放 `900`、`400`、`90`、`40`、`9` 和 `4`，就能直接写出减法形式。示例使用 `3999` 作为上限，避开更大数值的写法差异。
+
+### [Range extraction](https://wang-q.github.io/helixexpr/#range-extraction)
+
+把严格递增的整数数组写成紧凑的区间文本。原题规定，连续三个或更多整数才写成区间。[Haskell 的一种写法](https://rosettacode.org/wiki/Range_extraction#Haskell)逐对判断是否连续。这里用数值减去下标。连续整数每次增长 1，下标也增长 1，两者之差保持不变。
+
+```helixexpr
+(xs => zip(@xs, range(count(@xs)))
+  | chunk_by([x,i] => @x - @i)
+  | map(run => map(@run, pair => first(@pair)))
+  | map(run => if(count(@run) < 3, join(@run, ","),
+      concat(first(@run), "-", last(@run))))
+  | join(",")) as @pack;
+
+@pack([0, 1, 2, 4, 6, 7, 8, 11, 12, 14, 15, 16, 17, 18, 19, 20,
+       21, 22, 23, 24, 25, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39])
+```
+
+前七个数减去各自的下标，得到 `[0,0,0,1,2,2,2]`。[chunk_by](../../functions/higher-order.md#chunk_by) 据此切出三段，去掉下标后是 `[[0,1,2],[4],[6,7,8]]`。后面相邻的 11 和 12 只有两项，仍写成 `11,12`。完整结果是 `"0-2,4,6-8,11,12,14-25,27-33,35-39"`。
+
+### [Range expansion](https://wang-q.github.io/helixexpr/#range-expansion)
+
+把上一题的格式还原成整数数组。遇到 `-3--1` 时，哪一条短横线是区间分隔符？参考 [Perl 示例](https://rosettacode.org/wiki/Range_expansion#Perl)，只把紧跟数字的短横线当作分隔符，保留两端的负号。
+
+```helixexpr
+((lo, hi) => concat(range(@lo, @hi), [@hi])) as @closed;
+(s => if(@s eq "", [],
+    regex_replace(@s, "([0-9])-", "$1:")
+      | split(",")
+      | map(part => split(@part, ":") | map(n => int(@n)))
+      | flat_map(ns => @closed(first(@ns), last(@ns))))) as @expand;
+
+@expand("-6,-3--1,3-5,7-11,14,15,17-20")
+```
+
+[替换模板](../../functions/regex.md#替换模板)中的 `$1` 放回匹配到的数字，`-3--1` 变成 `-3:-1`。拆开后得到两个端点 −3 和 −1。[range](../../functions/collections.md#范围生成) 不含右端点，`@closed` 把它补回。只有一个数时两端相等，`range` 为空，补回的就是这个数。
+
+```text
+[-6,-3,-2,-1,3,4,5,7,8,9,10,11,14,15,17,18,19,20]
+```
+
+输入约定为格式正确的区间文本，空串对应空数组。把[上一题](sequences-and-matrices.md#range-extraction)的结果传给 `@expand`，可以取回那 33 个整数。
+
+### [Pythagorean triples](https://wang-q.github.io/helixexpr/#pythagorean-triples)
+
+列出周长不超过 100 的毕达哥拉斯三元组，并数出其中的本原三元组。[Rosetta Code 题目](https://rosettacode.org/wiki/Pythagorean_triples)把本原三元组定义为三边两两互质。按 `a ≤ b` 搜索，只需检查正整数 `a`、`b`，再由平方和求 `c`。
+
+```helixexpr
+100 as @limit;
+((self,a,b) =>
+  if(@b == 0, @a, @self(@self, @b, @a % @b))) as @gcd;
+range(1, @limit + 1)
+  | flat_map(a => range(@a, @limit + 1)
+      | map(b => [@a, @b, int(sqrt(@a * @a + @b * @b))]))
+  | filter([a,b,c] =>
+      @c * @c == @a * @a + @b * @b and
+      @a + @b + @c <= @limit) as @triples;
+[count(@triples),
+ count(filter(@triples, [a,b,c] => @gcd(@gcd, @a, @b) == 1))]
+```
+
+结果 `[17,7]` 分别表示符合周长上限的三元组数和本原三元组数。`sqrt` 只生成待检验的候选 `c`，平方相等条件会排除非整数根。搜索上限直接取周长上限，适合题目的 100；若要处理很大的上限，这个双重枚举需要改用更高效的生成算法。

@@ -19,7 +19,7 @@ docs = root / "docs"
 # Each handbook starts at its README. Read siblings in the order they
 # first appear there, independently of the runnable example catalog.
 topics = {
-    ".": "Examples", "examples": "Examples",
+    ".": "Examples", "examples": "Examples", "examples/rosetta": "Examples",
     "spec": "Language", "functions": "Functions", "cli": "CLI",
     "host": "Rust", "design": "Background",
 }
@@ -108,7 +108,7 @@ for path, chapter in reference.items():
             if slug in programs:
                 raise ValueError(f"Duplicate example #{slug} in {path}")
             programs[slug] = (dest, source)
-            if path == "examples/rosetta.md":
+            if path.startswith("examples/rosetta/") and path != "examples/rosetta/README.md":
                 rosetta.append((heading_text(title), slug))
 
 # Check both links and the order of the task index against the chapter.

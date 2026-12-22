@@ -105,7 +105,7 @@ $ hxe -E 'chunk_by([1,1.0,"1",null,null],x=>@x) | str()'
 
 按[排序键的顺序](#排序键的顺序)并列的键属于同一段。相邻的 `1` 和 `1.0` 可以合并，文本 `"1"` 另开一段。相邻的 `null` 互相匹配，`NaN` 也一样。若键是函数或包含函数的数组，即使只有一项，也在 `chunk_by` 处报 `Type`，后面的记录不再取键。
 
-统计段长见[游程编码](../examples/rosetta.md#run-length-encoding)。每段长度固定时用 [grouped](collections.md#grouped)。
+统计段长见[游程编码](../examples/rosetta/text-and-groups.md#run-length-encoding)。每段长度固定时用 [grouped](collections.md#grouped)。
 
 ### group_by
 

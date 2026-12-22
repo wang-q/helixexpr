@@ -87,7 +87,7 @@ $ hxe -E 'map([[100,2],[50,3]],v=>zip(["price","qty"],@v)) as @orders; sort_by(@
 ```
 
 hxe 默认[把最外层的每一项写成一列](../cli/output.md#输出文本和各模式)。在上面的排序表达式后加上 `| str()`，两笔订单就会写入同一列。
-如果还需要在组内筛出金额最高的几笔，参照 [Rosetta Code 的分组排名](rosetta.md#top-rank-per-group)。
+如果还需要在组内筛出金额最高的几笔，参照 [Rosetta Code 的分组排名](rosetta/records-and-statistics.md#top-rank-per-group)。
 
 在 Rust 侧按同样的顺序[构造嵌套数组](../host/rows.md#传入关联列表)就能保留重名键。
 

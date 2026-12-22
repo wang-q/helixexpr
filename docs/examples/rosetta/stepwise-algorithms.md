@@ -1,0 +1,164 @@
+# Rosetta Code：逐步计算
+
+[Rosetta Code 题目索引](README.md) · [全部示例](../README.md#rosetta-code)
+
+## 逐步计算
+
+算下一步要记住多少东西？[阶乘](stepwise-algorithms.md#factorial)只要上一个乘积，[斐波那契数列](stepwise-algorithms.md#fibonacci-sequence)要记住两个数，[编辑距离](stepwise-algorithms.md#levenshtein-distance)要保留上一整行。[细胞自动机](stepwise-algorithms.md#elementary-cellular-automaton)用三项窗口生成下一代，[逆波兰计算](stepwise-algorithms.md#parsingrpn-calculator-algorithm)展示每个 token 处理后的栈。可以对照[累计标准差](records-and-statistics.md#cumulative-standard-deviation)怎样用三个数概括此前的全部观测。
+
+### [Factorial](https://wang-q.github.io/helixexpr/#factorial)
+
+从 0! 算到 10!。有了前一项的阶乘，只要再乘一次就能得到下一项。
+
+```helixexpr
+range(1, 11)
+  | scan(1, (p, n) => @p * @n)
+  | concat([1], _)
+```
+
+[scan](../../functions/higher-order.md#scan) 从 1 开始，依次乘上 1 到 10，记录每一步的乘积。初值不在结果中，所以用 `concat` 在开头补上 0!。结果为 `[1,1,2,6,24,120,720,5040,40320,362880,3628800]`。
+
+只求 5! 时用 `reduce` 取最终乘积。求 0! 时 `range(1,1)` 为空，归约直接返回初值 1。最后一条命令把 0! 到 5! 拼成一行。
+
+```console
+$ hxe -E 'reduce(range(1,6),1,(acc,n) => @acc * @n)'
+120
+$ hxe -E 'reduce(range(1,1),1,(acc,n) => @acc * @n)'
+1
+$ hxe -E 'range(1,6) | scan(1,(p,n) => @p * @n) | concat([1],_) | join(", ")'
+1, 1, 2, 6, 24, 120
+```
+
+### [Fibonacci sequence](https://wang-q.github.io/helixexpr/#fib)
+
+用相邻两项组成状态，每一步向前移动一项。取从第 0 项开始的 20 项。
+
+```helixexpr
+range(20)
+  | scan([1, 0], ([a,b], i) => [@b, @a + @b])
+  | map(pair => first(@pair))
+```
+
+回调用[数组形参](../../spec/functions.md#数组形参)拆开上一步的状态 `[a,b]`，返回 `[b,a+b]`。`range(20)` 控制步数。第二个形参 `i` 接收当前步的序号，递推式用不到它。`scan` 从第一次更新开始记录，所以把初值设为 `[1,0]`。前三步依次得到 `[0,1]`、`[1,1]`、`[1,2]`，取各对的第一项就得到 0、1、1。做 20 次更新，得到 `[0,1,1,2,3,5,8,13,21,34,55,89,144,233,377,610,987,1597,2584,4181]`。
+
+### [Pascal's triangle](https://wang-q.github.io/helixexpr/#pascal)
+
+杨辉三角中，下一行的每个数都是上一行相邻两数之和。[Python 示例](https://rosettacode.org/wiki/Pascal%27s_triangle#Python)将上一行错开一位再相加。这里给上一行两端补零，再取相邻两项。
+
+```helixexpr
+range(5)
+  | scan([1], (row, i) =>
+      concat([0], @row, [0])
+        | window(2)
+        | map(pair => sum(@pair)))
+  | concat([[1]], _)
+```
+
+例如从 `[1,2,1]` 出发，补零后得到 `[0,1,2,1,0]`。四个窗口依次为 `[0,1]`、`[1,2]`、`[2,1]`、`[1,0]`，分别求和得到 `[1,3,3,1]`。[scan](../../functions/higher-order.md#scan) 保留每次计算出的新行，最后用管道占位符把这五行接到初始行后面。
+
+```text
+[[1],[1,1],[1,2,1],[1,3,3,1],[1,4,6,4,1],[1,5,10,10,5,1]]
+```
+
+### [Elementary cellular automaton](https://wang-q.github.io/helixexpr/#elementary-cellular)
+
+从中央一个活细胞开始，按 Rule 30 逐行生成下一代。[Haskell 实现](https://rosettacode.org/wiki/Elementary_cellular_automaton#Haskell)检查每个细胞及左右邻居。这里用长度为三的窗口查规则表。
+
+```helixexpr
+[0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0] as @seed;
+[["111",0],["110",0],["101",0],["100",1],
+ ["011",1],["010",1],["001",1],["000",0]] as @rule;
+range(12)
+  | scan(@seed, (row, step) =>
+      concat([0], @row, [0])
+        | window(3)
+        | map(pattern => lookup(@rule,
+            join(map(@pattern, bit => str(@bit)), "")))) as @rows;
+concat([@seed], @rows)
+  | map(line =>
+      map(@line, bit => if(@bit == 1, "#", " ")) | join(""))
+  | join("\n")
+```
+
+规则表把三个相邻细胞组成的三位文本映射到下一行的中央细胞。每行两端以 0 作为边界，因此显示宽度保持为 21。scan 保存每一代，concat 再补回初始行。把 range(12) 改成 range(3)，就能只看最初几代。
+
+### [Balanced brackets](https://wang-q.github.io/helixexpr/#balanced-brackets)
+
+只考虑由 `[` 和 `]` 组成的文本。取 [Python 示例](https://rosettacode.org/wiki/Balanced_brackets#Python)中的深度计数方法，用四个固定输入检查配对规则。
+
+```helixexpr
+["", "[[]][]", "][", "[[]"]
+  | map(s => scan(split(@s, ""), 0, (n, ch) => @n + if(@ch == "[", 1, -1)))
+  | map(depth => is_empty(@depth) or
+      (last(@depth) == 0 and all(@depth, n => @n >= 0)))
+```
+
+结果是 `[true,true,false,false]`。空串没有待配对的括号。非空串要满足两个条件，最后的深度为 0，途中深度从未小于 0。`[[]][]` 的深度依次是 `[1,2,1,0,1,0]`。后两项各违反一条规则。
+
+- `][` 的深度是 `[-1,0]`。虽然最后回到 0，第一个右括号出现时还没有左括号。
+- `[[]` 的深度是 `[1,2,1]`。中途没有负数，但最后还有一个左括号没有配对。
+
+### [Equilibrium index](https://wang-q.github.io/helixexpr/#equilibrium)
+
+找出左右两边之和相等的所有下标，两边都不计当前位置。[Python 的两遍扫描](https://rosettacode.org/wiki/Equilibrium_index#Python)先算总和，再逐项更新。这里用 [scan](../../functions/higher-order.md#scan) 一次算出所有前缀和，最后一项就是总和。
+
+```helixexpr
+(xs => (scan(@xs, 0, (s, x) => @s + @x) as @prefix)
+  | zip(@xs)
+  | filter_index([p,x] => @p - @x == last(@prefix) - @p)) as @equilibrium;
+
+@equilibrium([-7, 1, 5, 2, -4, 3, 0])
+```
+
+`zip` 把每个前缀和 `@p` 与原数组中同一位置的值 `@x` 配成一对。从 0 开始计数，下标 3 处是 `[1,2]`。左边的和为 1 − 2 = −1，右边的和为 0 − 1 = −1。下标 6 的右边没有元素，和为 0，恰好也等于左边的和。因此 [filter_index](../../functions/higher-order.md#filter-和-filter_index) 返回 `[3,6]`。`@equilibrium([])` 返回 `[]`。
+
+### [Levenshtein distance](https://wang-q.github.io/helixexpr/#levenshtein)
+
+把 `kitten` 改成 `sitting`，每次可以插入、删除或替换一个字符，最少需要几步？参考 [Haskell 的第一种解法](https://rosettacode.org/wiki/Levenshtein_distance#Haskell)，用一行距离算出下一行。外层 `reduce` 只留下最后一行，内层 `scan` 保留这一行的每一格。
+
+```helixexpr
+((xs, ys) => reduce(@xs, range(count(@ys) + 1), (prev, x) =>
+    zip(@ys, @prev, drop(@prev, 1))
+      | scan(first(@prev) + 1 as @start, (left, [y,diag,up]) =>
+          min(@left + 1, @up + 1, @diag + if(@x eq @y, 0, 1)))
+      | concat([@start], _))
+  | last()) as @distance;
+
+["kitten", "sitting"] | map(s => split(@s, "")) as [@xs,@ys];
+@distance(@xs, @ys)
+```
+
+把两段文本各自拆成字符数组，再用[定长数组解构](../../spec/evaluation.md#定长数组解构)一次绑定 `@xs` 和 `@ys`。每一格记录两个前缀之间的距离。第一行是把空串变成 `sitting` 的各个前缀所需的步数，从 0 到 7。往下每读一个字符，第一格就多一次删除。`scan` 不输出初值，要用 `concat` 把 `@start` 补回行首。
+
+先看表的左上角，行对应源文本的前缀，列对应目标文本的前缀。
+
+| 源前缀 | 空串 | `s` | `si` |
+| --- | ---: | ---: | ---: |
+| 空串 | 0 | 1 | 2 |
+| `k` | 1 | 1 | 2 |
+| `ki` | 2 | 2 | 1 |
+
+[zip](../../functions/collections.md#zip) 把目标字符、左上格和正上格排在一起。左边一格来自 `scan` 的上一步。以 `k` 和 `s` 为例，从左边插入和从上面删除都要 2 步，从左上角替换只要 1 步，因此这一格填 1。下一对字符都是 `i`，直接沿用左上格的 1，`ki` 到 `si` 仍只需一步。
+
+算到完整表格的右下角，`kitten` 到 `sitting` 的距离是 3。把 `k` 换成 `s`，把 `e` 换成 `i`，末尾再加 `g` 即可。这里按 [Unicode 标量](../../functions/sequences.md#split)比较，`"中😀"` 到 `"中😄"` 只要替换一次。
+
+### [Parsing/RPN calculator algorithm](https://wang-q.github.io/helixexpr/#rpn-calculator)
+
+计算题目给出的后缀表达式 `3 4 2 * 1 5 - 2 3 ^ ^ / +`。[JavaScript 实现](https://rosettacode.org/wiki/Parsing/RPN_calculator_algorithm#JavaScript)用栈求值。这里把每个 token 和处理后的栈配对输出。
+
+```helixexpr
+"3 4 2 * 1 5 - 2 3 ^ ^ / +" | split(" ") as @tokens;
+@tokens
+  | scan([], (stack, token) =>
+      if(contains(["+", "-", "*", "/", "^"], @token),
+        concat(take(@stack, len(@stack) - 2),
+          [if(@token == "+", item(@stack, len(@stack) - 2) + last(@stack),
+            if(@token == "-", item(@stack, len(@stack) - 2) - last(@stack),
+              if(@token == "*", item(@stack, len(@stack) - 2) * last(@stack),
+                if(@token == "/", float(item(@stack, len(@stack) - 2)) / last(@stack),
+                  pow(item(@stack, len(@stack) - 2), last(@stack))))))]),
+        concat(@stack, [int(@token)]))) as @states;
+zip(@tokens, @states)
+```
+
+处理 `*` 后栈是 `[3,8]`。处理 `-` 后是 `[3,8,-4]`，这让后面的两个 `^` 清楚展示右操作数和左操作数的顺序。每行保留当前 token 和新栈，最后一行的栈为 `[3.0001220703125]`。示例假定输入是空格分隔的合法整数与二元运算符。

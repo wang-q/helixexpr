@@ -73,7 +73,7 @@ def check(browser, base):
 
     browser.visit(base)
     result('[["the", 3], ["brown", 2], ["fox", 2], ["quick", 2], ["dog", 1], ["jumps", 1], ["lazy", 1], ["over", 1]]')
-    if js('return document.querySelector("#explanation").hash') != "#manual/examples/rosetta.md#word-frequency":
+    if js('return document.querySelector("#explanation").hash') != "#manual/examples/rosetta/text-and-groups.md#word-frequency":
         raise RuntimeError("The initial example should open the word frequency explanation")
     js("""
         [...document.querySelectorAll(".choices button")]
