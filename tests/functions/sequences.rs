@@ -22,6 +22,21 @@ fn direct_range_queries(source: &str, expected: Value) {
 #[test_case("range(3,1)", List([].into()); "range empty ascending")]
 #[test_case("range(4,-1,-2)", List([Int(4), Int(2), Int(0)].into()); "range descending by two")]
 #[test_case(
+    "range(-9223372036854775808,9223372036854775807,9223372036854775807)",
+    List([Int(i64::MIN),Int(-1),Int(i64::MAX-1)].into());
+    "ascending offset exceeds i64"
+)]
+#[test_case(
+    "range(9223372036854775807,-9223372036854775808,-9223372036854775807)",
+    List([Int(i64::MAX),Int(0),Int(-i64::MAX)].into());
+    "descending offset exceeds i64"
+)]
+#[test_case(
+    "concat([1],null,[],[[2]],null,['中'])",
+    List([Int(1),List([Int(2)].into()),Text("中".into())].into());
+    "concat skips missing arrays without flattening nested elements"
+)]
+#[test_case(
     "range(9223372036854775806,9223372036854775807,2)",
     List([Int(i64::MAX - 1)].into());
     "range final step beyond i64"

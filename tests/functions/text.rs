@@ -98,3 +98,65 @@ fn split_literal_delimiters(source: &str, parts: &[&str]) {
         List(parts.iter().map(|s| Text((*s).into())).collect()),
     );
 }
+
+#[test_case("", "", &[]; "empty scalar sequence")]
+#[test_case("", ",", &[""]; "empty field")]
+#[test_case("aaa", "aa", &["", "a"]; "leftmost overlapping separator")]
+#[test_case("中🦊e\u{301}", "", &["中","🦊","e","\u{301}"]; "one field per scalar")]
+#[test_case("a😀😀b😀", "😀", &["a","","b",""]; "consecutive and trailing separators")]
+#[test_case("a", "ab", &["a"]; "separator longer than text")]
+fn split_queries_across_call_forms(s: &str, d: &str, parts: &[&str]) {
+    let inputs = [Text(s.into()), Text(d.into())];
+    let field = |p: &&str| Text((*p).into());
+    let n = Int(parts.len() as i64);
+    for (query, expected) in [
+        ("len", n.clone()),
+        ("count", n),
+        ("is_empty", Bool(parts.is_empty())),
+        ("first", parts.first().map_or(Null, field)),
+        ("last", parts.last().map_or(Null, field)),
+    ] {
+        for source in [
+            format!("{query}(split(@s,@d))"),
+            format!("split(@s,@d) | {query}()"),
+            format!("split(@s,@d) | {query}(_)"),
+            format!("split(@s,@d) as @a; {query}(@a)"),
+            format!("(a=>{query}(@a))(split(@s,@d))"),
+            format!("(x=>{query}(split(@x,@d)))(@s)"),
+        ] {
+            let p = parse(&source).unwrap().bind(&["s", "d"]).unwrap();
+            for program in [&p, &p.optimized()] {
+                assert_eq!(
+                    program.eval(&inputs),
+                    Ok(Some(expected.clone())),
+                    "{source}"
+                );
+            }
+        }
+    }
+}
+
+#[test_case("split", 2; "producer overridden")]
+#[test_case("last", 1; "consumer overridden")]
+fn split_queries_respect_the_resolved_host(name: &str, arity: usize) {
+    let expr =
+        helixexpr::parse_with_functions("last(split('a,b',','))", &[(name, arity)])
+            .unwrap();
+    let p = expr.bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let result = program.eval_with(&[], &mut |called, args| {
+            calls += 1;
+            assert_eq!(called, name);
+            if name == "split" {
+                assert_eq!(args, [Text("a,b".into()), Text(",".into())]);
+                Ok(List([Int(1), Int(42)].into()))
+            } else {
+                assert_eq!(args, [List([Text("a".into()), Text("b".into())].into())]);
+                Ok(Int(42))
+            }
+        });
+        assert_eq!(calls, 1);
+        assert_eq!(result, Ok(Some(Int(42))));
+    }
+}
