@@ -202,6 +202,57 @@ fn ranges() {
     }
 }
 
+// Use a bound input to keep the producer in the measured evaluation.
+fn sequences() {
+    let numbers = Int(1000);
+    let parts = Text("word,".repeat(127).into());
+    let unicode = Text("中😄Ωa".repeat(2000).into());
+    for (name, source, input, expected) in [
+        ("range/sum", "sum(range(@x))", &numbers, 499500),
+        (
+            "range/materialized",
+            "range(@x) as @a; len(@a)",
+            &numbers,
+            1000,
+        ),
+        (
+            "callbacks/identity",
+            "count(map(range(@x),i=>@i))",
+            &numbers,
+            1000,
+        ),
+        (
+            "callbacks/all",
+            "last(filter(range(@x),i=>true))",
+            &numbers,
+            999,
+        ),
+        (
+            "callbacks/half",
+            "count(filter(range(@x),i=>@i%2==0))",
+            &numbers,
+            500,
+        ),
+        (
+            "concat/lists",
+            "len(concat(range(@x),[1,2]))",
+            &numbers,
+            1002,
+        ),
+        ("split/direct", "len(split(@x,','))", &parts, 128),
+        ("split/saved", "split(@x,',') as @a; len(@a)", &parts, 128),
+        ("split/scalars", "count(split(@x,''))", &unicode, 8000),
+        ("text/middle", "len(substr(@x,1000,4700))", &unicode, 4700),
+    ] {
+        let p = parse(source).unwrap().bind(&["x"]).unwrap();
+        let values = std::slice::from_ref(input);
+        let eval = || p.eval(black_box(values)).unwrap();
+        assert_eq!(eval(), Some(Int(expected)));
+        assert_eq!(p.optimized().eval(values), Ok(Some(Int(expected))));
+        repeat(name, 500, eval);
+    }
+}
+
 fn templates() {
     let template = "label=%(1) ".repeat(20);
     let expected = Text("label=42 ".repeat(20).into());
@@ -312,5 +363,6 @@ fn main() {
     callbacks();
     membership();
     ranges();
+    sequences();
     templates();
 }

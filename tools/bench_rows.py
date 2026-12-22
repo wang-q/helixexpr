@@ -10,6 +10,42 @@ from tempfile import TemporaryDirectory
 import time
 
 
+def sequences():
+    # Keep the consumers, saved lists, and unrelated controls in the same build.
+    row = b"alpha12\tabc123\n"
+    yield "range/sum", 2600, row, b"499500\n", ["-E", "sum(range(1000))"]
+    yield "range/saved", 4200, row, b"249.5\n", ["-E", "range(500) as @x; mean(@x)"]
+    yield "callback/identity", 1500, row, b"1000\n", [
+        "-E", "count(map(range(1000),x=>@x))"]
+    yield "callback/all", 3000, row, b"199\n", [
+        "-E", "last(filter(range(200),x=>true))"]
+    yield "callback/half", 2700, row, b"64\n", [
+        "-E", "count(filter(range(128),x=>@x%2==0))"]
+    yield "concat/small", 30_000, row, b"1\t2\t3\t4\n", ["-E", "concat([1,2],[3,4])"]
+    yield "concat/reduce", 520, row, b"100\n", [
+        "-E", "len(reduce(range(100),[],(a,i)=>concat(@a,[@i])))"]
+    yield "concat/scan", 490, row, b"90\n", [
+        "-E", "len(scan(range(90),[],(a,i)=>concat(@a,[@i])))"]
+    pieces = b"a,b,c,d,e,f\n"
+    yield "split/direct", 18_000, pieces, b"6\n", ["-E", "len(split(@1,','))"]
+    yield "split/saved", 18_000, pieces, b"6\n", [
+        "-E", "split(@1,',') as @v; len(@v)"]
+    yield "split/output", 14_000, pieces, b"a\tb\tc\td\te\tf\n", ["-E", "split(@1,',')"]
+    yield "split/count", 4000, b"abc1," * 127 + b"abc1\n", b"128\n", [
+        "-E", "len(split(@1,','))"]
+    yield "split/last", 220, b"abc1," * 4095 + b"last\n", b"last\n", [
+        "-E", "last(split(@1,','))"]
+    yield "split/scalars", 1800, "Aé中🦊".encode() * 150 + b"\n", b"600\n", [
+        "-E", "len(split(@1,''))"]
+    yield "control/unicode", 480, "中😄Ωa".encode() * 2000 + b"\n", b"4700\n", [
+        "-E", "len(substr(@1,1000,4700))"]
+    yield "control/text", 75_000, b"42\t-123.5\tword\n", b"a42-123.5\n", [
+        "-E", "concat('a',@1,@2)"]
+    date = b"2026-03-12T09:21:43+07:00\t%Y-%m-%dT%H:%M:%S%:z\t86400\n"
+    yield "control/date", 26_000, date, b"2026-03-12T02:21:43+00:00\n", [
+        "-E", "strptime(@1,@2)"]
+
+
 def cases():
     # Repeat a small group of rows, including the last newline in each group.
     short = b"42\tabc123\n"
@@ -47,6 +83,7 @@ def cases():
         "-E", "[@1,[@1,@2],@2]"]
     fields = "\t".join(map(str, range(100))) + "\n"
     yield "output/wide", 7000, short, fields.encode(), ["-E", "range(100)"]
+    yield from sequences()
 
 
 def run(exe, args, path, stdout):
