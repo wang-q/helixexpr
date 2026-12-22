@@ -45,6 +45,7 @@
 | 怎样区分语句和结果表达式？ | [解析器](../../src/parser.rs)的 `Reader::program` 把每个分号前的顶层表达式记入 `statements`，只有未加分号的表达式进入 `result`。[求值器](../../src/eval.rs)先执行语句，再求可选的结果。对照[语法树](../../tests/syntax/grouping.rs)和[调用顺序](../../tests/conformance/evaluation.rs)。 |
 | 表达式显示时哪些括号必须保留？ | [解析器](../../src/parser.rs)和[显示代码](../../src/ast/display.rs)共用[运算符定义](../../src/ast.rs)中的优先级和结合方向。[优先级测试](test-sources.md#怎样复测组合)独立给出预期，检查显示后重新解析的分组。 |
 | `replace` 如何限制扩展后的输出？ | `text::replace` 在分配前计算 UTF-8 字节数，空模式也要计入替换次数。 |
+| 结构化输出怎样给引号内的文本计费？ | [格式化器](../../src/format.rs)把连续的普通字符按原始字节整段写出。余额不足一段时恢复逐字符扣费，转义仍逐项写出。 |
 | `take` 怎样处理负数？ | `sequences::cut` 对文本按字符、对数组按元素计数，共用 `clamped_index`。文本、数组和正则的整数下标检查都在 [`value::exact_index`](../../src/value.rs)。 |
 | 内置 `if` 为何跳过一个分支？ | [求值器](../../src/eval.rs)的 `Call::If` 先算条件，再求选中的一支。`and` 和 `or` 也各按条件短路。普通内置函数的一两个实参用定长数组传递，与 `eval_args` 一样从左到右求值，遇到首个错误即停止。 |
 | `fmt` 的位置参数能否读到捕获值？ | 不能。`format_call` 先记录模板和显式参数的总数，再按调用前的作用域追加捕获。[静态检查](../../src/inspect.rs)和[渲染](../../src/format.rs)都按 `Node::Format` 保存的分界确定可用的位置参数。 |

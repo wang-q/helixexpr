@@ -41,6 +41,46 @@ fn script(source: &str) -> crate::Expression<'_> {
         .with_source_id("work")
 }
 
+#[test_case(10, 10, None; "end of a plain segment")]
+#[test_case(11, 10, None; "part of a two byte scalar")]
+#[test_case(13, 12, None; "part of a newline escape")]
+#[test_case(14, 14, None; "after the newline escape")]
+#[test_case(17, 14, None; "part of a four byte scalar")]
+#[test_case(18, 18, None; "after the four byte scalar")]
+#[test_case(19, 19, None; "before the closing bracket")]
+#[test_case(20, 20, Some(r#"["中aé\n😀"]"#); "full quoted text")]
+fn quoted_output_charges_each_scalar_when_a_segment_does_not_fit(
+    work: usize,
+    used: usize,
+    rendered: Option<&str>,
+) {
+    let source = r#"str(["中aé\n😀"])"#;
+    let p = script(source).bind(&[]).unwrap();
+    for q in [&p, &p.optimized()] {
+        let result = match rendered {
+            Some(text) => Ok(Some(Text(text.into()))),
+            None => Err(DetailedError {
+                error: Error {
+                    kind: Kind::Limit,
+                    span: 0..3,
+                },
+                source_id: Some("work".into()),
+                frames: vec![],
+                truncated: false,
+                limit_reason: Some(LimitReason::Work),
+            }),
+        };
+        assert_eq!(
+            observe(q, &[], work),
+            Observation {
+                used,
+                result,
+                events: vec![]
+            }
+        );
+    }
+}
+
 #[test_case(18, 4, false; "input scan does not fit")]
 #[test_case(27, 19, false; "selected prefix does not fit")]
 #[test_case(30, 28, false; "suffix does not fit after charging the prefix")]

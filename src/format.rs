@@ -567,19 +567,44 @@ pub(super) fn structured(v: &Value, budget: &mut EvalState) -> Result<String, Ki
 }
 
 impl Output<'_> {
+    fn plain_segment(&mut self, text: &str) -> std::fmt::Result {
+        use std::fmt::Write;
+        if text.is_empty() {
+            return Ok(());
+        }
+        if text.len() <= self.budget.remaining {
+            return self.write_str(text);
+        }
+        // Keep the exact work charged before the first scalar that cannot fit.
+        for ch in text.chars() {
+            self.write_char(ch)?;
+        }
+        Ok(())
+    }
+
     fn quoted(&mut self, s: &str) -> std::fmt::Result {
         use std::fmt::Write;
         self.write_char('"')?;
-        for ch in s.chars() {
+        if s.len() > 64 && s.len() <= self.budget.remaining {
+            // Leave room for the closing quote and any enclosing brackets.
+            self.text.reserve(s.len() + crate::MAX_DEPTH + 1);
+        }
+        let mut start = 0;
+        for (i, ch) in s.char_indices() {
+            if !ch.is_control() && !matches!(ch, '"' | '\\') {
+                continue;
+            }
+            self.plain_segment(&s[start..i])?;
             match ch {
                 '"' | '\\' => write!(self, "\\{ch}")?,
                 '\n' => self.write_str("\\n")?,
                 '\r' => self.write_str("\\r")?,
                 '\t' => self.write_str("\\t")?,
-                c if c.is_control() => write!(self, "\\u{:04x}", c as u32)?,
-                c => self.write_char(c)?,
+                c => write!(self, "\\u{:04x}", c as u32)?,
             }
+            start = i + ch.len_utf8();
         }
+        self.plain_segment(&s[start..])?;
         self.write_char('"')
     }
 
