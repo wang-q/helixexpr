@@ -8,6 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "expr_eval/layout.rs"]
+mod layout;
+
 fn report(name: &str, elapsed: Duration, count: usize) {
     println!(
         "{name:45} {:9.1} ns/op",
@@ -274,6 +277,10 @@ fn templates() {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("layout") {
+        layout::run();
+        return;
+    }
     let headers = ["id", "value", "name", "active", "count"];
     let row = ["100", "3.14", "hello world", "true", "42"];
     for (name, src, expected) in [

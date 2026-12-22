@@ -128,6 +128,7 @@ python3 tools/regressions.py
 
 ```sh
 cargo run --locked --release --example expr_eval
+cargo run --locked --release --example expr_eval -- layout
 cargo build --locked --release -p hxe
 python3 tools/bench_rows.py
 ```
@@ -136,6 +137,9 @@ python3 tools/bench_rows.py
 `row` 输入已经拆成字段，分别引用第一列和整行。`regex` 对比固定布局和每行在两三列之间切换。`callbacks` 用 1、10、100 个元素比较直接回调、动态选择函数、创建闭包、创建后调用和单独调用已有闭包。`format` 对比字面量和动态模板。
 `members` 用分别解析的程序测名单首次求值、重复命中首项和未命中。`range` 分开测首项命中、末项命中、先绑定再查找和只读长度。
 另用绑定输入对照区间展开、数组拼接、切分和 Unicode 切片。先核对普通与优化程序的结果，再计普通程序的求值时间，不含输入生成和绑定。
+
+[`layout` 专项](../../examples/expr_eval/layout.rs)把小规模输入和容易出现重复扫描的大规模输入放在一起。`scope` 对照读取最近绑定和读取外部名字。`headers` 只测绑定，分别用窄表、重复读首列和查找宽表靠后的多列作对照。
+`fold` 测新程序首轮折叠，条件分别由字面量和输入提供。`seeds` 只测逐行求值，对照有无只读初值及有无更新。造数据、建会话和核对预期均在相应计时之外。
 
 [命令行基准](../../tools/bench_rows.py)生成临时 TSV，核对退出码、标准错误和输出字节，覆盖宽表、保留或丢弃整行、非法 UTF-8、正则重绑和遍历、名单筛选、混合字段及嵌套输出。计时包括启动进程、读表、求值和写到空设备。每组默认取 7 轮中位数，单位为毫秒。
 用 `--baseline /path/to/old/hxe` 加入已保存的基线程序，每轮打乱两个版本的顺序。用 `--hxe` 指定当前程序的路径，`--rounds` 设置轮数。比较时使用同一台机器、工具链和构建配置，记录输入规模。合成数据只代表相应的工作负载。
