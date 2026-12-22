@@ -115,6 +115,11 @@ fn inspect(expr: &Expression<'_>, names: Option<&str>) -> Result<(), String> {
                 .into_iter()
                 .map(|w| (w.error.span.start, "fmt", diagnostic::format_warning(w))),
         )
+        .chain(
+            expr.date_warnings()
+                .into_iter()
+                .map(|w| (w.error.span.start, "date", diagnostic::date_warning(w))),
+        )
         .collect::<Vec<_>>();
     warnings.sort_by_key(|w| w.0);
     for (_, label, message) in warnings {

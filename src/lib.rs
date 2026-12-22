@@ -39,13 +39,14 @@ pub use diagnostic::{
 };
 pub use eval::{Host, eval_row};
 pub use function::{Closure, Function};
-pub use inspect::{FormatWarning, Reference, ReferenceKind};
+pub use inspect::{DateWarning, FormatWarning, Reference, ReferenceKind};
 pub use parser::{
     ParseCache, parse, parse_with_functions, parse_with_registry, parse_with_result_ast,
 };
 pub use program::{Expression, Program};
 pub use session::{Session, TextRow};
 pub use shared::{SharedList, SharedText};
+pub use transform::DateFormatError;
 pub use value::Value;
 pub use value::Value as Number;
 

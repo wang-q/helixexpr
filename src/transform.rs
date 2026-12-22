@@ -45,6 +45,31 @@ pub(super) fn unbase64(input: &Value, budget: &mut EvalState) -> Result<Value, K
     budget.output(String::from_utf8(bytes).map_err(|_| Kind::Domain)?)
 }
 
+/// A problem detectable from a date format alone, before reading any data.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum DateFormatError {
+    /// An unknown or incomplete format specifier.
+    InvalidSpecifier,
+    /// `strptime` cannot resolve a time zone name (`%Z`).
+    TimezoneName,
+}
+
+fn date_item_error(item: &Item<'_>, parsing: bool) -> Option<DateFormatError> {
+    match item {
+        Item::Error => Some(DateFormatError::InvalidSpecifier),
+        // Chrono consumes %Z without resolving the zone name.
+        Item::Fixed(Fixed::TimezoneName) if parsing => {
+            Some(DateFormatError::TimezoneName)
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn date_format_error(fmt: &str, parsing: bool) -> Option<DateFormatError> {
+    StrftimeItems::new(fmt).find_map(|item| date_item_error(&item, parsing))
+}
+
 pub(super) fn strptime(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
     let [Text(s), Text(fmt)] = args else {
         return Err(Kind::Type);
@@ -53,8 +78,7 @@ pub(super) fn strptime(args: &[Value], budget: &mut EvalState) -> Result<Value, 
     let mut parsed = Parsed::new();
     let mut rest: &str = s;
     for item in StrftimeItems::new(fmt) {
-        // Chrono consumes %Z without resolving the zone name.
-        if matches!(item, Item::Fixed(Fixed::TimezoneName)) {
+        if date_item_error(&item, true).is_some() {
             return Err(Kind::Domain);
         }
         // Chrono formats negative %s but only parses nonnegative values.

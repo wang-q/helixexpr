@@ -1,6 +1,6 @@
 use helixexpr::{
-    Error, EvaluationError, EvaluationReason, FormatError, FormatWarning, Kind,
-    LimitReason, NumericError, NumericTarget,
+    DateFormatError, DateWarning, Error, EvaluationError, EvaluationReason, FormatError,
+    FormatWarning, Kind, LimitReason, NumericError, NumericTarget,
 };
 use std::fmt::Write;
 
@@ -23,6 +23,15 @@ pub(super) fn format_warning(warning: FormatWarning) -> String {
             template_offset: Some(warning.template_offset),
         }),
     )
+}
+
+pub(super) fn date_warning(warning: DateWarning) -> String {
+    let reason = match warning.problem {
+        DateFormatError::InvalidSpecifier => "Invalid date format specifier",
+        DateFormatError::TimezoneName => "strptime cannot parse time zone names with %Z",
+        _ => return plain(warning.error),
+    };
+    format!("{} ({reason})", plain(warning.error))
 }
 
 fn describe(error: Error, reason: Option<EvaluationReason>) -> String {

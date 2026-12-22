@@ -1,6 +1,8 @@
 //! Read-only queries over resolved names and statically known calls.
 use crate::{
-    Error, Expression, FormatError, Value, format,
+    DateFormatError, Error, Expression, FormatError, Kind, Value,
+    builtin::Builtin,
+    format,
     program::{Input, Node},
     transform,
 };
@@ -41,6 +43,15 @@ pub struct FormatWarning {
     pub problem: FormatError,
     /// Zero-based byte offset of the offending percent in the decoded template.
     pub template_offset: usize,
+}
+
+/// The first static problem in a literal `strptime` or `strftime` format.
+#[derive(Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct DateWarning {
+    /// A domain error at the whole literal, including its delimiters.
+    pub error: Error,
+    pub problem: DateFormatError,
 }
 
 impl Expression<'_> {
@@ -97,6 +108,42 @@ impl Expression<'_> {
             }
         }
         warnings.sort_unstable_by_key(|e| e.span.start);
+        warnings
+    }
+
+    /// Check literal formats of built-in `strptime` and `strftime` calls,
+    /// including unselected branches. Returns at most one warning per call
+    /// in source order. Does not evaluate arguments or validate date data.
+    ///
+    /// ```
+    /// use helixexpr::{parse, DateFormatError};
+    /// let expr = parse("if(false,strptime('x','%Z'),1)").unwrap();
+    /// let warnings = expr.date_warnings();
+    /// assert_eq!(warnings[0].error.span, 22..26);
+    /// assert_eq!(warnings[0].problem, DateFormatError::TimezoneName);
+    /// ```
+    pub fn date_warnings(&self) -> Vec<DateWarning> {
+        let mut warnings = Vec::new();
+        for term in self.terms.iter() {
+            let Node::Builtin(call) = &term.node else {
+                continue;
+            };
+            let parsing = match call.op {
+                Builtin::Strptime => true,
+                Builtin::Strftime => false,
+                _ => continue,
+            };
+            let format = &self.terms[call.args[1]];
+            if let Node::Literal(Value::Text(text)) = &format.node
+                && let Some(problem) = transform::date_format_error(text, parsing)
+            {
+                warnings.push(DateWarning {
+                    error: format.error(Kind::Domain),
+                    problem,
+                });
+            }
+        }
+        warnings.sort_unstable_by_key(|warning| warning.error.span.start);
         warnings
     }
 

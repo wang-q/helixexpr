@@ -106,8 +106,8 @@ assert_eq!(p.eval_with(&[], &mut |name, args| env.call(name, args)), Ok(None));
 Run the CLI from the repository root. No data source means one evaluation.
 Pass `stdin` explicitly to process a pipe. Only run trusted scripts.
 Use [`--inspect`](docs/cli/options.md#查看引用和检查列名) to list references
-and warnings about literal regex patterns and `fmt` templates without executing
-the script. Add `-n` to check a column layout.
+and warnings about literal regex patterns, `fmt` templates and date formats
+without executing the script. Add `-n` to check a column layout.
 
 ```sh
 cargo run --locked -p hxe -- -E 'map([1,2,3], x => @x * 2)'

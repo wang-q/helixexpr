@@ -1,6 +1,8 @@
 use helixexpr::{
-    Error, FormatError, FormatWarning, Kind, ReferenceKind::*, Session, Value, parse,
-    parse_with_registry, standard,
+    DateFormatError::{self, InvalidSpecifier, TimezoneName},
+    Error, FormatError, FormatWarning, Kind,
+    ReferenceKind::*,
+    Session, Value, parse, parse_with_registry, standard,
 };
 use test_case::test_case;
 
@@ -144,6 +146,59 @@ fn inspect_only_builtin_calls_with_literal_patterns() {
     let refs = expr.references();
     assert_eq!(refs[0].kind, HostCall("regex_match"));
     assert_eq!(refs[1].kind, Name("pattern"));
+}
+
+#[test_case("if(false,strptime('x','%Z'),1)", "'%Z'", TimezoneName; "unselected branch")]
+#[test_case("strptime('中',('时%Q%Z'))", "'时%Q%Z'", InvalidSpecifier; "first invalid directive in grouped format")]
+#[test_case("strftime(@t,q(中%))", "q(中%)", InvalidSpecifier; "dangling percent with raw delimiters")]
+#[test_case("'x' | strptime('%Z%Q')", "'%Z%Q'", TimezoneName; "implicit pipe")]
+#[test_case("'x' | strptime(_,'%Z')", "'%Z'", TimezoneName; "placeholder for data")]
+#[test_case("strftime('x','%Q')", "'%Q'", InvalidSpecifier; "invalid output directive")]
+fn date_warnings_follow_the_resolved_literal(
+    source: &str,
+    literal: &str,
+    problem: DateFormatError,
+) {
+    let expr = parse(source).unwrap();
+    let warnings = expr.date_warnings();
+    let [warning] = warnings.as_slice() else {
+        panic!("{warnings:?}")
+    };
+    let start = source.find(literal).unwrap();
+    assert_eq!(
+        warning.error,
+        Error {
+            kind: Kind::Domain,
+            span: start..start + literal.len()
+        }
+    );
+    assert_eq!(warning.problem, problem);
+}
+
+#[test_case("strftime('x','%Z')"; "zone names allowed in output")]
+#[test_case("strptime('x','%%Z')"; "escaped percent")]
+#[test_case("strptime('x','%F %T %:z')"; "data is not checked")]
+#[test_case("strptime('x',@pattern)"; "column")]
+#[test_case("strptime('x',concat('%','Z'))"; "computed format")]
+#[test_case("'%Z' | strptime('x',_)"; "format read through a placeholder")]
+#[test_case("strptime('%Z',123)"; "type check remains dynamic")]
+fn date_inspection_skips_valid_or_nonliteral_formats(source: &str) {
+    assert!(parse(source).unwrap().date_warnings().is_empty());
+}
+
+#[test]
+fn date_warnings_exclude_overrides_and_keep_distinct_occurrences() {
+    let source = "[strptime('','%Z'),strftime('','%Q'),strptime('','%Z')]";
+    let expr = parse_with_registry(source, |name| (name == "strftime").then_some(2..=2))
+        .unwrap();
+    let warnings = expr.date_warnings();
+    assert_eq!(warnings.len(), 2);
+    for (warning, (at, _)) in warnings.iter().zip(source.match_indices("'%Z'")) {
+        assert_eq!(warning.error.span, at..at + 4);
+        assert_eq!(warning.problem, TimezoneName);
+    }
+    let expr = parse_with_registry(source, |_| Some(2..=2)).unwrap();
+    assert!(expr.date_warnings().is_empty());
 }
 
 #[test_case(r#"fmt(("%("),1)"#, 5..9; "grouped template")]

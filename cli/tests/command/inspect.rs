@@ -126,6 +126,44 @@ fn warns_in_unselected_branch_without_calling_its_arguments() {
 }
 
 #[test]
+fn date_warnings_follow_references_and_merge_with_other_literals() {
+    let source =
+        "[strptime(@中,'%Z'),regex_match('x','['),fmt('%(',1),strftime(0,'%Q')]";
+    let out = run(&["--inspect", "-n", "中", "-E", source]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, concat!(
+        "column @中 at bytes 10..14\n",
+        "warning date literal: Domain at bytes 15..19 (strptime cannot parse time zone names with %Z)\n",
+        "warning regex literal: Domain at bytes 37..40\n",
+        "warning fmt literal: Syntax at bytes 46..50 (Missing ')' to close the fmt placeholder at template byte 0)\n",
+        "warning date literal: Domain at bytes 65..69 (Invalid date format specifier)\n",
+    ).as_bytes());
+}
+
+#[test]
+fn date_inspection_does_not_change_checking_or_evaluation() {
+    let source = "if(false,strptime('x','%Z'),1)";
+    for (args, expected) in [
+        (
+            &["--inspect", "-E", source][..],
+            "warning date literal: Domain at bytes 22..26 (strptime cannot parse time zone names with %Z)\n",
+        ),
+        (&["--check", "-E", source], ""),
+        (&["-E", source], "1\n"),
+    ] {
+        let out = run(args);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert!(out.stderr.is_empty());
+        assert_eq!(out.stdout, expected.as_bytes());
+    }
+    let out = run(&["-E", "strptime('x','%Z')"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"hxe: Domain at bytes 0..8\n");
+}
+
+#[test]
 fn lists_format_and_regex_warnings_in_source_order() {
     let source = r#"[fmt("%("),regex_match("","["),fmt("中%z")]"#;
     let out = run(&["--inspect", "-E", source]);

@@ -409,8 +409,8 @@ fn command() -> Command {
                     "check", "brief", "help", "version", "row", "headers", "delimiter",
                     "text-column", "dest", "line-buffered", "output-mode",
                 ])
-                .help("List references and warnings for literal regex patterns and fmt \
-                       templates without running. Use -n to check the layout"),
+                .help("List references and warnings for literal regex patterns, fmt \
+                       templates and date formats without running. Use -n to check the layout"),
             Arg::new("files").num_args(0..)
                 .help("Script when -E/-F is absent, then data files (.gz supported) or stdin"),
         ])

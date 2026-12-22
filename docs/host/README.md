@@ -85,7 +85,15 @@ fn main() {
 在 `if(true,2 as @x,@x); @x` 中，语法树把后两处 `@x` 都归为列引用。宿主注册三参 `if` 后，
 两个引用都能读到第二个实参引入的 `2`，`references()` 只列出宿主调用，`bind(&[])` 即可成功。
 
-`Expression::regex_warnings()` 尝试编译内置正则调用的字面量模式。`Expression::format_warnings()` 检查内置 `fmt` 的字面量模板，每个调用最多返回一个 `FormatWarning`。其中 `error.span` 是带定界符的字面量在源码中的字节范围，`template_offset` 是解码后的模板中出问题的 `%` 的字节位置，`problem` 提供具体原因。两种查询各自按源码顺序返回提示，跳过动态值和同名宿主函数，无需求值。参见 [hxe 检查报告](../cli/options.md#查看引用和检查列名)。
+以下查询独立运行，各自按源码顺序返回提示，跳过动态值和同名宿主函数。它们也检查未选分支，无需绑定或求值。每次调用最多返回一条提示，范围包括字面量的定界符。
+
+| 查询 | 可发现的问题 |
+| --- | --- |
+| `Expression::regex_warnings()` | 内置正则调用的字面量模式无法编译，返回 `Error` |
+| `Expression::format_warnings()` | 内置 `fmt` 的字面量模板有误。`FormatWarning::problem` 提供原因，`template_offset` 指出解码后模板里出问题的 `%` 的字节位置 |
+| `Expression::date_warnings()` | 内置 `strptime` 或 `strftime` 的格式有误。`DateWarning::problem` 区分无效说明符 `DateFormatError::InvalidSpecifier` 和用 `%Z` 解析时区名的 `DateFormatError::TimezoneName` |
+
+后两种提示的 `error.span` 都是原始源码中的 UTF-8 字节范围。参见 [hxe 检查报告](../cli/options.md#查看引用和检查列名)。
 
 ## 定位输入错误
 
