@@ -261,6 +261,8 @@ impl EvalState {
         self.spend(value.info().units)
     }
 
+    // This is the inner loop of every array traversal, across codegen units.
+    #[inline]
     pub fn spend(&mut self, cost: usize) -> Result<(), Kind> {
         self.remaining = self
             .remaining
