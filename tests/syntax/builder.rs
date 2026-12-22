@@ -371,7 +371,10 @@ fn test_parse_string_concat() {
 fn test_parse_variable_bind() {
     let expr = parse("@price * @qty as @total").unwrap();
     match expr {
-        Expr::Bind { name, .. } => {
+        Expr::Bind {
+            target: Pattern::Name(name),
+            ..
+        } => {
             assert_eq!(name, "total");
         }
         _ => panic!("Expected Bind expression"),
@@ -479,7 +482,7 @@ fn quoted_parameter_is_still_a_lambda_parameter() {
     assert_eq!(
         parse(r#"x=>@"x""#).unwrap(),
         Expr::Lambda {
-            params: vec!["x".into()],
+            params: vec![Pattern::Name("x".into())],
             body: Box::new(Expr::LambdaParam("x".into())),
         }
     );

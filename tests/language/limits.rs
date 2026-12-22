@@ -139,6 +139,8 @@ fn bounded_access_to_deep_shared_values(tail: &str, expected: i64) {
 #[test_case("last(zip([1,@deep],[2]))==[1,2]"; "zip ignores the deep tail of the first column")]
 #[test_case("(zip([1],[2,3],[4,@deep]) | map(p=>sum(@p)))==[7]"; "zip ignores the deep tail of the last column")]
 #[test_case("is_empty(zip([@deep],null))"; "no complete rows")]
+#[test_case("(window([1,@deep,2],1,2) | map([x]=>@x))==[1,2]"; "unpack skipped windows")]
+#[test_case("(zip([1,@deep],[2]) | map([x,y]=>@x+@y))==[3]"; "unpack only the common prefix")]
 fn skipped_items_do_not_increase_result_depth(tail: &str) {
     let source = format!("reduce(range(95),null,(a,x)=>[@a]) as @deep; {tail}");
     check(&source, Bool(true));
@@ -166,6 +168,8 @@ fn full_traversals_stop_before_expanding_shared_values(tail: &str, token: &str) 
 #[test_case("window(reduce(range(96),null,(a,x)=>[@a]),1)", "window"; "window add a result level")]
 #[test_case("zip([0],reduce(range(96),null,(a,x)=>[@a]))", "zip"; "zip adds a result level")]
 #[test_case("frequency(reduce(range(96),null,(a,x)=>[@a]))", "frequency"; "counted pairs add a result level")]
+#[test_case("window(reduce(range(96),null,(a,x)=>[@a]),1) | map([x]=>0)", "window"; "window depth before unpacking")]
+#[test_case("zip([0],reduce(range(96),null,(a,x)=>[@a])) | any([x,y]=>true)", "zip"; "zip depth before unpacking")]
 fn construction_obeys_value_depth_even_without_recursive_calls(
     source: &str,
     token: &str,

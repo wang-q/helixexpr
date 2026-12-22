@@ -233,6 +233,8 @@ for (let n = 2; n <= 10000; n++) {
 // as strings so that JSON parsing cannot round a large integer or hide a Float.
 for (const [id, pattern, input, expected] of [
   ["fizzbuzz", /\s+\| join\("\\n"\)$/, " | slice(12, 16)", '[13, 14, "FizzBuzz", 16]'],
+  ["unpack-orders", /^\[.*\]/, "[]", "[0, 0]"],
+  ["unpack-orders", /^\[.*\]/, "[[30,-1],[4,3],[5,0]]", "[12, 2]"],
   ["fib", /range\(20\)/, "range(0)", "[]"],
   ["fib", /range\(20\)/, "range(1)", "[0]"],
   ["palindrome", /^"[^"]*"/, '"A1, a!"', "true"],
@@ -266,11 +268,76 @@ for (const [id, pattern, input, expected] of [
   ["last-fridays", /^[\s\S]+?(?=\| filter\()/,
     '["2023-01-27T00:00:00Z","2024-01-19T00:00:00Z","2024-01-26T00:00:00Z","2024-01-27T00:00:00Z"] ',
     '["2023-01-27", "2024-01-26"]'],
+  ["compose", /\[1, 2, 3\]/, "[-1, 0]", "[[0, 2], [-1, 1]]"],
+  ["power-set", /\[1, 2, 3, 4\]/, "[]", "[[]]"],
+  ["power-set", /\[1, 2, 3, 4\]/, "[[]]", "[[], [[]]]"],
+  ["power-set", /\[1, 2, 3, 4\]/, "[2,1,2]", "[[], [2], [1], [2, 1]]"],
+  ["equilibrium", /\[-7,.*\]/, "[]", "[]"],
+  ["equilibrium", /\[-7,.*\]/, "[8]", "[0]"],
+  ["equilibrium", /\[-7,.*\]/, "[1,2]", "[]"],
+  ["equilibrium", /\[-7,.*\]/, "[0,0,0]", "[0, 1, 2]"],
+  ["equilibrium", /$/, ";\n@equilibrium(concat(range(1,5001), [0], reverse(range(1,5001))))", "[5000]"],
+  ["shoelace", /\[\[3, 4\].*\]/, "reverse($&)", "30.0"],
+  ["shoelace", /\[\[3, 4\].*\]/, "[[2,2],[3,2],[2,3]]", "0.5"],
+  ["top-per-group", /^3\b/, "0", "[]"],
+  ["top-per-group", /^3[\s\S]+?(?=\| group_by\()/,
+    '1 as @n;\n[["B","z",7],["A","a",5],["B","b",7]]\n  ',
+    '[["A", "a", 5], ["B", "z", 7]]'],
+  ["inverted-index", /^\[.*\]/, '["RED"]', '["a.txt", "c.txt"]'],
+  ["inverted-index", /^\[.*\]/, '["fox","missing"]', "[]"],
+  ["inverted-index", /^\[.*\]/, "[]", '["a.txt", "b.txt", "c.txt"]'],
+  ["inverted-index", /$/, "; @index:red", '["a.txt", "c.txt"]'],
+  ["cumulative-sd", /^\[2, 4, .*\]/m, "[]", "[]"],
+  ["cumulative-sd", /^\[2, 4, .*\]/m, "[1000000001,1000000003]", '["0.0000", "1.0000"]'],
+  ["cumulative-sd", /\s+\| map\(sd => .+$/, " | last()", "2.0"],
+  ["levenshtein", /\["kitten", "sitting"\]/, '["",""]', "0"],
+  ["levenshtein", /\["kitten", "sitting"\]/, '["","中😀"]', "2"],
+  ["levenshtein", /\["kitten", "sitting"\]/, '["中😀",""]', "2"],
+  ["levenshtein", /\["kitten", "sitting"\]/, '["中😀","中😄"]', "1"],
+  ["levenshtein", /\["kitten", "sitting"\]/, '["ab","ba"]', "2"],
+  ["levenshtein", /\["kitten", "sitting"\]/, '["rosettacode","raisethysword"]', "8"],
 ]) {
   const {source} = catalog.find(e => e.id === id);
   assert.match(source, pattern, id);
   const code = source.replace(pattern, input);
   assert.equal(evaluateExample(id, code).value, expected, code);
+}
+
+// Check both published functions against the same pairs of inputs.
+// Keep the numbers as source text to preserve both i64 endpoints.
+const ranges = ["range-extraction", "range-expansion"]
+  .map(id => catalog.find(e => e.id === id).source).join(";\n");
+for (const [numbers, text] of [
+  ["[]", ""],
+  ["[-3, -2, -1, 2, 3, 8]", "-3--1,2,3,8"],
+  ["[-2, -1, 0, 1, 2]", "-2-2"],
+  ["[-9223372036854775808, -9223372036854775807, -9223372036854775806]",
+    "-9223372036854775808--9223372036854775806"],
+  ["[9223372036854775805, 9223372036854775806, 9223372036854775807]",
+    "9223372036854775805-9223372036854775807"],
+]) {
+  const literal = JSON.stringify(text);
+  const code = `${ranges};\n[@pack(${numbers}), @expand(${literal})]`;
+  assert.equal(evaluateExample("ranges", code).value, `[${literal}, ${numbers}]`);
+}
+
+const orders = catalog.find(e => e.id === "unpack-orders");
+assert.equal(orders.section, "spec/evaluation.md#定长数组解构");
+for (const [code, target] of [
+  [orders.source.replace(/^\[.*\]/, "null"), "[@orders,@skipped]"],
+  [orders.source.replace(/^\[.*\]/, "[[100]]"), "[price,qty]"],
+  [orders.source.replace(/^\[.*\]/, "[[100,2,3]]"), "[price,qty]"],
+  [orders.source.replace(/^\[.*\]/, "[[null,2]]"), "*"],
+  ['"😀"; map([[2]], [价,量]=>0)', "[价,量]"],
+]) {
+  const start = code.indexOf(target);
+  assert.ok(start >= 0, code);
+  assert.deepEqual(evaluate(wasm, code), {error:"Type", start, end:start + target.length}, code);
+  const native = spawnSync(process.argv[4], [], {input:code, encoding:"utf8"});
+  const byte = Buffer.byteLength(code.slice(0, start));
+  assert.equal(native.status, 0, native.stderr);
+  assert.equal(native.stdout, "Error Type " + byte + " " + (byte + Buffer.byteLength(target)) + "\n");
+  assert.equal(native.stderr, "");
 }
 
 // Compare all tutorial inputs, including rows that do not affect the result.
@@ -325,6 +392,7 @@ for (const [source, section] of [
   ['collect_by([1,"1",1],x=>@x)', "functions/higher-order.md#collect_by"],
   ['sin(0)', "functions/numbers.md#三角函数"],
   ['3 as @x; @x * 2', "spec/evaluation.md#引入绑定"],
+  ['[[2,5],[3,7]] | map([x,y] => @x * @y)', "spec/evaluation.md#定长数组解构"],
   ['(x => @x * 2) as @f; 3 | @f()', "spec/functions.md#lambda-参数"],
   ['(a => (b => @a + @b)) as @add; @add(2)(3)', "spec/functions.md#闭包"],
   ['2 | pow(3,_)', "spec/functions.md#管道"],
@@ -468,6 +536,11 @@ for (const [bookmark, target] of [
   ["CLI.md#输出模式", "cli/options.md#输出模式"],
   ["CLI.md#从-perl-单行命令出发", "design/cli.md#从-perl-单行命令出发"],
   ["DESIGN.md#项目分工", "design/hosts.md#项目分工"],
+  ["design/rosetta.md#二十道题分别说明了什么", "design/rosetta.md#逐题速查"],
+  ["design/collections.md#一个值可以绑定几个名字", "spec/functions.md#数组形参"],
+  ["design/collections.md#什么时候检查什么时候能读到新名字", "spec/evaluation.md#定长数组解构"],
+  ["design/collections.md#会话与输出", "spec/rows.md#会话"],
+  ["design/collections.md#原型验证", "design/collections.md#验收用例"],
   ["DESIGN.md#为什么显式指定-stdin", "design/cli.md#为什么显式指定-stdin"],
   ["EXAMPLES.md#模拟逐行输入", "examples/troubleshooting.md#模拟逐行输入"],
   ["HOST.md#语法树和解析缓存", "host/README.md#语法树和解析缓存"],
@@ -547,7 +620,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 213);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 216);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 function evaluateExample(id, source) {
   const result = evaluate(wasm, source);

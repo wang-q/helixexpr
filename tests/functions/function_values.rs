@@ -427,3 +427,33 @@ fn capture_checks_prerequisites_before_returning_a_closure(
         assert_eq!(q.eval(&[]).unwrap_err(), expected);
     }
 }
+
+#[test]
+fn one_list_argument_works_with_both_rust_call_interfaces() {
+    let p = parse("[x,y]=>@x*@y").unwrap().bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let closure = program.capture(&[]).unwrap();
+        let Some(Lambda(function)) = program.eval(&[]).unwrap() else {
+            panic!()
+        };
+        assert_eq!(function.arity(), 1);
+        let pair = List([Int(2), Int(5)].into());
+        assert_eq!(function.call(vec![pair.clone()]), Ok(Int(10)));
+        assert_eq!(closure.call(pair), Ok(Int(10)));
+        for arg in [Int(2), Null, List([Int(2)].into())] {
+            let expected = Err(Error {
+                kind: Type,
+                span: 0..5,
+            });
+            assert_eq!(closure.call(arg.clone()), expected);
+            assert_eq!(function.call(vec![arg]), expected);
+        }
+        assert_eq!(
+            function.call(vec![Int(2), Int(5)]),
+            Err(Error {
+                kind: Arity,
+                span: 9..10
+            })
+        );
+    }
+}

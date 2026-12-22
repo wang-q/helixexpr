@@ -138,3 +138,23 @@ fn mutation_error_order(second: &str, error: &str) {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test_case::test_case("[print(1)] as [@row]"; "one element")]
+#[test_case::test_case("[print(1),2] as [@row,@qty]"; "two elements")]
+fn list_bindings_do_not_select_a_column(source: &str) {
+    let out = piped(&["-HuE", source], b"row\tqty\n1\t2\n");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"hxe: Expected final as @column binding\n");
+}
+
+#[test]
+fn a_single_outer_name_can_replace_a_column_with_multiple_fields() {
+    let out = piped(
+        &["-HuE", "(split(@row,',') as [@a,@b]) as @row"],
+        b"row\tz\n1,2\t3\n",
+    );
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, b"row\tz\n1\t2\t3\n");
+}

@@ -442,3 +442,102 @@ fn closures_keep_their_own_layout_when_two_input_references_stop_aliasing() {
         }
     }
 }
+
+#[test]
+fn destructured_targets_commit_together_after_the_last_step() {
+    let source = "[default(@__sum,0)+@1, default(@__n,0)+1] as [@__sum,@__n]; int(@2); [@__sum,@__n]";
+    let expr = parse(source).unwrap();
+    let session = || Session::new(&expr, &["price", "valid"], &[]).unwrap();
+    for mut s in [session(), session().optimized()] {
+        assert_eq!(
+            s.eval_fields(&[b"10", b"1"], 1, "a"),
+            Ok(Some(List([Int(10), Int(1)].into())))
+        );
+        let error = s.eval_fields(&[b"20", b"bad"], 2, "a").unwrap_err();
+        let start = source.find("int").unwrap();
+        assert_eq!((error.kind, error.span), (Kind::Type, start..start + 3));
+        assert_eq!(s.get("__sum"), Some(&Int(10)));
+        assert_eq!(s.get("__n"), Some(&Int(1)));
+        assert_eq!(
+            s.eval_fields(&[b"30", b"1"], 3, "a"),
+            Ok(Some(List([Int(40), Int(2)].into())))
+        );
+    }
+}
+
+#[test]
+fn a_bad_list_width_rolls_back_earlier_statements_and_allows_retry() {
+    let source = "default(@__n,0)+1 as @__n; @pair as [@__low,@__high]";
+    let expr = parse(source).unwrap();
+    let session = || Session::new(&expr, &["pair"], &[]).unwrap();
+    let start = source.find('[').unwrap();
+    for mut s in [session(), session().optimized()] {
+        let initial = List([Int(1), Int(7)].into());
+        assert_eq!(
+            s.eval("", std::slice::from_ref(&initial), 1, "a"),
+            Ok(Some(initial))
+        );
+        let err = s.eval("", &[List([Int(2)].into())], 2, "a").unwrap_err();
+        assert_eq!((err.kind, err.span), (Kind::Type, start..source.len()));
+        assert_eq!(s.get("__n"), Some(&Int(1)));
+        assert_eq!(s.get("__low"), Some(&Int(1)));
+        assert_eq!(s.get("__high"), Some(&Int(7)));
+        let retry = List([Int(2), Int(8)].into());
+        assert_eq!(
+            s.eval("", std::slice::from_ref(&retry), 2, "a"),
+            Ok(Some(retry))
+        );
+        assert_eq!(s.get("__n"), Some(&Int(2)));
+        assert_eq!(s.get("__low"), Some(&Int(2)));
+        assert_eq!(s.get("__high"), Some(&Int(8)));
+    }
+}
+
+#[test]
+fn mixed_targets_export_only_the_last_outer_binding_of_each_name() {
+    let source =
+        "1 as @__b; [2,3,4] as [@__a,@x,@__b]; 5 as @__a; [6,7] as [@__c,@__b] | sum();";
+    let expr = parse(source).unwrap();
+    let session = || Session::new(&expr, &[], &[]).unwrap();
+    for mut s in [session(), session().optimized()] {
+        assert_eq!(s.eval_fields(&[], 1, "a"), Ok(None));
+        assert_eq!(s.get("__a"), Some(&Int(5)));
+        assert_eq!(s.get("__b"), Some(&Int(4)));
+        assert_eq!(s.get("__c"), None);
+        assert_eq!(s.get("x"), None);
+    }
+}
+
+#[test_case::test_case("[1,2] as [@x,@__index]", 13..21; "outer index")]
+#[test_case::test_case("[1,2] as [@x,@__file] | sum()", 13..20; "nested file")]
+fn reserved_list_target_points_to_the_name(source: &str, span: std::ops::Range<usize>) {
+    let expr = parse(source).unwrap();
+    let err = Session::new(&expr, &[], &[]).err().unwrap();
+    assert_eq!((err.kind, err.span), (Kind::Duplicate, span));
+}
+
+#[test]
+fn over_capacity_rolls_back_all_destructured_targets_across_rebinds() {
+    let source = "[@first,@last] as [@__a,@__z]; @__a";
+    let expr = parse(source).unwrap();
+    let seed = Text("中".repeat(166_666).into());
+    let initial = [("__m", seed.clone()), ("__n", seed), ("__z", Int(0))];
+    let session = || Session::new(&expr, &["first", "last"], &initial).unwrap();
+    for mut s in [session(), session().optimized()] {
+        assert_eq!(s.eval("", &[Int(1), Int(2)], 1, "a"), Ok(Some(Int(1))));
+        let e = s
+            .eval_detailed("", &[Int(3), Text("x".into())], 2, "a")
+            .unwrap_err();
+        assert_eq!(e.error.kind, Kind::Limit);
+        assert_eq!(e.error.span, source.rfind("@__a").unwrap()..source.len());
+        assert_eq!(e.limit_reason, Some(helixexpr::LimitReason::Retained));
+        assert_eq!(s.get("__a"), Some(&Int(1)));
+        assert_eq!(s.get("__z"), Some(&Int(2)));
+        s.rebind(&["last", "first"]).unwrap();
+        assert_eq!(s.eval("", &[Int(5), Int(4)], 3, "b"), Ok(Some(Int(4))));
+        assert_eq!(s.get("__z"), Some(&Int(5)));
+        s.reset();
+        assert_eq!(s.get("__a"), Some(&Null));
+        assert_eq!(s.get("__z"), Some(&Int(0)));
+    }
+}

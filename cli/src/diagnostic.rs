@@ -108,6 +108,12 @@ fn explain(kind: Kind, reason: EvaluationReason) -> Option<String> {
         EvaluationReason::NotCallable(actual) => {
             format!("Cannot call a value of type {actual}")
         }
+        EvaluationReason::ExpectedList(actual) => {
+            format!("Expected a list, got {actual}")
+        }
+        EvaluationReason::ListLength { expected, actual } => {
+            format!("Expected a list of length {expected}, got length {actual}")
+        }
         EvaluationReason::FieldEncoding { column } => {
             format!("Input column {column} is not valid UTF-8")
         }

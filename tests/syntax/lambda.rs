@@ -6,7 +6,7 @@ fn test_parse_lambda() {
     let expr = parse("x => @x + 1").unwrap();
     match expr {
         Expr::Lambda { params, body } => {
-            assert_eq!(params, vec!["x"]);
+            assert_eq!(params, vec![Pattern::Name("x".into())]);
             match *body {
                 Expr::Binary {
                     op: BinaryOp::Add,
@@ -31,7 +31,10 @@ fn test_parse_lambda_multi_params() {
     let expr = parse("(x, y) => @x + @y").unwrap();
     match expr {
         Expr::Lambda { params, body } => {
-            assert_eq!(params, vec!["x", "y"]);
+            assert_eq!(
+                params,
+                vec![Pattern::Name("x".into()), Pattern::Name("y".into())]
+            );
             match *body {
                 Expr::Binary {
                     op: BinaryOp::Add,
@@ -56,7 +59,7 @@ fn test_parse_lambda_with_call() {
     let expr = parse("x => abs(@x)").unwrap();
     match expr {
         Expr::Lambda { params, body } => {
-            assert_eq!(params, vec!["x"]);
+            assert_eq!(params, vec![Pattern::Name("x".into())]);
             match *body {
                 Expr::Call { name, args } => {
                     assert_eq!(name, "abs");
@@ -78,7 +81,7 @@ fn test_parse_lambda_with_pipe() {
     let expr = parse("x => @x | abs()").unwrap();
     match expr {
         Expr::Lambda { params, body } => {
-            assert_eq!(params, vec!["x"]);
+            assert_eq!(params, vec![Pattern::Name("x".into())]);
             match *body {
                 Expr::Pipe { left, right } => {
                     assert!(matches!(*left, Expr::LambdaParam(s) if s == "x"));
@@ -105,7 +108,7 @@ fn test_parse_lambda_with_pipe_placeholder() {
     let expr = parse("x => @x | pow(_, 2)").unwrap();
     match expr {
         Expr::Lambda { params, body } => {
-            assert_eq!(params, vec!["x"]);
+            assert_eq!(params, vec![Pattern::Name("x".into())]);
             match *body {
                 Expr::Pipe { left, right } => {
                     assert!(matches!(*left, Expr::LambdaParam(s) if s == "x"));

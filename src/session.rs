@@ -4,7 +4,6 @@ use crate::{
     Program, Value,
     diagnostic::{EvalState, LIMIT, retain},
     eval::no_host,
-    program::Node,
 };
 use std::{borrow::Cow, collections::BTreeMap};
 
@@ -126,30 +125,24 @@ impl<'s> Session<'s> {
         }
         let mut targets = BTreeMap::new();
         let roots = source.root_mask();
-        for (id, name, span) in source.persistent() {
+        for (target, name) in source.persistent() {
             if matches!(name, "__index" | "__file") {
                 return Err(Error {
                     kind: Kind::Duplicate,
-                    span: span.clone(),
+                    span: target.span.clone(),
                 });
             }
-            if !roots[id] {
+            if !roots[target.root] {
                 continue;
             }
-            let Node::Bind(slot, _) = source.terms[id].node else {
-                return Err(Error {
-                    kind: Kind::Type,
-                    span: span.clone(),
-                });
-            };
             if let std::collections::btree_map::Entry::Vacant(entry) = values.entry(name)
             {
                 budget = budget
                     .checked_sub(1)
-                    .ok_or_else(|| source.terms[id].error(Kind::Limit))?;
+                    .ok_or_else(|| source.terms[target.root].error(Kind::Limit))?;
                 entry.insert(Value::Null);
             }
-            targets.insert(name, slot);
+            targets.insert(name, target.slot);
         }
         let mut names = vec!["__index".to_owned(), "__file".to_owned()];
         let mut state = Vec::new();

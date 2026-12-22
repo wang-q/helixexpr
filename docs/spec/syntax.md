@@ -138,7 +138,8 @@ $ hxe -E '[len("\n"),len(q(\n)),q(He said "hello"),q(a\(b\))]'
 Program    = { Statement } Expression
            | Statement { Statement } ;
 Statement  = Expression ";" ;
-Expression = Or { Pipe } [ "as" NamedRef { Pipe } ] ;
+Expression = Or { Pipe } [ "as" Target { Pipe } ] ;
+Target     = NamedRef | "[" NamedRef { "," NamedRef } "]" ;
 Pipe       = "|" (Identifier | Reference) Arguments ;
 Or         = And { "or" And } ;
 And        = Relation { "and" Relation } ;
@@ -158,8 +159,9 @@ Array      = "[" [ Elements ] "]" ;
 Field      = Identifier | Quoted ;
 Arguments  = "(" [ Elements ] ")" ;
 Elements   = Expression { "," Expression } ;
-Lambda     = (Identifier | "(" [ Params ] ")") "=>" Expression ;
-Params     = Identifier { "," Identifier } ;
+Lambda     = (Param | "(" [ Params ] ")") "=>" Expression ;
+Params     = Param { "," Param } ;
+Param      = Identifier | "[" Identifier { "," Identifier } "]" ;
 Placeholder = "_" ;
 ```
 
@@ -167,7 +169,7 @@ Placeholder = "_" ;
 语句只出现在程序顶层。分组、实参、数组元素和 Lambda 体只接受表达式，`(1;)`、`(1;2)`、`is_null((1;))` 和 `[1;]` 均报 `Syntax`。
 在 `x => @x + 1;` 中，分号结束的是包含整个 Lambda 的语句。函数体仍是 `@x + 1`。
 空程序、空分组、空实参位和尾逗号也报 `Syntax`。
-数组和实参列表可以为空。同一形参列表内不得重名，出现第二个同名形参时报 `Duplicate`。
+数组字面量和实参列表可以为空。[定长数组解构](evaluation.md#定长数组解构)的方括号中至少写一个名字，只拆一层，不接受嵌套目标、默认值或剩余项。
 [关联列表](values.md#关联列表)沿用 `Array`，键和值都是表达式，允许重名。
 
 `Relation` 对应[比较](operators.md#比较)，`Signed` 和 `Power` 共同确定[负号与乘方](operators.md#乘方和前缀)的相对位置。
@@ -175,7 +177,11 @@ Placeholder = "_" ;
 ### 名字、形参和调用
 
 - 看见左括号时，若其配对右括号后是 `=>`，则括号内必须是形参列表，否则按分组读取。
-  `x=>@x` 和 `(x)=>@x` 等价。零个或多个形参必须加括号。形参不带 `@`，引用时带 `@`。
+  `x=>@x` 和 `(x)=>@x` 等价。零个或多个形参必须加圆括号。形参不带 `@`，引用时带 `@`。
+- 配对的右方括号后紧跟 `=>` 时，方括号声明一个数组形参。`[x,y]=>@x*@y` 和 `([x,y])=>@x*@y` 等价。
+  `(acc,[x,y])=>@acc+@x*@y` 声明两个形参。没有箭头的 `[@x,@y]` 在表达式中是数组字面量。
+- 同一个 Lambda 的所有形参共用一组名字。`([x,y],x)=>0` 在第二个 `x` 报 `Duplicate`。
+  方括号内的 `_` 是普通名字，`[_,y]=>@_+@y` 有效，`[_,_]=>0` 重名。
 - 箭头右侧尽量读到本层表达式结束，包括管道与绑定。`x=>@x as @v` 在函数体内绑定。
   给函数值命名写 `(x=>@x) as @v`。`x=>y=>@x+@y` 是返回另一函数的函数。
 - 裸名字只能引出调用、单形参函数或处在文法指定的名字位置。`f(3)` 和 `@f(3)` 的[名字来源](evaluation.md#名字空间)不同。
@@ -190,7 +196,9 @@ Placeholder = "_" ;
 
 管道右侧只允许一个写明实参列表的调用。何时插入首参由[管道的占位符](functions.md#管道)决定。`1 | abs() | str()` 有效。
 要对整个管道结果施加更高优先级的操作，写 `(1 | abs()) + 1` 或 `(@rows | first()):price`。
-`as` 目标只能是 `@` 紧接普通名字。绑定后还能继续接管道，但必须先分组或另起顶层表达式才能再次绑定。
+`as` 后写一个名字 `@x`，或一组按位置绑定的名字 `[@x,@y]`。每个名字都要带 `@`，不能用列号或引号名字。
+同一次绑定中第二次出现同名目标时报 `Duplicate`，范围包含它的 `@`。再次绑定可以遮蔽旧值。
+绑定后还能继续接管道，但必须先分组或另起顶层表达式才能再次绑定。
 `(1 as @x) as @y` 有效，`1 as @x | abs() as @y` 报 `Syntax`。
 括号重新开始语法层次，名字的可见性见[引入绑定](evaluation.md#引入绑定)。
 

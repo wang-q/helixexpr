@@ -229,3 +229,12 @@ fn inspection_rejects_data_and_execution_options_before_opening_the_script(
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8(out.stderr).unwrap().contains("--inspect"));
 }
+
+#[test]
+fn only_persistent_list_targets_are_reported_in_source_order() {
+    let source = "[@1,2,@2] as [@__z,@x,@__a]; [1] as [@__local] | sum(); map([[3]],[__p]=>@__p+@x)";
+    let out = run(&["--inspect", "-E", source]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout,b"column @1 at bytes 1..3\ncolumn @2 at bytes 6..8\nsession write @__z at bytes 14..18\nsession write @__a at bytes 22..26\n");
+}

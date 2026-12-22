@@ -94,6 +94,11 @@ const oldSpec = new Map([
 // Renamed sections take priority over a whole-page move. Entries in
 // previous and oldSpec can still refer to the former handbook paths.
 const moved = new Map([
+  ["design/rosetta.md#二十道题分别说明了什么", "design/rosetta.md#逐题速查"],
+  ["design/collections.md#一个值可以绑定几个名字", "spec/functions.md#数组形参"],
+  ["design/collections.md#什么时候检查什么时候能读到新名字", "spec/evaluation.md#定长数组解构"],
+  ["design/collections.md#会话与输出", "spec/rows.md#会话"],
+  ["design/collections.md#原型验证", "design/collections.md#验收用例"],
   ["spec/syntax.md#分组规则", "spec/operators.md#分组规则"],
   ["spec/syntax.md#乘方和前缀", "spec/operators.md#乘方和前缀"],
   ["spec/values.md#算术", "spec/operators.md#算术"],

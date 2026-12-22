@@ -2,8 +2,8 @@
 use crate::{
     DetailedError, Error, EvaluationReason, Host, Kind, LimitReason, Program, Value,
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
-    eval::{no_host, run},
-    program::{BoundCode, Lambda, Node},
+    eval::{no_host, run, unpack},
+    program::{BoundCode, Lambda, ListParam, Node},
     shared::ValueInfo,
 };
 use std::{fmt, sync::Arc};
@@ -50,12 +50,71 @@ pub(super) struct CapturePlan {
     slots: Box<[usize]>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Parameter<'a> {
+    pub slot: usize,
+    pub list: Option<&'a ListParam>,
+}
+
+impl Parameter<'_> {
+    pub fn bind(
+        self,
+        value: Value,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+    ) -> Result<(), Error> {
+        if let Some(param) = self.list {
+            let target = &mut slots[self.slot..self.slot + param.width];
+            unpack(&value, target, &param.span, budget)
+        } else {
+            slots[self.slot] = value;
+            Ok(())
+        }
+    }
+}
+
+impl Lambda {
+    pub fn parameters(self, terms: &BoundCode) -> impl Iterator<Item = Parameter<'_>> {
+        let mut slot = self.slot;
+        ListParam::by_argument(&terms.list_params[self.index], self.arity).map(
+            move |list| {
+                let param = Parameter { slot, list };
+                slot += list.map_or(1, |p| p.width);
+                param
+            },
+        )
+    }
+
+    fn parameter_slots(self, terms: &BoundCode) -> std::ops::Range<usize> {
+        let extra: usize = terms.list_params[self.index]
+            .iter()
+            .map(|p| p.width - 1)
+            .sum();
+        self.slot..self.slot + self.arity + extra
+    }
+
+    // All arguments have been evaluated. No body can read these slots
+    // until every parameter has matched, including unused parameters.
+    pub(super) fn bind_arguments(
+        self,
+        terms: &BoundCode,
+        args: impl IntoIterator<Item = Value>,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+    ) -> Result<(), Error> {
+        for (param, value) in self.parameters(terms).zip(args) {
+            param.bind(value, slots, budget)?;
+        }
+        Ok(())
+    }
+}
+
 fn analyze(
     terms: &BoundCode,
     lambda: Lambda,
     budget: &mut EvalState,
 ) -> Result<CapturePlan, Error> {
-    let parameters = lambda.slot..lambda.slot + lambda.arity;
+    let parameters = lambda.parameter_slots(terms);
     let mut keep = std::collections::BTreeSet::new();
     let mut seen = std::collections::BTreeSet::new();
     let mut todo = vec![lambda.body];
@@ -87,8 +146,13 @@ fn analyze(
             Node::Bind(slot, _) => {
                 keep.remove(&slot);
             }
+            Node::Unpack(ref slots, _) => {
+                for slot in slots.clone() {
+                    keep.remove(&slot);
+                }
+            }
             Node::Lambda(nested) => {
-                for param in nested.slot..nested.slot + nested.arity {
+                for param in nested.parameter_slots(terms) {
                     keep.remove(&param);
                 }
             }
@@ -214,6 +278,7 @@ impl Function {
         self.0.frame.info
     }
 
+    /// Number of arguments. A list parameter such as `[x,y]` counts as one.
     pub fn arity(&self) -> usize {
         self.0.frame.lambda.arity
     }
@@ -321,9 +386,8 @@ impl Frame {
         for (i, v) in &self.captures {
             slots[*i] = v.clone();
         }
-        for (i, v) in args.into_iter().enumerate() {
-            slots[self.lambda.slot + i] = v;
-        }
+        self.lambda
+            .bind_arguments(terms, args, &mut slots, budget)?;
         run(terms, self.lambda.body, &mut slots, budget, host, depth + 1)
     }
 }

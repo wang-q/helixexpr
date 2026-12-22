@@ -55,10 +55,40 @@ pub(super) enum Input {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Lambda {
+    /// First local slot. A single argument can fill several consecutive slots.
     pub slot: usize,
     pub arity: usize,
     pub body: Id,
     pub index: usize,
+}
+
+/// Only list parameters need a runtime check. The names have already
+/// been resolved to local slots by the time the function runs.
+#[derive(Debug)]
+pub(super) struct ListParam {
+    pub argument: usize,
+    pub width: usize,
+    pub span: Range<usize>,
+}
+
+impl ListParam {
+    // Both the syntax tree and local slots follow argument order. Only
+    // parameters with square brackets have entries in the sparse list.
+    pub fn by_argument(
+        lists: &[Self],
+        arity: usize,
+    ) -> impl Iterator<Item = Option<&Self>> {
+        let mut lists = lists.iter().peekable();
+        (0..arity).map(move |i| lists.next_if(|p| p.argument == i))
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Persistent {
+    pub root: Id,
+    pub slot: usize,
+    /// Includes the leading `@` for this individual target.
+    pub span: Range<usize>,
 }
 
 #[derive(Debug)]
@@ -68,6 +98,7 @@ pub(super) enum Node {
     Input(usize),
     Slot(usize),
     Bind(usize, Id),
+    Unpack(Range<usize>, Id),
     Field(Id, String),
     Call(Call, Vec<Id>),
     Builtin(BuiltinCall),
@@ -93,6 +124,7 @@ impl Node {
             | Self::Host(_, args)
             | Self::Format { args, .. } => Some(args),
             Self::Bind(_, child)
+            | Self::Unpack(_, child)
             | Self::Field(child, _)
             | Self::Lambda(Lambda { body: child, .. }) => {
                 Some(std::slice::from_ref(child))
@@ -112,10 +144,11 @@ pub(super) struct Code {
     pub statements: Vec<Id>,
     pub result: Option<Id>,
     pub locals: usize,
-    pub lambdas: usize,
+    // Indexed by Lambda::index, like Layout::captures. Plain parameters
+    // need no extra allocation for an individual lambda.
+    pub list_params: Vec<Box<[ListParam]>>,
     pub member_slots: usize,
-    // Persistent targets keep the span of the name including its @.
-    pub persistent: Vec<(Id, Range<usize>)>,
+    pub persistent: Vec<Persistent>,
 }
 
 impl Code {
@@ -281,13 +314,11 @@ impl<'s> Expression<'s> {
         self.terms.result.is_some()
     }
 
-    pub(super) fn persistent(
-        &self,
-    ) -> impl Iterator<Item = (Id, &'s str, &Range<usize>)> {
+    pub(super) fn persistent(&self) -> impl Iterator<Item = (&Persistent, &'s str)> {
         self.terms
             .persistent
             .iter()
-            .map(|(id, span)| (*id, &self.source[span.start + 1..span.end], span))
+            .map(|target| (target, &self.source[target.span.start + 1..target.span.end]))
     }
 
     pub(super) fn root_mask(&self) -> Vec<bool> {
@@ -380,7 +411,7 @@ impl Code {
         Ok(Arc::new(Layout {
             terms: self.clone(),
             input_slots,
-            captures: (0..self.lambdas).map(|_| OnceLock::new()).collect(),
+            captures: self.list_params.iter().map(|_| OnceLock::new()).collect(),
             used,
             arity,
         }))

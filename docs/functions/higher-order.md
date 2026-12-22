@@ -132,10 +132,10 @@ hxe: Type at bytes 0..8
 ```helixexpr
 [["EWR","IAH",1400],["LGA","IAH",1416],["EWR","IAH",1400]]
   | collect_by(r => take(@r,2))
-  | map(g => [first(@g), map(last(@g), r => last(@r)) | sum()])
+  | map([route,flights] => [@route, map(@flights, r => last(@r)) | sum()])
 ```
 
-第一组的 `first(@g)` 是航线 `["EWR","IAH"]`，`last(@g)` 包含第一班和第三班。两班都计入总里程，得到 `[[["EWR","IAH"],2800],[["LGA","IAH"],1416]]`。
+用[数组形参](../spec/functions.md#数组形参)给键和记录数组分别取名。第一组的 `@route` 是航线 `["EWR","IAH"]`，`@flights` 包含第一班和第三班。两班都计入总里程，得到 `[[["EWR","IAH"],2800],[["LGA","IAH"],1416]]`。
 
 键按[集合比较](../spec/operators.md#集合比较)归组。`1` 和 `1.0` 同组，文本 `"1"` 单独一组。`null` 和空串分开，所有 `NaN` 同组。数组逐项比较，嵌套时规则相同。
 
@@ -262,7 +262,7 @@ $ hxe -E '[sort_by([3,2,1,4],x=>@x%2),sort(["a",2,null,true]),sort([[1,10],[],[1
 ## 实参和回调何时执行
 
 回调的形参数量若静态可知，[检查调用](../spec/functions.md#调用约定)时就核对，即使调用处在未选分支。
-例如 `map(null,(x,y)=>@x)` 在执行前就报 `Arity`。
+例如 `map(null,(x,y)=>@x)` 在执行前就报 `Arity`。[数组形参](../spec/functions.md#数组形参)只占一个位置，`map(null,[x,y]=>@x)` 返回 `null`。实际访问一项时才检查它能否拆开。
 
 运行时按[实参顺序](../spec/evaluation.md#一次求值)依次求出输入、初值（仅 `reduce` 和 `scan`）和回调实参。
 任一实参失败就停在该处。全部成功后，先检查输入类型。只有输入是数组时，才检查回调值是否为函数、形参数量是否匹配。

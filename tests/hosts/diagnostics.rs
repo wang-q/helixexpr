@@ -16,6 +16,8 @@ use test_case::test_case;
     EvaluationReason::NumericConversion { target: NumericTarget::Integer, problem: NumericError::InvalidText };
     "conversion precedes invalid format"
 )]
+#[test_case("[2] as [@x,@y]", Kind::Type, 7..14, EvaluationReason::ListLength { expected: 2, actual: 1 }; "list binding width")]
+#[test_case("([价,量]=>0)(3)", Kind::Type, 1..10, EvaluationReason::ExpectedList("int"); "non-list argument")]
 #[test_case("('中')(2)", Kind::Type, 7..8, EvaluationReason::NotCallable("string"); "unicode literal before application")]
 #[test_case("null()", Kind::Type, 4..5, EvaluationReason::NotCallable("null"); "null call target")]
 #[test_case("[1,2](0)", Kind::Type, 5..6, EvaluationReason::NotCallable("list"); "array as a function")]
@@ -888,5 +890,30 @@ fn literal_formats_check_current_budget_and_values_after_a_successful_row(
             .unwrap_err();
         assert_eq!((failure.error.kind, failure.error.span), (kind, 9..12));
         assert_eq!(failure.reason, Some(reason));
+    }
+}
+
+#[test]
+fn a_foreign_parameter_mismatch_points_to_the_definition_and_the_callers_row() {
+    let p = parse("map([[2,5],[3]],@f)")
+        .unwrap()
+        .with_source_id("caller")
+        .bind(&["f"])
+        .unwrap();
+    for optimized in [false, true] {
+        let inputs = [external_function("[价,量]=>0", Some("prices"), optimized)];
+        for program in [&p, &p.optimized()] {
+            let detail = program.eval_detailed(&inputs).unwrap_err();
+            assert_eq!(detail.source_id.as_deref(), Some("prices"));
+            assert_eq!(
+                detail.error,
+                Error {
+                    kind: Kind::Type,
+                    span: 0..9
+                }
+            );
+            assert_eq!(detail.frames, [frame("caller", 0..3, Some(("map", 1)))]);
+            assert_eq!(program.eval(&inputs), Err(detail.error));
+        }
     }
 }

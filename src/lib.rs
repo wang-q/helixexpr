@@ -1,7 +1,9 @@
 //! Expressions with UTF-8 byte ranges and reusable positional bindings.
 //!
-//! Bind with `as @name` and read with `@name`. Pass input names
-//! without the prefix to [Expression::bind] in the order used by [Program::eval].
+//! Bind with `as @name` and read with `@name`. A list [pattern](ast::Pattern)
+//! binds one name per item in `as [@x,@y]` or `[x,y] => @x * @y`.
+//! Pass input names without the prefix to [Expression::bind] in the order
+//! used by [Program::eval].
 //! Each semicolon ends a statement. A program runs its [statements](ast::Expr::statements)
 //! in order, then evaluates its optional [result expression](ast::Expr::result_expr).
 //!

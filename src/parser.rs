@@ -4,11 +4,14 @@ use crate::{
     builtin::{Resolved, Special},
     diagnostic::MAX_DEPTH,
     format,
-    program::{Call, Code, Id, Input, Lambda, Node},
+    program::{Call, Code, Id, Input, Lambda, ListParam, Node, Persistent},
 };
 use chumsky::prelude::*;
 use scope::{Binding, Scope};
-use std::ops::{Range, RangeInclusive};
+use std::{
+    collections::BTreeSet,
+    ops::{Range, RangeInclusive},
+};
 
 mod scope;
 
@@ -203,15 +206,20 @@ fn read_program(
                     span: token.span(),
                 });
             }
-            "(" => {
+            "(" | "[" => {
                 if pairs.is_empty() {
                     pairs.resize(tokens.len(), 0);
                 }
                 opens.push(i);
             }
-            ")" => {
-                if let Some(start) = opens.pop() {
-                    pairs[start] = i
+            ")" | "]" => {
+                if let Some(start) = opens.pop()
+                    && matches!(
+                        (tokens[start].word, token.word),
+                        ("(", ")") | ("[", "]")
+                    )
+                {
+                    pairs[start] = i;
                 }
             }
             _ => {}
@@ -682,25 +690,100 @@ impl<'s> Reader<'s, '_> {
         }
     }
 
-    fn lambda(
+    // Brackets in a pattern contain a nonempty list of names, never expressions.
+    // The caller supplies the spelling and scope rules for each name.
+    fn list_pattern(
         &mut self,
-        before: usize,
-        depth: usize,
-        span: Range<usize>,
-    ) -> Result<Id, Error> {
+        mut read_name: impl FnMut(&mut Self) -> Result<(), Error>,
+    ) -> Result<Range<usize>, Error> {
+        let start = self.span().start;
+        self.expect("[")?;
+        loop {
+            read_name(self)?;
+            if self.word() != "," {
+                break;
+            }
+            self.i += 1;
+        }
+        let end = self.span().end;
+        self.expect("]")?;
+        Ok(start..end)
+    }
+
+    fn parameter(&mut self, seen: Option<&mut BTreeSet<&'s str>>) -> Result<(), Error> {
+        let name = self.word();
+        if !ident(name) {
+            return Err(self.err(Kind::Syntax));
+        }
+        if let Some(seen) = seen
+            && !seen.insert(name)
+        {
+            return Err(self.err(Kind::Duplicate));
+        }
+        self.scope
+            .push((name, Binding::Parameter(self.code.local())));
+        self.i += 1;
+        Ok(())
+    }
+
+    fn lambda(&mut self, depth: usize) -> Result<Id, Error> {
+        let span = self.span();
+        let slot = self.code.locals;
+        let before = self.scope.len();
+        let mut lists = Vec::new();
+        let mut arity = 0;
+        let paren = self.word() == "(";
+        if paren {
+            self.i += 1;
+        }
+        if !paren || self.word() != ")" {
+            let mut seen = BTreeSet::new();
+            loop {
+                if self.word() == "[" {
+                    let first = self.code.locals;
+                    let span = self.list_pattern(|r| r.parameter(Some(&mut seen)))?;
+                    lists.push(ListParam {
+                        argument: arity,
+                        width: self.code.locals - first,
+                        span,
+                    });
+                } else {
+                    // A bare name is necessarily the only parameter.
+                    self.parameter(paren.then_some(&mut seen))?;
+                }
+                arity += 1;
+                if !paren || self.word() != "," {
+                    break;
+                }
+                self.i += 1;
+            }
+        }
+        if paren {
+            self.expect(")")?;
+        }
+        self.expect("=>")?;
         let end = self.scope.len();
-        let arity = end - before;
-        let slot = self.code.locals - arity;
         let body = self.read(Precedence::End, depth + 1)?;
         if let Some(tree) = &mut self.tree {
             tree.compose(1, &span, |tree| {
-                let params = self.scope.names(before, end).map(str::to_owned).collect();
+                let mut names = self.scope.names(before, end).map(str::to_owned);
+                let params = ListParam::by_argument(&lists, arity)
+                    .map(|list| {
+                        if let Some(list) = list {
+                            ast::Pattern::List(names.by_ref().take(list.width).collect())
+                        } else {
+                            ast::Pattern::Name(names.next().expect("parameter"))
+                        }
+                    })
+                    .collect();
                 tree.lambda(params)
             })?;
         }
         self.scope.truncate(before);
-        let index = self.code.lambdas;
-        self.code.lambdas += 1;
+        let index = self.code.list_params.len();
+        if self.registry.is_some() {
+            self.code.list_params.push(lists.into_boxed_slice());
+        }
         self.emit(
             Node::Lambda(Lambda {
                 slot,
@@ -712,47 +795,28 @@ impl<'s> Reader<'s, '_> {
         )
     }
 
-    fn read(&mut self, min: Precedence, depth: usize) -> Result<Id, Error> {
-        if depth > MAX_DEPTH {
-            return Err(self.err(Kind::Limit));
-        }
+    fn primary(&mut self, depth: usize) -> Result<Id, Error> {
         let word = self.word();
         let span = self.span();
         if word.is_empty() {
             return Err(self.err(Kind::Syntax));
         }
-        self.i += 1;
-        let mut left = match word {
-            "(" if self.pairs[self.i - 1] != 0
-                && self
-                    .tokens
-                    .get(self.pairs[self.i - 1] + 1)
-                    .is_some_and(|token| token.word == "=>") =>
-            {
-                let before = self.scope.len();
-                if self.word() != ")" {
-                    let mut names = std::collections::BTreeSet::new();
-                    loop {
-                        let param = self.word();
-                        if !ident(param) {
-                            return Err(self.err(Kind::Syntax));
-                        }
-                        if !names.insert(param) {
-                            return Err(self.err(Kind::Duplicate));
-                        }
-                        self.scope
-                            .push((param, Binding::Parameter(self.code.local())));
-                        self.i += 1;
-                        if self.word() != "," {
-                            break;
-                        }
-                        self.i += 1;
-                    }
-                }
-                self.expect(")")?;
-                self.expect("=>")?;
-                self.lambda(before, depth, span)?
+        // Check the arrow after the matching delimiter, before interpreting
+        // any names inside the brackets as expressions.
+        let followed_by_arrow =
+            |i: usize| self.tokens.get(i + 1).is_some_and(|t| t.word == "=>");
+        let lambda = match word {
+            "(" | "[" => {
+                self.pairs[self.i] != 0 && followed_by_arrow(self.pairs[self.i])
             }
+            "_" if !matches!(self.pipe, Pipe::Outside) => false,
+            _ => followed_by_arrow(self.i) && ident(word),
+        };
+        if lambda {
+            return self.lambda(depth);
+        }
+        self.i += 1;
+        Ok(match word {
             "(" => {
                 // Collapse redundant parentheses without recursing once per pair.
                 let mut n = 1;
@@ -851,29 +915,23 @@ impl<'s> Reader<'s, '_> {
             _ if word.starts_with('@') => {
                 self.reference(word, span, self.scope.len(), true)?
             }
-            _ if ident(word) => match self.word() {
-                "(" => self.call(word, span, None, depth)?,
-                "=>" => {
-                    self.i += 1;
-                    let before = self.scope.len();
-                    self.scope
-                        .push((word, Binding::Parameter(self.code.local())));
-                    self.lambda(before, depth, span)?
-                }
-                _ => {
-                    return Err(Error {
-                        kind: Kind::Syntax,
-                        span,
-                    });
-                }
-            },
+            _ if ident(word) && self.word() == "(" => {
+                self.call(word, span, None, depth)?
+            }
             _ => {
                 return Err(Error {
                     kind: Kind::Syntax,
                     span,
                 });
             }
-        };
+        })
+    }
+
+    fn read(&mut self, min: Precedence, depth: usize) -> Result<Id, Error> {
+        if depth > MAX_DEPTH {
+            return Err(self.err(Kind::Limit));
+        }
+        let mut left = self.primary(depth)?;
         let mut previous = Precedence::End;
         let mut bound = false;
         while let Some(op) = Operator::from_symbol(self.word()) {
@@ -931,30 +989,67 @@ impl<'s> Reader<'s, '_> {
         Ok(left)
     }
 
-    fn bind(&mut self, mut left: Id, at: Range<usize>) -> Result<Id, Error> {
+    fn binding_name(&mut self) -> Result<&'s str, Error> {
         let name = self
             .word()
             .strip_prefix('@')
             .filter(|s| s.starts_with(|c: char| c.is_alphabetic() || c == '_'))
             .ok_or_else(|| self.err(Kind::Syntax))?;
-        let target = self.span();
         self.i += 1;
-        self.compose(1, &at, |tree| tree.bind(name))?;
-        let binding = if self.registry.is_some()
+        Ok(name)
+    }
+
+    fn bind_slot(&mut self, root: Id, name: &'s str, span: Range<usize>) {
+        let slot = self.code.local();
+        if self.registry.is_some() && name.starts_with("__") {
+            self.code.persistent.push(Persistent { root, slot, span });
+        }
+        self.scope.push((name, Binding::Slot(slot)));
+    }
+
+    fn bind(&mut self, left: Id, at: Range<usize>) -> Result<Id, Error> {
+        if self.word() == "[" {
+            let mut targets = Vec::new();
+            let mut seen = BTreeSet::new();
+            let span = self.list_pattern(|r| {
+                let span = r.span();
+                let name = r.binding_name()?;
+                if !seen.insert(name) {
+                    return Err(Error {
+                        kind: Kind::Duplicate,
+                        span,
+                    });
+                }
+                targets.push((name, span));
+                Ok(())
+            })?;
+            self.compose(1, &span, |tree| {
+                tree.bind(ast::Pattern::List(
+                    targets.iter().map(|(n, _)| n.to_string()).collect(),
+                ))
+            })?;
+            let first = self.code.locals;
+            let id =
+                self.emit(Node::Unpack(first..first + targets.len(), left), span)?;
+            for (name, span) in targets {
+                self.bind_slot(id, name, span);
+            }
+            return Ok(id);
+        }
+        let span = self.span();
+        let name = self.binding_name()?;
+        self.compose(1, &at, |tree| tree.bind(ast::Pattern::Name(name.into())))?;
+        if self.registry.is_some()
             && !name.starts_with("__")
             && matches!(self.code[left].node, Node::Lambda(..))
         {
-            Binding::Lambda(left)
+            self.scope.push((name, Binding::Lambda(left)));
+            Ok(left)
         } else {
-            let slot = self.code.local();
-            left = self.emit(Node::Bind(slot, left), at)?;
-            Binding::Slot(slot)
-        };
-        if self.registry.is_some() && name.starts_with("__") {
-            self.code.persistent.push((left, target));
+            let id = self.emit(Node::Bind(self.code.locals, left), at)?;
+            self.bind_slot(id, name, span);
+            Ok(id)
         }
-        self.scope.push((name, binding));
-        Ok(left)
     }
 }
 

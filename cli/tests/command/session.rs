@@ -104,3 +104,13 @@ fn prebinding_precedes_print() {
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Bounds at bytes 10..12"));
 }
+
+#[test]
+fn outer_array_binding_supplies_headers_and_commits_each_state_name() {
+    let source =
+        "[default(@__sum,0)+@x, @x, default(@__n,0)+1] as [@__sum,@current,@__n]";
+    let out = piped(&["-HE", source], b"x\n3\n7\n");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, b"__sum\tcurrent\t__n\n3\t3\t1\n10\t7\t2\n");
+}

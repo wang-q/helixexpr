@@ -19,7 +19,7 @@
 
 ## 按任务选示例
 
-查看单个表达式的写法、结果和类型，用[单行速查](quick.md)。想练习递归、筛法或词频统计，见[二十道编程题](rosetta.md)。
+查看单个表达式的写法、结果和类型，用[单行速查](quick.md)。想练习递归、筛法、区间转换或分组排名，见 [Rosetta Code 编程题](rosetta.md)。
 
 下表左栏打开讲解和完整源码，右栏在浏览器里运行同一段程序。也可以在[在线示例库](https://wang-q.github.io/helixexpr/library.html)搜索函数名或表达式。
 
@@ -54,6 +54,7 @@
 | 任务和写法 | 在浏览器中运行 |
 | --- | --- |
 | [再次绑定同一个名字](../spec/evaluation.md#引入绑定) | [Shadow a name](https://wang-q.github.io/helixexpr/#shadow) |
+| [按位置拆开订单和分组结果](../spec/evaluation.md#定长数组解构) | [Unpack orders](https://wang-q.github.io/helixexpr/#unpack-orders) |
 | [在函数内外使用同名变量](../spec/evaluation.md#名字查找与函数参数) | [Parameter scope](https://wang-q.github.io/helixexpr/#scope) |
 | [从函数体读取外面的偏移量](../spec/functions.md#闭包) | [Capture a variable](https://wang-q.github.io/helixexpr/#capture) |
 | [先定义函数，再改变同名绑定](../spec/functions.md#闭包) | [Capture before shadowing](https://wang-q.github.io/helixexpr/#closure) |
@@ -163,3 +164,13 @@
 | [列出多组参数的全部组合](rosetta.md#cartesian-product-of-two-or-more-lists) | [Cartesian product of two or more lists](https://wang-q.github.io/helixexpr/#cartesian-product) |
 | [逐行生成杨辉三角](rosetta.md#pascals-triangle) | [Pascal's triangle](https://wang-q.github.io/helixexpr/#pascal) |
 | [找出每月最后一个星期五](rosetta.md#last-friday-of-each-month) | [Last Friday of each month](https://wang-q.github.io/helixexpr/#last-fridays) |
+| [把两个函数合成一个新函数](rosetta.md#function-composition) | [Function composition](https://wang-q.github.io/helixexpr/#compose) |
+| [列出集合的所有子集](rosetta.md#power-set) | [Power set](https://wang-q.github.io/helixexpr/#power-set) |
+| [找出左右两边之和相等的下标](rosetta.md#equilibrium-index) | [Equilibrium index](https://wang-q.github.io/helixexpr/#equilibrium) |
+| [用鞋带公式求多边形面积](rosetta.md#shoelace-formula-for-polygonal-area) | [Shoelace formula for polygonal area](https://wang-q.github.io/helixexpr/#shoelace) |
+| [把连续整数压缩成区间](rosetta.md#range-extraction) | [Range extraction](https://wang-q.github.io/helixexpr/#range-extraction) |
+| [展开带负号的整数区间](rosetta.md#range-expansion) | [Range expansion](https://wang-q.github.io/helixexpr/#range-expansion) |
+| [列出每个部门薪资最高的前几人](rosetta.md#top-rank-per-group) | [Top rank per group](https://wang-q.github.io/helixexpr/#top-per-group) |
+| [用倒排索引查找包含多个词的文件](rosetta.md#inverted-index) | [Inverted index](https://wang-q.github.io/helixexpr/#inverted-index) |
+| [逐项更新总体标准差](rosetta.md#cumulative-standard-deviation) | [Cumulative standard deviation](https://wang-q.github.io/helixexpr/#cumulative-sd) |
+| [计算两段文本之间的编辑距离](rosetta.md#levenshtein-distance) | [Levenshtein distance](https://wang-q.github.io/helixexpr/#levenshtein) |

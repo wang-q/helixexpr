@@ -1,6 +1,6 @@
 //! Execution, call order and replay of folded values.
 use crate::{
-    DetailedError, Error, Function, Kind, LimitReason, Program, Value,
+    DetailedError, Error, EvaluationReason, Function, Kind, LimitReason, Program, Value,
     ast::BinaryOp,
     builtin::{self, Series},
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
@@ -420,6 +420,52 @@ fn eval_args(
     Ok(values)
 }
 
+// The same shape check and work charge apply to lambda parameters and
+// ordinary bindings. Cloning a list element shares its text or array storage.
+pub(super) fn unpack(
+    value: &Value,
+    target: &mut [Value],
+    span: &std::ops::Range<usize>,
+    budget: &mut EvalState,
+) -> Result<(), Error> {
+    let Value::List(items) = value else {
+        return Err(Error {
+            kind: budget.failure(
+                Kind::Type,
+                EvaluationReason::ExpectedList(value.type_name()),
+            ),
+            span: span.clone(),
+        });
+    };
+    unpack_items(items.iter(), target, span, budget)
+}
+
+pub(super) fn unpack_items<'a>(
+    items: impl ExactSizeIterator<Item = &'a Value>,
+    target: &mut [Value],
+    span: &std::ops::Range<usize>,
+    budget: &mut EvalState,
+) -> Result<(), Error> {
+    let error = |kind| Error {
+        kind,
+        span: span.clone(),
+    };
+    if items.len() != target.len() {
+        return Err(error(budget.failure(
+            Kind::Type,
+            EvaluationReason::ListLength {
+                expected: target.len(),
+                actual: items.len(),
+            },
+        )));
+    }
+    budget.spend(items.len()).map_err(error)?;
+    for (slot, value) in target.iter_mut().zip(items) {
+        *slot = value.clone();
+    }
+    Ok(())
+}
+
 #[inline(never)]
 fn run_composite(
     terms: &BoundCode,
@@ -436,6 +482,11 @@ fn run_composite(
         Node::Bind(slot, id) => {
             let value = child(*id)?;
             slots[*slot] = value.clone();
+            return Ok(value);
+        }
+        Node::Unpack(target, id) => {
+            let value = child(*id)?;
+            unpack(&value, &mut slots[target.clone()], &t.span, budget)?;
             return Ok(value);
         }
         Node::Field(base, key) => {
@@ -530,10 +581,9 @@ fn run_composite(
                     .inspect_err(|_| budget.frame(terms, t, f.code(), None));
             };
             let values = eval_args(&args[1..], child)?;
-            for (i, v) in values.into_iter().enumerate() {
-                slots[lambda.slot + i] = v;
-            }
-            run(terms, lambda.body, slots, budget, host, depth + 1)
+            lambda
+                .bind_arguments(terms, values, slots, budget)
+                .and_then(|()| run(terms, lambda.body, slots, budget, host, depth + 1))
                 .inspect_err(|_| budget.frame(terms, t, terms, None))
         }
     }

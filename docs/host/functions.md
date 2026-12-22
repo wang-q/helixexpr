@@ -73,7 +73,7 @@ fn main() {
 ## 调用函数值
 
 反过来，表达式可以生成供 Rust 调用的函数。下例让表达式捕获偏移量 3，等程序释放后再从 Rust 传入位置 10。
-从 `Value::Lambda` 取出的 `Function` 持有共享代码和[捕获的值](../spec/functions.md#闭包)。捕获文本或数组时共享定义处的内容，后续同名绑定不影响这个函数。先用 `arity()` 查询参数个数，再用 `call` 传入参数。
+从 `Value::Lambda` 取出的 `Function` 持有共享代码和[捕获的值](../spec/functions.md#闭包)。捕获文本或数组时共享定义处的内容，后续同名绑定不影响这个函数。先用 `arity()` 查询参数个数，再用 `call` 传入参数。`[price,qty] => @price * @qty` 的 `arity()` 是 1，调用时传入一个含两项的 `Value::List`。`(total,[price,qty]) => …` 则需要两个实参。
 
 ```rust
 use helixexpr::{parse, Value::{Int, Lambda}};
@@ -188,6 +188,7 @@ fn main() {
 
 `Session::eval_once_with_reason` 和 `Session::eval_fields_with_reason` 返回 `EvaluationError`。其中 `error` 保留普通入口的类别和源码范围，`reason` 可按 `EvaluationReason` 区分模板、数值转换、调用目标、字段准备和资源限制。没有已知原因时为 `None`。
 例如 `2(3+4)` 在左括号报 `Type`，原因是 `Some(EvaluationReason::NotCallable("int"))`。高阶函数检查回调时也会报告实际类型。
+解构标量时，`ExpectedList` 给出实际类型名。数组项数不符时，`ListLength { expected, actual }` 给出要求和实际的项数。两种错误都指向[完整的方括号范围](../spec/diagnostics.md#位置)。
 这两个入口不收集调用路径或实参内容。字段入口像 `eval_fields_with_parser` 一样接收字段解析回调，列号按当前输入的物理顺序从 1 开始。
 
 模板错误可以附上 `template_offset`，表示求值后的模板中该占位符的百分号位置，从零按 UTF-8 字节计数。这个偏移可用于定位模板值。脚本源码仍由 `error.span` 定位。

@@ -505,3 +505,23 @@ fn statement_only_scripts_do_not_need_an_output_tree() {
         }
     }
 }
+
+#[test_case::test_case("-HE", b"row\n", "price\tqty\n"; "header only")]
+#[test_case::test_case("-HE", b"row\n20,2\n", "price\tqty\n20\t2\n"; "calculated array")]
+#[test_case::test_case("-HaE", b"row\n20,2\n", "row\tprice\tqty\n20,2\t20\t2\n"; "append both fields")]
+#[test_case::test_case("-HsE", b"row\n20,2\n", "price\tqty\n20\t2\n"; "skip null")]
+#[test_case::test_case("-HfE", b"row\n20,2\n", "row\n20,2\n"; "filter retains input")]
+fn named_array_fields(flag: &str, rows: &[u8], expected: &str) {
+    let out = piped(&[flag, "split(@row,',') as [@price,@qty]"], rows);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, expected.as_bytes());
+}
+
+#[test]
+fn nested_destructuring_supplies_one_label_and_one_value() {
+    let out = piped(&["-HE", "[[@x,2] as [@a,@b],@a+@b]"], b"x\n1\n");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, b"[@x, 2] as [@a, @b]\t@a + @b\n[1,2]\t3\n");
+}

@@ -84,9 +84,9 @@ impl Expression<'_> {
         }
         if !self.terms.persistent.is_empty() {
             let roots = self.root_mask();
-            for (id, name, span) in self.persistent() {
-                if roots[id] {
-                    add(ReferenceKind::SessionTarget(name), span);
+            for (target, name) in self.persistent() {
+                if roots[target.root] {
+                    add(ReferenceKind::SessionTarget(name), &target.span);
                 }
             }
         }

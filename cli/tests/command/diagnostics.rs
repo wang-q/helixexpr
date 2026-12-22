@@ -48,6 +48,9 @@ fn dot_calls_fail_before_execution(source: &str, range: &str) {
 #[test_case("len(reduce(range(97),null,(a,x)=>[@a]))", "Limit at bytes 33..34 (Nesting depth exceeds 96)"; "array depth")]
 #[test_case("(f=>@f(@f)) as @loop; @loop(@loop)", "Limit at bytes 4..6 (Nesting depth exceeds 96)"; "call depth")]
 #[test_case(r#"regex_extract("ab","(a)",1.7)"#, "Domain at bytes 0..13"; "no identified cause stays terse")]
+#[test_case("[2] as [@x,@y]", "Type at bytes 7..14 (Expected a list of length 2, got length 1)"; "binding width")]
+#[test_case("map([[2]], [价,量]=>0)", "Type at bytes 11..20 (Expected a list of length 2, got length 1)"; "callback width")]
+#[test_case("([价,量]=>0)(3)", "Type at bytes 1..10 (Expected a list, got int)"; "non-list argument")]
 fn runtime_errors_include_known_causes(source: &str, message: &str) {
     let out = run(&["-E", source]);
     assert_eq!(out.status.code(), Some(1));

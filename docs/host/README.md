@@ -321,6 +321,13 @@ fn main() {
     assert_eq!(sizes.format(), r#"[1.0, len("\n"), len("\\n")]"#);
     assert_eq!(sizes.header_names(&[]), ["1.0", r#"len("\n")"#, r#"len("\\n")"#]);
 
+    let pair = ast::parse("[2,5] as [@price,@qty]").unwrap();
+    let ast::Expr::Bind { target, .. } = &pair else { panic!() };
+    assert!(matches!(target, ast::Pattern::List(_)));
+    assert_eq!(target.names(), ["price", "qty"]);
+    assert_eq!(pair.header_names(&headers), ["price", "qty"]);
+    assert_eq!(pair.get_mutate_target(), None);
+
     let update = ast::parse("@position + 1 as @position").unwrap();
     assert_eq!(update.get_mutate_target().as_deref(), Some("position"));
 
@@ -340,7 +347,9 @@ fn main() {
 `statements()` 按源码顺序列出每条语句中的表达式，`result_expr()` 单独给出可选的结果表达式。`last_expr()` 则取源码中最后一个顶层表达式，它可能属于一条语句。
 只有语句时，语法树是 `Expr::Statements`。语句后还有结果表达式时是 `Expr::Block`。只有结果表达式时，直接返回它的语法树。
 `header_names` 和 hxe 一样[按结果表达式生成列名](../cli/output.md#表头怎样生成)，[实际结果的列数](../cli/output.md#让结果列数和表头一致)仍取决于值。
-`get_mutate_target` 要求返回的表达式本身是绑定，所以数组中的 `as @offset` 只提供列名。
+`get_mutate_target` 要求结果最外层是 `as @name`。数组中的 `as @offset` 和最外层的 `as [@price,@qty]` 只提供列名。
+
+`Expr::Bind` 的 `target` 和 `Expr::Lambda` 的每个 `params` 元素都是 `ast::Pattern`。`Pattern::Name` 绑定整个值，`Pattern::List` 要求实参或左侧值是[定长数组](../spec/evaluation.md#定长数组解构)。`names()` 按声明顺序返回名字，均省略 `@`。统计实参时用 `params.len()`，统计引入的名字时再逐个展开。
 
 `format()` 显示最后一个表达式，保留影响分组的括号。例如 `1+(2*3)` 显示为 `1 + 2 * 3`，`(1+2)*3` 则显示为 `(1 + 2) * 3`。
 若最后一项是语句，显示时保留末尾分号。字面量保留类型和值，写法可能改变。例如 `1e0` 显示为 `1.0`，`q(a"b)` 显示为 `'a"b'`。

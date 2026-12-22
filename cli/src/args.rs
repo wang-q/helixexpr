@@ -332,6 +332,8 @@ Text comparisons: eq ne lt le gt ge
 Columns: @0 (whole row), @1 (first field), @price (named field)
 Stream: @__index (one-based), @__file (source), @__sum (bound state)
 Bind and reuse: 2 as @x; @x * 3
+Unpack lists: [2,5] as [@x,@y]; @x * @y
+List parameter: map([[2,5],[3,7]], [x,y] => @x * @y)
 Each semicolon ends a statement and discards its value.
 A final top-level expression without a semicolon supplies the result.
 Print without a result: print(@1);

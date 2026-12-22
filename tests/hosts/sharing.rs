@@ -12,6 +12,10 @@ use test_case::test_case;
 #[test_case("lookup([['key',@v]],'key')"; "lookup")]
 #[test_case("first(map([@v],x=>@x))"; "callback parameter")]
 #[test_case("first(map([1],x=>@v))"; "callback capture")]
+#[test_case("[0,@v] as [@x,@y]; @y"; "destructured target")]
+#[test_case("first(map([[@v,0]],[x,y]=>@x))"; "destructured callback")]
+#[test_case("first(map(zip([0],[@v]),[x,y]=>()=>@y))()"; "capture from zipped row")]
+#[test_case("first(map(window([@v,0],2),[x,y]=>@x))"; "parameter from window")]
 #[test_case("first([x=>@v])(0)"; "dynamic closure")]
 #[test_case("@v | if(@flag,_,null)"; "pipe placeholder")]
 fn reusing_a_value_preserves_its_storage_through_composite_expressions(source: &str) {

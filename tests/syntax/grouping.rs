@@ -200,7 +200,7 @@ fn binding_a_result_and_binding_a_lambda_have_different_targets() {
     assert_eq!(result.get_mutate_target(), None);
     assert_eq!(function.get_mutate_target().as_deref(), Some("y"));
     assert!(matches!(result, Expr::Lambda { body, .. }
-        if matches!(body.as_ref(), Expr::Bind { name, .. } if name == "y")));
+        if matches!(body.as_ref(), Expr::Bind { target: Pattern::Name(name), .. } if name == "y")));
     assert!(matches!(function, Expr::Bind { expr, .. }
         if matches!(*expr, Expr::Lambda { .. })));
     value("(x=>@x as @y)(3)", Value::Int(3));
@@ -228,7 +228,7 @@ fn parameter_shadowing_ends_at_the_body() {
             Expr::LambdaParam("x".into()),
             Expr::Bind {
                 expr: Box::new(Expr::Int(2)),
-                name: "x".into()
+                target: Pattern::Name("x".into())
             },
             Expr::Variable("x".into()),
         ])

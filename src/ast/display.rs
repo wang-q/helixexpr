@@ -1,5 +1,5 @@
 //! Display the written expression before calls and bindings are lowered.
-use super::{ColumnRef, Expr, PipeRight, Precedence, UnaryOp, Value};
+use super::{ColumnRef, Expr, Pattern, PipeRight, Precedence, UnaryOp, Value};
 use Precedence::{End, Pipeline, Postfix};
 use std::fmt::Write;
 
@@ -144,7 +144,7 @@ impl Printer {
                 self.call(name, args);
                 self.in_pipe = outer;
             }
-            Expr::Bind { expr, name } => {
+            Expr::Bind { expr, target } => {
                 // Only one 'as' is allowed in an ungrouped pipeline.
                 let mut head = expr.as_ref();
                 while let Expr::Pipe { left, .. } = head {
@@ -155,14 +155,24 @@ impl Printer {
                 } else {
                     self.expr(expr, End, Pipeline);
                 }
-                write!(self.text, " as @{name}").unwrap();
+                self.text.push_str(" as ");
+                self.pattern(target, "@");
             }
             Expr::Lambda { params, body } => {
                 // In pipe arguments, a bare underscore denotes the input.
-                if params.len() == 1 && !(self.in_pipe && params[0] == "_") {
-                    self.text.push_str(&params[0]);
+                if let [param] = params.as_slice()
+                    && !(self.in_pipe && matches!(param, Pattern::Name(s) if s == "_"))
+                {
+                    self.pattern(param, "");
                 } else {
-                    write!(self.text, "({})", params.join(", ")).unwrap();
+                    self.text.push('(');
+                    for (i, param) in params.iter().enumerate() {
+                        if i > 0 {
+                            self.text.push_str(", ");
+                        }
+                        self.pattern(param, "");
+                    }
+                    self.text.push(')');
                 }
                 self.text.push_str(" => ");
                 self.expr(body, End, End);
@@ -175,6 +185,23 @@ impl Printer {
                     }
                 }
             }
+        }
+    }
+
+    fn pattern(&mut self, pattern: &Pattern, prefix: &str) {
+        let list = matches!(pattern, Pattern::List(_));
+        if list {
+            self.text.push('[');
+        }
+        for (i, name) in pattern.names().iter().enumerate() {
+            if i > 0 {
+                self.text.push_str(", ");
+            }
+            self.text.push_str(prefix);
+            self.text.push_str(name);
+        }
+        if list {
+            self.text.push(']');
         }
     }
 

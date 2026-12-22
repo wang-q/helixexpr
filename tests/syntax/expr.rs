@@ -24,7 +24,10 @@ fn test_build_full_expr_block() {
 fn test_build_bind_with_as() {
     let expr = parse("1 + 2 as @result").unwrap();
     match expr {
-        Expr::Bind { name, .. } => {
+        Expr::Bind {
+            target: Pattern::Name(name),
+            ..
+        } => {
             assert_eq!(name, "result");
         }
         _ => panic!("Expected bind expression"),

@@ -1,6 +1,8 @@
 use helixexpr::{Error, Kind, Value, Value::*, parse, parse_with_functions};
 use test_case::test_case;
 
+#[test_case("[emit(1),emit(2)] as [@x,@y]; @x+@y", Int(3), vec![1,2]; "destructure evaluates input once")]
+#[test_case("any([[2,5],[1]], [x,y]=>emit(@x)==2)", Bool(true), vec![2]; "stop before a malformed row")]
 #[test_case("emit(1) | max(_,_,emit(2))", Int(2), vec![1,2]; "one left value")]
 #[test_case("emit(1) | if(true,emit(2),_)", Int(2), vec![1,2]; "unused placeholder")]
 #[test_case("emit(0) and emit(1)", Bool(false), vec![0]; "short circuit and")]
@@ -88,6 +90,11 @@ fn grouping_and_order(plain: &str, explicit: &str, expected: Value, order: &[i64
 #[test_case("[['数量',emit(2)],['数量']] as @r; \
     if(is_null(assoc(@r,'数量') as @hit),emit(1),emit(last(@hit)))",
     Kind::Type, "assoc", &[2]; "invalid pair after a hit prevents both branches")]
+#[test_case("(([x,y],n)=>emit(3))([emit(1)],emit(2))", Kind::Type, "[x,y]", &[1,2]; "evaluate both arguments before destructuring")]
+#[test_case("first([([x,y],n)=>emit(3)])([emit(1)],emit(2))", Kind::Type, "[x,y]", &[1,2]; "stored function checks arguments before body")]
+#[test_case("(([x,y],n)=>emit(3)) as @f; [emit(1)] | @f(emit(2))", Kind::Type, "[x,y]", &[1,2]; "implicit pipeline checks after written arguments")]
+#[test_case("[emit(1)] as [@x,@y]; emit(2)", Kind::Type, "[@x,@y]", &[1]; "failed destructuring stops statements")]
+#[test_case("map([[2,5],[3],[4,6]],[x,y]=>emit(@x))", Kind::Type, "[x,y]", &[2]; "only complete rows enter the callback")]
 fn grouping_and_first_error(source: &str, kind: Kind, token: &str, order: &[i64]) {
     check_event_error(source, kind, token, order);
 }

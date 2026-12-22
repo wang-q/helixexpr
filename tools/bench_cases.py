@@ -303,8 +303,9 @@ def heap_cases():
             yield Case(f"frequency/{name}-{distinct}", f"split(@1,',') | {operation}",
                        group=data, expected=expected)
     for name, pairs in [("zip", "zip(@xs,drop(@xs,1))"), ("window", "window(@xs,2)")]:
-        source = f"range(8192) as @xs; {pairs} | map(p=>last(@p)-first(@p))"
-        yield Case(f"delta/{name}", source, expected=b"1\t" * 8190 + b"1\n")
+        for suffix, callback in [("", "p=>last(@p)-first(@p)"), ("-pattern", "[x,y]=>@y-@x")]:
+            source = f"range(8192) as @xs; {pairs} | map({callback})"
+            yield Case(f"delta/{name}{suffix}", source, expected=b"1\t" * 8190 + b"1\n")
     # Each version multiplies the same disjoint pairs (0, 1), (2, 3), ...
     for count in (8192, 32768):
         end = count * 2
@@ -323,6 +324,7 @@ def heap_cases():
     total = sum(i * (count - i) for i in range(count))
     for name, products in [
         ("bound", "zip(@a,@b) | map(pair=>first(@pair)*last(@pair))"),
+        ("pattern", "zip(@a,@b) | map([x,y]=>@x*@y)"),
         ("index", "range(count(@a)) | map(i=>item(@a,@i)*item(@b,@i))"),
     ]:
         source = f"{bindings} if(count(@a)==count(@b), {products} | sum(), null)"

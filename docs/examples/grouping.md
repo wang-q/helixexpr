@@ -24,7 +24,7 @@
 如果还要知道每项在原数组中的位置，可以用 [filter_index](../functions/higher-order.md#filter-和-filter_index)。
 
 这里已知每项恰好有两列。`first` 和 `last` 只取两端，若误写成 `["Premium"]`，两次都会取到切工名。
-需要检查每一对的格式时，把筛选条件换成 `p => assoc([@p],@cut)`。方括号把这一对放进只有一项的[关联列表](../spec/values.md#关联列表)。命中时整对为[真](../spec/operators.md#真假)，即使价格是 `null` 也会保留。格式有误就报错。
+要检查行宽，可写 `filter([name,price] => @name == @cut)`。若还要求第一项是文本，把筛选条件换成 `p => assoc([@p],@cut)`。方括号把这一对放进只有一项的[关联列表](../spec/values.md#关联列表)。命中时整对为[真](../spec/operators.md#真假)，即使价格是 `null` 也会保留。格式有误就报错。
 
 ```console
 $ hxe -E '[["Premium",null],["Premium",3600]] | filter(p=>assoc([@p],"Premium")) | map(p=>last(@p)) | str()'
@@ -40,11 +40,11 @@ hxe: Type at bytes 41..46
 ```helixexpr
 [["Premium",2880], ["Ideal",2000], ["Premium",3600]] as @sales;
 @sales
-  | group_by(pair => first(@pair))
-  | map(g => [first(@g), last(@g) | map(pair => last(@pair)) | sum()])
+  | group_by([cut,price] => @cut)
+  | map([cut,rows] => [@cut, map(@rows, [name,price] => @price) | sum()])
 ```
 
-第一组的 `first(@g)` 是 `"Premium"`，`last(@g)` 是 `[["Premium",2880],["Premium",3600]]`。内层 `map` 取出 `[2880,3600]`，`sum` 得到 6480。
+两个 `map` 各[拆开一层](../spec/evaluation.md#定长数组解构)。外层的 `[cut,rows]` 给组名和组员取名。第一组的 `@cut` 是 `"Premium"`，`@rows` 是 `[["Premium",2880],["Premium",3600]]`。内层的 `[name,price]` 拆开每笔销售，取出 `[2880,3600]`，`sum` 得到 6480。
 结果为 `[["Premium",6480],["Ideal",2000]]`，顺序取决于每种切工第一次出现的位置。
 现在每种切工只有一项，可以对结果[按键取值](../spec/values.md#关联列表)。
 

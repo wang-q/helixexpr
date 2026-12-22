@@ -103,7 +103,7 @@ fn reserved_word_by_context(word: &str) {
     assert_eq!(
         parse(&lambda).unwrap(),
         Expr::Lambda {
-            params: vec![prefix.clone()],
+            params: vec![Pattern::Name(prefix.clone())],
             body: Box::new(Expr::LambdaParam(prefix)),
         }
     );

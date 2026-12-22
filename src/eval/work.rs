@@ -236,6 +236,14 @@ fn range_before_short_circuit(
 #[test_case("len(concat([1,2],null,[3,4,5]))", 2+5+1+7+5, Int(5), vec![]; "null between arrays")]
 #[test_case("[['中',1],['中',2]]:中", 1+3+2*5+2+3, Int(1), vec![]; "first key still checks every pair")]
 #[test_case("reduce(range(2),event(5),(a,x)=>event(@x))", 3+2+3+2*(1+3), Int(1), vec![Int(5),Int(0),Int(1)]; "seed and steps in order")]
+#[test_case("[1,2] as [@x,@y]", 1+5+2, List([Int(1),Int(2)].into()), vec![]; "binding charges each extracted item")]
+#[test_case("[1,2] as [@x,@y]; @y", 1+5+2+1, Int(2), vec![]; "discarded array still checks its width")]
+#[test_case("([x,y]=>0)([1,2])", 1+5+2+1, Int(0), vec![]; "direct call checks unused arguments")]
+#[test_case("map([[1,2]],[x,y]=>0)", 1+7+1+2+1+1, List([Int(0)].into()), vec![]; "callback with constant body")]
+#[test_case("map([[1,2]],[x,y]=>@x)", 1+7+1+2+1+1, List([Int(1)].into()), vec![]; "callback reads first item")]
+#[test_case("map([[1,2]],[x,y]=>@y)", 1+7+1+2+1+1, List([Int(2)].into()), vec![]; "callback reads second item")]
+#[test_case("any(zip([1,2],[3,4]),[x,y]=>event(true))", 8+4+2*3+1+2+3, Bool(true), vec![Bool(true)]; "unpack only the first generated pair")]
+#[test_case("any(window([1,2,3],2),[x,y]=>event(true))", 7+3+2*3+1+2+3, Bool(true), vec![Bool(true)]; "unpack only the first window")]
 fn replay_at_every_budget(source: &str, work: usize, value: Value, events: Vec<Value>) {
     check_replay(source, work, value, events, 1);
 }
@@ -295,6 +303,8 @@ fn nested_callbacks_record_each_visit_to_the_same_host_site() {
 #[test_case("len(split('中😀',''))", 19, 15, 4..9; "incomplete last scalar")]
 #[test_case("concat([1,2],null,[3,4,5])", 15, 14, 0..6; "incomplete first array")]
 #[test_case("concat([1,2],null,[3,4,5])", 18, 16, 0..6; "incomplete final array")]
+#[test_case("[1,2] as [@x,@y]", 7, 6, 9..16; "binding must pay for both items")]
+#[test_case("map(zip([1,2],[3,4]),[x,y]=>@x)", 20, 19, 21..26; "callback must pay for both items")]
 fn partial_charges(
     source: &str,
     work: usize,

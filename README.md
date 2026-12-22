@@ -16,6 +16,7 @@ stable source revision.
 ## What it does
 
 - Parse expressions with variables, arrays, records, closures, pipelines and short-circuit conditions.
+- Unpack fixed-length arrays in bindings and function parameters.
 - Bind one expression to many input layouts and evaluate it repeatedly.
 - Register host functions and keep state across rows with `Session`.
 - Report errors against the original UTF-8 byte range.
@@ -59,8 +60,20 @@ Evaluate one expression:
 
 ```sh
 hxe -E 'map([1,2,3], x => @x * 2)'
-# [2,4,6]
+# 2	4	6
 ```
+
+An array result prints as tab-separated fields. To multiply each price by
+its quantity, give the two items in each row a name. Each row must contain
+exactly two items.
+
+```sh
+hxe -E '[[100,2],[50,3]] | map([price,qty] => @price * @qty) | sum()'
+# 350
+```
+
+[Try splitting the orders into two groups](https://wang-q.github.io/helixexpr/#unpack-orders)
+with `as [@orders,@skipped]`.
 
 Filter TSV records by explicitly naming standard input:
 

@@ -4,7 +4,8 @@ use crate::{
     Value::*,
     builtin::{Series, integer_at},
     diagnostic::EvalState,
-    eval::{run, series_input},
+    eval::{run, series_input, unpack, unpack_items},
+    function::Parameter,
     plan::ArrayInput,
     program::{BoundCode, Id, Node, Term},
     value,
@@ -97,8 +98,55 @@ impl Operation {
 }
 
 enum Callable<'a, T> {
-    Local { slot: usize, body: &'a Term },
+    Local(Local<'a>),
     Stored(T),
+}
+
+struct Local<'a> {
+    seed: Option<Parameter<'a>>,
+    item: Parameter<'a>,
+    body: &'a Term,
+}
+
+impl Parameter<'_> {
+    // A generated row has already passed the producer's depth and work
+    // checks. Materialize it only if the operation needs the whole row.
+    fn bind_item(
+        self,
+        items: &Series,
+        index: usize,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+    ) -> Result<(), Error> {
+        let Some(param) = self.list else {
+            slots[self.slot] = items.item(index);
+            return Ok(());
+        };
+        let target = &mut slots[self.slot..self.slot + param.width];
+        match items {
+            Series::Windows {
+                items, width, step, ..
+            } => {
+                let start = index * step;
+                unpack_items(
+                    items[start..start + width].iter(),
+                    target,
+                    &param.span,
+                    budget,
+                )
+            }
+            Series::Zip { columns, .. } => unpack_items(
+                columns.iter().map(|col| &col[index]),
+                target,
+                &param.span,
+                budget,
+            ),
+            Series::List(rows) => unpack(&rows[index], target, &param.span, budget),
+            Series::Integers { .. } => {
+                unpack(&items.item(index), target, &param.span, budget)
+            }
+        }
+    }
 }
 
 pub(super) struct Call<'a> {
@@ -143,11 +191,15 @@ impl Call<'_> {
         // Only arrays need a callable value. A direct lambda has
         // no work here, but other arguments can bind, print or fail.
         let callback = args[signature.callback_index];
-        let candidate = match self.terms[callback].node {
-            Node::Lambda(lambda) => Callable::Local {
-                slot: lambda.slot,
-                body: &self.terms[lambda.body],
-            },
+        let candidate = match &self.terms[callback].node {
+            Node::Lambda(lambda) => {
+                let mut params = lambda.parameters(self.terms);
+                Callable::Local(Local {
+                    seed: signature.seed_index.and_then(|_| params.next()),
+                    item: params.next().expect("checked callback arity"),
+                    body: &self.terms[lambda.body],
+                })
+            }
             _ => Callable::Stored(arg(signature.callback_index)?),
         };
         let items = match input {
@@ -157,25 +209,25 @@ impl Call<'_> {
             Err(_) => return Err(self.site.error(Kind::Type)),
         };
         let function = match candidate {
-            Callable::Local { slot, body } => Callable::Local { slot, body },
+            Callable::Local(local) => Callable::Local(local),
             Callable::Stored(value) => Callable::Stored(
                 Function::from_argument(value, signature.callback_arity, budget)
                     .map_err(|kind| self.site.error(kind))?,
             ),
         };
         // Choose how to read an item once for the entire traversal.
-        budget.traverse(items.len(), |budget| match items {
-            Series::List(items) => self.apply(
+        budget.traverse(items.len(), |budget| match &items {
+            Series::List(values) => self.apply(
                 function,
-                (items.len(), |i: usize| items[i].clone()),
+                (&items, |i: usize| values[i].clone()),
                 acc,
                 slots,
                 budget,
                 host,
             ),
-            Series::Integers { start, step, count } => self.apply(
+            Series::Integers { start, step, .. } => self.apply(
                 function,
-                (count, |i| integer_at(start, step, i)),
+                (&items, |i| integer_at(*start, *step, i)),
                 acc,
                 slots,
                 budget,
@@ -195,7 +247,7 @@ impl Call<'_> {
                     cached = Some((index, value.clone()));
                     value
                 };
-                self.apply(function, (items.len(), read), acc, slots, budget, host)
+                self.apply(function, (&items, read), acc, slots, budget, host)
             }
         })
     }
@@ -203,7 +255,7 @@ impl Call<'_> {
     fn apply(
         self,
         function: Callable<'_, Function>,
-        (len, mut item): (usize, impl FnMut(usize) -> Value),
+        (items, mut item): (&Series, impl FnMut(usize) -> Value),
         mut acc: Value,
         slots: &mut [Value],
         budget: &mut EvalState,
@@ -217,6 +269,7 @@ impl Call<'_> {
         } = self;
         use Operation::*;
         let name = operation.name();
+        let len = items.len();
         // The operation owns failures outside the callback body, even
         // when the callback itself came from another source.
         let item_error = |state: &mut EvalState, index, kind| {
@@ -232,12 +285,15 @@ impl Call<'_> {
                     Callable::Stored(ref f) => f
                         .invoke([acc, item(index)], budget, host, depth)
                         .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
-                    Callable::Local { slot, body } => {
-                        slots[slot] = acc;
-                        slots[slot + 1] = item(index);
-                        body.run(terms, slots, budget, host, depth + 1)
-                            .inspect_err(|_| budget.frame(terms, t, terms, step))?
-                    }
+                    Callable::Local(ref local) => local
+                        .seed
+                        .expect("accumulator")
+                        .bind(acc, slots, budget)
+                        .and_then(|()| local.item.bind_item(items, index, slots, budget))
+                        .and_then(|()| {
+                            local.body.run(terms, slots, budget, host, depth + 1)
+                        })
+                        .inspect_err(|_| budget.frame(terms, t, terms, step))?,
                 };
                 if operation == Scan {
                     budget.spend(1).map_err(|k| item_error(budget, index, k))?;
@@ -267,7 +323,14 @@ impl Call<'_> {
                 Callable::Stored(ref f) => f
                     .invoke([item(index)], budget, host, depth)
                     .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
-                Callable::Local { slot, body } => {
+                Callable::Local(ref local) if local.item.list.is_some() => local
+                    .item
+                    .bind_item(items, index, slots, budget)
+                    .and_then(|()| local.body.run(terms, slots, budget, host, depth + 1))
+                    .inspect_err(|_| budget.frame(terms, t, terms, step))?,
+                Callable::Local(ref local) => {
+                    let body = local.body;
+                    let slot = local.item.slot;
                     // These leaves cannot read their parameter indirectly or
                     // escape with a capture. Keep the leaf's depth and charge.
                     match &body.node {

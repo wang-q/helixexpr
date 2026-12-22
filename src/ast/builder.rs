@@ -1,4 +1,4 @@
-use super::{BinaryOp, Expr, PipeRight, UnaryOp};
+use super::{BinaryOp, Expr, Pattern, PipeRight, UnaryOp};
 use crate::{Error, Kind, Value, diagnostic::MAX_DEPTH};
 use std::ops::Range;
 
@@ -105,14 +105,14 @@ impl Builder {
         Expr::Field(Box::new(self.pop()), key.into())
     }
 
-    pub fn bind(&mut self, name: &str) -> Expr {
+    pub fn bind(&mut self, target: Pattern) -> Expr {
         Expr::Bind {
             expr: Box::new(self.pop()),
-            name: name.into(),
+            target,
         }
     }
 
-    pub fn lambda(&mut self, params: Vec<String>) -> Expr {
+    pub fn lambda(&mut self, params: Vec<Pattern>) -> Expr {
         Expr::Lambda {
             body: Box::new(self.pop()),
             params,

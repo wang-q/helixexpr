@@ -14,6 +14,34 @@ pub fn parse(source: &str) -> Result<Expr, Error> {
     crate::parser::read_syntax(source)
 }
 
+/// One binding target or one lambda parameter. Names omit the `@` prefix.
+///
+/// ```
+/// use helixexpr::ast::{parse, Expr, Pattern};
+/// let Expr::Lambda { params, .. } = parse("[x,y] => @x * @y").unwrap() else {
+///     panic!("expected a lambda");
+/// };
+/// assert_eq!(params, [Pattern::List(vec!["x".into(), "y".into()])]);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pattern {
+    /// Bind the entire value, of any type.
+    Name(String),
+    /// Bind each item of a list of exactly this length. Parsed patterns
+    /// contain at least one name and never nest.
+    List(Vec<String>),
+}
+
+impl Pattern {
+    /// Names introduced by this pattern in source order.
+    pub fn names(&self) -> &[String] {
+        match self {
+            Self::Name(name) => std::slice::from_ref(name),
+            Self::List(names) => names,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     /// Column reference: @1, @name
@@ -66,14 +94,14 @@ pub enum Expr {
         left: Box<Expr>,
         right: Box<PipeRight>,
     },
-    /// Variable binding: expr as @name
+    /// Bind the result of `expr` with `as @name` or `as [@x,@y]`.
     Bind {
         expr: Box<Expr>,
-        name: String,
+        target: Pattern,
     },
-    /// Lambda expression: x => @x + 1 or (x, y) => @x + @y
+    /// One pattern per argument, e.g. `(n,[x,y]) => @n + @x * @y` takes two.
     Lambda {
-        params: Vec<String>,
+        params: Vec<Pattern>,
         body: Box<Expr>,
     },
     /// Statements followed by a result expression.
@@ -295,7 +323,8 @@ impl Expr {
     }
 
     /// Derive a label from the result expression, or an empty string if absent.
-    /// A binding uses its target name. A direct `@__file` keeps the `@`,
+    /// A plain binding uses its target name. A list binding uses its
+    /// formatted expression as a single label. A direct `@__file` keeps the `@`,
     /// while `@"__file"` uses the physical column name `__file`.
     /// Positive column numbers use the corresponding header when available.
     /// `@0`, unnamed positions and other expressions use [Self::format] with
@@ -310,7 +339,10 @@ impl Expr {
             return String::new();
         };
         let label = match result {
-            Expr::Bind { name, .. } => name.clone(),
+            Expr::Bind {
+                target: Pattern::Name(name),
+                ..
+            } => name.clone(),
             Expr::Variable(name) if name.starts_with("__") => format!("@{name}"),
             Expr::ColumnRef(ColumnRef::Name(name)) | Expr::Variable(name) => {
                 name.clone()
@@ -344,12 +376,16 @@ impl Expr {
         escaped
     }
 
-    /// Return one [Self::header_name] per item of a final list literal
-    /// (none for `[]` or no result), or one label for any other result.
-    /// A computed list can therefore have more elements than labels.
+    /// Use the names of an outer list pattern or one [Self::header_name]
+    /// per item of a final list literal. Return no labels for `[]` or no
+    /// result, and one for any other result, even a computed list.
     pub fn header_names(&self, headers: &[String]) -> Vec<String> {
         match self.result_expr() {
             None => Vec::new(),
+            Some(Expr::Bind {
+                target: Pattern::List(names),
+                ..
+            }) => names.clone(),
             Some(Expr::List(items)) => items
                 .iter()
                 .enumerate()
@@ -360,10 +396,13 @@ impl Expr {
     }
 
     /// Get the target column name for mutate mode.
-    /// Only a returned binding supplies a mutation target.
+    /// Only a returned `as @name` supplies a target, even for a one-item list.
     pub fn get_mutate_target(&self) -> Option<String> {
         match self.result_expr()? {
-            Expr::Bind { name, .. } => Some(name.clone()),
+            Expr::Bind {
+                target: Pattern::Name(name),
+                ..
+            } => Some(name.clone()),
             _ => None,
         }
     }

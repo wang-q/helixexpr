@@ -8,6 +8,7 @@ mod support;
 mod bindings;
 mod branches;
 mod comparisons;
+mod destructuring;
 mod diagnostics;
 mod integer_math;
 mod limits;

@@ -171,7 +171,7 @@ fn test_format_bind() {
             Expr::col_name("price"),
             Expr::int(2),
         )),
-        name: "total".to_string(),
+        target: Pattern::Name("total".to_string()),
     };
     assert_eq!(bind.format(), "@price * 2 as @total");
 }
@@ -179,7 +179,7 @@ fn test_format_bind() {
 #[test]
 fn test_format_lambda() {
     let lambda_single = Expr::Lambda {
-        params: vec!["x".to_string()],
+        params: vec![Pattern::Name("x".to_string())],
         body: Box::new(Expr::binary(
             BinaryOp::Mul,
             Expr::LambdaParam("x".to_string()),
@@ -189,7 +189,10 @@ fn test_format_lambda() {
     assert_eq!(lambda_single.format(), "x => @x * 2");
 
     let lambda_multi = Expr::Lambda {
-        params: vec!["x".to_string(), "y".to_string()],
+        params: vec![
+            Pattern::Name("x".to_string()),
+            Pattern::Name("y".to_string()),
+        ],
         body: Box::new(Expr::binary(
             BinaryOp::Add,
             Expr::LambdaParam("x".to_string()),
@@ -603,7 +606,7 @@ fn test_pipe_with_complex_left() {
 #[test]
 fn test_lambda_with_complex_body() {
     let lambda = Expr::Lambda {
-        params: vec!["x".to_string()],
+        params: vec![Pattern::Name("x".to_string())],
         body: Box::new(Expr::binary(
             BinaryOp::Mul,
             Expr::LambdaParam("x".to_string()),
@@ -628,7 +631,7 @@ fn test_bind_with_pipe() {
                 args: vec![],
             }),
         }),
-        name: "clean_name".to_string(),
+        target: Pattern::Name("clean_name".to_string()),
     };
     assert_eq!(bind.format(), "@name | trim() as @clean_name");
 }
@@ -784,7 +787,7 @@ fn test_complex_pipe_chain() {
 fn test_bind_with_complex_expr() {
     let bind = Expr::Bind {
         expr: Box::new(Expr::call("sum", vec![Expr::col_name("amount")])),
-        name: "total".to_string(),
+        target: Pattern::Name("total".to_string()),
     };
     assert_eq!(bind.format(), "sum(@amount) as @total");
 }
@@ -818,7 +821,7 @@ fn test_header_name_with_bind() {
             Expr::col_name("price"),
             Expr::int(2),
         )),
-        name: "total".to_string(),
+        target: Pattern::Name("total".to_string()),
     };
     assert_eq!(bind.header_name(&[]), "total");
 }
@@ -873,7 +876,7 @@ fn test_header_name_with_block() {
         Expr::col_name("price"),
         Expr::Bind {
             expr: Box::new(Expr::col_name("qty")),
-            name: "quantity".to_string(),
+            target: Pattern::Name("quantity".to_string()),
         },
     ];
     let block = Expr::Block(exprs);

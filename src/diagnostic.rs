@@ -121,6 +121,13 @@ pub enum EvaluationReason {
     },
     /// The type name of a non-function used as a call target or callback.
     NotCallable(&'static str),
+    /// A list pattern received a value of this type.
+    ExpectedList(&'static str),
+    /// A list pattern requires exactly one item per name.
+    ListLength {
+        expected: usize,
+        actual: usize,
+    },
     /// A referenced byte field at a one-based physical column was not valid UTF-8.
     FieldEncoding {
         column: usize,

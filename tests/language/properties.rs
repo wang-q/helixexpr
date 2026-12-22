@@ -12,6 +12,8 @@ use test_case::test_case;
 #[test_case("window(@xs,2)==zip(@xs,drop(@xs,1))"; "adjacent pairs match shifted zip")]
 #[test_case("window(@xs,2,1)==window(@xs,2)"; "default step is one")]
 #[test_case("window(@xs,2,2)==filter(grouped(@xs,2),g=>count(@g)==2)"; "disjoint windows keep only full groups")]
+#[test_case("map(window(@xs,2),[a,b]=>[@a,@b])==window(@xs,2)"; "unpack each adjacent pair")]
+#[test_case("map(zip(@xs,reverse(@xs)),[a,b]=>[@b,@a])==zip(reverse(@xs),@xs)"; "swap mixed pairs")]
 #[test_case("len(map(@xs,x=>[@x]))==len(@xs)"; "map length")]
 fn list_properties(source: &str) {
     let p = parse(source).unwrap().bind(&["xs"]).unwrap();
