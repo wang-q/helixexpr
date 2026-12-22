@@ -221,9 +221,12 @@ pub(super) fn truncate(args: &[Value], budget: &mut EvalState) -> Result<Value, 
         return Ok(Text(s.clone()));
     }
     budget.spend(s.len())?;
-    let mut out: String = s.chars().take(len.saturating_sub(suffix_len)).collect();
-    budget.spend(out.len())?;
-    budget.append_text(&mut out, suffix)?;
+    let prefix = scalar_slice(s, 0, len.saturating_sub(suffix_len));
+    budget.spend(prefix.len())?;
+    budget.spend(suffix.len())?;
+    let mut out = String::with_capacity(prefix.len() + suffix.len());
+    out.push_str(prefix);
+    out.push_str(suffix);
     Ok(Text(out.into()))
 }
 

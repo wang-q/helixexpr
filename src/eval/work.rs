@@ -41,6 +41,43 @@ fn script(source: &str) -> crate::Expression<'_> {
         .with_source_id("work")
 }
 
+#[test_case(18, 4, false; "input scan does not fit")]
+#[test_case(27, 19, false; "selected prefix does not fit")]
+#[test_case(30, 28, false; "suffix does not fit after charging the prefix")]
+#[test_case(31, 31, true; "fits exactly")]
+fn truncate_charges_the_utf8_prefix_before_the_suffix(
+    work: usize,
+    used: usize,
+    succeeds: bool,
+) {
+    let source = "truncate('中a😀aaaaaaa',5,'中')";
+    let p = script(source).bind(&[]).unwrap();
+    for q in [&p, &p.optimized()] {
+        let result = if succeeds {
+            Ok(Some(Text("中a😀a中".into())))
+        } else {
+            Err(DetailedError {
+                error: Error {
+                    kind: Kind::Limit,
+                    span: 0..8,
+                },
+                source_id: Some("work".into()),
+                frames: vec![],
+                truncated: false,
+                limit_reason: Some(LimitReason::Work),
+            })
+        };
+        assert_eq!(
+            observe(q, &[], work),
+            Observation {
+                used,
+                events: vec![],
+                result,
+            }
+        );
+    }
+}
+
 #[test_case(0, 0, "any", false, false; "outer operation")]
 #[test_case(1, 1, "range", false, false; "range call")]
 #[test_case(2, 2, "3", false, false; "endpoint")]
