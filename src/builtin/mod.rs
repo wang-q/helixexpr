@@ -4,7 +4,7 @@ mod range;
 mod sequences;
 mod text;
 
-pub(super) use range::Series;
+pub(super) use range::{Series, integer_at};
 pub(super) use sequences::{MemberIndex, contains};
 
 use crate::{

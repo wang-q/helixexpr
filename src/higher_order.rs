@@ -2,7 +2,7 @@
 use crate::{
     Error, Function, Host, Kind, SharedText, Value,
     Value::*,
-    builtin::Series,
+    builtin::{Series, integer_at},
     diagnostic::EvalState,
     eval::{range_input, run},
     plan::ArrayInput,
@@ -154,15 +154,31 @@ impl Call<'_> {
                     .map_err(|kind| self.site.error(kind))?,
             ),
         };
-        budget.traverse(items.len(), |budget| {
-            self.apply(function, items, acc, slots, budget, host)
+        // Choose how to read an item once for the entire traversal.
+        budget.traverse(items.len(), |budget| match items {
+            Series::List(items) => self.apply(
+                function,
+                (items.len(), |i: usize| items[i].clone()),
+                acc,
+                slots,
+                budget,
+                host,
+            ),
+            Series::Integers { start, step, count } => self.apply(
+                function,
+                (count, |i| integer_at(start, step, i)),
+                acc,
+                slots,
+                budget,
+                host,
+            ),
         })
     }
 
     fn apply(
         self,
         function: Callable<'_, Function>,
-        items: Series,
+        (len, item): (usize, impl Fn(usize) -> Value),
         mut acc: Value,
         slots: &mut [Value],
         budget: &mut EvalState,
@@ -184,16 +200,16 @@ impl Call<'_> {
         };
         let mut out = Vec::new();
         if matches!(operation, Reduce | Scan) {
-            for index in 0..items.len() {
+            for index in 0..len {
                 budget.spend(1).map_err(|k| item_error(budget, index, k))?;
                 let step = Some((name, index));
                 acc = match function {
                     Callable::Stored(ref f) => f
-                        .invoke([acc, items.item(index)], budget, host, depth)
+                        .invoke([acc, item(index)], budget, host, depth)
                         .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
                     Callable::Local { slot, body } => {
                         slots[slot] = acc;
-                        slots[slot + 1] = items.item(index);
+                        slots[slot + 1] = item(index);
                         body.run(terms, slots, budget, host, depth + 1)
                             .inspect_err(|_| budget.frame(terms, t, terms, step))?
                     }
@@ -214,7 +230,7 @@ impl Call<'_> {
         let mut rejected = Vec::new();
         let mut groups = Groups::default();
         // Only read the current item. Short-circuiting leaves the tail untouched.
-        for index in 0..items.len() {
+        for index in 0..len {
             let step = Some((name, index));
             let charge = |state: &mut EvalState, n| {
                 state.spend(n).map_err(|k| item_error(state, index, k))
@@ -222,12 +238,24 @@ impl Call<'_> {
             charge(budget, 1)?;
             let result = match function {
                 Callable::Stored(ref f) => f
-                    .invoke([items.item(index)], budget, host, depth)
+                    .invoke([item(index)], budget, host, depth)
                     .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
                 Callable::Local { slot, body } => {
-                    slots[slot] = items.item(index);
-                    body.run(terms, slots, budget, host, depth + 1)
-                        .inspect_err(|_| budget.frame(terms, t, terms, step))?
+                    // These leaves cannot read their parameter indirectly or
+                    // escape with a capture. Keep the leaf's depth and charge.
+                    match &body.node {
+                        Node::Slot(i) if *i == slot => {
+                            body.enter(depth + 1, budget).map(|_| item(index))
+                        }
+                        Node::Literal(_) | Node::Input(_) | Node::Slot(_) => {
+                            body.run(terms, slots, budget, host, depth + 1)
+                        }
+                        _ => {
+                            slots[slot] = item(index);
+                            body.run(terms, slots, budget, host, depth + 1)
+                        }
+                    }
+                    .inspect_err(|_| budget.frame(terms, t, terms, step))?
                 }
             };
             let item = match operation {
@@ -237,7 +265,7 @@ impl Call<'_> {
                         .and_then(|_| result.check_key())
                         .map_err(|k| item_error(budget, index, k))?;
                     charge(budget, 1)?;
-                    keyed.push((result, items.item(index)));
+                    keyed.push((result, item(index)));
                     continue;
                 }
                 Map => result,
@@ -250,7 +278,7 @@ impl Call<'_> {
                 }
                 GroupBy => {
                     groups
-                        .push(result, items.item(index), budget)
+                        .push(result, item(index), budget)
                         .map_err(|k| item_error(budget, index, k))?;
                     continue;
                 }
@@ -265,12 +293,12 @@ impl Call<'_> {
                 // tva partition accepts only literal true in the first group.
                 Partition if result != Bool(true) => {
                     charge(budget, 1)?;
-                    rejected.push(items.item(index));
+                    rejected.push(item(index));
                     continue;
                 }
-                Partition => items.item(index),
+                Partition => item(index),
                 FilterIndex if value::truthy(&result) => Int(index as i64),
-                Filter | TakeWhile if value::truthy(&result) => items.item(index),
+                Filter | TakeWhile if value::truthy(&result) => item(index),
                 TakeWhile => break,
                 FilterIndex | Filter => continue,
                 Reduce | Scan => unreachable!(),

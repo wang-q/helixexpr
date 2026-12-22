@@ -11,7 +11,7 @@ pub(crate) enum Series {
 
 // The offset may exceed i64. The sum lies inside the endpoints.
 #[inline]
-fn integer_at(start: i64, step: i64, index: usize) -> Value {
+pub(crate) fn integer_at(start: i64, step: i64, index: usize) -> Value {
     Int((i128::from(start) + i128::from(step) * index as i128) as i64)
 }
 
