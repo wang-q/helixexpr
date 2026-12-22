@@ -63,6 +63,35 @@ impl Term {
         }
         budget.spend(1).map_err(|kind| self.error(kind))
     }
+
+    // Inline leaf reads so a callback's literals and parameters do not each
+    // allocate a stack frame for the whole evaluator. Keep recursion out of line.
+    #[inline(always)]
+    pub(super) fn run(
+        &self,
+        terms: &BoundCode,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+        depth: usize,
+    ) -> Result<Value, Error> {
+        if terms.optimized
+            && let Some(value) = self
+                .folded
+                .get()
+                .and_then(|c| c.replay(self, depth, budget))
+        {
+            return Ok(value.clone());
+        }
+        self.enter(depth, budget)?;
+        if let Some(value) = self.leaf(terms, slots) {
+            return Ok(value.clone());
+        }
+        let v = run_composite(terms, self, slots, budget, host, depth)?;
+        // A callback can add a new layer at every step without recursing.
+        budget.check_depth(&v).map_err(|kind| self.error(kind))?;
+        Ok(v)
+    }
 }
 
 /// Implements registered calls, including calls made by incoming [Function]
@@ -275,8 +304,6 @@ fn evaluate(
     run(terms, id, slots, budget, host, 0)
 }
 
-// Inline leaf reads so a callback's literals and parameters do not each
-// allocate a stack frame for the whole evaluator. Keep recursion out of line.
 #[inline(always)]
 pub(super) fn run(
     terms: &BoundCode,
@@ -286,20 +313,7 @@ pub(super) fn run(
     host: &mut Host<'_>,
     depth: usize,
 ) -> Result<Value, Error> {
-    let t = &terms[id];
-    if terms.optimized
-        && let Some(value) = t.folded.get().and_then(|c| c.replay(t, depth, budget))
-    {
-        return Ok(value.clone());
-    }
-    t.enter(depth, budget)?;
-    if let Some(value) = t.leaf(terms, slots) {
-        return Ok(value.clone());
-    }
-    let v = run_composite(terms, t, slots, budget, host, depth)?;
-    // A callback can add a new layer at every step without recursing.
-    budget.check_depth(&v).map_err(|kind| t.error(kind))?;
-    Ok(v)
+    terms[id].run(terms, slots, budget, host, depth)
 }
 
 // A direct range has no folded value. Keep its own call site and depth even

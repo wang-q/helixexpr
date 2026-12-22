@@ -90,8 +90,8 @@ impl Operation {
     }
 }
 
-enum Callable<T> {
-    Local { slot: usize, body: Id },
+enum Callable<'a, T> {
+    Local { slot: usize, body: &'a Term },
     Stored(T),
 }
 
@@ -137,7 +137,7 @@ impl Call<'_> {
         let candidate = match self.terms[callback].node {
             Node::Lambda(lambda) => Callable::Local {
                 slot: lambda.slot,
-                body: lambda.body,
+                body: &self.terms[lambda.body],
             },
             _ => Callable::Stored(arg(signature.callback_index)?),
         };
@@ -161,7 +161,7 @@ impl Call<'_> {
 
     fn apply(
         self,
-        function: Callable<Function>,
+        function: Callable<'_, Function>,
         items: Series,
         mut acc: Value,
         slots: &mut [Value],
@@ -194,7 +194,7 @@ impl Call<'_> {
                     Callable::Local { slot, body } => {
                         slots[slot] = acc;
                         slots[slot + 1] = items.item(index);
-                        run(terms, body, slots, budget, host, depth + 1)
+                        body.run(terms, slots, budget, host, depth + 1)
                             .inspect_err(|_| budget.frame(terms, t, terms, step))?
                     }
                 };
@@ -226,7 +226,7 @@ impl Call<'_> {
                     .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
                 Callable::Local { slot, body } => {
                     slots[slot] = items.item(index);
-                    run(terms, body, slots, budget, host, depth + 1)
+                    body.run(terms, slots, budget, host, depth + 1)
                         .inspect_err(|_| budget.frame(terms, t, terms, step))?
                 }
             };
