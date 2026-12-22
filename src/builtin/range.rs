@@ -9,6 +9,12 @@ pub(crate) enum Series {
     Integers { start: i64, step: i64, count: usize },
 }
 
+// The offset may exceed i64. The sum lies inside the endpoints.
+#[inline]
+fn integer_at(start: i64, step: i64, index: usize) -> Value {
+    Int((i128::from(start) + i128::from(step) * index as i128) as i64)
+}
+
 impl Series {
     pub fn range(args: &[Value], budget: &mut EvalState) -> Result<Self, Kind> {
         let (start, end, step) = match args {
@@ -47,18 +53,15 @@ impl Series {
         debug_assert!(index < self.len());
         match self {
             Self::List(items) => items[index].clone(),
-            Self::Integers { start, step, .. } => {
-                // The offset may exceed i64. The sum lies inside the endpoints.
-                Int((i128::from(*start) + i128::from(*step) * index as i128) as i64)
-            }
+            Self::Integers { start, step, .. } => integer_at(*start, *step, index),
         }
     }
 
     pub(super) fn materialize(self) -> Value {
         match self {
             Self::List(items) => List(items),
-            Self::Integers { count, .. } => {
-                List((0..count).map(|i| self.item(i)).collect())
+            Self::Integers { start, step, count } => {
+                List((0..count).map(|i| integer_at(start, step, i)).collect())
             }
         }
     }
