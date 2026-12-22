@@ -174,6 +174,8 @@ $ hxe -E 'str([["f",x=>1]])'
 按键访问时检查这一层的所有项。即使前面已经命中，后面有不合要求的项也报 `Type`。
 例如 `[["x",1],[2,3]]:x` 的第二对用了数字键。首参或查找键为 `null` 同样报 `Type`。
 
+按文本键分组的 [group_by](../functions/higher-order.md#group_by) 保证结果是关联列表。[collect_by](../functions/higher-order.md#collect_by) 和 [frequency](../functions/collections.md#frequency) 也返回键值对数组，只有所有键都是文本时才能按名读取。
+
 ### 固定键和动态键
 
 `e:k` 按内置 `lookup` 的规则查找固定键，宿主覆盖同名函数不改变冒号的含义。
@@ -211,14 +213,14 @@ $ hxe -E '[["price",100],["qty",2]] as @row; ["qty","price"] | map(k=>lookup(@ro
 [@r:id, lookup(@r,@key), assoc(@r,@key), assoc(@r,"y")]
 ```
 
-结果是 `["001",null,["x",null],null]`。只在缺键时填入 `"missing"`，就检查 `assoc` 的结果。
+结果是 `["001",null,["x",null],null]`。只在缺键时填入 `"missing"`，可以在条件中把 `assoc` 的结果[绑定](evaluation.md#引入绑定)为 `@hit`。命中时用 `last(@hit)` 取出值，只需查一次键。
 
 ```console
-$ hxe -E 'map([[["x",null]],[]],r=>if(is_null(assoc(@r,"x")),"missing",@r:x)) | str()'
+$ hxe -E 'map([[["x",null]],[]],r=>if(is_null(assoc(@r,"x") as @hit),"missing",last(@hit))) | str()'
 [null,"missing"]
 ```
 
-用 `zip` 把列名和值配成对，重名项仍在原位置。`item(@r,1)` 可以取出第二对。要保留所有重名项，见[按键筛选整个数组](../examples/grouping.md#取出所有同名项)。
+用 `zip` 把列名和值配成对，重名项仍在原位置。`item(@r,1)` 可以取出第二对。按任务选择[只给缺键的订单补值](../examples/grouping.md#只给缺少数量的订单补一件)或[取出所有同名项](../examples/grouping.md#取出所有同名项)。
 
 ```console
 $ hxe -E 'zip(["x","x","y"],[1,2,null]) as @r; "x" as @key; [@r:x,lookup(@r,@key),item(@r,1)]'

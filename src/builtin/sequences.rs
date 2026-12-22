@@ -369,27 +369,6 @@ pub(super) fn reorder(
     }
 }
 
-pub(super) fn zip(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
-    let lists = list_arguments(args)?;
-    let len = lists.iter().map(|xs| xs.len()).min().unwrap_or(0);
-    budget.spend(len.saturating_mul(lists.len() + 1))?;
-    Ok(List(
-        (0..len)
-            .map(|i| List(lists.iter().map(|xs| xs[i].clone()).collect()))
-            .collect(),
-    ))
-}
-
-fn list_arguments(args: &[Value]) -> Result<Vec<&[Value]>, Kind> {
-    args.iter()
-        .map(|v| {
-            Ok(optional_list(v)?
-                .map(SharedList::as_slice)
-                .unwrap_or_default())
-        })
-        .collect()
-}
-
 pub(super) fn concat(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
     if !matches!(args[0], List(_)) {
         let mut out = String::new();

@@ -1,0 +1,43 @@
+# Run with the bare picolisp executable, without a startup library.
+(de check (Label Actual Expected)
+   (println Label Actual)
+   (unless (= Actual Expected)
+      (println 'expected Expected)
+      (bye 1) ) )
+
+(check 'rows
+   (mapcar '(((P Q)) (list P Q)) '((100 2) (100) (100 2 3)))
+   '((100 2) (100 NIL) (100 2)) )
+
+(setq R (mapcar cons '(x x note) '(1 2 NIL)))
+(check 'duplicates (list (assoc 'x R) (get R 2) (assoc 'x (reverse R)))
+   '((x . 1) (x . 2) (x . 2)) )
+(check 'missing (list (assoc 'note R) (assoc 'qty R)) '((note) NIL))
+(check 'pair-tail (list (get '((x . 1)) 'x) (get '((x 1)) 'x)) '(1 (1)))
+(setq Pairs '((2 . 99) (1 . 88)))
+(check 'position-or-key (list (get Pairs 1) (assoc 1 Pairs)) '((2 . 99) (1 . 88)))
+(check 'early-hit (assoc 'x '((x . 1) 99)) '(x . 1))
+(check 'order (= '((a . 1) (b . 2)) '((b . 2) (a . 1))) NIL)
+
+(setq S (box))
+(put S 'x 1)
+(put S 'x 2)
+(check 'property (get S 'x) 2)
+(put S 'x NIL)
+(check 'removed (getl S) NIL)
+
+(setq Tree NIL)
+(idx 'Tree 2 T)
+(idx 'Tree 1 T)
+(idx 'Tree 3 T)
+(check 'storage Tree '(2 (1) 3))
+(check 'index (idx 'Tree) '(1 2 3))
+(check 'node (car (idx 'Tree 2)) 2)
+
+(setq Fields NIL)
+(idx 'Fields (cons 'x 2) T)
+(idx 'Fields (cons 'x 1) T)
+(idx 'Fields (cons 'x 2) T)
+(check 'match (lup Fields 'x) '(x . 2))
+(check 'range (lup Fields 'x 'x) '((x . 1) (x . 2)))
+(bye)

@@ -302,6 +302,23 @@
 | `frequency([])==[]` | 结果 | bool | `true` |
 | `frequency(null)` | 结果 | null | `null` |
 | `frequency([[x=>@x]])` | 求值 | Type | `0..9` |
+| `zip([1,2],[3],[null,4])==[[1,3,null]]` | 结果 | bool | `true` |
+| `count(zip(null,[1]))` | 结果 | int | `0` |
+| `"中"; first(zip(null,[],1))` | 求值 | Type | `13..16` |
+| `(zip([1,2],[3,4]) \| map(p=>sum(@p)))==[4,6]` | 结果 | bool | `true` |
+| `collect_by([1,2,1.0],x=>@x)==[[1,[1,1.0]],[2,[2]]]` | 结果 | bool | `true` |
+| `type(first(first(collect_by([1.0,1],x=>@x))))` | 结果 | string | `"float"` |
+| `(collect_by([[1,null],["1",null],[1.0,null]],x=>@x) \| map(g=>count(last(@g)))) == [2,1]` | 结果 | bool | `true` |
+| `((x=>@x%2) \| collect_by([3,2,1,0],_)) == [[1,[3,1]],[0,[2,0]]]` | 结果 | bool | `true` |
+| `count(collect_by([null,"",null],x=>@x))` | 结果 | int | `2` |
+| `count(collect_by([float("NaN"),float("NaN")],x=>[@x]))` | 结果 | int | `1` |
+| `count(collect_by([9007199254740993,9007199254740992.0],x=>@x))` | 结果 | int | `2` |
+| `collect_by([],x=>int("bad"))==[]` | 结果 | bool | `true` |
+| `collect_by(null,1)` | 结果 | null | `null` |
+| `if(false,collect_by([],(x,y)=>@x),1)` | 检查 | Arity | `9..19` |
+| `"中"; collect_by([0,1],x=>if(@x,[y=>@y],0))` | 求值 | Type | `7..17` |
+| `collect_by([1,2],x=>if(@x==2,int("bad"),0))` | 求值 | Type | `29..32` |
+| `lookup(collect_by(["a",1],x=>@x),"a")` | 求值 | Type | `0..6` |
 
 ## 08 错误
 
@@ -363,6 +380,8 @@
 | `len(reduce(range(97),null,(a,x)=>[@a]))` | 求值 | Limit | `33..34` |
 | `len(scan(range(96),null,(a,x)=>[@a]))` | 求值 | Limit | `4..8` |
 | `first(window(range(2000),1000))` | 求值 | Limit | `6..12` |
+| `count(zip(range(199998),range(199998)))` | 结果 | int | `199998` |
+| `first(zip(range(199999),range(199999)))` | 求值 | Limit | `6..9` |
 
 ## 10 宿主与扩展
 

@@ -1,11 +1,11 @@
 //! Signatures and application of named built-ins.
 mod numeric;
-mod range;
 mod sequences;
+mod series;
 mod text;
 
-pub(super) use range::{Series, integer_at};
 pub(super) use sequences::{MemberIndex, contains};
+pub(super) use series::{Series, integer_at};
 
 use crate::{
     Kind, Value,
@@ -205,7 +205,7 @@ pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
 
 impl Builtin {
     pub fn is_series(self) -> bool {
-        matches!(self, Self::Range | Self::Window)
+        matches!(self, Self::Range | Self::Window | Self::Zip)
     }
 
     pub fn can_fold(self) -> bool {
@@ -220,7 +220,8 @@ impl Builtin {
         match self {
             Self::Range => Series::range(args, budget).map(Some),
             Self::Window => Series::window(args, budget),
-            _ => unreachable!("only ranges and windows have series plans"),
+            Self::Zip => Series::zip(args, budget).map(Some),
+            _ => unreachable!("expected a series producer"),
         }
     }
 
@@ -287,7 +288,7 @@ impl Builtin {
             }
             Self::Min => numeric::extrema(args, Ordering::Less, budget),
             Self::Max => numeric::extrema(args, Ordering::Greater, budget),
-            Self::Range | Self::Window => {
+            Self::Range | Self::Window | Self::Zip => {
                 Ok(self.series(args, budget)?.map_or(Null, Series::materialize))
             }
             Self::Count | Self::Len => sequences::length(&args[0], self == Self::Count),
@@ -319,7 +320,6 @@ impl Builtin {
                 budget,
             ),
             Self::Concat => sequences::concat(args, budget),
-            Self::Zip => sequences::zip(args, budget),
             Self::Str => stringify(&args[0], budget).map(|s| Text(s.into())),
             Self::Upper => text::map_scalar(&args[0], str::to_uppercase, budget),
             Self::Lower => text::map_scalar(&args[0], str::to_lowercase, budget),

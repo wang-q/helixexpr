@@ -253,13 +253,13 @@ split("abcdefghijklmnopqrstuvwxyz", "") as @letters;
 
 ```helixexpr
 ["eat", "stop", "tea", "tan", "pots", "ate", "ant", "post", "bat"]
-  | group_by(word => split(@word, "") | sort() | join(""))
+  | collect_by(word => split(@word, "") | sort())
   | map(pair => last(@pair)) as @groups;
 map(@groups, g => count(@g)) | max() as @size;
 filter(@groups, g => count(@g) == @size)
 ```
 
-`eat`、`tea` 和 `ate` 排序后都是 `aet`，因此落到同一组。[group_by](../functions/higher-order.md#group_by) 返回键值对，`last` 取出每组的原词。最大组有三个单词，按分组键第一次出现的顺序返回两组。
+`eat`、`tea` 和 `ate` 的字母排序后都是 `["a","e","t"]`。[collect_by](../functions/higher-order.md#collect_by) 直接用这个数组作键，`last` 取出每组的原词。最大组有三个单词，按分组键第一次出现的顺序返回两组。
 
 ```text
 [["eat","tea","ate"],["stop","pots","post"]]

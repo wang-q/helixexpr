@@ -85,6 +85,18 @@ impl SharedList {
             Err(data) => data.items.clone(),
         }
     }
+
+    // A temporary zip column can release its unused tail before a callback
+    // runs. If another reader needs the column, keep sharing its storage.
+    pub(super) fn trim_unshared_tail(&mut self, len: usize) {
+        if len < self.len()
+            && let Some(data) = Arc::get_mut(&mut self.0)
+        {
+            data.items.truncate(len);
+            data.items.shrink_to_fit();
+            data.info = ValueInfo::container(&data.items);
+        }
+    }
 }
 
 impl From<Vec<Value>> for SharedList {

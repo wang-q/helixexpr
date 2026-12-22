@@ -15,6 +15,7 @@
 | 开头连续达标的原值，或分成两组的原值 | [take_while 和 partition](#take_while-和-partition) |
 | 相邻且键相同的连续记录 | [chunk_by](#chunk_by) |
 | 每个文本键对应的全部记录 | [group_by](#group_by) |
+| 按数值、数组等键收集全部记录 | [collect_by](#collect_by) |
 | 最终累计值，或每一步的累计值 | [reduce](#reduce)、[scan](#scan) |
 | 按指定键排列的原值 | [sort_by](#稳定排序) |
 
@@ -121,6 +122,33 @@ hxe: Type at bytes 0..8
 
 键必须是文本，可以是空串。遇到其他类型的键（包括 `null`）在 `group_by` 处报 `Type`，后面的记录不再取键。需要合并数字 1 和文本 `"1"` 时可显式使用 `x=>str(@x)`，注意这也会把 `null` 和空串分到同一组。
 输入为 `[]` 时结果是 `[]`，输入为 `null` 时结果是 `null`。按组内字段求和见[按切工汇总](../examples/grouping.md#按键分组求和)。按固定长度切块用 [`grouped`](collections.md#grouped)。
+
+### collect_by
+
+`collect_by` 按输入顺序为每项取一次键，把键相同的记录放到一起，即使它们并不相邻。结果是由 `[键,记录数组]` 组成的数组。组按键首次出现的顺序排列，保留第一次取得的键。组内记录保持原顺序，重复项也保留。
+
+每班航班记录了出发机场、到达机场和里程。按前两列分组，再分别合计里程。[试算](https://wang-q.github.io/helixexpr/#route-miles)
+
+```helixexpr
+[["EWR","IAH",1400],["LGA","IAH",1416],["EWR","IAH",1400]]
+  | collect_by(r => take(@r,2))
+  | map(g => [first(@g), map(last(@g), r => last(@r)) | sum()])
+```
+
+第一组的 `first(@g)` 是航线 `["EWR","IAH"]`，`last(@g)` 包含第一班和第三班。两班都计入总里程，得到 `[[["EWR","IAH"],2800],[["LGA","IAH"],1416]]`。
+
+键按[集合比较](../spec/operators.md#集合比较)归组。`1` 和 `1.0` 同组，文本 `"1"` 单独一组。`null` 和空串分开，所有 `NaN` 同组。数组逐项比较，嵌套时规则相同。
+
+```console
+$ hxe -E 'collect_by([1,"1",1.0,null,"",null],x=>@x) | str()'
+[[1,[1,1.0]],["1",["1"]],[null,[null,null]],["",[""]]]
+$ hxe -E 'lookup(collect_by(["a",1],x=>@x),"a")'
+hxe: Type at bytes 0..6
+```
+
+只有键全是文本，结果才是可按名查找的[关联列表](../spec/values.md#关联列表)。需要在分组时就检查这一点，用 [group_by](#group_by)。只统计每个键出现几次，可用 `map` 取键后交给 [frequency](collections.md#frequency)。
+
+记录可以包含函数。键本身是函数或数组里含有函数时，在 `collect_by` 处报 `Type`，后续记录不再取键。回调体内的错误保留原位置。输入为 `[]` 或 `null` 时分别返回 `[]` 或 `null`，回调实参仍按[高阶函数的规则](#实参和回调何时执行)求值。
 
 ### reduce
 

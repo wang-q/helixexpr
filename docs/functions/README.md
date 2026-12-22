@@ -14,14 +14,14 @@
 | 清理文本、提取内容或生成标签 | [大小写与替换](text.md#文本处理)、[正则表达式](regex.md#正则表达式)、[拆分和拼接](sequences.md#拆分和拼接)、[格式化](fmt.md)、[编码和摘要](text.md#编码和摘要) |
 | 计算日期和时间 | [解析、比较与显示](datetime.md)、[读取当前时间](datetime.md#读取当前时间) |
 | 生成数组，取一项或合并多组数据 | [生成序列](collections.md#范围生成)、[按下标取值](collections.md#数组操作)、[按键取值](../spec/values.md#关联列表)、[组合和分组](collections.md#修改和组合数组)、[空数组和缺失的数组](collections.md#数组与空值) |
-| 按出现次序分析一组数据 | [统计频次](collections.md#frequency)、[切分连续段](higher-order.md#chunk_by)、[滑动窗口](collections.md#window)、[按键汇总](higher-order.md#group_by) |
+| 按出现次序分析一组数据 | [统计频次](collections.md#frequency)、[切分连续段](higher-order.md#chunk_by)、[滑动窗口](collections.md#window)、[按文本键分组](higher-order.md#group_by)、[按多列分组](higher-order.md#collect_by) |
 | 判断是否有元素满足条件，或是否全部满足 | [any 和 all](higher-order.md#any-和-all) |
 | 对每一项使用同一个函数 | [映射、筛选和归约](higher-order.md#高阶函数)、[稳定排序](higher-order.md#稳定排序)、[编写回调](../spec/functions.md#lambda-参数) |
 | 查看运行环境或中间结果 | [读取进程信息](environment.md#时钟版本和进程信息)、[打印并返回一个值](environment.md#输出和返回值) |
 
 ## 内置函数
 
-核心提供以下 93 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
+核心提供以下 94 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
 例如 `substr(s, start, length?)` 接受两个或三个参数，`zip(xs, ys, ...)` 至少需要两个。
 两张签名表和各项链接中的函数规则都是[语言规范](../spec/README.md#适用范围)的一部分。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
@@ -35,6 +35,7 @@
 | [`ceil(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向上取整 |
 | [`char_len(s)`](sequences.md#lencount-和-char_len) | 整数 | 文本的 Unicode 标量数 |
 | [`chunk_by(xs, key)`](higher-order.md#chunk_by) | 数组 | 把相邻且键相同的原值放在同一段，按输入顺序返回各段 |
+| [`collect_by(xs, key)`](higher-order.md#collect_by) | 数组 | 按集合比较分组，按首次出现顺序返回原键和该组的全部记录 |
 | [`concat(x, ...)`](sequences.md#concat) | 文本或数组 | 按首参拼接文本或连接数组 |
 | [`contains(x, part)`](sequences.md#contains) | 布尔 | 检查子串或数组成员，子串查找遇到 `null` 报 `Type` |
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |

@@ -219,6 +219,8 @@ fn range_before_short_circuit(
 #[test_case("first(window([1,2,3],2))", 7+3+2*3, List([Int(1),Int(2)].into()), vec![]; "first pays for overlapping tail")]
 #[test_case("map(window([1,2,3],2),w=>sum(@w))", 7+3+2*3+2*6, List([Int(3),Int(5)].into()), vec![]; "charge all windows before map")]
 #[test_case("any(window([1,2,3],2),w=>event(true))", 7+3+2*3+1+3, Bool(true), vec![Bool(true)]; "charge skipped windows before event")]
+#[test_case("first(zip([1,2],[3,4]))", 8+4+2*3, List([Int(1),Int(3)].into()), vec![]; "first pays for all pairs")]
+#[test_case("any(zip([1,2],[3,4]),p=>event(true))", 8+4+2*3+1+3, Bool(true), vec![Bool(true)]; "charge all pairs before event")]
 #[test_case("map(range(3),x=>@x)", 3+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "integer range callback")]
 #[test_case("map(range(0.0,3),x=>@x)", 4+3+3*3, List([Float(0.),Float(1.),Float(2.)].into()), vec![]; "float range callback uses actual values")]
 #[test_case("map([0,1,2],x=>@x)", 5+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "materialized array callback")]
@@ -287,6 +289,7 @@ fn nested_callbacks_record_each_visit_to_the_same_host_site() {
 // selecting the first field must still charge later, unselected fields.
 #[test_case("first(split('中,😀',','))", 12, 4, 6..11; "scan before the first field")]
 #[test_case("first(window([1,2,3],2))", 15, 10, 6..12; "all overlapping slots charged together")]
+#[test_case("first(zip([1,2],[3,4]))", 17, 12, 6..9; "all zipped slots charged together")]
 #[test_case("first(split('中,😀',','))", 16, 13, 6..11; "incomplete first field")]
 #[test_case("first(split('中,😀',','))", 21, 17, 6..11; "incomplete last field")]
 #[test_case("len(split('中😀',''))", 19, 15, 4..9; "incomplete last scalar")]
@@ -309,6 +312,32 @@ fn partial_charges(
             Error {
                 kind: Kind::Limit,
                 span: span.clone()
+            }
+        );
+    }
+}
+
+#[test_case(106, 104, LimitReason::Work; "zip cannot pay for the pair")]
+#[test_case(107, 107, LimitReason::Depth; "zip paid for the pair but it is too deep")]
+fn zip_charges_before_checking_result_depth(
+    work: usize,
+    used: usize,
+    reason: LimitReason,
+) {
+    // The input uses 96 units, the six nodes and two list slots use eight,
+    // then zip needs three more. Nesting the input twice exceeds MAX_DEPTH.
+    let inputs = [(0..95).fold(Null, |v, _| List([v].into()))];
+    let p = script("first(zip([@d],[0]))").bind(&["d"]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let actual = observe(program, &inputs, work);
+        assert_eq!(actual.used, used);
+        let error = actual.result.unwrap_err();
+        assert_eq!(error.limit_reason, Some(reason));
+        assert_eq!(
+            error.error,
+            Error {
+                kind: Kind::Limit,
+                span: 6..9
             }
         );
     }

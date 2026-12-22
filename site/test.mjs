@@ -240,6 +240,11 @@ for (const [id, pattern, input, expected] of [
   ["palindrome", /^"[^"]*"/, '"!?"', "true"],
   ["words", /^"[^"]*"/, '"  Fox  brown FOX brown   0  "', '[["brown", 2], ["fox", 2], ["0", 1]]'],
   ["words", /^"[^"]*"/, '"   "', "[]"],
+  ["anagrams", /"bat"\]/, '"bat", "tops"]', '[["stop", "pots", "post", "tops"]]'],
+  ["anagrams", /^\[.*\]/, '["eat","teat","tea","ate","tate"]', '[["eat", "tea", "ate"]]'],
+  ["route-miles", /^\[.*\]/, '[[1,"X",3],["1","X",5],[1.0,"X",7]]',
+    '[[[1, "X"], 10], [["1", "X"], 5]]'],
+  ["route-miles", /^\[.*\]/, "[]", "[]"],
   ["sieve", /^100\b/, "1", "[]"],
   ["sieve", /^100\b/, "2", "[2]"],
   ["sieve", /^100\b/, "49", "[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]"],
@@ -317,6 +322,7 @@ for (const [source, section] of [
   ['substr("abcdef",-3)', "functions/sequences.md#substr"],
   ['len("中文")', "functions/sequences.md#lencount-和-char_len"],
   ['zip([1,2],[3])', "functions/collections.md#zip"],
+  ['collect_by([1,"1",1],x=>@x)', "functions/higher-order.md#collect_by"],
   ['sin(0)', "functions/numbers.md#三角函数"],
   ['3 as @x; @x * 2', "spec/evaluation.md#引入绑定"],
   ['(x => @x * 2) as @f; 3 | @f()', "spec/functions.md#lambda-参数"],
@@ -335,6 +341,8 @@ assert.equal(catalog.find(e => e.id === "clean-fields").section, "examples/field
 assert.equal(catalog.find(e => e.id === "slice-or-length").section, "functions/sequences.md#位置与数量");
 assert.equal(catalog.find(e => e.id === "total").section, "examples/totals.md#查看每一步的结果");
 assert.equal(catalog.find(e => e.id === "price-filter").section, "examples/totals.md#按记录的字段筛选");
+assert.equal(catalog.find(e => e.id === "order-quantity").section, "examples/grouping.md#只给缺少数量的订单补一件");
+assert.equal(catalog.find(e => e.id === "route-miles").section, "functions/higher-order.md#collect_by");
 assert.equal(catalog.find(e => e.id === "order-summary").section, "examples/grouping.md#一次汇总数量和金额");
 assert.equal(catalog.find(e => e.id === "price-stages").section, "examples/totals.md#一次处理一个数组");
 assert.equal(catalog.find(e => e.id === "countdown").section, "spec/diagnostics.md#深度");
@@ -524,7 +532,7 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 100);
+assert.equal(functions.length, 101);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
   .map(f => [f.signature, f.result]), [["substr(s, start, length?)", "文本"]]);
@@ -539,7 +547,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 212);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 213);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 function evaluateExample(id, source) {
   const result = evaluate(wasm, source);

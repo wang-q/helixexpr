@@ -94,19 +94,23 @@ $ hxe -E '[reverse([[1,2],null,[3]]),flatten([[1,2],3,[[4]]]),flatten([[1],2,[[3
 ### zip
 
 `zip` 至少接收两个数组，按相同位置配对。输出长度等于最短数组的长度。
-每个实参都须为数组或 `null`，其中 `null` 按空数组处理。
+每个实参都须为数组或 `null`。整列为 `null` 时按空数组处理，列内的 `null` 仍占一个位置。即使已有空列，后面的实参也要检查。
 把列名和值配成[关联列表](../spec/values.md#关联列表)时，重名项都会保留，较长一边多出的项会被丢弃。
 
 ```console
 $ hxe -E '[zip(["x","x","y"],[1,2]),zip([1,2],null),zip([1,2],[3])]'
 [["x",1],["x",2]]	[]	[[1,3]]
+$ hxe -E 'zip([1,2],[3,null],[4,5,6]) | last()'
+2		5
 ```
+
+直接把 `zip` 传给 `map` 等数组回调函数，或用 `len`、`count`、`is_empty`、`first`、`last` 查询时，可以按需生成每行。只取首行也要先检查[全部配对的工作量](../spec/diagnostics.md#工作量和容量)和结果深度。
 
 ### grouped
 
 `grouped` 用第二个参数指定每组的长度，从头开始分组，不足一组的尾部单独保留。
 组长须是[整数值](sequences.md#位置与数量)，小于 1 报 `Domain`。首参为 `null` 时[检查组长后返回 `null`](#数组与空值)。
-按键的变化切分连续段用 [`chunk_by`](higher-order.md#chunk_by)，收集同一文本键下的全部记录用 [`group_by`](higher-order.md#group_by)。
+按键的变化切分连续段用 [`chunk_by`](higher-order.md#chunk_by)。收集同一键下的全部记录时，文本键用 [`group_by`](higher-order.md#group_by)，数值、数组等键用 [`collect_by`](higher-order.md#collect_by)。
 
 ```console
 $ hxe -E '[grouped([1,2,3,4,5],2),grouped([1,2,3],2.0)]'
@@ -171,7 +175,7 @@ $ hxe -E '[1.0,1,"1",null,null,NaN,NaN] | frequency() | str()'
 ```
 
 和 [unique](#去重和查找) 一样，按[集合比较规则](../spec/operators.md#集合比较)合并相同的值，保留首次出现的类型。函数和含函数的数组报 `Type`。
-若原值全是文本，结果可当作[关联列表](../spec/values.md#关联列表)查找。统计某一列时先用 `map` 提取该列。要保留每组的全部记录，请用 [group_by](higher-order.md#group_by)。
+若原值全是文本，结果可当作[关联列表](../spec/values.md#关联列表)查找。统计某一列时先用 `map` 提取该列。要按同样的规则保留每组的全部记录，用 [collect_by](higher-order.md#collect_by)。
 
 按次数降序排列用 `sort_by(p=>-last(@p))`，同频时保留首次出现顺序。若要同频时按字母排序，见[词频示例](../examples/rosetta.md#word-frequency)。
 

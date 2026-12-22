@@ -1,6 +1,6 @@
 # 按键分组、排序和汇总
 
-[入门与实例](README.md) · [取出所有同名项](#取出所有同名项) · [按键分组求和](#按键分组求和) · [在文件中逐行累计](#在文件中逐行累计) · [按订单金额排序](#关联列表的映射与归约) · [合计数量和金额](#一次汇总数量和金额)
+[入门与实例](README.md) · [取出所有同名项](#取出所有同名项) · [按键分组求和](#按键分组求和) · [在文件中逐行累计](#在文件中逐行累计) · [按订单金额排序](#关联列表的映射与归约) · [补缺少的数量](#只给缺少数量的订单补一件) · [合计数量和金额](#一次汇总数量和金额)
 
 [钻石表](../data/diamonds-example.tsv)里有两颗切工为 Premium 的钻石，价格分别为 2880 和 3600，中间还有一颗 Ideal，价格为 2000。
 想知道每种切工的总价，应该得到两项结果，Premium 为 6480，Ideal 为 2000。
@@ -23,6 +23,16 @@
 结果是 `[2880,3600]`。两条记录无需相邻。把第二行的名字改成 `"Good"`，找不到记录时得到空数组。
 如果还要知道每项在原数组中的位置，可以用 [filter_index](../functions/higher-order.md#filter-和-filter_index)。
 
+这里已知每项恰好有两列。`first` 和 `last` 只取两端，若误写成 `["Premium"]`，两次都会取到切工名。
+需要检查每一对的格式时，把筛选条件换成 `p => assoc([@p],@cut)`。方括号把这一对放进只有一项的[关联列表](../spec/values.md#关联列表)。命中时整对为[真](../spec/operators.md#真假)，即使价格是 `null` 也会保留。格式有误就报错。
+
+```console
+$ hxe -E '[["Premium",null],["Premium",3600]] | filter(p=>assoc([@p],"Premium")) | map(p=>last(@p)) | str()'
+[null,3600]
+$ hxe -E '[["Premium",2880],["Ideal"]] | filter(p=>assoc([@p],"Premium"))'
+hxe: Type at bytes 41..46
+```
+
 ## 按键分组求和
 
 要一次算出每种切工的总价，用 [`group_by`](../functions/higher-order.md#group_by) 把切工相同的记录放在一起。然后取出每组的价格，分别求和。[试算](https://wang-q.github.io/helixexpr/#totals-by-cut)
@@ -39,7 +49,7 @@
 现在每种切工只有一项，可以对结果[按键取值](../spec/values.md#关联列表)。
 
 如果两颗 Premium 价格相同，两笔都要计入。把 3600 改成 2880，第一组应得到 5760。
-分组只需为每笔订单取一次键，所有组的记录都保留在内存中。
+分组只需为每笔订单取一次键，所有组的记录都保留在内存中。若要用多列一起分组，见[按出发和到达机场合计里程](../functions/higher-order.md#collect_by)。
 
 ## 在文件中逐行累计
 
@@ -85,6 +95,34 @@ $ hxe -E 'reduce([[["x",2]],[["x",3]]],[["n",0]],(a,r)=>[["n",@a:n+@r:x]]) | str
 
 写到 TSV 时，hxe 默认[把最外层的每一项写成一列](../cli/output.md#输出文本和各模式)。要写入一列，可以像上一条命令那样用 `str`。
 在 Rust 侧按同样的顺序[构造嵌套数组](../host/rows.md#传入关联列表)就能保留重名键。
+
+### 只给缺少数量的订单补一件
+
+假设下单时省略数量表示买一件，填了 `null` 表示数量待确认，填了 0 就保留 0。用 [assoc](../spec/values.md#重名键和缺键) 取出整对字段，只有找不到这一对时才补 1。[试算](https://wang-q.github.io/helixexpr/#order-quantity)
+
+```helixexpr
+[
+  [["id","A"]],
+  [["id","B"], ["qty",null]],
+  [["id","C"], ["qty",0]],
+  [["qty",5], ["id","D"], ["qty",3]]
+] as @orders;
+@orders | map(r => [
+  @r:id,
+  if(is_null(assoc(@r,"qty") as @hit), 1, last(@hit))
+])
+```
+
+结果是 `[["A",1],["B",null],["C",0],["D",5]]`。只有 A 缺少数量。改用 `default(@r:qty,1)`，B 和 C 的数量也会[变成 1](../spec/operators.md#选择备用值)。
+
+D 有两项数量，按键查到第一项 5。如果需要先找出重名字段，可以统计每个字段名出现的次数，只留下次数大于 1 的项。
+
+```console
+$ hxe -E '[["qty",5],["id","D"],["qty",3]] | map(p=>first(@p)) | frequency() | filter(p=>last(@p)>1) | str()'
+[["qty",2]]
+```
+
+这里的 2 是出现次数。要得到 `[5,3]`，可以像[取出所有同名项](#取出所有同名项)那样按 `"qty"` 筛选。
 
 ### 一次汇总数量和金额
 

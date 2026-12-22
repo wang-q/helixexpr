@@ -141,6 +141,10 @@ examples! {
     "ceil", ["-1.2"], Int(-1);
     "char_len", ["'é😀'"], Int(2);
     "chunk_by", ["[1,1,2,1]", "x=>@x"], List([ints(&[1,1]),ints(&[2]),ints(&[1])].into());
+    "collect_by", ["[1,2,1]", "x=>@x"], List([
+        List([Int(1), ints(&[1, 1])].into()),
+        List([Int(2), ints(&[2])].into()),
+    ].into());
     "concat", ["'a'","null","3","'b'"], Text("a3b".into());
     "contains", ["[3,4]","4.0"], Bool(true);
     "cos", ["0"], Float(1.);

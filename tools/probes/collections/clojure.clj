@@ -1,0 +1,32 @@
+(defn check [label actual expected]
+  (prn label actual)
+  (assert (= actual expected)))
+
+(def rows [[100 2] [100] [100 2 3]])
+(check :rows (mapv (fn [[p q]] [p q]) rows) [[100 2] [100 nil] [100 2]])
+(check :insert (mapv (fn [row] (try (into {} [row])
+                                   (catch IllegalArgumentException _ :width)))
+                     rows)
+       [{100 2} :width :width])
+(check :sequential (= '(1 2) [1 2]) true)
+(def pairs [[:x 1] [:x 2] [:note nil]])
+(def fields (into {} pairs))
+(check :duplicates [(count pairs) (count fields) (get fields :x)] [3 2 2])
+(check :missing [(find fields :note) (find fields :qty)] [[:note nil] nil])
+(check :order (= (array-map :a 1 :b 2) (array-map :b 2 :a 1)) true)
+(check :entry (vec (map (fn [[k v]] [k v]) (hash-map :x 2))) [[:x 2]])
+(check :counts (frequencies [1 1.0 "1"]) {1 1, 1.0 1, "1" 1})
+(check :groups (group-by first [[[1 2] 10] [[1 2] 20]])
+       {[1 2] [[[1 2] 10] [[1 2] 20]]})
+
+(def eight (reduce #(assoc %1 %2 %2) (array-map) (range 8)))
+(def nine (assoc eight 8 8))
+(check :storage (mapv #(.getSimpleName (class %)) [eight nine])
+       ["PersistentArrayMap" "PersistentHashMap"])
+(check :same-entries (= eight (dissoc nine 8)) true)
+
+(defrecord Order [price qty])
+(def order (->Order 100 2))
+(check :record [(get order :qty) (map? order) (= order {:price 100 :qty 2})
+                (record? (assoc order :note "ok")) (record? (dissoc order :qty))]
+       [2 true false true false])

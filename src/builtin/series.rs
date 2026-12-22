@@ -1,4 +1,4 @@
-//! Validate and charge a complete range or set of windows before any visits.
+//! Validate and charge a complete series before generating individual items.
 use super::{
     ListQuery,
     sequences::{optional_list, positive_size},
@@ -21,6 +21,10 @@ pub(crate) enum Series {
         items: SharedList,
         width: usize,
         step: usize,
+        count: usize,
+    },
+    Zip {
+        columns: Vec<SharedList>,
         count: usize,
     },
 }
@@ -87,10 +91,41 @@ impl Series {
         }))
     }
 
+    pub(super) fn zip(args: &[Value], budget: &mut EvalState) -> Result<Self, Kind> {
+        let mut columns = Vec::with_capacity(args.len());
+        let mut count = usize::MAX;
+        for arg in args {
+            // A null column is empty, but later columns must still be valid.
+            if let Some(items) = optional_list(arg)? {
+                count = count.min(items.len());
+                columns.push(items.clone());
+            } else {
+                count = 0;
+            }
+        }
+        if count == 0 {
+            return Ok(Self::List([].into()));
+        }
+        budget.spend(count.saturating_mul(columns.len() + 1))?;
+        // Only the common prefix is nested inside a row and the output list.
+        for (arg, items) in args.iter().zip(&columns) {
+            if arg.info().depth >= MAX_DEPTH
+                && items[..count]
+                    .iter()
+                    .any(|item| item.info().depth >= MAX_DEPTH - 1)
+            {
+                return Err(budget.limit(LimitReason::Depth));
+            }
+        }
+        Ok(Self::Zip { columns, count })
+    }
+
     pub fn len(&self) -> usize {
         match self {
             Self::List(items) => items.len(),
-            Self::Integers { count, .. } | Self::Windows { count, .. } => *count,
+            Self::Integers { count, .. }
+            | Self::Windows { count, .. }
+            | Self::Zip { count, .. } => *count,
         }
     }
 
@@ -106,6 +141,9 @@ impl Series {
                 let start = index * step;
                 List(items[start..start + width].to_vec().into())
             }
+            Self::Zip { columns, .. } => {
+                List(columns.iter().map(|items| items[index].clone()).collect())
+            }
         }
     }
 
@@ -115,7 +153,7 @@ impl Series {
             Self::Integers { start, step, count } => {
                 List((0..count).map(|i| integer_at(start, step, i)).collect())
             }
-            Self::Windows { count, .. } => {
+            Self::Windows { count, .. } | Self::Zip { count, .. } => {
                 List((0..count).map(|i| self.item(i)).collect())
             }
         }

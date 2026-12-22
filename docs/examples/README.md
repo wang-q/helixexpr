@@ -121,6 +121,8 @@
 | [用 scan 查看每一步累计值](totals.md#查看每一步的结果) | [Running total](https://wang-q.github.io/helixexpr/#total) |
 | [取出同一切工的所有价格](grouping.md#取出所有同名项) | [Collect matching prices](https://wang-q.github.io/helixexpr/#matching-prices) |
 | [按切工分组求和](grouping.md#按键分组求和) | [Totals by cut](https://wang-q.github.io/helixexpr/#totals-by-cut) |
+| [按出发和到达机场合计里程](../functions/higher-order.md#collect_by) | [Miles by route](https://wang-q.github.io/helixexpr/#route-miles) |
+| [只给缺少数量的订单补一件](grouping.md#只给缺少数量的订单补一件) | [Fill in a missing quantity](https://wang-q.github.io/helixexpr/#order-quantity) |
 | [一次汇总订单数量和金额](grouping.md#一次汇总数量和金额) | [Summarize orders](https://wang-q.github.io/helixexpr/#order-summary) |
 
 ### 表格与环境

@@ -1,6 +1,9 @@
 """Generate the extended CLI benchmarks and whole-process heap inputs."""
 
+import csv
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 
@@ -238,6 +241,39 @@ def matrix_group(group):
         raise ValueError(f"Unknown matrix group {group!r}")
 
 
+def route_cases():
+    # A route's total distance cannot expose a change in member order.
+    path = Path(__file__).resolve().parents[1] / "docs/data/nyc-flights-2013-01.tsv"
+    with path.open(encoding="utf-8", newline="") as stream:
+        week = [r for r in csv.DictReader(stream, delimiter="\t") if int(r["day"]) <= 7]
+    routes = {}
+    for index, row in enumerate(week):
+        key = (row["origin"], row["dest"])
+        group = routes.setdefault(key, [key, 0, []])
+        group[1] += int(row["distance"])
+        group[2].append(index)
+    fields = (json.dumps(g, separators=(",", ":")) for g in routes.values())
+    expected = ("\t".join(fields) + "\n").encode()
+    columns = [",".join(r[k] for r in week) for k in ("origin", "dest", "distance")]
+    data = ("\t".join(columns) + "\n").encode()
+    prefix = ("split(@1,',') as @origins; "
+              "zip(@origins,split(@2,','),split(@3,','),range(count(@origins)))")
+    for name, operation in [
+        ("text", "group_by(r=>str(take(@r,2))) "
+         "| map(g=>[take(first(last(@g)),2),map(last(@g),r=>int(item(@r,2))) | sum(),"
+         "map(last(@g),r=>last(@r))])"),
+        ("restore", "sort_by(r=>take(@r,2)) | chunk_by(r=>take(@r,2)) | sort_by(g=>last(first(@g))) "
+         "| map(g=>[take(first(@g),2),map(@g,r=>int(item(@r,2))) | sum(),map(@g,r=>last(@r))])"),
+        ("precompute", "map(r=>[take(@r,2),@r]) | sort_by(p=>first(@p)) | chunk_by(p=>first(@p)) "
+         "| sort_by(g=>last(last(first(@g)))) | map(g=>[first(first(@g)),"
+         "map(@g,p=>int(item(last(@p),2))) | sum(),map(@g,p=>last(last(@p)))])"),
+        ("collect", "collect_by(r=>take(@r,2)) "
+         "| map(g=>[first(@g),map(last(@g),r=>int(item(@r,2))) | sum(),map(last(@g),r=>last(@r))])"),
+    ]:
+        yield Case(f"route/{name}", f"{prefix} | {operation}",
+                   group=data, expected=expected, stdin=True)
+
+
 def heap_cases():
     for name, source, expected in [
         ("comments", "// x\n" * 200_000 + "42", b"42\n"),
@@ -253,6 +289,7 @@ def heap_cases():
                expected="é\n".encode("utf-8"), stdin=True)
     yield Case("concat/reduce", "len(reduce(range(900),[],(a,i)=>concat(@a,[@i])))", expected=b"900\n")
     yield Case("concat/scan", "len(scan(range(650),[],(a,i)=>concat(@a,[@i])))", expected=b"650\n")
+    yield from route_cases()
     # Descending keys make first-seen order observable even with equal counts.
     for distinct in (8, 1200, 12000):
         words = [f"w{i:05d}" for i in range(distinct, 0, -1)]
@@ -268,6 +305,33 @@ def heap_cases():
     for name, pairs in [("zip", "zip(@xs,drop(@xs,1))"), ("window", "window(@xs,2)")]:
         source = f"range(8192) as @xs; {pairs} | map(p=>last(@p)-first(@p))"
         yield Case(f"delta/{name}", source, expected=b"1\t" * 8190 + b"1\n")
+    # Each version multiplies the same disjoint pairs (0, 1), (2, 3), ...
+    for count in (8192, 32768):
+        end = count * 2
+        zipped = f"zip(range(0,{end},2),range(1,{end},2))"
+        total = sum(i * (i + 1) for i in range(0, end, 2))
+        for name, pairs in [
+            ("zip", zipped),
+            ("saved", f"{zipped} as @pairs; @pairs"),
+            ("window", f"window(range({end}),2,2)"),
+        ]:
+            source = f"{pairs} | map(p=>first(@p)*last(@p)) | sum()"
+            yield Case(f"dot/{name}-{count}", source, expected=f"{total}\n".encode())
+    # Keep both vectors live for the length check used in the Rosetta example.
+    count = 32768
+    bindings = f"range({count}) as @a; range({count},0,-1) as @b;"
+    total = sum(i * (count - i) for i in range(count))
+    for name, products in [
+        ("bound", "zip(@a,@b) | map(pair=>first(@pair)*last(@pair))"),
+        ("index", "range(count(@a)) | map(i=>item(@a,@i)*item(@b,@i))"),
+    ]:
+        source = f"{bindings} if(count(@a)==count(@b), {products} | sum(), null)"
+        yield Case(f"dot/{name}-{count}", source, expected=f"{total}\n".encode())
+    yield Case("zip/last", "last(zip(range(32768),range(1,32769)))", expected=b"32767\t32768\n")
+    yield Case("zip/any", "zip(range(32768),range(1,32769)) | any(p=>last(@p)==1)", expected=b"true\n")
+    # The unused tail should be released before the callback allocates its own array.
+    yield Case("zip/short", "zip(range(200000),[1]) | map(p=>count(reverse(range(200000))))",
+               expected=b"200000\n")
     for width in (3, 49):
         count = 8192 - width + 1
         expected = ("\t".join(str(i + width // 2) for i in range(count)) + "\n").encode()

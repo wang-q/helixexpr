@@ -162,7 +162,15 @@ mod tests {
     #[test_case("window(@xs,2) as @ws; map(@ws,w=>@w)", false; "saved windows")]
     #[test_case("window(@xs,2) | map(_,w=>@w)", false; "placeholder binds the windows")]
     #[test_case("window(@xs,2)", false; "returned windows")]
-    fn only_direct_window_consumers_skip_array_construction(source: &str, direct: bool) {
+    #[test_case("map(zip(@xs,@ys),p=>sum(@p))", true; "direct zip callback")]
+    #[test_case("@xs | zip(@ys,@zs) | reduce(0,(a,p)=>@a+last(@p))", true; "variadic zip in a pipe")]
+    #[test_case("first(zip(@xs,@ys))", true; "direct zip query")]
+    #[test_case("zip(@xs,@ys) | count()", true; "zip query in a pipe")]
+    #[test_case("zip(@xs,@ys) as @ps; map(@ps,p=>@p)", false; "saved pairs")]
+    #[test_case("zip(@xs,@ys) | map(_,p=>@p)", false; "placeholder binds the pairs")]
+    #[test_case("(ps=>first(@ps))(zip(@xs,@ys))", false; "pairs passed to a function")]
+    #[test_case("zip(@xs,@ys)", false; "returned pairs")]
+    fn only_direct_series_consumers_skip_array_construction(source: &str, direct: bool) {
         let expr = parse(source).unwrap();
         let streamed = expr.terms.iter().any(|t| {
             matches!(

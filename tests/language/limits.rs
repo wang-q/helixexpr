@@ -136,7 +136,10 @@ fn bounded_access_to_deep_shared_values(tail: &str, expected: i64) {
 #[test_case("last(window([1,2,@deep],2,2))==[1,2]"; "tail after a full window")]
 #[test_case("(window([1,@deep],1,2) | map(w=>first(@w)))==[1]"; "skipped item before mapping")]
 #[test_case("is_empty(window([@deep],2,2))"; "no full window")]
-fn skipped_items_do_not_increase_window_depth(tail: &str) {
+#[test_case("last(zip([1,@deep],[2]))==[1,2]"; "zip ignores the deep tail of the first column")]
+#[test_case("(zip([1],[2,3],[4,@deep]) | map(p=>sum(@p)))==[7]"; "zip ignores the deep tail of the last column")]
+#[test_case("is_empty(zip([@deep],null))"; "no complete rows")]
+fn skipped_items_do_not_increase_result_depth(tail: &str) {
     let source = format!("reduce(range(95),null,(a,x)=>[@a]) as @deep; {tail}");
     check(&source, Bool(true));
 }
@@ -145,6 +148,7 @@ fn skipped_items_do_not_increase_window_depth(tail: &str) {
 #[test_case("str(@a)", "str"; "render")]
 #[test_case("sort(@a)", "sort"; "sort keys")]
 #[test_case("sort_by(@a,x=>@x)", "sort_by"; "callback keys")]
+#[test_case("collect_by(@a,x=>@x)", "collect_by"; "nested grouping keys")]
 #[test_case("chunk_by(@a,x=>@x)", "chunk_by"; "adjacent keys")]
 #[test_case("unique(@a)", "unique"; "unique keys")]
 #[test_case("frequency(@a)", "frequency"; "frequency keys")]
@@ -157,8 +161,10 @@ fn full_traversals_stop_before_expanding_shared_values(tail: &str, token: &str) 
 
 #[test_case("reduce(range(97),null,(a,x)=>[@a])", "["; "grow one level per iteration")]
 #[test_case("scan(range(96),null,(a,x)=>[@a])", "scan"; "scan adds a result level")]
+#[test_case("collect_by(reduce(range(96),null,(a,x)=>[@a]),x=>1)", "collect_by"; "groups add two result levels")]
 #[test_case("chunk_by(reduce(range(96),null,(a,x)=>[@a]),x=>1)", "chunk_by"; "chunks add a result level")]
 #[test_case("window(reduce(range(96),null,(a,x)=>[@a]),1)", "window"; "window add a result level")]
+#[test_case("zip([0],reduce(range(96),null,(a,x)=>[@a]))", "zip"; "zip adds a result level")]
 #[test_case("frequency(reduce(range(96),null,(a,x)=>[@a]))", "frequency"; "counted pairs add a result level")]
 fn construction_obeys_value_depth_even_without_recursive_calls(
     source: &str,

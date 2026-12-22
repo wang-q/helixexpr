@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{BufWriter, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use test_case::test_case;
 
 const HEADER: &str = "year\tmonth\tday\tdep_time\tsched_dep_time\tdep_delay\tarr_time\tsched_arr_time\tarr_delay\tcarrier\tflight\ttailnum\torigin\tdest\tair_time\tdistance\thour\tminute\ttime_hour";
 const ROWS: usize = 27_004;
@@ -90,6 +91,67 @@ fn daily_counts_changes_and_seven_day_means() {
     }
     expected.push('\n');
     assert_eq!(out.stdout, expected.as_bytes());
+}
+
+#[test_case("collect_by(r=>take(@r,2))", true; "composite keys in first appearance order")]
+#[test_case("group_by(r=>str(take(@r,2))) | map(g=>@with_key(last(@g)))", true; "text route keys keep first appearance")]
+#[test_case("sort_by(r=>take(@r,2)) | chunk_by(r=>take(@r,2)) \
+    | map(@with_key)", false; "array keys sort by airport codes")]
+#[test_case("sort_by(r=>take(@r,2)) | chunk_by(r=>take(@r,2)) \
+    | sort_by(g=>last(first(@g))) | map(@with_key)", true; "reuse flight indices to restore first appearance")]
+#[test_case("zip(range(count(_)),_) | sort_by(p=>take(last(@p),2)) \
+    | chunk_by(p=>take(last(@p),2)) | sort_by(g=>first(first(@g))) \
+    | map(g=>@with_key(map(@g,p=>last(@p))))", true; "original indices restore first appearance")]
+fn first_week_route_totals(group: &str, first_seen: bool) {
+    let (_, data) = input();
+    // Keep every source index. Totals alone would miss reordered flights.
+    let mut columns = [Vec::new(), Vec::new(), Vec::new()];
+    let mut totals = std::collections::BTreeMap::new();
+    for row in data.lines().skip(1) {
+        let fields: Vec<_> = row.split('\t').collect();
+        if fields[2].parse::<u32>().unwrap() > 7 {
+            continue;
+        }
+        let (origin, dest, distance) = (fields[12], fields[13], fields[15]);
+        let index = columns[0].len();
+        columns[0].push(origin);
+        columns[1].push(dest);
+        columns[2].push(distance);
+        let (indices, miles) = totals
+            .entry((origin, dest))
+            .or_insert_with(|| (Vec::new(), 0));
+        indices.push(index);
+        *miles += distance.parse::<u32>().unwrap();
+    }
+    assert_eq!(columns[0].len(), 6099);
+    assert_eq!(totals.len(), 186);
+    let input = columns.map(|items| items.join(",")).join("\t") + "\n";
+    // Only the alternatives need to recover the airport pair from a member.
+    let source = format!(
+        "(rows=>[take(first(@rows),2),@rows]) as @with_key; \
+         split(@1,',') as @origins; \
+         zip(@origins,split(@2,','),split(@3,','),range(count(@origins))) | {group} \
+         | map(g=>[first(@g),map(last(@g),r=>int(item(@r,2))) | sum(),map(last(@g),r=>last(@r))])"
+    );
+    let out = super::piped(&["-E", &source], input.as_bytes());
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty(), "{out:?}");
+    let mut routes: Vec<_> = totals.into_iter().collect();
+    if first_seen {
+        routes.sort_by_key(|(_, (indices, _))| indices[0]);
+    }
+    let output = std::str::from_utf8(&out.stdout).unwrap();
+    let mut fields = output.strip_suffix('\n').unwrap().split('\t');
+    for ((a, b), (indices, miles)) in routes {
+        let indices = indices
+            .iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let expected = format!(r#"[["{a}","{b}"],{miles},[{indices}]]"#);
+        assert_eq!(fields.next(), Some(expected.as_str()), "{a} to {b}");
+    }
+    assert_eq!(fields.next(), None);
 }
 
 #[test]

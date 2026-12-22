@@ -153,7 +153,8 @@ fn repeated_literal_membership_uses_exact_keys_across_bindings() {
 #[test_case(true; "inside a shared sublist")]
 fn keys_distinguish_equality_membership_and_stable_order(nested: bool) {
     let source = "[@a==@b,contains([@a],@b),unique([@a,@b]),sort([@a,@b]),\
-         sort_by([@a,@b],x=>@x),chunk_by([@a,@b],x=>@x),frequency([@a,@b])]";
+         sort_by([@a,@b],x=>@x),chunk_by([@a,@b],x=>@x),frequency([@a,@b]),\
+         collect_by([@a,@b],x=>@x)]";
     let p = parse(source).unwrap().bind(&["a", "b"]).unwrap();
     let optimized = p.optimized();
     let wrap = |v: &Value| {
@@ -187,6 +188,15 @@ fn keys_distinguish_equality_membership_and_stable_order(nested: bool) {
         } else {
             List(args.clone().map(|v| List([v, Int(1)].into())).into())
         };
+        let collected = if order.is_eq() {
+            List([List([args[0].clone(), List(args.clone().into())].into())].into())
+        } else {
+            List(
+                args.clone()
+                    .map(|v| List([v.clone(), List([v].into())].into()))
+                    .into(),
+            )
+        };
         let expected = List(
             [
                 Bool(equal),
@@ -196,6 +206,7 @@ fn keys_distinguish_equality_membership_and_stable_order(nested: bool) {
                 sorted,
                 chunks,
                 counts,
+                collected,
             ]
             .into(),
         );
@@ -223,6 +234,7 @@ fn keys_distinguish_equality_membership_and_stable_order(nested: bool) {
 #[test_case("sort([@r])", "sort"; "nothing to reorder")]
 #[test_case("sort_by([1],n=>@r)", "sort_by"; "invalid projected key")]
 #[test_case("chunk_by([1],n=>@r)", "chunk_by"; "invalid key even for a single item")]
+#[test_case("collect_by([1],n=>@r)", "collect_by"; "invalid first group key")]
 fn nested_functions_in_keys(expression: &str, token: &str) {
     let source = format!("['甲',[[x=>@x]]] as @r; {expression}");
     fails_on(&source, Eval, Kind::Type, token);

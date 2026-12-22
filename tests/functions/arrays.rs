@@ -144,6 +144,7 @@ fn check_array_sources(
 #[test_case("slice(@xs,1)", List([Int(3)].into()); "slice")]
 #[test_case("window(@xs,2) | map(w=>sum(@w))", List([Int(5)].into()); "window input")]
 #[test_case("chunk_by(@xs,x=>true) | first()", List([Int(2),Int(3)].into()); "chunk input")]
+#[test_case("collect_by(@xs,x=>true) | first() | last()", List([Int(2),Int(3)].into()); "collect input")]
 #[test_case("frequency(@xs) | map(p=>last(@p))", List([Int(1),Int(1)].into()); "frequency input")]
 #[test_case("sum(@xs)", Int(5); "sum")]
 #[test_case("mean(@xs)", Float(2.5); "mean")]

@@ -3,6 +3,8 @@ use test_case::test_case;
 
 #[test_case("reverse(reverse(@xs))==@xs"; "reverse twice")]
 #[test_case("sort(sort(@xs))==sort(@xs)"; "sort idempotent")]
+#[test_case("map(collect_by(@xs,x=>@x),g=>[first(@g),count(last(@g))])==frequency(@xs)"; "collect_by to counts")]
+#[test_case("collect_by(@xs,x=>@x)==map(unique(@xs),k=>[@k,filter(@xs,x=>@x==@k)])"; "collect_by preserves order")]
 #[test_case("unique(unique(@xs))==unique(@xs)"; "unique idempotent")]
 #[test_case("frequency(@xs)==map(unique(@xs),v=>[@v,count(filter(@xs,x=>@x==@v))])"; "counting matches repeated lookup")]
 #[test_case("flatten(chunk_by(@xs,x=>@x))==@xs"; "runs preserve every item in order")]

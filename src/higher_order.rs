@@ -1,6 +1,6 @@
 //! Signatures and evaluation of array functions that take callbacks.
 use crate::{
-    Error, Function, Host, Kind, SharedText, Value,
+    Error, Function, Host, Kind, Value,
     Value::*,
     builtin::{Series, integer_at},
     diagnostic::EvalState,
@@ -9,7 +9,11 @@ use crate::{
     program::{BoundCode, Id, Node, Term},
     value,
 };
-use std::ops::RangeInclusive;
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, btree_map::Entry},
+    ops::RangeInclusive,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct Signature {
@@ -73,6 +77,7 @@ array_functions! {
     All => "all", UNARY;
     Any => "any", UNARY;
     ChunkBy => "chunk_by", UNARY;
+    CollectBy => "collect_by", UNARY;
     Filter => "filter", UNARY;
     FilterIndex => "filter_index", UNARY;
     FlatMap => "flat_map", UNARY;
@@ -113,7 +118,7 @@ impl Call<'_> {
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
         let signature = self.operation.signature();
-        let input = match source {
+        let mut input = match source {
             ArrayInput::Series => {
                 series_input(self.terms, args[0], slots, budget, host, self.depth + 1)?
                     .ok_or(Null)
@@ -125,6 +130,13 @@ impl Call<'_> {
                 }
             }
         };
+        // Temporary arguments have now been dropped. Discard unused tails
+        // before the seed or callback can allocate other large values.
+        if let Ok(Series::Zip { columns, count }) = &mut input {
+            for column in columns {
+                column.trim_unshared_tail(*count);
+            }
+        }
         let mut arg =
             |i: usize| run(self.terms, args[i], slots, budget, host, self.depth + 1);
         let acc = signature.seed_index.map_or(Ok(Null), &mut arg)?;
@@ -169,9 +181,9 @@ impl Call<'_> {
                 budget,
                 host,
             ),
-            Series::Windows { .. } => {
-                // A predicate or key selector may need the original window
-                // again when it stores the record. Keep just that window.
+            Series::Windows { .. } | Series::Zip { .. } => {
+                // Predicates and key selectors may read a row twice.
+                // Keep just the current row for the second read.
                 let mut cached: Option<(usize, Value)> = None;
                 let read = |index| {
                     if let Some((i, value)) = &cached
@@ -242,7 +254,8 @@ impl Call<'_> {
         let mut keyed: Vec<(Value, Value)> = Vec::new();
         let mut chunk: Option<(Value, Vec<Value>)> = None;
         let mut rejected = Vec::new();
-        let mut groups = Groups::default();
+        let mut text_groups = Groups::new();
+        let mut groups = Groups::new();
         // Only read the current item. Short-circuiting leaves the tail untouched.
         for index in 0..len {
             let step = Some((name, index));
@@ -273,7 +286,7 @@ impl Call<'_> {
                 }
             };
             let item = match operation {
-                SortBy | ChunkBy => {
+                SortBy | ChunkBy | CollectBy => {
                     budget
                         .charge(&result)
                         .and_then(|_| result.check_key())
@@ -281,6 +294,10 @@ impl Call<'_> {
                     charge(budget, 1)?;
                     if operation == SortBy {
                         keyed.push((result, item(index)));
+                    } else if operation == CollectBy {
+                        groups
+                            .push(GroupKey(result), item(index), budget)
+                            .map_err(|k| item_error(budget, index, k))?;
                     } else if let Some((key, items)) = &mut chunk
                         && key.key_order(&result).is_eq()
                     {
@@ -306,8 +323,12 @@ impl Call<'_> {
                     continue;
                 }
                 GroupBy => {
-                    groups
-                        .push(result, item(index), budget)
+                    let Text(key) = result else {
+                        return Err(item_error(budget, index, Kind::Type));
+                    };
+                    charge(budget, key.len() + 1)?;
+                    text_groups
+                        .push(key, item(index), budget)
                         .map_err(|k| item_error(budget, index, k))?;
                     continue;
                 }
@@ -339,7 +360,10 @@ impl Call<'_> {
             return Ok(Bool(operation == All));
         }
         if operation == GroupBy {
-            return Ok(groups.finish());
+            return Ok(text_groups.finish(Text));
+        }
+        if operation == CollectBy {
+            return Ok(groups.finish(|key| key.0));
         }
         if let Some((_, items)) = chunk {
             out.push(List(items.into()));
@@ -357,27 +381,43 @@ impl Call<'_> {
     }
 }
 
-/// Keep one copy of each key and restore first-seen order when emitting pairs.
-#[derive(Default)]
-struct Groups(std::collections::BTreeMap<SharedText, (usize, Vec<Value>)>);
+// Validated keys use collection ordering, including for nested NaNs.
+struct GroupKey(Value);
 
-impl Groups {
-    fn push(
-        &mut self,
-        key: Value,
-        item: Value,
-        budget: &mut EvalState,
-    ) -> Result<(), Kind> {
-        let Text(key) = key else {
-            return Err(Kind::Type);
-        };
-        // Charge the text inspected on each lookup. A new key also creates
-        // a text value, a key/value pair and a list of original records.
-        budget.spend(key.len() + 1)?;
+impl Ord for GroupKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.key_order(&other.0)
+    }
+}
+
+impl PartialOrd for GroupKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for GroupKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for GroupKey {}
+
+/// Keep one copy of each key and restore first-seen order when emitting pairs.
+struct Groups<K>(BTreeMap<K, (usize, Vec<Value>)>);
+
+impl<K: Ord> Groups<K> {
+    fn new() -> Self {
+        Self(BTreeMap::new())
+    }
+
+    fn push(&mut self, key: K, item: Value, budget: &mut EvalState) -> Result<(), Kind> {
         let next = self.0.len();
         let (_, items) = match self.0.entry(key) {
-            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::btree_map::Entry::Vacant(entry) => {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                // One output pair with a key and a list of members.
                 budget.spend(3)?;
                 entry.insert((next, Vec::new()))
             }
@@ -386,10 +426,10 @@ impl Groups {
         Ok(())
     }
 
-    fn finish(self) -> Value {
+    fn finish(self, into_value: impl Fn(K) -> Value) -> Value {
         let mut out = vec![Null; self.0.len()];
         for (key, (index, items)) in self.0 {
-            out[index] = List(vec![Text(key), List(items.into())].into());
+            out[index] = List([into_value(key), List(items.into())].into());
         }
         List(out.into())
     }
