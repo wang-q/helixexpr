@@ -113,7 +113,7 @@ hxe 先根据结果表达式生成列名，之后才逐行求值。最外层是�
 下面两列的负号分别作用于乘方结果和底数。第三列的 `\n` 在表头中占两个字符，`replace` 查找的仍是一个换行符。
 
 ```console
-$ hxe -HE '[-@__index**2,(-@__index)**2,replace(@cut,"\n","")]' docs/data/diamonds.tsv
+$ hxe -HE '[-@__index**2,(-@__index)**2,replace(@cut,"\n","")]' docs/data/diamonds-example.tsv
 -@__index ** 2	(-@__index) ** 2	replace(@cut, "\n", "")
 -1	1	Premium
 -4	4	Ideal
@@ -123,7 +123,7 @@ $ hxe -HE '[-@__index**2,(-@__index)**2,replace(@cut,"\n","")]' docs/data/diamon
 列名里的有限浮点数保留小数点或指数。文本按[字面量规则](../spec/syntax.md#文本)选择引号或 `q(...)`，一个反斜杠写成两个。下面第三列数的是一个换行符，第四列数的是反斜杠和字母 `n`。
 
 ```console
-$ hxe -HE '[type(1.0),type(1),len("\n"),len("\\n")]' docs/data/diamonds.tsv
+$ hxe -HE '[type(1.0),type(1),len("\n"),len("\\n")]' docs/data/diamonds-example.tsv
 type(1.0)	type(1)	len("\n")	len("\\n")
 float	int	1	2
 float	int	1	2
@@ -150,7 +150,7 @@ slash	line
 下面第一列直接输出记录序号，最后一列给同一个值取名 `n`。中间的 `@1` 沿用输入表头中的 `carat`。
 
 ```console
-$ hxe -HE '[@__index,@1,@__index as @n]' docs/data/diamonds.tsv
+$ hxe -HE '[@__index,@1,@__index as @n]' docs/data/diamonds-example.tsv
 @__index	carat	n
 1	1.2	1
 2	0.8	2
@@ -162,7 +162,7 @@ $ hxe -HE '[@__index,@1,@__index as @n]' docs/data/diamonds.tsv
 下面只在价格达到 2500 时附上价格。整个 `if` 绑定为 `offer`，所以表头只有一个名字，第一行和第三行却都有两列。
 
 ```console
-$ hxe -H -E 'if(@price < 2500,[@cut],[@cut,@price]) as @offer' docs/data/diamonds.tsv
+$ hxe -H -E 'if(@price < 2500,[@cut],[@cut,@price]) as @offer' docs/data/diamonds-example.tsv
 offer
 Premium	2880
 Ideal
@@ -172,7 +172,7 @@ Premium	3600
 要稳定输出两列，把数组写在最外层，只让 `if` 决定价格列的值。下面把价格放在第一列，第二行以空字段开头。要稳定输出一列，可以先把原来的数组[转成文本](#数组和输出字段)。
 
 ```console
-$ hxe -H -E '[if(@price < 2500,null,@price) as @offer,@cut]' docs/data/diamonds.tsv
+$ hxe -H -E '[if(@price < 2500,null,@price) as @offer,@cut]' docs/data/diamonds-example.tsv
 offer	cut
 2880	Premium
 	Ideal

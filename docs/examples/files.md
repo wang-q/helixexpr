@@ -4,14 +4,14 @@
 
 两份表各有三条记录。第二份表的第一条记录应该编号为 4，还是重新从 1 开始？这决定了要调用几次 hxe。
 
-以下命令使用 Bash，在仓库根目录运行[本地构建的 hxe](../cli/README.md#运行第一条命令)。前两个例子把同一张[钻石表](../data/diamonds.tsv)用两次，便于核对换文件前后的结果。
+以下命令使用 Bash，在仓库根目录运行[本地构建的 hxe](../cli/README.md#运行第一条命令)。前两个例子把同一张[钻石表](../data/diamonds-example.tsv)用两次，便于核对换文件前后的结果。
 
 ## 接着上一份表累计
 
 需要一列连续的累计金额时，把所有文件依次交给同一条命令。`-H` 会分别读取两份表头，输出只保留一份。
 
 ```console
-$ hxe -H -E 'default(@__total,0)+@price as @__total; [@__index,@__total]' docs/data/diamonds.tsv docs/data/diamonds.tsv
+$ hxe -H -E 'default(@__total,0)+@price as @__total; [@__index,@__total]' docs/data/diamonds-example.tsv docs/data/diamonds-example.tsv
 @__index	@__total
 1	2880
 2	4880
@@ -29,7 +29,7 @@ $ hxe -H -E 'default(@__total,0)+@price as @__total; [@__index,@__total]' docs/d
 继续用同一段表达式，这次让 Shell 每次只交给 hxe 一份表。
 
 ```sh
-for file in docs/data/diamonds.tsv docs/data/diamonds.tsv; do
+for file in docs/data/diamonds-example.tsv docs/data/diamonds-example.tsv; do
   hxe -H -E 'default(@__total,0)+@price as @__total; [@__index,@__total]' "$file"
 done
 ```
@@ -51,11 +51,11 @@ done
 [位置表](../data/positions.tsv)和钻石表的列数、列名都不同。只要查看每份文件的第一个字段，可以用默认模式，按位置取值，并把来源写到结果中。
 
 ```console
-$ hxe -H -E '[@__file as @source, @__index as @row, @1 as @first]' docs/data/diamonds.tsv docs/data/positions.tsv
+$ hxe -H -E '[@__file as @source, @__index as @row, @1 as @first]' docs/data/diamonds-example.tsv docs/data/positions.tsv
 source	row	first
-docs/data/diamonds.tsv	1	1.2
-docs/data/diamonds.tsv	2	0.8
-docs/data/diamonds.tsv	3	1.5
+docs/data/diamonds-example.tsv	1	1.2
+docs/data/diamonds-example.tsv	2	0.8
+docs/data/diamonds-example.tsv	3	1.5
 docs/data/positions.tsv	4	A
 docs/data/positions.tsv	5	B
 docs/data/positions.tsv	6	C
@@ -85,10 +85,10 @@ parallel -q hxe -E 'fmt("%()",@1)' -r {} ::: 7 8
 
 ```sh
 printf '%s\n' 'fmt("%(@__file) #%(@__index): %(@0)")' > label.hxe
-parallel -k 'hxe label.hxe {}' ::: docs/data/diamonds.tsv docs/data/positions.tsv
+parallel -k 'hxe label.hxe {}' ::: docs/data/diamonds-example.tsv docs/data/positions.tsv
 ```
 
-这里省略 `-H`，表头也算一条记录。输出一共 9 行，第一行以 `docs/data/diamonds.tsv #1:` 开头，第五行以 `docs/data/positions.tsv #1:` 开头。
+这里省略 `-H`，表头也算一条记录。输出一共 9 行，第一行以 `docs/data/diamonds-example.tsv #1:` 开头，第五行以 `docs/data/positions.tsv #1:` 开头。
 多行文件会重复输出文件名，空文件没有输出。
 
 ### 每个文件名生成一个标签

@@ -5,6 +5,7 @@ mod discovery;
 
 mod diagnostics;
 mod files;
+mod flights;
 mod headers;
 mod input;
 mod inspect;

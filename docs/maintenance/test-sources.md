@@ -1,9 +1,32 @@
 # 测试来源与复测
 
-[维护与验证](README.md) · [函数与宿主](#函数共享值和宿主边界) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试) · [优先级](#优先级和求值顺序)
+[维护与验证](README.md) · [钻石样本](#钻石样本) · [航班样本](#航班样本) · [函数与宿主](#函数共享值和宿主边界) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试) · [优先级](#优先级和求值顺序)
 
 日常构建和测试只使用仓库中的数据。TVA 的测试随原有功能迁入，CEL、Perl 和 JSONata 提供边界输入，预期按 [HelixExpr 规范](../spec/README.md)判断。
 规范用例的组织参考了 CEL 的 `cel-spec`（`18643d3`）和 `cel-conformance`（`0f664b3`），见[规范核验](conformance.md)。
+
+## 钻石样本
+
+[完整钻石 TSV](../data/diamonds.tsv) 从 TVA 提交 `5cd509f09c506d164b26a2bf8a111ca4e32d8641` 的 `docs/data/diamonds.tsv` 原样复制。文件含一行表头和 53,940 条记录，每行 10 列，大小为 2,448,483 字节，SHA-256 为 `206d846ce4cbedad7f5c129f62d2cbfa5f705d50056e6cca48eab3de8ca56569`。将各列读成数值或文本后，与 [ggplot2 4.0.3 的 diamonds 数据](https://github.com/tidyverse/ggplot2/blob/v4.0.3/data/diamonds.rda)逐行一致。字段含义见 [ggplot2 手册](https://ggplot2.tidyverse.org/reference/diamonds.html)，授权文本见 [diamonds.LICENSE](../data/diamonds.LICENSE)。
+
+[整表筛选示例](../cli/README.md#筛选完整的钻石表)和[性能矩阵](README.md#跨版本和堆分配复测)直接读取本仓库的全表。[三行钻石表](../data/diamonds-example.tsv)用于入门、在线演示和便于手算的示例。
+
+## 航班样本
+
+[航班 TSV](../data/nyc-flights-2013-01.tsv)由[命令行实例](../examples/flights.md)、[进程测试](../../cli/tests/command/flights.rs)和[性能矩阵](README.md#跨版本和堆分配复测)共用。文件含一行表头和 27,004 条记录，27,005 行均为 19 列。进程测试用 Rust 按列读取原表，独立计算筛选和追加列的预期，再逐行核对 hxe 的结果。输入列反序的副本在临时目录生成，用来检查跨文件的列绑定、输出列顺序和连续行号。
+
+使用 [nycflights13 1.0.2 中的 flights.rda](https://github.com/tidyverse/nycflights13/blob/2d67fceeb80b415ee8ba6d4b50bb0cb49c961a92/data/flights.rda) 固定样本。导出时取当地日期在 2013 年 1 月的记录，保持原始顺序和 19 个字段。`time_hour` 写为 UTC 的 ISO 8601 时间，R 的 `NA` 写为空字段。文件用 UTF-8 和 LF，大小为 2,475,605 字节，SHA-256 为 `5e096eced7a65f5af6bc0d60e339c998a1553e204b7034b079fae32ca9a63d33`。
+
+跟着手册操作、构建和测试直接读仓库里的 TSV。以下命令只用于复核来源和重新导出，需要联网和本机的 R，无需安装 R 扩展包。
+
+```sh
+scratch=$(mktemp -d)
+curl --fail --location \
+  https://raw.githubusercontent.com/tidyverse/nycflights13/2d67fceeb80b415ee8ba6d4b50bb0cb49c961a92/data/flights.rda \
+  --output "$scratch/flights.rda"
+Rscript --vanilla tools/import_flights.R "$scratch/flights.rda" "$scratch/flights.tsv"
+cmp docs/data/nyc-flights-2013-01.tsv "$scratch/flights.tsv"
+```
 
 ## 函数、共享值和宿主边界
 

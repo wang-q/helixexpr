@@ -2,7 +2,7 @@
 
 [入门与实例](README.md) · [取出所有同名项](#取出所有同名项) · [按键分组求和](#按键分组求和) · [在文件中逐行累计](#在文件中逐行累计) · [按订单金额排序](#关联列表的映射与归约) · [合计数量和金额](#一次汇总数量和金额)
 
-[钻石表](../data/diamonds.tsv)里有两颗切工为 Premium 的钻石，价格分别为 2880 和 3600，中间还有一颗 Ideal，价格为 2000。
+[钻石表](../data/diamonds-example.tsv)里有两颗切工为 Premium 的钻石，价格分别为 2880 和 3600，中间还有一颗 Ideal，价格为 2000。
 想知道每种切工的总价，应该得到两项结果，Premium 为 6480，Ideal 为 2000。
 
 已经拿到完整数组时，可以一次返回所有组的总价。要从文件逐行读入，且只关心某一组的累计值，可以直接看[逐行累计的命令](#在文件中逐行累计)。
@@ -46,7 +46,7 @@
 要随时看到 Premium 的累计金额，用 [hxe](../cli/README.md#运行第一条命令) 读原表。遇到 Premium 就加上价格，其他行加 0。
 
 ```console
-$ hxe -H -E 'default(@__premium,0) + if(@cut eq q(Premium),@price,0) as @__premium; [@cut,@__premium as @running]' docs/data/diamonds.tsv
+$ hxe -H -E 'default(@__premium,0) + if(@cut eq q(Premium),@price,0) as @__premium; [@cut,@__premium as @running]' docs/data/diamonds-example.tsv
 cut	running
 Premium	2880
 Ideal	2880

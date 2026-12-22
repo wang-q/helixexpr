@@ -1,6 +1,6 @@
 # 用 hxe 处理第一张表
 
-[文档目录](../README.md) · [五种模式](#用同一张表比较五种模式) · [参数和脚本](options.md#按参数查用法) · [输入与表头](input.md#命令参数与输入) · [输出与退出码](output.md) · [表格处理实例](../examples/README.md#表格处理实例) · [脚本排错](../examples/troubleshooting.md#检查通过后仍然报错)
+[文档目录](../README.md) · [五种模式](#用同一张表比较五种模式) · [完整钻石表](#筛选完整的钻石表) · [参数和脚本](options.md#按参数查用法) · [输入与表头](input.md#命令参数与输入) · [输出与退出码](output.md) · [表格处理实例](../examples/README.md#表格处理实例) · [脚本排错](../examples/troubleshooting.md#检查通过后仍然报错)
 
 hxe 可以计算一条[表达式](../examples/tutorial.md)，也能把同一段脚本应用到表格的每一行。只运行可信脚本，本机标准环境允许读取工作目录和环境变量。
 
@@ -31,10 +31,11 @@ pass
 
 把管道当成数据源时要[显式指定 `stdin`](input.md#命令参数与输入)。
 省略数据源只求值一次。接下来用同一张表试算五种输出模式。
+想直接处理有多列和缺失值的实际数据，可以试试[一整月的航班记录](../examples/flights.md)。
 
 ## 用同一张表比较五种模式
 
-仓库里的 [diamonds.tsv](../data/diamonds.tsv) 有三条记录，每行依次给出克拉数、切工和价格。先算每克拉的价格，再分别尝试追加、替换和筛选。
+仓库里的 [diamonds-example.tsv](../data/diamonds-example.tsv) 是三行教学用表，每行依次给出克拉数、切工和价格。先算每克拉的价格，再分别尝试追加、替换和筛选。
 
 ```tsv
 carat	cut	price
@@ -50,7 +51,7 @@ carat	cut	price
 取出切工，再计算每克拉的价格。`@cut` 沿用输入列名，`as @unit` 给计算结果命名。
 
 ```console
-$ hxe -H -E '[@cut,@price / @carat as @unit]' docs/data/diamonds.tsv
+$ hxe -H -E '[@cut,@price / @carat as @unit]' docs/data/diamonds-example.tsv
 cut	unit
 Premium	2400
 Ideal	2500
@@ -62,7 +63,7 @@ Premium	2400
 数组中的每个绑定给出一个新列名。在原来的三列后依次追加单价和取整后的克拉数。
 
 ```console
-$ hxe -HaE '[@price / @carat as @unit,round(@carat) as @rounded]' docs/data/diamonds.tsv
+$ hxe -HaE '[@price / @carat as @unit,round(@carat) as @rounded]' docs/data/diamonds-example.tsv
 carat	cut	price	unit	rounded
 1.2	Premium	2880	2400	1
 0.8	Ideal	2000	2500	1
@@ -74,7 +75,7 @@ carat	cut	price	unit	rounded
 结果表达式必须绑定到一个列名，不能写 `as @3`。原文件保持不变，替换后的行写到输出。
 
 ```console
-$ hxe -HuE '@price / @carat as @price' docs/data/diamonds.tsv
+$ hxe -HuE '@price / @carat as @price' docs/data/diamonds-example.tsv
 carat	cut	price
 1.2	Premium	2400
 0.8	Ideal	2500
@@ -86,7 +87,7 @@ carat	cut	price
 只输出符合条件的价格。若表达式返回 0、空文本或 `false`，仍然会写出。
 
 ```console
-$ hxe -HsE 'if(@carat > 1 and @cut eq q(Premium) and @price < 3000,@price,null) as @offer' docs/data/diamonds.tsv
+$ hxe -HsE 'if(@carat > 1 and @cut eq q(Premium) and @price < 3000,@price,null) as @offer' docs/data/diamonds-example.tsv
 offer
 2880
 ```
@@ -94,7 +95,7 @@ offer
 把上例中条件为真时的返回值从 `@price` 换成 `@0` 可以输出整行。此时表头仍按表达式生成。下面省略 `as`，第一行显示完整的条件表达式。
 
 ```console
-$ hxe -H -m skip-null -E 'if(@carat > 1 and @cut eq q(Premium) and @price < 3000,@0,null)' docs/data/diamonds.tsv
+$ hxe -H -m skip-null -E 'if(@carat > 1 and @cut eq q(Premium) and @price < 3000,@0,null)' docs/data/diamonds-example.tsv
 if(@carat > 1 and @cut eq "Premium" and @price < 3000, @0, null)
 1.2	Premium	2880
 ```
@@ -104,7 +105,7 @@ if(@carat > 1 and @cut eq "Premium" and @price < 3000, @0, null)
 将同样的筛选条件直接写作表达式，表头和结果都保留输入的三列。
 
 ```console
-$ hxe -HfE '@carat > 1 and @cut eq q(Premium) and @price < 3000' docs/data/diamonds.tsv
+$ hxe -HfE '@carat > 1 and @cut eq q(Premium) and @price < 3000' docs/data/diamonds-example.tsv
 carat	cut	price
 1.2	Premium	2880
 ```
@@ -127,3 +128,14 @@ filter(@rows,r => @r:carat > 1 and
 不同模式怎样处理空数组、空文本和空值，见[输出规则](output.md#空结果和替换目标)。要把脚本保存为文件，
 可以跟着[从网页到文件](../examples/tutorial.md#保存脚本并处理-tsv)做一遍，或直接查[脚本参数](options.md#位置脚本与静态检查)和[表头选项](input.md#表头和分隔符)。
 想把条件和计算结合起来，可以试试[只累计达标行](../examples/totals.md#只累计达标行)，或[决定换文件后是否继续累计](../examples/files.md)。
+
+## 筛选完整的钻石表
+
+[完整的 diamonds.tsv](../data/diamonds.tsv) 有 53,940 条记录、10 列。从仓库根目录运行，保留至少 4.5 克拉的记录。`-f` 保留原字段和列顺序。数据来源和版本见[钻石样本](../maintenance/test-sources.md#钻石样本)。
+
+```console
+$ hxe -HfE '@carat >= 4.5' docs/data/diamonds.tsv
+carat	cut	color	clarity	depth	table	price	x	y	z
+5.01	Fair	J	I1	65.5	59	18018	10.74	10.54	6.98
+4.5	Fair	J	I1	65.8	58	18531	10.23	10.16	6.72
+```

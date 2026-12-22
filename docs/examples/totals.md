@@ -110,10 +110,10 @@ if(@1 >= 2500, @__total, null)
 
 ### 在表格中累计
 
-在仓库根目录处理[钻石表](../data/diamonds.tsv)时，可以给条件取名，把它同时用于累计和输出。最外层的 `as @total` 决定输出的列名。
+在仓库根目录处理[钻石表](../data/diamonds-example.tsv)时，可以给条件取名，把它同时用于累计和输出。最外层的 `as @total` 决定输出的列名。
 
 ```console
-$ hxe -HsE '@price >= 2500 as @keep; default(@__total,0)+if(@keep,@price,0) as @__total; if(@keep,@__total,null) as @total' docs/data/diamonds.tsv
+$ hxe -HsE '@price >= 2500 as @keep; default(@__total,0)+if(@keep,@price,0) as @__total; if(@keep,@__total,null) as @total' docs/data/diamonds-example.tsv
 total
 2880
 6480

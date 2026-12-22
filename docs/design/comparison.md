@@ -23,7 +23,7 @@
 
 ## 筛出价格至少为 2500 的记录
 
-[diamonds.tsv](../data/diamonds.tsv) 有三行数据。先只取价格列，把三条记录放进一个数组。要求按原顺序取达标的价格，结果也必须是数组。下面是 JSONata 和 jq 使用的输入。
+[diamonds-example.tsv](../data/diamonds-example.tsv) 有三行数据。先只取价格列，把三条记录放进一个数组。要求按原顺序取达标的价格，结果也必须是数组。下面是 JSONata 和 jq 使用的输入。
 
 ```json
 {"rows":[{"price":2880},{"price":2000},{"price":3600}]}
@@ -57,16 +57,16 @@ JSONata 路径的[单项序列](https://docs.jsonata.org/processing#sequences)�
 处理同一份 TSV 时，hxe 可以边读边写，省去构造 `@rows` 和收集结果这两步。`-H` 读取表头，`-s` 跳过结果为 `null` 的行。
 
 ```console
-$ hxe -HsE 'if(@price >= 2500, @price, null) as @price' docs/data/diamonds.tsv
+$ hxe -HsE 'if(@price >= 2500, @price, null) as @price' docs/data/diamonds-example.tsv
 price
 2880
 3600
 ```
 
-要保留达标的整行，用 `hxe -HfE '@price >= 2500' docs/data/diamonds.tsv`。要保留所有行并标明是否达标，给同一个条件加上列名，用 `-a` [追加一列](../cli/README.md#extend-追加一列或多列)。
+要保留达标的整行，用 `hxe -HfE '@price >= 2500' docs/data/diamonds-example.tsv`。要保留所有行并标明是否达标，给同一个条件加上列名，用 `-a` [追加一列](../cli/README.md#extend-追加一列或多列)。
 
 ```console
-$ hxe -HaE '@price >= 2500 as @eligible' docs/data/diamonds.tsv
+$ hxe -HaE '@price >= 2500 as @eligible' docs/data/diamonds-example.tsv
 carat	cut	price	eligible
 1.2	Premium	2880	true
 0.8	Ideal	2000	false
@@ -227,7 +227,7 @@ HelixExpr 的[逻辑与](../spec/operators.md#条件选择与短路)从左向右
 仍用这三行，改为累计所有价格，只在当前价格至少为 2500 时写出累计值。第二行的 2000 应计入总数，所以最后一次要写出 8480。
 
 ```console
-$ hxe -HsE 'default(@__total, 0) + @price as @__total; if(@price >= 2500, @__total, null) as @total' docs/data/diamonds.tsv
+$ hxe -HsE 'default(@__total, 0) + @price as @__total; if(@price >= 2500, @__total, null) as @total' docs/data/diamonds-example.tsv
 total
 2880
 8480
@@ -239,7 +239,7 @@ total
 Perl 的 `-n` 提供行循环。下面跳过表头，先更新变量，再决定是否打印。第三列在 `@F` 中的下标是 2。两行输出为 2880 和 8480。
 
 ```sh
-perl -nla -F'\t' -e 'next if $. == 1; $total += $F[2]; print $total if $F[2] >= 2500' docs/data/diamonds.tsv
+perl -nla -F'\t' -e 'next if $. == 1; $total += $F[2]; print $total if $F[2] >= 2500' docs/data/diamonds-example.tsv
 ```
 
 jq 的 [foreach](https://jqlang.org/manual/v1.7/#foreach) 可把更新和输出写在不同位置。对前面的 JSON 输入，`foreach .rows[].price as $p (0; . + $p; select($p >= 2500))` 也输出这两个数。

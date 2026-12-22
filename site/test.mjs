@@ -223,7 +223,7 @@ const values = positions.trimEnd().split("\n").slice(1).map(line => line.split("
 assert.equal(catalog.find(e => e.id === "distance-script").source.split("\n")[0],
   "// rows: " + values.join(" "));
 
-const diamonds = await readFile(new URL("../docs/data/diamonds.tsv", import.meta.url), "utf8");
+const diamonds = await readFile(new URL("../docs/data/diamonds-example.tsv", import.meta.url), "utf8");
 assert.ok(chapters.get("cli/README.md").sections.some(s => s.body.includes("```tsv\n" + diamonds + "```")));
 const demo = catalog.find(e => e.id === "diamonds");
 const demoRows = JSON.parse(evaluate(wasm, demo.source + "; @rows").value);

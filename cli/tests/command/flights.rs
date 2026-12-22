@@ -1,0 +1,124 @@
+use std::fmt::Write as _;
+use std::fs;
+use std::io::{BufWriter, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const HEADER: &str = "year\tmonth\tday\tdep_time\tsched_dep_time\tdep_delay\tarr_time\tsched_arr_time\tarr_delay\tcarrier\tflight\ttailnum\torigin\tdest\tair_time\tdistance\thour\tminute\ttime_hour";
+const ROWS: usize = 27_004;
+const LATE: &str = r#"@origin eq "JFK" and is_numeric(@arr_delay) and @arr_delay >= 60"#;
+
+fn input() -> (PathBuf, String) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/data/nyc-flights-2013-01.tsv");
+    let data = fs::read_to_string(&path).unwrap();
+    assert_eq!(data.lines().next(), Some(HEADER));
+    assert_eq!(data.lines().count(), ROWS + 1);
+    assert!(data.lines().all(|row| row.split('\t').count() == 19));
+    (path, data)
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir =
+        std::env::temp_dir().join(format!("hxe-flights-{name}-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    dir
+}
+
+fn run_flights(args: &[&str], paths: &[&Path]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(args)
+        .args(paths)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{args:?}: {stderr}");
+    assert!(stderr.is_empty(), "{args:?}: {stderr}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn assert_tsv(actual: &str, expected: &str) {
+    assert_eq!(actual.matches('\n').count(), expected.matches('\n').count());
+    for (i, (left, right)) in actual.split('\n').zip(expected.split('\n')).enumerate() {
+        assert_eq!(left, right, "TSV line {}", i + 1);
+    }
+}
+
+fn is_late_jfk(row: &str) -> bool {
+    let fields: Vec<_> = row.split('\t').collect();
+    fields[12] == "JFK" && fields[8].parse::<i32>().is_ok_and(|delay| delay >= 60)
+}
+
+#[test]
+fn filters_late_arrivals_and_preserves_original_fields() {
+    let (source, data) = input();
+    let mut expected = format!("{HEADER}\n");
+    for row in data.lines().skip(1).filter(|row| is_late_jfk(row)) {
+        writeln!(expected, "{row}").unwrap();
+    }
+    assert_eq!(expected.lines().count(), 499);
+    assert_tsv(&run_flights(&["-HfE", LATE], &[&source]), &expected);
+}
+
+#[test]
+fn writes_delay_change_to_every_row_and_preserves_missing_values() {
+    let (source, data) = input();
+    let dir = scratch("extend");
+    let target = dir.join("with-delay.tsv");
+    let stdout = run_flights(
+        &[
+            "-HaE",
+            "if(is_null(@dep_delay) or is_null(@arr_delay),null,@arr_delay - @dep_delay) as @delay_change",
+            "-o",
+        ],
+        &[&target, &source],
+    );
+    assert!(stdout.is_empty());
+    let mut expected = format!("{HEADER}\tdelay_change\n");
+    let mut missing = 0;
+    for row in data.lines().skip(1) {
+        let fields: Vec<_> = row.split('\t').collect();
+        match (fields[5].parse::<i32>(), fields[8].parse::<i32>()) {
+            (Ok(departure), Ok(arrival)) => {
+                writeln!(expected, "{row}\t{}", arrival - departure).unwrap();
+            }
+            _ => {
+                writeln!(expected, "{row}\t").unwrap();
+                missing += 1;
+            }
+        }
+    }
+    assert_eq!(missing, 606);
+    assert_tsv(&fs::read_to_string(&target).unwrap(), &expected);
+    assert_tsv(&fs::read_to_string(&source).unwrap(), &data);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn rebinds_reordered_columns_without_resetting_the_row_index() {
+    let (source, data) = input();
+    let dir = scratch("reorder");
+    let reversed = dir.join("reversed.tsv");
+    let mut file = BufWriter::new(fs::File::create(&reversed).unwrap());
+    for row in data.lines() {
+        let mut fields: Vec<_> = row.split('\t').collect();
+        fields.reverse();
+        writeln!(file, "{}", fields.join("\t")).unwrap();
+    }
+    file.flush().unwrap();
+    drop(file);
+
+    let mut expected = format!("{HEADER}\n");
+    for (i, row) in data.lines().skip(1).cycle().take(ROWS * 2).enumerate() {
+        if (i + 1).is_multiple_of(7) && is_late_jfk(row) {
+            writeln!(expected, "{row}").unwrap();
+        }
+    }
+    assert!(expected.lines().count() > 100);
+    let condition = format!("@__index % 7 == 0 and {LATE}");
+    assert_tsv(
+        &run_flights(&["-HfE", &condition], &[&source, &reversed]),
+        &expected,
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

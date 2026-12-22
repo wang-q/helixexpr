@@ -146,7 +146,7 @@ $ hxe --text-column @1 --text-column @2 -r 01,1.00,1.00 -E 'str([@1,@2,@3])'
 列顺序可以不同，重名列按出现顺序配对。下面在文件后接一行从管道读入的数据，管道中的第一列是价格。
 
 ```sh
-printf 'price\tcarat\tcut\n100\t0.5\tGood\n' | hxe -HfE 'true' docs/data/diamonds.tsv stdin
+printf 'price\tcarat\tcut\n100\t0.5\tGood\n' | hxe -HfE 'true' docs/data/diamonds-example.tsv stdin
 ```
 
 表达式按当前文件的列顺序求值，写出时恢复首文件的列顺序。最后一行依次为 `0.5`、`Good`、`100`。表头不兼容时在处理该文件的数据之前停止，该文件的 `print` 也不会执行。`eval` 和 `skip-null` 只要求脚本能绑定到当前输入。

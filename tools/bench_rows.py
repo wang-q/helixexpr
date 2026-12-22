@@ -1,13 +1,21 @@
-"""Check hxe output bytes, then measure complete release processes on TSV data."""
+"""Check hxe output bytes, then measure process time or allocations."""
 
 import argparse
+from contextlib import nullcontext
+import csv
+from fnmatch import fnmatchcase
+from hashlib import sha256
+import os
 from pathlib import Path
 import random
+import shutil
 import statistics
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
+
+from bench_cases import Case, heap_cases, matrix_cases
 
 
 def sequences():
@@ -86,51 +94,197 @@ def cases():
     yield from sequences()
 
 
-def run(exe, args, path, stdout):
+def run(command, data, stdout):
     start = time.perf_counter_ns()
-    proc = subprocess.run([exe, *args, path], stdout=stdout, stderr=subprocess.PIPE)
-    elapsed = (time.perf_counter_ns() - start) / 1e6
+    proc = subprocess.run(command, input=data, stdin=subprocess.DEVNULL if data is None else None,
+                          stdout=stdout, stderr=subprocess.PIPE)
+    elapsed = time.perf_counter_ns() - start
     if proc.returncode or proc.stderr:
-        raise RuntimeError(f"{exe} {args} exited {proc.returncode}, stderr {proc.stderr!r}")
+        raise RuntimeError(f"{command[0]} exited {proc.returncode}, stderr {proc.stderr[:500]!r}")
     return proc.stdout, elapsed
 
 
+def prepare(case, directory, tables):
+    source = case.source
+    if "-F" in case.flags:
+        script = directory / "input.hxe"
+        script.write_bytes(source.encode("utf-8"))
+        source = script
+    args = [*case.flags, source]
+    if case.table:
+        path, rows = tables[case.table]
+        return [*args, path], None, rows
+    if case.group is None:
+        return args, None, 0
+    data = case.group * case.repeats
+    rows = case.group.count(b"\n") * case.repeats
+    if case.stdin:
+        return [*args, "stdin"], data, rows
+    path = directory / "input.tsv"
+    path.write_bytes(data)
+    return [*args, path], None, rows
+
+
+def check_output(case, commands, data, rows):
+    expected = case.expected * case.repeats if case.expected is not None else None
+    reference = "the independent expectation"
+    for tag, command in commands.items():
+        answer, _ = run(command, data, subprocess.PIPE)
+        if expected is not None and answer != expected:
+            offset = next((i for i, (a, b) in enumerate(zip(answer, expected)) if a != b),
+                          min(len(answer), len(expected)))
+            raise RuntimeError(f"{tag} output differs from {reference} at byte {offset}: "
+                               f"{answer[offset:offset + 50]!r} != {expected[offset:offset + 50]!r} "
+                               f"({len(answer)} vs {len(expected)} bytes)")
+        expected = answer
+        reference = tag
+    if case.expected is None and rows and "-fE" not in case.flags:
+        actual = answer.count(b"\n")
+        wanted = rows + int("-H" in case.flags)
+        if actual != wanted:
+            raise RuntimeError(f"{case.name}: got {actual} output lines, expected {wanted}")
+    return len(answer), sha256(answer).hexdigest()
+
+
+HEAP_STATS = ("calls to allocation functions", "peak heap memory consumption")
+
+
+def measure_heap(command, data, directory):
+    prefix = directory / "heap"
+    env = {**os.environ, "LC_ALL": "C", "DEBUGINFOD_URLS": ""}
+    subprocess.run(["heaptrack", "-o", prefix, *command], input=data,
+                   stdin=subprocess.DEVNULL if data is None else None, env=env,
+                   capture_output=True, check=True, timeout=120)
+    records = list(directory.glob("heap.*"))
+    if len(records) != 1:
+        raise RuntimeError(f"Expected one heaptrack record, found {len(records)}")
+    record = records[0]
+    report = subprocess.check_output(["heaptrack_print", "-f", record],
+                                     text=True, env=env, timeout=120)
+    record.unlink()
+    stats = dict(line.strip().split(": ", 1) for line in report.splitlines() if ": " in line)
+    if not all(stats.get(key) for key in HEAP_STATS):
+        raise RuntimeError("Missing heaptrack summary counters")
+    calls = stats[HEAP_STATS[0]].split()[0]
+    return calls, stats[HEAP_STATS[1]]
+
+
+def measure_time(commands, data, rounds, rng, samples, case, rows, size, digest, matrix):
+    times = {key: [] for key in commands}
+    order = list(commands)
+    for round_number in range(1, rounds + 1):
+        rng.shuffle(order)
+        for position, key in enumerate(order):
+            _, ns = run(commands[key], data, subprocess.DEVNULL)
+            times[key].append(ns)
+            if samples:
+                samples.writerow((case.name, key, round_number, position, rows, ns, size, digest))
+        if matrix:
+            # Keep the sampling order of the historical matrix.
+            order = list(commands)
+    return [f"{statistics.median(values) / 1e6:.3f}" for values in times.values()]
+
+
 def main():
-    default = Path(__file__).resolve().parents[1] / "target" / "release"
+    root = Path(__file__).resolve().parents[1]
+    default = root / "target" / "release"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hxe", type=Path,
                         default=default / ("hxe.exe" if sys.platform == "win32" else "hxe"))
     parser.add_argument("--baseline", type=Path, help="also check and time this binary")
-    parser.add_argument("--rounds", type=int, default=7)
+    parser.add_argument("--rounds", type=int, default=7, help="timing rounds for each case")
+    parser.add_argument("--suite", choices=("rows", "matrix", "heap"), default="rows",
+                        help="independent row expectations, cross-version matrix, or heaptrack")
+    parser.add_argument("--case", action="append", default=[], metavar="GLOB",
+                        help="select matching cases and repeat to include more")
+    parser.add_argument("--list", action="store_true", help="list case names without running hxe")
+    parser.add_argument("--diamonds", type=Path,
+                        help="run the historical matrix with this diamonds TSV and omit the flight cases")
+    parser.add_argument("--check-only", action="store_true", help="compare bytes and report hashes")
+    parser.add_argument("--samples", type=Path, help="save timing samples to a new CSV file")
     opts = parser.parse_args()
     if opts.rounds < 1:
         parser.error("--rounds must be positive")
+    if opts.diamonds is not None and opts.suite != "matrix":
+        parser.error("--diamonds requires --suite matrix")
+    if opts.samples is not None and (opts.suite == "heap" or opts.check_only or opts.list):
+        parser.error("--samples requires a timed run")
+    if opts.suite == "matrix":
+        workloads = matrix_cases(historical=opts.diamonds is not None)
+    elif opts.suite == "heap":
+        workloads = heap_cases()
+    else:
+        workloads = (Case(name, args[-1], tuple(args[:-1]), group, repeats, expected)
+                     for name, repeats, group, expected, args in cases())
+    available = [case for case in workloads
+                 if not opts.case or any(fnmatchcase(case.name, pattern) for pattern in opts.case)]
+    names = {case.name for case in available}
+    if len(names) != len(available):
+        raise RuntimeError("Duplicate benchmark case name")
+    for pattern in opts.case:
+        if not any(fnmatchcase(name, pattern) for name in names):
+            parser.error(f"no available case matches {pattern!r}. See --list and --diamonds.")
+    if opts.list:
+        print(*(case.name for case in available), sep="\n")
+        return
+    if opts.suite == "matrix" and opts.baseline is None:
+        parser.error("--suite matrix requires --baseline for output comparison")
+    if opts.suite == "heap" and not opts.check_only:
+        for program in ("heaptrack", "heaptrack_print"):
+            if shutil.which(program) is None:
+                parser.error(f"--suite heap needs {program} on PATH")
+    paths = {
+        "diamonds": opts.diamonds or root / "docs/data/diamonds.tsv",
+        "flights": root / "docs/data/nyc-flights-2013-01.tsv",
+    }
+    tables = {}
+    for name in dict.fromkeys(case.table for case in available if case.table):
+        path = paths[name].resolve()
+        if not path.is_file():
+            parser.error(f"missing TSV file {path}")
+        with path.open("rb") as file:
+            rows = sum(1 for _ in file) - 1
+        if rows < 1:
+            parser.error(f"{path} must contain a header and at least one record")
+        tables[name] = path, rows
     binaries = {"current": opts.hxe.resolve()}
     if opts.baseline:
         binaries = {"baseline": opts.baseline.resolve(), **binaries}
     for path in binaries.values():
         if not path.is_file():
             parser.error(f"missing executable {path}")
-    rng = random.Random(405)
-    print("case", "rows", *(f"{name}_median_ms" for name in binaries), sep="\t")
-    with TemporaryDirectory() as folder:
-        path = Path(folder) / "input.tsv"
-        for name, repeats, group, expected, args in cases():
-            path.write_bytes(group * repeats)
-            for exe in binaries.values():
-                data, _ = run(exe, args, path, subprocess.PIPE)
-                if data != expected * repeats:
-                    raise RuntimeError(f"Unexpected output from {exe} on {name}")
-                del data
-            samples = {key: [] for key in binaries}
-            order = list(binaries)
-            for _ in range(opts.rounds):
-                rng.shuffle(order)
-                for key in order:
-                    _, ms = run(binaries[key], args, path, subprocess.DEVNULL)
-                    samples[key].append(ms)
-            medians = (f"{statistics.median(times):.3f}" for times in samples.values())
-            print(name, repeats * group.count(b"\n"), *medians, sep="\t", flush=True)
+    rng = random.Random(182337 if opts.suite == "matrix" else 405)
+    if opts.check_only:
+        headings = ("bytes", "sha256")
+    elif opts.suite == "heap":
+        headings = ("variant", "allocation_calls", "peak_heap", "bytes", "sha256")
+    else:
+        headings = tuple(f"{name}_median_ms" for name in binaries)
+    records = (opts.samples.open("x", newline="", encoding="utf-8") if opts.samples
+               else nullcontext())
+    with TemporaryDirectory(prefix="hxe-bench-") as folder, records as file:
+        directory = Path(folder)
+        writer = csv.writer(file) if file else None
+        if writer:
+            writer.writerow(("case", "variant", "round", "position", "rows", "ns", "bytes", "sha256"))
+        print("case", "rows", *headings, sep="\t", flush=True)
+        for case in available:
+            args, data, rows = prepare(case, directory, tables)
+            commands = {tag: [exe, *args] for tag, exe in binaries.items()}
+            try:
+                size, digest = check_output(case, commands, data, rows)
+                if opts.check_only:
+                    result = [(size, digest)]
+                elif opts.suite == "heap":
+                    result = [(tag, *measure_heap(command, data, directory), size, digest)
+                              for tag, command in commands.items()]
+                else:
+                    result = [measure_time(commands, data, opts.rounds, rng, writer,
+                                           case, rows, size, digest, opts.suite == "matrix")]
+            except (OSError, subprocess.SubprocessError, RuntimeError) as error:
+                raise SystemExit(f"{case.name}: {error}") from error
+            for fields in result:
+                print(case.name, rows, *fields, sep="\t", flush=True)
 
 
 if __name__ == "__main__":

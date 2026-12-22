@@ -113,9 +113,13 @@ without executing the script. Add `-n` to check a column layout.
 cargo run --locked -p hxe -- -E 'map([1,2,3], x => @x * 2)'
 cargo run --locked -p hxe -- --inspect -n price,qty -E '@price * @qty'
 cargo run --locked -p hxe -- --text-column @id -n id,price -r 001,30 -E '[@id,@price+1]'
-cargo run --locked -p hxe -- -HaE '@price / @carat as @unit' docs/data/diamonds.tsv
+cargo run --locked -p hxe -- -HaE '@price / @carat as @unit' docs/data/diamonds-example.tsv
 printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- -fE '@2 > 5' stdin
 ```
+
+For a full-table workflow, [filter the 53,940-row diamonds table](docs/cli/README.md#筛选完整的钻石表)
+or [process a month of flights](docs/examples/flights.md) and add a calculated
+column while preserving missing values. Both TSV files are in the repository.
 
 ## Local development
 

@@ -59,7 +59,7 @@ cargo test --locked -p helixexpr --lib handbook
 预览时检查按钮运行结果与“Read the explanation”打开的小节，见[输出和返回值](../functions/environment.md#输出和返回值)中的实例。
 [网页测试](../../site/test.mjs)逐行核对两份教学数据，包括筛选后看不到的记录。
 位置脚本的 `// rows:` 对应 [positions.tsv](../data/positions.tsv) 的 `value` 列。
-[hxe 入门](../cli/README.md#用同一张表比较五种模式)展示的原表和[筛选示例](../cli/README.md#filter-保留原行)的 `@rows` 都取自 [diamonds.tsv](../data/diamonds.tsv)。
+[hxe 入门](../cli/README.md#用同一张表比较五种模式)展示的原表和[筛选示例](../cli/README.md#filter-保留原行)的 `@rows` 都取自 [diamonds-example.tsv](../data/diamonds-example.tsv)。
 
 [单行速查](../examples/quick.md)直接从表格取出表达式、类型和结果。小节标题链接到相关手册。管道符写成 `\|`。
 在线标识取决于表达式原文，重新归类时保留原有空格和引号。语法变更导致表达式必须改写时，可在[站点构建](../../tools/pages.py)的 `published_ids` 中保留原链接。

@@ -43,8 +43,8 @@ hxe [选项] 脚本文件 [数据源…]
 ```sh
 printf '%s\n' '@price / @carat as @unit' > unit.hxe
 hxe -c unit.hxe
-hxe -H unit.hxe docs/data/diamonds.tsv
-hxe -H -F unit.hxe docs/data/diamonds.tsv
+hxe -H unit.hxe docs/data/diamonds-example.tsv
+hxe -H -F unit.hxe docs/data/diamonds-example.tsv
 ```
 
 `-c/--check` 检查语法和[静态调用](../spec/functions.md#调用约定)，包括标准环境的函数名和参数数量。成功时静默退出。
