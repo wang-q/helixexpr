@@ -1,0 +1,85 @@
+name: GitHub Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check tag, packages and release notes
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version=${GITHUB_REF_NAME#v}
+          for manifest in Cargo.toml cli/Cargo.toml; do
+            grep -Fx "version = \"$version\"" "$manifest"
+          done
+          grep -Fx "Current release: $version" README.md
+          grep -F "## $version - " CHANGELOG.md
+      - run: cargo test --workspace --locked
+
+  build:
+    needs: check
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked -p hxe
+      - name: Package the native executable
+        shell: bash
+        run: |
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          name="hxe-$GITHUB_REF_NAME-$host"
+          exe=hxe
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=hxe.exe; fi
+          test "$(target/release/"$exe" --version)" = "hxe ${GITHUB_REF_NAME#v}"
+          mkdir dist
+          tar -czf "dist/$name.tar.gz" LICENSE README.md CHANGELOG.md -C target/release "$exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hxe-${{ matrix.os }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hxe-*
+          merge-multiple: true
+          path: dist
+      - name: Publish all archives together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="$version" '/^## / { if (show) exit; show = ($2 == v); next } show' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          cd dist
+          files=(*.tar.gz)
+          test "${#files[@]}" -eq 3
+          sha256sum *.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file ../notes.md *.tar.gz SHA256SUMS

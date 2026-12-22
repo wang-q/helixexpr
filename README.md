@@ -1,5 +1,9 @@
 # helixexpr
 
+Current release: unreleased
+
+See the [change log](CHANGELOG.md) for release notes.
+
 [![Build](https://github.com/wang-q/helixexpr/actions/workflows/build.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/build.yml)
 [![Playground](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml/badge.svg)](https://github.com/wang-q/helixexpr/actions/workflows/pages.yml)
 
@@ -103,7 +107,11 @@ assert_eq!(p.eval_with(&[], &mut |name, args| env.call(name, args)), Ok(None));
 - [Search the language manual](https://wang-q.github.io/helixexpr/library.html#manual)
   or compare [all five output modes](docs/cli/README.md#用同一张表比较五种模式) on the same table.
 
-Run the CLI from the repository root. No data source means one evaluation.
+Both packages are unpublished. To install the CLI from a checkout, run
+`cargo install --locked --path cli` at the repository root. Check the installed
+command with `hxe --version`.
+
+Run the CLI from the repository root with Cargo as shown below. No data source means one evaluation.
 Pass `stdin` explicitly to process a pipe. Only run trusted scripts.
 Use [`--inspect`](docs/cli/options.md#查看引用和检查列名) to list references
 and warnings about literal regex patterns, `fmt` templates and date formats
@@ -128,6 +136,8 @@ Use Rust 1.97.1 or newer. The playground build also uses Python 3 and Node.js 24
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo check --workspace --locked --examples
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps
 cargo test --workspace --locked
 rustup target add wasm32-wasip1
 python3 tools/pages.py
@@ -147,6 +157,10 @@ shows which tests read each part of the manual.
 The editor accepts up to 16,384 UTF-16 code units and stops a run after
 three seconds. GitHub Actions checks pull requests and deploys the tested
 static site from main.
+
+The library and CLI share one Git tag per release. See the
+[release checklist](docs/maintenance/README.md#发布前核对) for verification
+and instructions for pinning a dependency to a tag.
 
 ## Project background
 

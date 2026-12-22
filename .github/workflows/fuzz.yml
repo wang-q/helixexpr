@@ -1,0 +1,17 @@
+name: Parser fuzzing
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check precedence, generated expressions, truncations and round trips
+        run: python3 tools/check_eval.py syntax
