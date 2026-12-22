@@ -2,6 +2,19 @@ use super::{piped, run};
 use std::process::Command;
 use test_case::test_case;
 
+#[test_case(&["-HE", "missing()"], 1, "hxe: UnknownName at bytes 0..7"; "invalid script")]
+#[test_case(&["--no-such-hxe-option"], 2, "--no-such-hxe-option"; "invalid option")]
+fn early_diagnostic_survives_pending_input(args: &[&str], code: i32, message: &str) {
+    let out = piped(args, &vec![b'x'; 2 * 1024 * 1024]);
+    assert_eq!(out, run(&[args, &["stdin"]].concat()));
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains(message),
+        "{out:?}"
+    );
+}
+
 #[test]
 fn inline_table() {
     let out = run(&[

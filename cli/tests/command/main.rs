@@ -37,6 +37,15 @@ fn piped(args: &[&str], data: &[u8]) -> Output {
     let bytes = data.to_vec();
     let sender = std::thread::spawn(move || writer.write_all(&bytes));
     let result = child.wait_with_output().unwrap();
-    sender.join().unwrap().unwrap();
+    // A rejected command can close stdin before the first write. Preserve the
+    // diagnostic for the caller's assertions, but never hide a writer panic.
+    if let Err(error) = sender.join().unwrap() {
+        assert!(
+            error.kind() == std::io::ErrorKind::BrokenPipe
+                && matches!(result.status.code(), Some(1 | 2))
+                && !result.stderr.is_empty(),
+            "unexpected stdin write error: {error}, child: {result:?}"
+        );
+    }
     result
 }
