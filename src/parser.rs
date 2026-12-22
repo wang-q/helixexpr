@@ -65,7 +65,17 @@ pub(super) fn read_syntax(source: &str) -> Result<ast::Expr, Error> {
 
 type Registry<'a> = dyn Fn(&str) -> Option<RangeInclusive<usize>> + 'a;
 
-type Token<'s> = (&'s str, Range<usize>);
+#[derive(Clone, Copy)]
+struct Token<'s> {
+    word: &'s str,
+    start: usize,
+}
+
+impl Token<'_> {
+    fn span(&self) -> Range<usize> {
+        self.start..self.start + self.word.len()
+    }
+}
 
 // Chumsky collects directly from the token iterator. Discard comments
 // before they ever take up space in the vector.
@@ -75,7 +85,7 @@ impl<'s> FromIterator<Token<'s>> for Tokens<'s> {
     fn from_iter<T: IntoIterator<Item = Token<'s>>>(iter: T) -> Self {
         Self(
             iter.into_iter()
-                .filter(|(word, _)| !word.starts_with("//"))
+                .filter(|token| !token.word.starts_with("//"))
                 .collect(),
         )
     }
@@ -115,46 +125,56 @@ fn read_program(
             .then(just('"'))
             .to_slice(),
     ));
-    let token = choice((
-        decimal,
-        just('@')
-            .then(choice((name, digits.to_slice(), quoted)))
-            .to_slice(),
-        just("q(")
-            .then(
-                choice((
-                    just('\\').then(one_of("()\\")).ignored(),
-                    none_of("()").ignored(),
-                ))
-                .repeated(),
-            )
-            .then(just(')'))
-            .to_slice(),
-        quoted,
-        just("//").then(none_of("\n").repeated()).to_slice(),
-        // A malformed q literal cannot turn into a host call.
-        just("q(").not().ignore_then(name),
+    let token =
         choice((
-            // Reserved for HXS path syntax.
-            just("++"),
-            just("--"),
-            just("**"),
-            just("=="),
-            just("!="),
-            just("<="),
-            just(">="),
-            just("=>"),
+            decimal,
+            just('@')
+                .then(choice((name, digits.to_slice(), quoted)))
+                .to_slice(),
+            just("q(")
+                .then(
+                    choice((
+                        just('\\').then(one_of("()\\")).ignored(),
+                        none_of("()").ignored(),
+                    ))
+                    .repeated(),
+                )
+                .then(just(')'))
+                .to_slice(),
+            quoted,
+            just("//").then(none_of("\n").repeated()).to_slice(),
+            // A malformed q literal cannot turn into a host call.
+            just("q(").not().ignore_then(name),
+            choice((
+                // Reserved for HXS path syntax.
+                just("++"),
+                just("--"),
+                just("**"),
+                just("=="),
+                just("!="),
+                just("<="),
+                just(">="),
+                just("=>"),
+            ))
+            .to_slice(),
+            one_of("!().%+-*/<>=;,[]|:").to_slice(),
         ))
-        .to_slice(),
-        one_of("!().%+-*/<>=;,[]|:").to_slice(),
-    ))
-    .map_with(
-        |s, e: &mut chumsky::input::MapExtra<'_, '_, &str, extra::Err<Simple<char>>>| {
-            let span: SimpleSpan = e.span();
-            (s, span.start..span.end)
-        },
-    )
-    .padded();
+        .map_with(
+            |word,
+             e: &mut chumsky::input::MapExtra<
+                '_,
+                '_,
+                &str,
+                extra::Err<Simple<char>>,
+            >| {
+                let span: SimpleSpan = e.span();
+                Token {
+                    word,
+                    start: span.start,
+                }
+            },
+        )
+        .padded();
     let Tokens(tokens) = token
         .repeated()
         .collect::<Tokens>()
@@ -168,19 +188,24 @@ fn read_program(
                 span: span.start..span.end,
             }
         })?;
-    let mut pairs = vec![0; tokens.len()];
+    let mut pairs = Vec::new();
     let mut opens = Vec::new();
-    for (i, (word, span)) in tokens.iter().enumerate() {
-        match *word {
+    for (i, token) in tokens.iter().enumerate() {
+        match token.word {
             // Recognize a stray dot as a whole token so a failed fractional
             // part points to the dot, not the character after it.
             "." => {
                 return Err(Error {
                     kind: Kind::Syntax,
-                    span: span.clone(),
+                    span: token.span(),
                 });
             }
-            "(" => opens.push(i),
+            "(" => {
+                if pairs.is_empty() {
+                    pairs.resize(tokens.len(), 0);
+                }
+                opens.push(i);
+            }
             ")" => {
                 if let Some(start) = opens.pop() {
                     pairs[start] = i
@@ -299,7 +324,7 @@ impl<'s> Reader<'s, '_> {
     }
 
     fn word(&self) -> &'s str {
-        self.tokens.get(self.i).map_or("", |x| x.0)
+        self.tokens.get(self.i).map_or("", |token| token.word)
     }
     fn field_name(&self) -> Result<&'s str, Error> {
         let key = self.word();
@@ -313,7 +338,7 @@ impl<'s> Reader<'s, '_> {
     }
     fn span(&self) -> Range<usize> {
         let end = self.source.len();
-        self.tokens.get(self.i).map_or(end..end, |x| x.1.clone())
+        self.tokens.get(self.i).map_or(end..end, Token::span)
     }
     fn err(&self, kind: Kind) -> Error {
         Error {
@@ -398,8 +423,8 @@ impl<'s> Reader<'s, '_> {
         let written_condition = conditional && pipe_input.is_some() && {
             let mut nesting = 0i32;
             let mut commas = 0;
-            for &(token, _) in &self.tokens[self.i..] {
-                match token {
+            for token in &self.tokens[self.i..] {
+                match token.word {
                     ")" if nesting == 0 => break,
                     "(" | "[" => nesting += 1,
                     ")" | "]" => nesting -= 1,
@@ -717,7 +742,7 @@ impl<'s> Reader<'s, '_> {
                 && self
                     .tokens
                     .get(self.pairs[self.i - 1] + 1)
-                    .is_some_and(|t| t.0 == "=>") =>
+                    .is_some_and(|token| token.word == "=>") =>
             {
                 let before = self.scope.len();
                 if self.word() != ")" {
@@ -765,7 +790,7 @@ impl<'s> Reader<'s, '_> {
                 && !self
                     .tokens
                     .get(self.i + 1)
-                    .and_then(|next| Operator::from_symbol(next.0))
+                    .and_then(|next| Operator::from_symbol(next.word))
                     .is_some_and(|op| op.precedence() >= UnaryOp::Neg.operand_min()) =>
             {
                 let end = self.span().end;
