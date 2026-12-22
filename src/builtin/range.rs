@@ -49,6 +49,7 @@ impl Series {
         }
     }
 
+    #[inline]
     pub fn item(&self, index: usize) -> Value {
         debug_assert!(index < self.len());
         match self {

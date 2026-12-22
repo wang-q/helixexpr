@@ -355,11 +355,30 @@ pub(super) fn concat(args: &[Value], budget: &mut EvalState) -> Result<Value, Ki
         }
         return Ok(Text(out.into()));
     }
-    let lists = list_arguments(args)?;
-    for items in &lists {
-        budget.spend(items.len())?;
+    // A later type error takes precedence over the cost of earlier copies.
+    let mut len = 0usize;
+    for arg in args {
+        if let Some(items) = optional_list(arg)? {
+            len = len.saturating_add(items.len());
+        }
     }
-    Ok(List(lists.into_iter().flatten().cloned().collect()))
+    if len <= budget.remaining {
+        budget.spend(len)?;
+    } else {
+        // Replay the original charges up to the first array that won't fit.
+        for arg in args {
+            if let List(items) = arg {
+                budget.spend(items.len())?;
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(len);
+    for arg in args {
+        if let List(items) = arg {
+            out.extend_from_slice(items);
+        }
+    }
+    Ok(List(out.into()))
 }
 
 impl Value {
