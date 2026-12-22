@@ -11,8 +11,7 @@ use crate::{
     Kind, Value,
     Value::{Bool, Float, Int, List, Null, Text},
     diagnostic::EvalState,
-    higher_order,
-    transform::{self, RegexOp},
+    higher_order, transform,
     value::{Conversion, lookup, stringify, truthy},
 };
 use std::{cmp::Ordering, ops::RangeInclusive};
@@ -133,9 +132,6 @@ builtins! {
     Substr => "substr", 2..=3;
     Truncate => "truncate", 2..=3;
     Replace => "replace", 3..=3;
-    RegexMatch => "regex_match", 2..=2;
-    RegexExtract => "regex_extract", 2..=3;
-    RegexReplace => "regex_replace", 3..=3;
     Strptime => "strptime", 2..=2;
     Strftime => "strftime", 2..=2;
     Base64 => "base64", 1..=1;
@@ -144,8 +140,16 @@ builtins! {
     Sha256 => "sha256", 1..=1;
 }
 
+builtins! {
+    RegexOp,
+    Match => "regex_match", 2..=2;
+    Extract => "regex_extract", 2..=3;
+    Replace => "regex_replace", 3..=3;
+}
+
 pub(super) enum Resolved {
     Ordinary(Builtin),
+    Regex(RegexOp),
     Special(Special),
     Array(higher_order::Operation),
 }
@@ -154,6 +158,8 @@ impl Resolved {
     pub fn lookup(name: &str) -> Option<Self> {
         if let Some(builtin) = Builtin::lookup(name) {
             Some(Self::Ordinary(builtin))
+        } else if let Some(regex) = RegexOp::lookup(name) {
+            Some(Self::Regex(regex))
         } else if let Some(special) = Special::lookup(name) {
             Some(Self::Special(special))
         } else {
@@ -164,6 +170,7 @@ impl Resolved {
     pub fn arity(&self) -> RangeInclusive<usize> {
         match *self {
             Self::Ordinary(op) => op.arity(),
+            Self::Regex(op) => op.arity(),
             Self::Special(op) => op.arity(),
             Self::Array(op) => op.signature().arity(),
         }
@@ -176,11 +183,8 @@ pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
 }
 
 impl Builtin {
-    pub fn is_regex(self) -> bool {
-        matches!(
-            self,
-            Self::RegexMatch | Self::RegexExtract | Self::RegexReplace
-        )
+    pub fn can_fold(self) -> bool {
+        !matches!(self, Self::Range | Self::Split)
     }
 
     // These queries can answer without materializing a lexically known lambda.
@@ -206,7 +210,6 @@ impl Builtin {
         self,
         args: &mut [Value],
         budget: &mut EvalState,
-        pattern: &transform::PatternSource,
     ) -> Result<Value, Kind> {
         match self {
             Self::Default => {
@@ -291,15 +294,6 @@ impl Builtin {
             Self::Substr => text::substr(args, budget),
             Self::Truncate => text::truncate(args, budget),
             Self::Replace => text::replace(args, budget),
-            Self::RegexMatch => {
-                transform::pattern(RegexOp::Match, args, budget, pattern)
-            }
-            Self::RegexExtract => {
-                transform::pattern(RegexOp::Extract, args, budget, pattern)
-            }
-            Self::RegexReplace => {
-                transform::pattern(RegexOp::Replace, args, budget, pattern)
-            }
             Self::Strptime => transform::strptime(args, budget),
             Self::Strftime => transform::strftime(args, budget),
             Self::Base64 => transform::base64(&args[0], budget),

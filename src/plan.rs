@@ -1,7 +1,7 @@
 //! Choose how to execute a resolved built-in without changing its arguments.
 use crate::{
     Value,
-    builtin::{Builtin, MemberIndex, RangeQuery},
+    builtin::{Builtin, MemberIndex, RangeQuery, RegexOp},
     diagnostic::LIMIT,
     program::{Cached, Call, Code, Id, Node},
     transform::{Pattern, PatternSource},
@@ -9,23 +9,46 @@ use crate::{
 use std::sync::OnceLock;
 
 pub(super) struct BuiltinCall {
-    pub op: Builtin,
     pub plan: Plan,
     pub args: Vec<Id>,
 }
 
 impl std::fmt::Debug for BuiltinCall {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple(self.op.name()).field(&self.args).finish()
+        let name = match &self.plan {
+            Plan::Ordinary(op) | Plan::KnownLambda(op, _) | Plan::RangeQuery(op, _) => {
+                op.name()
+            }
+            Plan::Regex(op, _) => op.name(),
+            Plan::Members(_) => Builtin::Contains.name(),
+        };
+        f.debug_tuple(name).field(&self.args).finish()
     }
 }
 
 pub(super) enum Plan {
-    Ordinary,
-    KnownLambda(Box<Value>),
-    Regex(PatternSource),
+    Ordinary(Builtin),
+    KnownLambda(Builtin, Box<Value>),
+    Regex(RegexOp, PatternSource),
     Members(Box<Members>),
-    RangeQuery(RangeQuery),
+    RangeQuery(Builtin, RangeQuery),
+}
+
+pub(super) enum Fold {
+    Skip,
+    Once,
+    Recheck,
+}
+
+impl Plan {
+    pub fn folding(&self) -> Fold {
+        match self {
+            Self::Ordinary(op) if !op.can_fold() => Fold::Skip,
+            // Capture expansion can require more work up front than is charged.
+            Self::Regex(RegexOp::Replace, _) => Fold::Recheck,
+            _ => Fold::Once,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -44,35 +67,42 @@ impl Code {
     pub fn array_input(&self, id: Id) -> ArrayInput {
         match self[id].node {
             Node::Builtin(BuiltinCall {
-                op: Builtin::Range, ..
+                plan: Plan::Ordinary(Builtin::Range),
+                ..
             }) => ArrayInput::Range,
             _ => ArrayInput::Value,
         }
     }
 
+    pub fn regex(&self, op: RegexOp, args: Vec<Id>) -> Node {
+        let source = match &self[args[1]].node {
+            Node::Literal(Value::Text(_)) => PatternSource::Literal(Box::default()),
+            Node::Input(_) => PatternSource::Input,
+            _ => PatternSource::Dynamic,
+        };
+        Node::Builtin(BuiltinCall {
+            plan: Plan::Regex(op, source),
+            args,
+        })
+    }
+
     // Host overrides have already been resolved and arity has been checked.
     pub fn builtin(&mut self, op: Builtin, args: Vec<Id>) -> Node {
-        let plan = if op.is_regex() {
-            Plan::Regex(match &self[args[1]].node {
-                Node::Literal(Value::Text(_)) => PatternSource::Literal(Box::default()),
-                Node::Input(_) => PatternSource::Input,
-                _ => PatternSource::Dynamic,
-            })
-        } else if op == Builtin::Contains && self.reserve_members(args[0]) {
+        let plan = if op == Builtin::Contains && self.reserve_members(args[0]) {
             Plan::Members(Box::default())
         } else if let Some(query) = RangeQuery::for_builtin(op)
             && let ArrayInput::Range = self.array_input(args[0])
         {
-            Plan::RangeQuery(query)
+            Plan::RangeQuery(op, query)
         } else if let [id] = args.as_slice()
             && matches!(self[*id].node, Node::Lambda(_))
             && let Some(value) = op.on_known_lambda()
         {
-            Plan::KnownLambda(Box::new(value))
+            Plan::KnownLambda(op, Box::new(value))
         } else {
-            Plan::Ordinary
+            Plan::Ordinary(op)
         };
-        Node::Builtin(BuiltinCall { op, plan, args })
+        Node::Builtin(BuiltinCall { plan, args })
     }
 
     // Bound retention across all branches and bindings of a script. One slot
@@ -96,7 +126,7 @@ impl Node {
     pub fn literal_pattern(&self) -> Option<(Id, &Pattern)> {
         match self {
             Node::Builtin(BuiltinCall {
-                plan: Plan::Regex(PatternSource::Literal(cache)),
+                plan: Plan::Regex(_, PatternSource::Literal(cache)),
                 args,
                 ..
             }) => Some((args[1], cache)),

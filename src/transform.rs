@@ -1,7 +1,7 @@
 //! Dates, text encodings, digests and regular expressions.
 use crate::{
-    Kind, LimitReason, SharedText, Value, Value::*, diagnostic::EvalState,
-    value::exact_index,
+    Kind, LimitReason, SharedText, Value, Value::*, builtin::RegexOp,
+    diagnostic::EvalState, value::exact_index,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{
@@ -174,12 +174,6 @@ pub(super) fn compile_pattern(pattern: &str) -> Result<regex::Regex, Kind> {
         regex::Error::CompiledTooBig(_) => Kind::Limit,
         _ => Kind::Domain,
     })
-}
-
-pub(super) enum RegexOp {
-    Match,
-    Extract,
-    Replace,
 }
 
 pub(super) fn pattern(

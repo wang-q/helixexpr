@@ -2,12 +2,12 @@
 use crate::{
     DetailedError, Error, Function, Kind, LimitReason, Program, Value,
     ast::BinaryOp,
-    builtin::{self, Builtin, Series},
+    builtin::{self, Series},
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
-    plan::{BuiltinCall, Members, Plan},
+    plan::{BuiltinCall, Fold, Members, Plan},
     program::{BoundCode, Cached, Call, Id, Node, Term},
-    value,
+    transform, value,
 };
 
 impl Cached {
@@ -101,22 +101,21 @@ impl Program<'_> {
             if before == 0 {
                 break;
             }
-            let (args, recheck) = match &terms[i].node {
+            let (args, policy) = match &terms[i].node {
                 Node::Call(Call::List, _) => continue,
-                Node::Builtin(call) => match call.op {
-                    Builtin::Range | Builtin::Split => continue,
-                    Builtin::RegexReplace => (&call.args, true),
-                    _ => (&call.args, false),
-                },
+                Node::Builtin(call) => (&call.args, call.plan.folding()),
                 Node::Format { args, explicit, .. } if *explicit == args.len() => {
-                    (args, true)
+                    (args, Fold::Recheck)
                 }
-                Node::Call(_, args) => (args, false),
+                Node::Call(_, args) => (args, Fold::Once),
                 Node::ArrayCall(operation, _, args) if operation.can_fold() => {
-                    (args, false)
+                    (args, Fold::Once)
                 }
                 _ => continue,
             };
+            if matches!(policy, Fold::Skip) {
+                continue;
+            }
             if args.iter().all(|&a| {
                 matches!(terms[a].node, Node::Literal(_))
                     || terms[a].folded.get().is_some()
@@ -126,7 +125,7 @@ impl Program<'_> {
                 // Precision and capture expansion can require more work up
                 // front than is ultimately charged. Cache only if the call
                 // also succeeds with the smallest budget that would reuse it.
-                if recheck {
+                if matches!(policy, Fold::Recheck) {
                     let mut remaining = EvalState::new(cost);
                     if evaluate(terms, i, &mut [], &mut remaining, &mut no_host).is_err()
                     {
@@ -315,14 +314,32 @@ pub(super) fn range_input(
 ) -> Result<Series, Error> {
     let t = &terms[id];
     t.enter(depth, budget)?;
-    let mut arg = |id| run(terms, id, slots, budget, host, depth + 1);
-    let result = match t.node.children().expect("range arguments") {
-        [a] => Series::range(&[arg(*a)?], budget),
-        [a, b] => Series::range(&[arg(*a)?, arg(*b)?], budget),
-        [a, b, c] => Series::range(&[arg(*a)?, arg(*b)?, arg(*c)?], budget),
-        _ => unreachable!("checked range arity"),
-    };
-    result.map_err(|kind| t.error(kind))
+    apply_eager(
+        t,
+        t.node.children().expect("range arguments"),
+        budget,
+        |id, budget| run(terms, id, slots, budget, host, depth + 1),
+        |values, budget| Series::range(values, budget),
+    )
+}
+
+// Keep small calls on the stack. Argument errors retain their own locations,
+// while errors from applying the function belong to its call site.
+fn apply_eager<T>(
+    site: &Term,
+    ids: &[Id],
+    budget: &mut EvalState,
+    mut eval: impl FnMut(Id, &mut EvalState) -> Result<Value, Error>,
+    apply: impl FnOnce(&mut [Value], &mut EvalState) -> Result<T, Kind>,
+) -> Result<T, Error> {
+    let mut arg = |id| eval(id, budget);
+    match *ids {
+        [a] => apply(&mut [arg(a)?], budget),
+        [a, b] => apply(&mut [arg(a)?, arg(b)?], budget),
+        [a, b, c] => apply(&mut [arg(a)?, arg(b)?, arg(c)?], budget),
+        _ => apply(&mut eval_args(ids, arg)?, budget),
+    }
+    .map_err(|kind| site.error(kind))
 }
 
 // Evaluate eager arguments once in order, preserving the first error and its span.
@@ -467,36 +484,35 @@ impl BuiltinCall {
         host: &mut Host<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
-        let Self {
-            op: builtin,
-            plan,
-            args,
-        } = self;
-        let pattern = match plan {
-            Plan::KnownLambda(result) => return Ok((**result).clone()),
-            Plan::Regex(pattern) => pattern,
-            Plan::RangeQuery(query) => {
+        let Self { plan, args } = self;
+        let mut child =
+            |id, budget: &mut EvalState| run(terms, id, slots, budget, host, depth + 1);
+        match plan {
+            Plan::Ordinary(op) => {
+                apply_eager(t, args, budget, child, |values, budget| {
+                    op.apply(values, budget)
+                })
+            }
+            Plan::Regex(op, source) => {
+                apply_eager(t, args, budget, child, |values, budget| {
+                    transform::pattern(*op, values, budget, source)
+                })
+            }
+            Plan::KnownLambda(_, result) => Ok((**result).clone()),
+            Plan::RangeQuery(_, query) => {
                 let items = range_input(terms, args[0], slots, budget, host, depth + 1)?;
-                return Ok(query.apply(items));
+                Ok(query.apply(items))
             }
             Plan::Members(cache) => {
                 let list =
                     cache.get_or_eval(&terms[args[0]], depth + 1, budget, |budget| {
-                        run(terms, args[0], slots, budget, host, depth + 1)
+                        child(args[0], budget)
                     })?;
-                let target = run(terms, args[1], slots, budget, host, depth + 1)?;
-                return builtin::contains(list, &target, budget, Some(&cache.index))
-                    .map_err(|k| t.error(k));
+                let target = child(args[1], budget)?;
+                builtin::contains(list, &target, budget, Some(&cache.index))
+                    .map_err(|k| t.error(k))
             }
-            Plan::Ordinary => &crate::transform::PatternSource::Dynamic,
-        };
-        let mut child = |id| run(terms, id, slots, budget, host, depth + 1);
-        match args.as_slice() {
-            [a] => builtin.apply(&mut [child(*a)?], budget, pattern),
-            [a, b] => builtin.apply(&mut [child(*a)?, child(*b)?], budget, pattern),
-            _ => builtin.apply(&mut eval_args(args, child)?, budget, pattern),
         }
-        .map_err(|k| t.error(k))
     }
 }
 
@@ -564,6 +580,10 @@ mod folding {
     use super::*;
     use test_case::test_case;
 
+    #[test_case("split('a,b',',')", false; "skip split arrays")]
+    #[test_case("range(4)", false; "skip range arrays")]
+    #[test_case("upper('a')", true; "ordinary text operation")]
+    #[test_case("regex_extract('a','(a)')", true; "constant regex capture")]
     #[test_case("fmt('%(:03)',1)", true; "fixed width")]
     #[test_case("fmt('%(:.42)','a')", false; "precision larger than output")]
     #[test_case("regex_replace('a','a','b')", true; "literal replacement")]

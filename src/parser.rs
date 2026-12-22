@@ -504,6 +504,7 @@ impl<'s> Reader<'s, '_> {
         }
         let node = match call {
             Resolved::Ordinary(op) => self.code.builtin(op, args),
+            Resolved::Regex(op) => self.code.regex(op, args),
             Resolved::Special(Special::If) => Node::Call(Call::If, args),
             Resolved::Special(Special::Fmt) => self.format_call(args, &span, scope)?,
             Resolved::Array(operation) => {

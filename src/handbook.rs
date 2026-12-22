@@ -1,6 +1,6 @@
 //! Check the published function tables against both registries.
 use crate::{
-    builtin::{Builtin, Special},
+    builtin::{Builtin, RegexOp, Special},
     builtin_arity,
     higher_order::Operation,
     standard,
@@ -35,7 +35,13 @@ fn signatures(heading: &str) -> impl Iterator<Item = (&'static str, &'static str
 
 #[test]
 fn handbook_lists_every_registered_function() {
-    let builtins = [Builtin::NAMES, Special::NAMES, Operation::NAMES].concat();
+    let builtins = [
+        Builtin::NAMES,
+        RegexOp::NAMES,
+        Special::NAMES,
+        Operation::NAMES,
+    ]
+    .concat();
     let tables = [
         (BUILTINS, builtins.as_slice()),
         (ENVIRONMENT, standard::FUNCTION_NAMES),
