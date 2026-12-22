@@ -143,7 +143,7 @@ copy.onclick = async () => {
 };
 const library = document.createElement("a");
 library.href = "./library.html";
-library.textContent = "All examples →";
+library.textContent = "Example library →";
 get("examples").append(library);
 choose(0);
 async function openExample() {

@@ -140,7 +140,7 @@ TVA `5cd509f` 和修订前的 HelixExpr 都把 `take(null,2)` 算成文本 `"nu"
 
 复核第 7 项确认补回 F26、I17 的失败原因。TVA `5cd509f` 能区别 `fmt("%(",1)` 缺少右括号和 `fmt("a%z",1)` 缺少合法定界符。修订前 hxe 都报 `Syntax at bytes 0..3`，现在同一行末尾分别说明原因和模板内的位置。
 
-`printf '1\na\n2\n' | hxe -E 'int(@1)' stdin` 仍输出首行并在第二行停止。当前诊断附上转换目标，保留 `stdin:2: Type at bytes 0..3`，不回显 `a`。当前范围包括格式模板、数值转换、[调用非函数值](../spec/functions.md#调用表达式的结果)、字段准备和已知的求值上限。退出码、错误类别、源码范围和检查时机保持原样。见[报错示例](../examples/troubleshooting.md#读懂错误位置)。
+`printf '1\na\n2\n' | hxe -E 'int(@1)' stdin` 仍输出首行并在第二行停止。当前诊断附上转换目标，保留 `stdin:2: Type at bytes 0..3`，不回显 `a`。当前范围包括格式模板、数值转换、[调用非函数值](../spec/functions.md#调用表达式的结果)、字段准备和已知的求值上限。退出码、错误类别、源码范围和检查时机保持原样。见[报错示例](../spec/troubleshooting.md#读懂错误位置)。
 
 ### 命令行输出修正
 

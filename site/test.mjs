@@ -41,18 +41,20 @@ assert.deepEqual(evaluate(wasm, 'print("中😀")\n(print(2))'), {
 });
 const {examples} = await import(new URL("./examples.mjs", pathToFileURL(process.argv[3])));
 assert.deepEqual(examples.map(e => e.name),
-  ["Offsets", "Sort rows", "Reduce", "Precision", "Format text", "Output"]);
+  ["Word counts", "Sort rows", "Dot product", "Run lengths", "Pascal's triangle", "Output"]);
 const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
 const trace = readme.match(/```helixexpr\n([\s\S]*?)\n```/)[1];
 assert.equal(trace, examples[5].source);
 assert.deepEqual(evaluate(wasm, trace.replace("print(@x * 2)", "@x * 2")), {
   type:"Int", value:"12", events:[["stderr","Doubling each value\n"]]
 });
-const offsets = examples[0].source;
-assert.equal(evaluate(wasm, offsets.replace("180000000", "179999999")).value, "[1, 4, 11]");
-for (const [i, value] of ["[0, 3, 10]", '["002", "001", "003"]', "14", "0.5", '"中文 001 001"'].entries()) {
-  assert.equal(evaluate(wasm, examples[i].source).value, value);
-}
+assert.equal(examples[0].section, "examples/rosetta.md#word-frequency");
+assert.deepEqual(JSON.parse(evaluate(wasm, examples[0].source).value).slice(0, 3),
+  [["the", 3], ["brown", 2], ["fox", 2]]);
+for (const [i, value] of [
+  [1, '["002", "001", "003"]'], [2, "3"], [3, '[[["A", 3], ["B", 2], ["A", 1]], "AAABBA"]'],
+  [4, "[[1], [1, 1], [1, 2, 1], [1, 3, 3, 1], [1, 4, 6, 4, 1], [1, 5, 10, 10, 5, 1]]"],
+]) assert.equal(evaluate(wasm, examples[i].source).value, value);
 assert.deepEqual(evaluate(wasm, examples[5].source), {
   type:"Int", value:"12", events:[["stderr","Doubling each value\n"],["stdout","2\n"],["stdout","4\n"],["stdout","6\n"]]
 });
@@ -213,6 +215,8 @@ const badRow = '// rows: 1 2 3\nif(@1 == 3,int("bad"),fmt("%(:500000)",@1))';
 assert.deepEqual(evaluate(wasm, badRow), {error:"Type", start:badRow.indexOf("int"), end:badRow.indexOf("int")+3});
 
 const catalog = JSON.parse(await readFile(process.argv[3], "utf8"));
+const offsets = catalog.find(e => e.id === "map-positions").source;
+assert.equal(evaluate(wasm, offsets.replace("180000000", "179999999")).value, "[1, 4, 11]");
 assert.equal(catalog.find(e => e.id === "quick-9c365b414e").expected, '"ABC"');
 assert.equal(catalog.find(e => e.id === "quick-9682d813e3").expected, '[[1, "a"], [2, "b"], [3, "c"]]');
 for (const {name, source, section} of examples) {
@@ -235,6 +239,7 @@ for (const [id, pattern, input, expected] of [
   ["fizzbuzz", /\s+\| join\("\\n"\)$/, " | slice(12, 16)", '[13, 14, "FizzBuzz", 16]'],
   ["unpack-orders", /^\[.*\]/, "[]", "[0, 0]"],
   ["unpack-orders", /^\[.*\]/, "[[30,-1],[4,3],[5,0]]", "[12, 2]"],
+  ["factorial", /concat\(\[1\], _\)/, "concat([1])", "[1, 2, 6, 24, 120, 720, 5040, 40320, 362880, 3628800, 1]"],
   ["fib", /range\(20\)/, "range(0)", "[]"],
   ["fib", /range\(20\)/, "range(1)", "[0]"],
   ["palindrome", /^"[^"]*"/, '"A1, a!"', "true"],
@@ -242,6 +247,8 @@ for (const [id, pattern, input, expected] of [
   ["palindrome", /^"[^"]*"/, '"!?"', "true"],
   ["words", /^"[^"]*"/, '"  Fox  brown FOX brown   0  "', '[["brown", 2], ["fox", 2], ["0", 1]]'],
   ["words", /^"[^"]*"/, '"   "', "[]"],
+  ["words", /^"[^"]*"/, '"Red blue red BLUE"', '[["blue", 2], ["red", 2]]'],
+  ["total", /\[10,20,30\]/, "[2880,2000,3600]", "[2880, 4880, 8480]"],
   ["anagrams", /"bat"\]/, '"bat", "tops"]', '[["stop", "pots", "post", "tops"]]'],
   ["anagrams", /^\[.*\]/, '["eat","teat","tea","ate","tate"]', '[["eat", "tea", "ate"]]'],
   ["route-miles", /^\[.*\]/, '[[1,"X",3],["1","X",5],[1.0,"X",7]]',
@@ -403,8 +410,8 @@ for (const [source, section] of [
 assert.equal(catalog.find(e => e.id === "power").section, "spec/operators.md#乘方和前缀");
 assert.equal(catalog.find(e => e.id === "short").section, "spec/operators.md#条件选择与短路");
 assert.equal(catalog.find(e => e.id === "order").section, "spec/values.md#固定键和动态键");
-assert.equal(catalog.find(e => e.id === "distance-script").section, "examples/tutorial.md#给缺失的位置留空");
-assert.equal(catalog.find(e => e.id === "demo-rows").section, "examples/troubleshooting.md#模拟逐行输入");
+assert.equal(catalog.find(e => e.id === "distance-script").section, "examples/positions.md#给缺失的位置留空");
+assert.equal(catalog.find(e => e.id === "demo-rows").section, "spec/troubleshooting.md#模拟逐行输入");
 assert.equal(catalog.find(e => e.id === "clean-fields").section, "examples/fields.md#区分缺列空字段和缺失标记");
 assert.equal(catalog.find(e => e.id === "slice-or-length").section, "functions/sequences.md#位置与数量");
 assert.equal(catalog.find(e => e.id === "total").section, "examples/totals.md#查看每一步的结果");
@@ -415,18 +422,31 @@ assert.equal(catalog.find(e => e.id === "order-summary").section, "examples/grou
 assert.equal(catalog.find(e => e.id === "price-stages").section, "examples/totals.md#一次处理一个数组");
 assert.equal(catalog.find(e => e.id === "countdown").section, "spec/diagnostics.md#深度");
 // Readers should see the same exercises in order, through the final TSV script.
-const tutorial = chapters.get("examples/tutorial.md");
-const lessons = catalog.filter(e => e.topic === "Tutorial");
-assert.equal(lessons.at(-1).id, "distance-script");
-assert.deepEqual(tutorial.sections.filter(s => s.body.includes("```helixexpr")).map(s => s.id),
-  lessons.map(e => e.section));
-assert.deepEqual([...chapters.keys()].slice(0, 4), [
-  "README.md", "examples/README.md", "examples/tutorial.md", "examples/troubleshooting.md",
-]);
-assert.equal(tutorial.topic, "Tutorial and examples");
-for (const [file, chapter] of chapters) {
-  if (file.startsWith("examples/")) assert.equal(chapter.topic, tutorial.topic, file);
+const tasks = chapters.get("examples/rosetta.md").sections.filter(s => s.body.includes("```helixexpr"));
+assert.deepEqual(catalog.slice(0, tasks.length).map(e => e.section), tasks.map(s => s.id));
+const review = chapters.get("design/rosetta.md").sections.find(s => s.title === "逐题速查");
+assert.deepEqual(Array.from(review.body.matchAll(/^\| \[[^\]]+\]\(\.\.\/(examples\/rosetta\.md#[^)]+)\)/gm),
+  match => match[1]), tasks.map(s => s.id));
+assert.deepEqual(topicsFor(catalog.filter(e => e.section.startsWith("examples/"))),
+  ["Rosetta Code", "Table tasks"]);
+for (const e of catalog) {
+  assert.equal(e.section.startsWith("examples/"), ["Rosetta Code", "Table tasks"].includes(e.topic), e.id);
 }
+assert.deepEqual([...chapters.keys()].slice(0, 3), [
+  "README.md", "examples/README.md", "examples/rosetta.md",
+]);
+for (const [file, chapter] of chapters) {
+  if (file.startsWith("examples/")) assert.equal(chapter.topic, "Examples", file);
+  if (file.startsWith("spec/")) assert.equal(chapter.topic, "Language", file);
+}
+for (const [id, section] of [
+  ["offset", "spec/syntax.md#多步计算和注释"],
+  ["named-start", "spec/evaluation.md#绑定与分号"],
+  ["map-positions", "spec/functions.md#lambda-参数"],
+  ["keep-distances", "spec/functions.md#管道"],
+  ["label-distances", "spec/README.md#读懂一条管道"],
+  ["distance-rows", "spec/rows.md#表格输入"],
+]) assert.equal(catalog.find(e => e.id === id).section, section, id);
 assert.ok(!topicsFor(chapters.values()).includes("Migration"));
 assert.ok(![...chapters.keys()].some(file => file.startsWith("maintenance/")));
 for (const chapter of chapters.values()) {
@@ -434,6 +454,7 @@ for (const chapter of chapters.values()) {
 }
 assert.equal(chapters.get("spec/README.md").topic, "Language");
 assert.ok(!topicsFor(catalog).includes("Rust"));
+assert.ok(!topicsFor(catalog).includes("Tutorial"));
 assert.ok(topicsFor(chapters.values()).includes("Rust"));
 for (const name of topicsFor(chapters.values())) {
   const files = [...chapters].filter(([, chapter]) => chapter.topic === name).map(([file]) => file);
@@ -441,12 +462,26 @@ for (const name of topicsFor(chapters.values())) {
   assert.ok(home === "README.md" || home.endsWith("/README.md"), home);
 }
 assert.equal(manualLink(chapters, "functions/README.md", "higher-order.md#map"), "#manual/functions/higher-order.md#map");
-assert.equal(manualLink(chapters, "examples/tutorial.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
+assert.equal(manualLink(chapters, "spec/syntax.md", "https://wang-q.github.io/helixexpr/#offset"), "./#offset");
 assert.equal(manualLink(chapters, "examples/README.md", "https://wang-q.github.io/helixexpr/library.html"), "./library.html");
-assert.equal(manualLink(chapters, "examples/README.md", "tutorial.md#第一条表达式"),
-  "#manual/examples/tutorial.md#第一条表达式");
+assert.equal(manualLink(chapters, "examples/README.md", "rosetta.md#word-frequency"),
+  "#manual/examples/rosetta.md#word-frequency");
 assert.match(manualLink(chapters, "README.md", "maintenance/README.md"), /^https:\/\/github\.com\//);
 for (const [bookmark, target] of [
+  ["examples/tutorial.md", "spec/README.md#读懂一条管道"],
+  ["examples/tutorial.md#第一条表达式", "spec/syntax.md#多步计算和注释"],
+  ["examples/tutorial.md#给起点取名", "spec/evaluation.md#绑定与分号"],
+  ["examples/tutorial.md#对每个位置做同一件事", "spec/functions.md#lambda-参数"],
+  ["examples/tutorial.md#只留下达标的距离", "spec/functions.md#管道"],
+  ["examples/tutorial.md#组合成一段文本", "spec/README.md#读懂一条管道"],
+  ["examples/tutorial.md#每次只读一个位置", "spec/rows.md#表格输入"],
+  ["examples/tutorial.md#保存脚本并处理-tsv", "examples/positions.md#保存脚本并处理-tsv"],
+  ["examples/tutorial.md#交换两列再试", "examples/positions.md#交换两列再试"],
+  ["examples/README.md#值和类型", "spec/quick.md#值和类型"],
+  ["examples/README.md#入门练习", "spec/README.md#读懂一条管道"],
+  ["examples/README.md#表格与环境", "spec/rows.md#表格输入"],
+  ["examples/quick.md#定长数组解构", "spec/quick.md#定长数组解构"],
+  ["examples/troubleshooting.md#按错误名查找", "spec/troubleshooting.md#按错误名查找"],
   ["spec/syntax.md#分组规则", "spec/operators.md#分组规则"],
   ["language/operators.md#非有限浮点数", "spec/values.md#非有限浮点数"],
   ["expr/operators.md#非有限浮点数", "spec/values.md#非有限浮点数"],
@@ -458,26 +493,26 @@ for (const [bookmark, target] of [
   ["spec/values.md#真假", "spec/operators.md#真假"],
   ["spec/evaluation.md#条件选择与短路", "spec/operators.md#条件选择与短路"],
   ["spec/evaluation.md#选择备用值", "spec/operators.md#选择备用值"],
-  ["guide/README.md", "examples/tutorial.md"],
-  ["guide/README.md#每次只读一个位置", "examples/tutorial.md#每次只读一个位置"],
-  ["guide/scripts.md", "examples/tutorial.md#从网页试算到处理文件"],
-  ["guide/scripts.md#给缺失的位置留空", "examples/tutorial.md#给缺失的位置留空"],
-  ["guide/scripts.md#保存脚本并处理-tsv", "examples/tutorial.md#保存脚本并处理-tsv"],
-  ["guide/scripts.md#在网页上重现终端命令", "examples/troubleshooting.md#在网页上重现终端命令"],
-  ["guide/scripts.md#" + encodeURIComponent("模拟逐行输入"), "examples/troubleshooting.md#模拟逐行输入"],
-  ["guide/scripts.md#网页的运行限制", "examples/troubleshooting.md#网页的运行限制"],
-  ["guide/troubleshooting.md", "examples/troubleshooting.md"],
-  ["guide/troubleshooting.md#按错误名查找", "examples/troubleshooting.md#按错误名查找"],
-  ["TUTORIAL.md#每次只读一个位置", "examples/tutorial.md#每次只读一个位置"],
-  ["examples/playground.md", "examples/troubleshooting.md#在网页上重现终端命令"],
-  ["examples/playground.md#快速示例", "examples/troubleshooting.md#在网页上重现终端命令"],
-  ["examples/playground.md#模拟逐行输入", "examples/troubleshooting.md#模拟逐行输入"],
-  ["TROUBLESHOOTING.md#检查通过后仍然报错", "examples/troubleshooting.md#检查通过后仍然报错"],
+  ["guide/README.md", "spec/README.md#读懂一条管道"],
+  ["guide/README.md#每次只读一个位置", "spec/rows.md#表格输入"],
+  ["guide/scripts.md", "examples/positions.md#从网页试算到处理文件"],
+  ["guide/scripts.md#给缺失的位置留空", "examples/positions.md#给缺失的位置留空"],
+  ["guide/scripts.md#保存脚本并处理-tsv", "examples/positions.md#保存脚本并处理-tsv"],
+  ["guide/scripts.md#在网页上重现终端命令", "spec/troubleshooting.md#在网页上重现终端命令"],
+  ["guide/scripts.md#" + encodeURIComponent("模拟逐行输入"), "spec/troubleshooting.md#模拟逐行输入"],
+  ["guide/scripts.md#网页的运行限制", "spec/troubleshooting.md#网页的运行限制"],
+  ["guide/troubleshooting.md", "spec/troubleshooting.md"],
+  ["guide/troubleshooting.md#按错误名查找", "spec/troubleshooting.md#按错误名查找"],
+  ["TUTORIAL.md#每次只读一个位置", "spec/rows.md#表格输入"],
+  ["examples/playground.md", "spec/troubleshooting.md#在网页上重现终端命令"],
+  ["examples/playground.md#快速示例", "spec/troubleshooting.md#在网页上重现终端命令"],
+  ["examples/playground.md#模拟逐行输入", "spec/troubleshooting.md#模拟逐行输入"],
+  ["TROUBLESHOOTING.md#检查通过后仍然报错", "spec/troubleshooting.md#检查通过后仍然报错"],
   ["maintenance/migration.md", "cli/README.md"],
   ["maintenance/migration.md#改写表达式", "spec/functions.md#调用约定"],
   ["maintenance/migration.md#核对计算结果", "spec/operators.md#分组规则"],
   ["maintenance/migration.md#条件和跨行累计", "examples/totals.md"],
-  ["maintenance/migration.md#核对输出和错误", "examples/troubleshooting.md"],
+  ["maintenance/migration.md#核对输出和错误", "spec/troubleshooting.md"],
   ["maintenance/migration.md#高阶函数的回调实参", "functions/higher-order.md#实参和回调何时执行"],
   ["migration/expressions.md#高阶函数的回调实参", "functions/higher-order.md#实参和回调何时执行"],
   ["migration/README.md", "cli/README.md"],
@@ -492,7 +527,7 @@ for (const [bookmark, target] of [
   ["migration/helixexpr.md#从早期记录改用关联列表", "spec/values.md#关联列表"],
   ["migration/helixexpr.md#" + encodeURIComponent("q-文本和同名函数"), "spec/syntax.md#文本"],
   ["MIGRATION.md", "cli/README.md"],
-  ["MIGRATION.md#兼容性审核清单", "examples/troubleshooting.md#能运行但结果不对"],
+  ["MIGRATION.md#兼容性审核清单", "spec/troubleshooting.md#能运行但结果不对"],
   ["MIGRATION.md#第-32-项的诊断对照", "spec/diagnostics.md"],
   ["MIGRATION.md#跨行变量的初值", "examples/totals.md"],
   ["MIGRATION.md#早期版本的语法和求值变化", "spec/README.md"],
@@ -515,8 +550,8 @@ for (const [bookmark, target] of [
   ["expr/text.md#split", "functions/sequences.md#split"],
   ["expr/collections.md#位置与数量", "functions/sequences.md#位置与数量"],
   ["spec/functions.md#位置与数量", "functions/sequences.md#位置与数量"],
-  ["LANGUAGE.md", "examples/tutorial.md"],
-  ["language/README.md#第一条表达式", "examples/tutorial.md#第一条表达式"],
+  ["LANGUAGE.md", "spec/README.md#读懂一条管道"],
+  ["language/README.md#第一条表达式", "spec/syntax.md#多步计算和注释"],
   ["language/evaluation.md", "examples/totals.md#一次处理一个数组"],
   ["language/evaluation.md#字段什么时候变成值", "spec/rows.md#字段什么时候变成值"],
   ["language/values.md#文本和转义", "spec/syntax.md#文本"],
@@ -542,7 +577,7 @@ for (const [bookmark, target] of [
   ["design/collections.md#会话与输出", "spec/rows.md#会话"],
   ["design/collections.md#原型验证", "design/collections.md#验收用例"],
   ["DESIGN.md#为什么显式指定-stdin", "design/cli.md#为什么显式指定-stdin"],
-  ["EXAMPLES.md#模拟逐行输入", "examples/troubleshooting.md#模拟逐行输入"],
+  ["EXAMPLES.md#模拟逐行输入", "spec/troubleshooting.md#模拟逐行输入"],
   ["HOST.md#语法树和解析缓存", "host/README.md#语法树和解析缓存"],
   ["host/programs.md", "host/README.md#语法树和解析缓存"],
   ["host/programs.md#预先计算常量", "host/README.md#预先计算常量"],
@@ -579,7 +614,7 @@ for (const [bookmark, target] of [
   ["spec/10-extensions.md#嵌入-hxs", "design/hosts.md#嵌入-hxs"],
   ["spec/02-grammar.md#核验用例", "spec/cases.md#02-文法"],
   ["spec/10-extensions.md#" + encodeURIComponent("核验用例"), "spec/cases.md#10-宿主与扩展"],
-  ["QUICK.md#类型判断", "examples/quick.md#类型判断"],
+  ["QUICK.md#类型判断", "spec/quick.md#类型判断"],
   ["expr/rosetta.md#fizzbuzz", "examples/rosetta.md#fizzbuzz"],
   ["no-such-file.md#标准环境", "README.md"],
   ["expr/functions.md#类型判断", "spec/values.md#类型判断"],
@@ -588,10 +623,10 @@ for (const [bookmark, target] of [
   ["expr/fmt.md#与-gnu-parallel-一起使用", "examples/files.md#与-gnu-parallel-一起使用"],
   ["expr/text.md#日期时间", "functions/datetime.md#日期时间"],
   ["expr/functions.md#日期时间", "functions/datetime.md#日期时间"],
-  ["expr/syntax.md#输出与错误", "examples/troubleshooting.md#输出与错误"],
+  ["expr/syntax.md#输出与错误", "spec/troubleshooting.md#输出与错误"],
   ["CLI.md#表头和分隔符", "cli/input.md#表头和分隔符"],
   ["LANGUAGE.md#从-tva-迁移", "spec/functions.md#调用约定"],
-  ["LANGUAGE.md#快速示例", "examples/troubleshooting.md#在网页上重现终端命令"],
+  ["LANGUAGE.md#快速示例", "spec/troubleshooting.md#在网页上重现终端命令"],
   ["HOST.md#连续求值环境", "host/rows.md#连续求值环境"],
   ["HOST.md#调用函数值", "host/functions.md#调用函数值"],
   ["spec/07-functions.md#高阶函数", "functions/higher-order.md#实参和回调何时执行"],

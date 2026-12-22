@@ -213,33 +213,33 @@ Python 的 `zip` 遇到短行就停止。若直接按首行宽度遍历，`[[1,2
 
 | 题目 | 容易表达的部分 | 需要留意的地方 |
 | --- | --- | --- |
-| [Hello World](../examples/rosetta.md#hello-world) | 直接返回文本 | 末尾加分号会丢弃结果。宿主决定怎样展示返回值 |
-| [99 Bottles of Beer](../examples/rosetta.md#99-bottles-of-beer) | 用 `fmt` 在一节中重复引用当前瓶数，再用空行连接各节 | 示例统一使用复数。若要求歌词中的单复数正确，还需处理 1 |
-| [FizzBuzz](../examples/rosetta.md#fizzbuzz) | 独立判断两个条件，拼出 `FizzBuzz`，空串时用 `default` 取原数 | 改用嵌套的 `if` 时，需先判断 15 的倍数 |
-| [阶乘](../examples/rosetta.md#factorial) | 用 `scan` 依次求出整列阶乘 | 初值不在结果里，要补上 0! |
-| [斐波那契数列](../examples/rosetta.md#fibonacci-sequence) | 用两个相邻值表示递推状态 | 取每步的第一项，要让第一次更新恰好给出第 0 项 |
-| [回文](../examples/rosetta.md#palindrome-detection) | 用 `==` 直接比较字符数组和反转结果 | 示例只保留英文字母和数字。推广到其他文字时，要先决定怎样处理组合字符 |
 | [词频](../examples/rosetta.md#word-frequency) | 一个排序键同时表达频数降序、同频按词升序 | 按空格切分并去掉空串，标点仍保留在词中 |
-| [素数筛](../examples/rosetta.md#sieve-of-eratosthenes) | `take_while` 限定需要检查的因子，`contains` 跳过已筛掉的数 | 每轮筛除倍数都要扫描并生成新的候选数组 |
-| [最大公约数](../examples/rosetta.md#greatest-common-divisor) | 用取余和递归表达辗转相除法，遇到零就停止 | 匿名函数需显式传递自身，递归层数受[求值深度](../spec/diagnostics.md#深度)限制 |
-| [向量点积](../examples/rosetta.md#dot-product) | 配对、相乘、求和与公式对应 | `zip` 在较短一端结束，必须事先决定维度不同时怎么办 |
-| [矩阵转置](../examples/rosetta.md#matrix-transposition) | 内层函数捕获列号，逐行提取同一列 | 先检查各行等长。零列矩阵转置后只剩空数组 |
-| [全字母句](../examples/rosetta.md#pangram-checker) | 用 `all` 判断是否齐全，用 `filter` 配合取反列出缺项 | 每个字母都可能重新搜索整句。示例的字母表固定为 26 个字母 |
-| [括号配对](../examples/rosetta.md#balanced-brackets) | `scan` 展示每一步的深度，便于解释 `][` 为何不合法 | 只要布尔结果时，先生成全部深度会做额外的工作 |
 | [变位词](../examples/rosetta.md#anagrams) | 将排序后的字母用作分组键，保留原词和并列组 | 排序时必须保留重复字母，否则 `eat` 和 `teat` 会被误分到一起 |
 | [游程编码](../examples/rosetta.md#run-length-encoding) | `chunk_by` 切出连续段，`flat_map` 展开每段 | 合并不相邻的同一字符就无法还原原文 |
-| [罗马数字解码](../examples/rosetta.md#roman-numeralsdecode) | 用关联列表查符号值，再按相邻大小决定正负 | 末项没有右邻，需要单独处理。示例假定输入已经合法 |
-| [中位数](../examples/rosetta.md#averagesmedian) | 过滤缺失值后排序，奇数项直接取原值 | 偶数项要求均值，结果为浮点数。没有观测值时返回 `null` |
-| [笛卡尔积](../examples/rosetta.md#cartesian-product-of-two-or-more-lists) | 用初值 `[[]]` 表示一种空组合，每一步扩展已有组合 | 最后一组为空时结果为空，之前各步仍会生成中间组合 |
-| [杨辉三角](../examples/rosetta.md#pascals-triangle) | 两端补零后配对求和，边缘和内部用同一条规则 | `scan` 不含初值，要单独补回第一行 |
-| [每月最后一个星期五](../examples/rosetta.md#last-friday-of-each-month) | 筛出星期五，按年月切段，取每段末项 | 依赖日期递增。乱序时同月可能分成多段，末项也未必最晚 |
-| [函数组合](../examples/rosetta.md#function-composition) | 用返回的闭包记住两个函数，放进数组后仍能作为回调 | `@compose(@f,@g)` 先执行右边的 `@g`，管道按书写顺序从左向右执行 |
-| [幂集](../examples/rosetta.md#power-set) | 从 `[[]]` 开始，保留已有子集，再逐一添加新元素生成另一组子集 | 先去重。每多一个不同元素，结果的子集数就翻倍 |
-| [平衡下标](../examples/rosetta.md#equilibrium-index) | 前缀和与原值配对，用 `filter_index` 直接取下标 | 前缀和包含当前值，左侧求和要扣除它。还要保存整列前缀和 |
-| [多边形面积](../examples/rosetta.md#shoelace-formula-for-polygonal-area) | 先拆一条边的两个点，再拆每个点的两个坐标 | 顶点须沿边界排列。要计入末点连回起点的边，所有项相加后才取绝对值 |
-| [区间压缩](../examples/rosetta.md#range-extraction) | 用数值减下标，连续整数就有相同的分段键 | 输入须严格递增，恰好两项的连续段仍要逐项列出 |
-| [区间展开](../examples/rosetta.md#range-expansion) | 按短横线前是否有数字区分分隔符与负号 | 输入须符合区间格式。右端点单独追加，避免最大整数加一溢出 |
+| [回文](../examples/rosetta.md#palindrome-detection) | 用 `==` 直接比较字符数组和反转结果 | 示例只保留英文字母和数字。推广到其他文字时，要先决定怎样处理组合字符 |
+| [全字母句](../examples/rosetta.md#pangram-checker) | 用 `all` 判断是否齐全，用 `filter` 配合取反列出缺项 | 每个字母都可能重新搜索整句。示例的字母表固定为 26 个字母 |
 | [分组排名](../examples/rosetta.md#top-rank-per-group) | 各组内稳定排序后取前几行，再展开成一张表 | 整组都要排序。并列时按输入顺序截取，名额不会自动增加 |
 | [倒排索引](../examples/rosetta.md#inverted-index) | 每份文件内先去重，按词收集文件名，再逐词筛选 | 每查一个词，`lookup` 都要检查整个关联列表。未命中的词和空查询有不同的含义 |
+| [每月最后一个星期五](../examples/rosetta.md#last-friday-of-each-month) | 筛出星期五，按年月切段，取每段末项 | 依赖日期递增。乱序时同月可能分成多段，末项也未必最晚 |
+| [中位数](../examples/rosetta.md#averagesmedian) | 过滤缺失值后排序，奇数项直接取原值 | 偶数项要求均值，结果为浮点数。没有观测值时返回 `null` |
 | [累计标准差](../examples/rosetta.md#cumulative-standard-deviation) | 三项状态就能更新均值和离均差平方和 | 每一步同时用到旧均值和新均值。总体方差除以项数，最后才格式化 |
+| [向量点积](../examples/rosetta.md#dot-product) | 配对、相乘、求和与公式对应 | `zip` 在较短一端结束，必须事先决定维度不同时怎么办 |
+| [矩阵转置](../examples/rosetta.md#matrix-transposition) | 内层函数捕获列号，逐行提取同一列 | 先检查各行等长。零列矩阵转置后只剩空数组 |
+| [多边形面积](../examples/rosetta.md#shoelace-formula-for-polygonal-area) | 先拆一条边的两个点，再拆每个点的两个坐标 | 顶点须沿边界排列。要计入末点连回起点的边，所有项相加后才取绝对值 |
+| [罗马数字解码](../examples/rosetta.md#roman-numeralsdecode) | 用关联列表查符号值，再按相邻大小决定正负 | 末项没有右邻，需要单独处理。示例假定输入已经合法 |
+| [区间压缩](../examples/rosetta.md#range-extraction) | 用数值减下标，连续整数就有相同的分段键 | 输入须严格递增，恰好两项的连续段仍要逐项列出 |
+| [区间展开](../examples/rosetta.md#range-expansion) | 按短横线前是否有数字区分分隔符与负号 | 输入须符合区间格式。右端点单独追加，避免最大整数加一溢出 |
+| [阶乘](../examples/rosetta.md#factorial) | 用 `scan` 依次求出整列阶乘 | 初值不在结果里，要补上 0! |
+| [斐波那契数列](../examples/rosetta.md#fibonacci-sequence) | 用两个相邻值表示递推状态 | 取每步的第一项，要让第一次更新恰好给出第 0 项 |
+| [杨辉三角](../examples/rosetta.md#pascals-triangle) | 两端补零后配对求和，边缘和内部用同一条规则 | `scan` 不含初值，要单独补回第一行 |
+| [括号配对](../examples/rosetta.md#balanced-brackets) | `scan` 展示每一步的深度，便于解释 `][` 为何不合法 | 只要布尔结果时，先生成全部深度会做额外的工作 |
+| [平衡下标](../examples/rosetta.md#equilibrium-index) | 前缀和与原值配对，用 `filter_index` 直接取下标 | 前缀和包含当前值，左侧求和要扣除它。还要保存整列前缀和 |
 | [编辑距离](../examples/rosetta.md#levenshtein-distance) | `zip` 对齐上一行的相邻两项，`scan` 传递当前行的左邻 | `scan` 不输出初值，要补回首列。只保留前后两行可以求距离，无法直接回溯编辑步骤 |
+| [笛卡尔积](../examples/rosetta.md#cartesian-product-of-two-or-more-lists) | 用初值 `[[]]` 表示一种空组合，每一步扩展已有组合 | 最后一组为空时结果为空，之前各步仍会生成中间组合 |
+| [幂集](../examples/rosetta.md#power-set) | 从 `[[]]` 开始，保留已有子集，再逐一添加新元素生成另一组子集 | 先去重。每多一个不同元素，结果的子集数就翻倍 |
+| [函数组合](../examples/rosetta.md#function-composition) | 用返回的闭包记住两个函数，放进数组后仍能作为回调 | `@compose(@f,@g)` 先执行右边的 `@g`，管道按书写顺序从左向右执行 |
+| [最大公约数](../examples/rosetta.md#greatest-common-divisor) | 用取余和递归表达辗转相除法，遇到零就停止 | 匿名函数需显式传递自身，递归层数受[求值深度](../spec/diagnostics.md#深度)限制 |
+| [素数筛](../examples/rosetta.md#sieve-of-eratosthenes) | `take_while` 限定需要检查的因子，`contains` 跳过已筛掉的数 | 每轮筛除倍数都要扫描并生成新的候选数组 |
+| [Hello World](../examples/rosetta.md#hello-world) | 直接返回文本 | 末尾加分号会丢弃结果。宿主决定怎样展示返回值 |
+| [FizzBuzz](../examples/rosetta.md#fizzbuzz) | 独立判断两个条件，拼出 `FizzBuzz`，空串时用 `default` 取原数 | 改用嵌套的 `if` 时，需先判断 15 的倍数 |
+| [99 Bottles of Beer](../examples/rosetta.md#99-bottles-of-beer) | 用 `fmt` 在一节中重复引用当前瓶数，再用空行连接各节 | 示例统一使用复数。若要求歌词中的单复数正确，还需处理 1 |

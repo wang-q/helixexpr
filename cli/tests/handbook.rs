@@ -27,6 +27,7 @@ transcript_pages!(
     "spec/evaluation",
     "spec/functions",
     "spec/rows",
+    "spec/troubleshooting",
     "functions/numbers",
     "functions/text",
     "functions/regex",
@@ -36,8 +37,7 @@ transcript_pages!(
     "functions/higher-order",
     "functions/fmt",
     "functions/environment",
-    "examples/tutorial",
-    "examples/troubleshooting",
+    "examples/positions",
     "examples/fields",
     "examples/totals",
     "examples/grouping",
@@ -129,8 +129,8 @@ fn run_transcripts(page: &str) {
 }
 
 #[test]
-fn tutorial_script_uses_the_same_source_for_demo_rows_and_tsv() {
-    let chapter = include_str!("../../docs/examples/tutorial.md");
+fn position_script_uses_the_same_source_for_demo_rows_and_tsv() {
+    let chapter = include_str!("../../docs/examples/positions.md");
     let (_, task) = chapter.split_once("/#distance-script)").unwrap();
     let (_, code) = task.split_once("```helixexpr\n").unwrap();
     let (source, _) = code.split_once("\n```").unwrap();

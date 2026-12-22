@@ -1,6 +1,6 @@
 # 排查表达式和脚本问题
 
-[入门与实例](README.md) · [按错误名查找](#按错误名查找) · [能运行但结果不对](#能运行但结果不对) · [模拟逐行输入](#模拟逐行输入)
+[规范目录](README.md) · [按错误名查找](#按错误名查找) · [能运行但结果不对](#能运行但结果不对) · [模拟逐行输入](#模拟逐行输入)
 
 先找一条能重现问题的输入。网页里可以点行列号选中源码。终端里先看错误名前面有没有文件名和行号。
 
@@ -35,14 +35,14 @@ $ hxe -H -E '[@__index,@id,@value,type(@value)]' docs/data/positions.tsv
 ```
 
 编号 C 的 `@__index` 是 3。它只计数据记录，换文件时继续累计，见[顺序执行与多文件](../cli/input.md#顺序执行与多文件)。
-用 `-r` 只传这一条记录就能复现同一个 `Type`。如果输入允许缺失，按[脚本示例](tutorial.md#给缺失的位置留空)在减法前检查类型。
+用 `-r` 只传这一条记录就能复现同一个 `Type`。如果输入允许缺失，按[脚本示例](../examples/positions.md#给缺失的位置留空)在减法前检查类型。
 
 ```console
 $ hxe -n value -r NA -E '@value - 180000000'
 hxe: <inline>:1: Type at bytes 7..8
 ```
 
-如果脚本会读取[上一行的结果](../spec/rows.md#会话)，复现时还要保留建立该状态的记录。
+如果脚本会读取[上一行的结果](rows.md#会话)，复现时还要保留建立该状态的记录。
 
 ## 读懂错误位置
 
@@ -106,7 +106,7 @@ int	[20]
 string	[null]
 ```
 
-`is_numeric` 也接受 `NaN` 和无穷。只允许有限数时改用 [`is_finite`](../spec/values.md#非有限浮点数)。
+`is_numeric` 也接受 `NaN` 和无穷。只允许有限数时改用 [`is_finite`](values.md#非有限浮点数)。
 
 ## 找到管道中出错的一步
 
@@ -166,11 +166,11 @@ $ hxe -E 'map([1,2,3,4,5], x => @x * @x)'
 
 第一条在两边都显示 `45.14`。第二条在网页的 Result 区显示 `Text` 和 `"HELLO"`，hxe 输出文本时省略引号。
 第三条在网页上[逐项平方](https://wang-q.github.io/helixexpr/#squares)得到 `[1, 4, 9, 16, 25]`，hxe 把最外层数组的每一项写到单独一列。
-想写到同一列，可以用 [`str`](../spec/values.md#文本表示) 保留括号，或用 [`join`](../functions/sequences.md#join) 自选分隔符。
+想写到同一列，可以用 [`str`](values.md#文本表示) 保留括号，或用 [`join`](../functions/sequences.md#join) 自选分隔符。
 
 网页显示的整个结果最多为 1,000,000 个 UTF-8 字节。引号、转义、标点和空格都计入，多行模拟的结果合成一个数组后一起计。
 显示超限会报 `Limit` 并选中整段源码。可以先用 `len` 查看数量，或用 `take` 只看前几项。
-`print` 和 `eprint` 共用[另一份输出额度](../spec/diagnostics.md#工作量和容量)。hxe 写出 TSV 时按[每个计算结果字段](../cli/output.md#输出文本和各模式)分别检查。
+`print` 和 `eprint` 共用[另一份输出额度](diagnostics.md#工作量和容量)。hxe 写出 TSV 时按[每个计算结果字段](../cli/output.md#输出文本和各模式)分别检查。
 
 ### 模拟逐行输入
 
@@ -186,19 +186,19 @@ $ hxe -E 'str([@0,@__index,@__file])'
 只写标记而不给值时，网页仍先按一列 `value` 绑定程序。`@value` 能绑定，零条记录得到 `[]`。`@missing` 则报 `UnknownName`。
 这和 hxe [读到第一条记录才绑定](../cli/options.md#位置脚本与静态检查)的时机不同。
 
-当 `001` 变成了 `1`，可以把[原行和字段](fields.md#保留编号开头的零)放在一起检查。试着把第一项 `001` 改成 `A01`，观察前两列怎样变化。[试算](https://wang-q.github.io/helixexpr/#demo-rows)
+当 `001` 变成了 `1`，可以把[原行和字段](../examples/fields.md#保留编号开头的零)放在一起检查。试着把第一项 `001` 改成 `A01`，观察前两列怎样变化。[试算](https://wang-q.github.io/helixexpr/#demo-rows)
 
 ```helixexpr
 // rows: 001 10
 [@0,@1,@value,@__index,@__file]
 ```
 
-第一行返回 `["001", 1, 1, 1, "demo"]`。`@0` 保留原文，`@1` 和 `@value` 都读取[由字段推断出的值](../spec/rows.md#字段什么时候变成值)。
+第一行返回 `["001", 1, 1, 1, "demo"]`。`@0` 保留原文，`@1` 和 `@value` 都读取[由字段推断出的值](rows.md#字段什么时候变成值)。
 把首行改成 `// rows: 9223372036854775808`，只求 `@0` 能得到 `["9223372036854775808"]`。
 改为 `@value` 就会在这个引用处报 `Overflow`，因为该整数超出了 64 位有符号整数的范围。
 
 `@__index` 从 1 开始，`@__file` 固定为 `"demo"`。网页把结果收进一个数组，包含返回 `null` 的行。
-[跨行变量](../spec/rows.md#跨行变量)在同一次运行中保留，重新运行时从头开始。
+[跨行变量](rows.md#跨行变量)在同一次运行中保留，重新运行时从头开始。
 
 首行按空白拆分，连续空白不会产生空字段。最多提供 1000 条记录。需要多个字段、空字段或自定义表头时，用 [hxe 的 `-r` 和 `-n`](../cli/input.md#选择数据源)。
 
@@ -211,18 +211,18 @@ $ hxe -n value -r 180000000 -r 180000003 -r 180000010 -sE '@value - 180000000 as
 10
 ```
 
-反过来，把网页程序存成脚本时，hxe 会忽略首行注释。用 `-n value` 和 `-r` 提供单列记录，或[用 `-H` 从文件读取列名和数据](tutorial.md#保存脚本并处理-tsv)。
+反过来，把网页程序存成脚本时，hxe 会忽略首行注释。用 `-n value` 和 `-r` 提供单列记录，或[用 `-H` 从文件读取列名和数据](../examples/positions.md#保存脚本并处理-tsv)。
 
 ### 网页的运行限制
 
 网页在本机运行 WebAssembly，不能直接打开本机表格。[时钟、进程和输出](../functions/environment.md)列出了各环境可用的功能。
 网页编辑器最多接受 16384 个 UTF-16 代码单元，超过 3 秒会中止计算。
-使用 `// rows:` 时，各行的求值额度分别计数，所有行的 `print` 和 `eprint` 共用一次运行的[输出额度](../spec/diagnostics.md#工作量和容量)。
+使用 `// rows:` 时，各行的求值额度分别计数，所有行的 `print` 和 `eprint` 共用一次运行的[输出额度](diagnostics.md#工作量和容量)。
 hxe 则[按记录重置输出额度](../cli/output.md#标准环境与输出通道)。运行较大的文件可用 [hxe](../cli/input.md#选择数据源)。
 
 ## 把连续加法改成求和
 
-如果把从 1 到 100 的整数依次用 `+` 连成一条表达式，解析时会报 `Limit`。每多写一个加号，前面的结果就多嵌套一层，详见[深度计量](../spec/diagnostics.md#深度)。
+如果把从 1 到 100 的整数依次用 `+` 连成一条表达式，解析时会报 `Limit`。每多写一个加号，前面的结果就多嵌套一层，详见[深度计量](diagnostics.md#深度)。
 要算 1 到 100 的和，可以用 `range` 生成一组数，把它们一次交给 `sum`。右端点 101 不在结果里。
 
 ```console
@@ -235,29 +235,29 @@ $ hxe -E 'sum(range(1,101))'
 
 ## 按错误名查找
 
-先看报错标出的是名字、运算符还是函数。下表给出常见情况和改法。[错误规范](../spec/diagnostics.md#失败阶段)列出各阶段的完整判据。
+先看报错标出的是名字、运算符还是函数。下表给出常见情况和改法。[错误规范](diagnostics.md#失败阶段)列出各阶段的完整判据。
 
 | 报错 | 先检查什么 | 可以怎样改 |
 | --- | --- | --- |
-| `Syntax` | `@01`、`1 +` 或 `1;;` | 列号写 `@1`，列名为 01 时写 `@"01"`。补齐操作数或删去多余的[分号](../spec/syntax.md#多步计算和注释) |
-| `UnknownName` | `unknown()`、缺少列名或读不到变量 | 查[函数名](../functions/README.md)和[作用域](../spec/evaluation.md#引入绑定)。Rust 默认没有[标准环境](../host/functions.md#注册标准环境) |
-| `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](../spec/rows.md#跨行变量)保存计数 |
-| `Arity` | `substr("a")` 少了起点，或管道已传入一个参数 | 按[签名](../functions/README.md#内置函数)核对个数，计入[管道传值](../spec/functions.md#管道) |
+| `Syntax` | `@01`、`1 +` 或 `1;;` | 列号写 `@1`，列名为 01 时写 `@"01"`。补齐操作数或删去多余的[分号](syntax.md#多步计算和注释) |
+| `UnknownName` | `unknown()`、缺少列名或读不到变量 | 查[函数名](../functions/README.md)和[作用域](evaluation.md#引入绑定)。Rust 默认没有[标准环境](../host/functions.md#注册标准环境) |
+| `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](rows.md#跨行变量)保存计数 |
+| `Arity` | `substr("a")` 少了起点，或管道已传入一个参数 | 按[签名](../functions/README.md#内置函数)核对个数，计入[管道传值](functions.md#管道) |
 | `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](../cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](../functions/collections.md#itemnth-和-replace_nth) |
-| `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](../spec/values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](../functions/sequences.md#concat) |
+| `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](../functions/sequences.md#concat) |
 | `Domain` | `range(0,3,0)` 的步长为零，或日期与格式不符 | 改用[非零步长](../functions/collections.md#范围生成)，核对[时间格式](../functions/datetime.md#从文本读出时刻) |
 | `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](../functions/numbers.md#int-和-float)，编号可[指定为文本列](../cli/input.md#指定文本列) |
-| `Limit` | 调用或值嵌套过深、工作量超限或保留了太多状态 | 看到 `Nesting depth exceeds 96` 时也要检查数组和闭包的[嵌套层数](../spec/diagnostics.md#深度)。其他情况检查[工作量和容量](../spec/diagnostics.md#工作量和容量) |
+| `Limit` | 调用或值嵌套过深、工作量超限或保留了太多状态 | 看到 `Nesting depth exceeds 96` 时也要检查数组和闭包的[嵌套层数](diagnostics.md#深度)。其他情况检查[工作量和容量](diagnostics.md#工作量和容量) |
 | `Io` | `print` 或 `eprint` 的输出通道写入失败 | 检查接收端，再确认[结果文件和退出码](../cli/output.md#结果文件和退出码) |
 
 ## 能运行但结果不对
 
-- `001` 变成了 `1`。按列读取会推断类型，用 [`--text-column`](fields.md#保留编号开头的零) 保留前导零。
-- 用 `default` 补缺失值时，零也被替换了。改用 [is_null 和 if](fields.md#只填空字段保留零)。
-- 除以零没有报错。`10 / 0` 得到 `Inf`，`0 / 0` 得到 `NaN`。只接受有限数时用 [is_finite](../spec/values.md#非有限浮点数)。
+- `001` 变成了 `1`。按列读取会推断类型，用 [`--text-column`](../examples/fields.md#保留编号开头的零) 保留前导零。
+- 用 `default` 补缺失值时，零也被替换了。改用 [is_null 和 if](../examples/fields.md#只填空字段保留零)。
+- 除以零没有报错。`10 / 0` 得到 `Inf`，`0 / 0` 得到 `NaN`。只接受有限数时用 [is_finite](values.md#非有限浮点数)。
 - 多了一层数组。要把每次映射得到的数组合成一层，用 [flat_map](../functions/higher-order.md#flat_map)。要把数组写入 TSV 的一列，先[转成文本](../cli/output.md#输出文本和各模式)。
-- 表头只有一列，有些行却有两列。查看[最外层数组和条件的位置](../cli/output.md#让结果列数和表头一致)。如果两列同名，改用[列号分别读取](fields.md#保留同名列)。
+- 表头只有一列，有些行却有两列。查看[最外层数组和条件的位置](../cli/output.md#让结果列数和表头一致)。如果两列同名，改用[列号分别读取](../examples/fields.md#保留同名列)。
 - 计算成功但没有结果，或同一个值打印了两次，查[末项的返回值](#输出与错误)。
 - 把网页示例粘到 hxe 以后读不到 `@value`。检查是否[另外提供了输入记录](#模拟逐行输入)。
 - 管道传了两行却只执行一次。在命令末尾[显式指定 stdin](../cli/input.md#命令参数与输入)。
-- 输出里看不到第二行，累计却包含了它。对照[两种累计写法](totals.md#只累计达标行)，检查条件放在什么位置。
+- 输出里看不到第二行，累计却包含了它。对照[两种累计写法](../examples/totals.md#只累计达标行)，检查条件放在什么位置。

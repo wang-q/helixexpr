@@ -1,17 +1,37 @@
 # HelixExpr 语言规范
 
-[文档目录](../README.md) · [入门教程](../examples/tutorial.md) · [规范目录](#规范目录) · [函数索引](../functions/README.md) · [如何判定一致](#如何判定一致)
+[文档目录](../README.md) · [读懂一条管道](#读懂一条管道) · [规范目录](#规范目录) · [单行速查](quick.md) · [函数索引](../functions/README.md) · [如何判定一致](#如何判定一致)
 
-HelixExpr 按顺序执行[语句](syntax.md#多步计算和注释)，再求可选的结果表达式。`1 as @x; @x + 2` 返回整数 3，`1 as @x; @x + 2;` 包含两条语句，执行成功后没有返回值。
-失败时，求值器报告错误类别和原始源码范围。启用宿主函数或会话后，还需观察调用顺序和跨次求值保留的状态。
+HelixExpr 按顺序执行语句，再求可选的结果表达式。失败时会指出错误类别和源码范围。下例用一条管道说明值怎样传递，更多完整程序见 [Rosetta Code](../examples/rosetta.md)。
 
-公共核心只使用显式输入。类型属于值，同一个名字可以先后绑定不同类型的值。函数也可以作为实参和返回值。
-在不设资源上限的计算模型中，公共核心是[图灵完备的](../design/README.md#计算能力与终止性)，通过检查的程序仍可能无限递归。
-本仓库的 Rust 求值器限制执行深度和工作量。
+## 读懂一条管道
+
+从三个位置中挑出比起点至少大 3 的位置，把它们到起点的距离拼成一个标签。[试算](https://wang-q.github.io/helixexpr/#label-distances)
+
+```helixexpr
+180000000 as @start;
+[180000000, 180000003, 180000010] as @positions;
+@positions
+  | map(p => @p - @start)
+  | filter(d => @d >= 3)
+  | join(", ")
+```
+
+`as @start` 给起点取名，`@start` 读取这个值。前两行以[分号](syntax.md#多步计算和注释)结束。从第三行起，每个 `|` 把左边的结果交给右边的函数。最后一条表达式返回文本 `"3, 10"`。
+
+| 从上往下读 | 到这一步得到什么 | 写法 |
+| --- | --- | --- |
+| 给起点和位置数组取名 | `@positions` 保存三个位置 | [绑定与分号](evaluation.md#绑定与分号) |
+| 对每个位置减去起点 | `[0,3,10]` | [匿名函数的参数](functions.md#lambda-参数) |
+| 保留至少为 3 的距离 | `[3,10]` | [管道传参](functions.md#管道)与 [filter](../functions/higher-order.md#filter-和-filter_index) |
+| 在相邻两项之间插入逗号和空格 | `"3, 10"` | [join](../functions/sequences.md#join) |
+
+试着删掉最后一行再运行，就能看到筛选后的数组。将门槛改成 11，数组会变成 `[]`。接回 `join` 后，结果是空文本 `""`。
+如果还要知道距离对应的编号，可以[每次只读一个位置](rows.md#表格输入)，再[处理带缺失值的 TSV 文件](../examples/positions.md)。
 
 ## 规范目录
 
-要了解一种写法，按下表查规则和例子。已知函数名时，从[签名表](../functions/README.md#内置函数)直接进入对应小节。
+已知函数名时，从[签名表](../functions/README.md#内置函数)直接进入对应小节。
 点“试算”可以改动输入。命令示例使用 [hxe](../cli/README.md#运行第一条命令)，输出可能[省去引号或把数组分列](../cli/output.md#输出文本和各模式)。
 
 | 章节 | 常用写法与规则 |
@@ -24,9 +44,13 @@ HelixExpr 按顺序执行[语句](syntax.md#多步计算和注释)，再求可�
 | [表格输入与会话](rows.md) | [列名和列号](rows.md#表格输入)、[字段转换](rows.md#字段什么时候变成值)、[同名列与变量](rows.md#列名和会话变量重名时)、[跨行状态](rows.md#会话)、[保存闭包](rows.md#跨行保存闭包) |
 | [错误与资源限制](diagnostics.md) | [失败阶段](diagnostics.md#失败阶段)、[错误位置](diagnostics.md#位置)、[递归深度](diagnostics.md#深度)、[工作量与容量](diagnostics.md#工作量和容量) |
 | [函数库](../functions/README.md) | [数值与统计](../functions/numbers.md)、[文本与编码](../functions/text.md)、[正则](../functions/regex.md)、[日期](../functions/datetime.md)、[截取和拼接](../functions/sequences.md)、[数组操作](../functions/collections.md)、[回调](../functions/higher-order.md#实参和回调何时执行)、[模板](../functions/fmt.md#格式模板)、[环境与输出](../functions/environment.md) |
+| [排查表达式和脚本问题](troubleshooting.md) | [按错误名查找](troubleshooting.md#按错误名查找)、[定位输入记录](troubleshooting.md#从报错找到输入记录)、[在网页上重现命令](troubleshooting.md#在网页上重现终端命令) |
 | [核验用例附录](cases.md) | 按组查源码、预期类型和值，或失败的阶段、类别和字节范围 |
 
 ## 适用范围
+
+公共核心只使用显式输入。类型属于值，同一个名字可以先后绑定不同类型的值。函数也可以作为实参和返回值。
+在不设资源上限的计算模型中，公共核心是[图灵完备的](../design/README.md#计算能力与终止性)，通过检查的程序仍可能无限递归。本仓库的 Rust 求值器限制执行深度和工作量。
 
 语言由本目录的规则和[函数库](../functions/README.md)的签名与行为共同定义。示例用来说明规则，设计理由和历史输出可供核对。
 发现冲突时按[复核步骤](../maintenance/README.md#复核命令)复现，尚未决定的问题记入[待审清单](../maintenance/README.md#待审清单)。

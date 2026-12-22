@@ -94,7 +94,7 @@ cargo test --locked -p helixexpr --test tva_cases --test tva_rows
 ## 手册与在线演示
 
 - `src/handbook.rs` 核对函数索引与两个注册表的名字、分组、顺序和参数数量。`cli/tests/handbook.rs` 检查命令行选项，直接运行手册 `console` 块里的 `$ hxe` 命令并核对输出。按现有格式给表达式加单引号，保留制表符和换行。依赖 Shell 的管道、重定向和多步命令用 `sh` 块并单独验证。
-- `docs/examples/README.md` 列出讲解位置和稳定运行链接。每段在线程序只在教程、规范或相应的手册章节写一遍，格式见[维护说明](docs/maintenance/handbook.md#可运行的示例)。Rosetta Code 的程序只写在 `docs/examples/rosetta.md`，索引顺序与原文一致。`docs/examples/quick.md` 的表格提供单行表达式、类型和结果。核对 `site/expected.json` 和 `site/test.mjs` 的预期，变更时说明依据。
+- `docs/examples/` 按 Rosetta Code 编程题和实际表格任务组织。基础写法跟随 `docs/spec/` 的对应规则，`docs/spec/quick.md` 的表格提供单行表达式、类型和结果。每段在线程序只写在讲解处，格式见[维护说明](docs/maintenance/handbook.md#可运行的示例)。Rosetta Code 的程序只写在 `docs/examples/rosetta.md`，`docs/examples/README.md` 按原文顺序列出讲解位置和稳定运行链接。其他程序的英文名称和分组见 `site/labels.json`。核对 `site/expected.json` 和 `site/test.mjs` 的预期，变更时说明依据。
 - `tools/pages.py` 构建 `target/pages/`，对照原生和 WASM 示例，验证示例链接与诊断。修改 `site/` 或文档源，重新构建后预览。界面改动用浏览器验证选例、编辑、运行、错误高亮和窄屏布局，尤其检查 UTF-8 字节位置到 UTF-16 选区的转换。
 
 ## 构建与验证

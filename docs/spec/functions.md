@@ -93,6 +93,16 @@ $ hxe -E 'if(true,1,2(3+4))'
 | `2 \| pow(3,_)` | 有本层的 `_`，只在占位处读左值 | `pow(3,2)`，得浮点数 9 |
 | `2 \| pow(3,2)` | 仍然自动传入首参，实参过多 | `pow(2,3,2)`，检查时报 `Arity` |
 
+连续调用时，每一步都接收上一步的结果。`map` 把位置换算成距离 `[0,3,10]`，所以 `filter` 检查的是距离，留下 `[3,10]`。把 `>=` 换成 `>`，就只留下 `[10]`。[试算](https://wang-q.github.io/helixexpr/#keep-distances)
+
+```helixexpr
+180000000 as @start;
+[180000000, 180000003, 180000010] as @positions;
+@positions
+  | map(p => @p - @start)
+  | filter(d => @d >= 3)
+```
+
 第一条命令把 2 传给 [`pow`](../functions/numbers.md#幂和对数) 作指数。第二条命令用两种写法拼出 `"A-B"`，分别把数组和分隔符传给 [`join`](../functions/sequences.md#join)。
 
 ```console
@@ -158,12 +168,21 @@ $ hxe -E '"  hello world  " | trim() as @clean; [@clean,substr(@clean,0,5)]'
 hello world	hello
 ```
 
-怎样把管道结果用于算术或再次绑定，见[管道和绑定](syntax.md#管道和绑定)。遇到类型错误时可以[逐段检查](../examples/troubleshooting.md#找到管道中出错的一步)。
+怎样把管道结果用于算术或再次绑定，见[管道和绑定](syntax.md#管道和绑定)。遇到类型错误时可以[逐段检查](troubleshooting.md#找到管道中出错的一步)。
 
 ## Lambda 参数
 
-`x => @x * @x` 是求平方的匿名函数，也叫 Lambda。箭头左侧[声明形参](syntax.md#名字形参和调用)，右侧用 `@x` 读值。
-给整个函数加上括号，再用 `as @square` 取名。内层调用把 3 变成 9，外层把 9 变成 81。[试算](https://wang-q.github.io/helixexpr/#lambda)
+`p => @p - @start` 是一个匿名函数，也叫 Lambda。箭头左侧用 `p` [声明形参](syntax.md#名字形参和调用)，右侧用 `@p` 读取本次传入的位置。`@start` 取自外层。
+
+`map` 依次把三个位置传给同一个函数。三次调用共用一个起点，得到 `[0,3,10]`。[试算](https://wang-q.github.io/helixexpr/#map-positions)
+
+```helixexpr
+180000000 as @start;
+[180000000, 180000003, 180000010] as @positions;
+map(@positions, p => @p - @start)
+```
+
+也可以给匿名函数取名。下面把求平方的函数括起来，用 `as @square` 保存。内层调用把 3 变成 9，外层把 9 变成 81。[试算](https://wang-q.github.io/helixexpr/#lambda)
 
 ```helixexpr
 (x => @x * @x) as @square;

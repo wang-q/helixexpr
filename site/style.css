@@ -84,7 +84,8 @@ footer{padding:24px 0}
 #entries small{color:var(--purple);font-weight:600}
 #entries h3{font-size:17px;margin:6px 0 12px}
 #entries pre{font:13px/1.6 var(--mono);overflow:auto;background:#f5f6fc;padding:12px;border-radius:8px}
-#entries.cards pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:124px;overflow:hidden}
+#entries.cards pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#entries.cards pre span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
 #entries.cards code{overflow-wrap:anywhere}
 .chapters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;align-items:start}
 .chapters article,.reader article{min-width:0;overflow-wrap:anywhere}

@@ -4,8 +4,8 @@ const get = id => document.getElementById(id);
 const query = get("query"), topic = get("topic"), entries = get("entries");
 const previousTopics = new Map([
   ["Specification", "Language"],
-  ["Start here", "Tutorial and examples"],
-  ["Examples", "Tutorial and examples"],
+  ["Start here", "Examples"],
+  ["Tutorial and examples", "Examples"],
   ["Migration", "Background"],
 ]);
 
@@ -27,7 +27,12 @@ async function load() {
   const chapters = indexManual(reference);
   const functions = indexFunctions(chapters);
   const quick = new Map(catalog.filter(x => x.expected !== undefined).map(x => [x.source, x.id]));
-  let manual;
+  const groups = {
+    examples: catalog.filter(e => e.section.startsWith("examples/")),
+    reference: catalog.filter(e => !e.section.startsWith("examples/")),
+    manual: [...chapters.values()],
+  };
+  let mode;
 
   // Render only the Markdown used in the handbooks, always as text nodes.
   function inline(node, text, file) {
@@ -52,7 +57,7 @@ async function load() {
       const row = grid.insertRow();
       for (const cell of line.slice(1, -1).split(/(?<!\\)\|/)) {
         const node = inline(element(i ? "td" : "th"), cell.trim().replaceAll("\\|", "|"), file);
-        if (file === "examples/quick.md" && i && !row.cells.length) {
+        if (file === "spec/quick.md" && i && !row.cells.length) {
           const run = link("", "./#" + quick.get(node.textContent));
           run.append(...node.childNodes);
           node.append(run);
@@ -178,7 +183,7 @@ async function load() {
 
   function examples(term) {
     entries.className = "cards";
-    for (const example of catalog) {
+    for (const example of groups[mode]) {
       if (topic.value && topic.value !== example.topic) continue;
       if (![example.topic, example.name, example.source].some(t => t.toLowerCase().includes(term))) continue;
       const card = link("", "./#" + example.id);
@@ -186,8 +191,9 @@ async function load() {
         card.append(element("small", example.topic + " · " + example.name + " ↗"),
           element("pre", example.source), element("code", "→ " + example.expected));
       } else {
-        card.append(element("small", example.topic), element("h3", example.name + " ↗"),
-          element("pre", example.source));
+        const preview = element("pre");
+        preview.append(element("span", example.source));
+        card.append(element("small", example.topic), element("h3", example.name + " ↗"), preview);
       }
       entries.append(card);
     }
@@ -197,6 +203,7 @@ async function load() {
   function render() {
     entries.replaceChildren();
     const term = query.value.trim().toLowerCase();
+    const manual = mode === "manual";
     const count = manual ? contents(term) : examples(term);
     const unit = manual ? "chapter" : "example";
     get("matches").textContent = count ? count + " " + unit + (count === 1 ? "" : "s") : "No matches";
@@ -205,36 +212,38 @@ async function load() {
 
   function navigate() {
     const [path, args] = location.hash.split("?");
-    manual = path === "#tva" || path === "#manual" || path.startsWith("#manual/");
     const filters = new URLSearchParams(args);
-    get("native").setAttribute("aria-pressed", !manual);
-    get("manual").setAttribute("aria-pressed", manual);
+    const selected = filters.get("topic") || "";
+    const tutorial = path === "#examples" && selected === "Tutorial";
+    const manual = tutorial || path === "#tva" || path === "#manual" || path.startsWith("#manual/");
+    // Older links used #examples for quick reference topics as well.
+    const lookup = path === "#reference" || groups.reference.some(e => e.topic === selected);
+    mode = manual ? "manual" : lookup ? "reference" : "examples";
+    for (const id of Object.keys(groups)) get(id).setAttribute("aria-pressed", id === mode);
     get("notice").hidden = !manual;
     topic.replaceChildren(new Option("All topics", ""));
-    for (const name of topicsFor(manual ? chapters.values() : catalog)) topic.add(new Option(name, name));
-    const selected = filters.get("topic") || "";
+    for (const name of topicsFor(groups[mode])) topic.add(new Option(name, name));
     topic.value = manual ? previousTopics.get(selected) ?? selected : selected;
     if (topic.selectedIndex < 0) topic.value = "";
     query.value = filters.get("q") || "";
-    if (path.startsWith("#manual/")) {
-      return read(path.slice(8));
-    }
+    if (tutorial) return read("examples/tutorial.md");
+    if (path.startsWith("#manual/")) return read(path.slice(8));
     render();
     window.scrollTo(0, 0);
   }
 
-  function route(isManual, name) {
+  function route(view, name) {
     const filters = new URLSearchParams();
     if (name) filters.set("topic", name);
     if (query.value) filters.set("q", query.value);
-    return (isManual ? "#manual" : "#examples") + (filters.size ? "?" + filters : "");
+    return "#" + view + (filters.size ? "?" + filters : "");
   }
   query.oninput = topic.onchange = () => {
-    history.replaceState(null, "", route(manual, topic.value));
+    history.replaceState(null, "", route(mode, topic.value));
     render();
   };
-  for (const id of ["native", "manual"]) get(id).onclick = () => {
-    location.hash = route(id === "manual", "");
+  for (const id of Object.keys(groups)) get(id).onclick = () => {
+    location.hash = route(id, "");
   };
   window.addEventListener("hashchange", navigate);
   navigate();

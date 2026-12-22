@@ -8,16 +8,17 @@
 
 | 读者的问题 | 写在哪里 | 例子要说明什么 |
 | --- | --- | --- |
-| 第一次写表达式，能用自己的文件吗？ | [入门](../examples/tutorial.md) | 沿用同一组位置，从算一段距离到[把脚本用于 TSV](../examples/tutorial.md#保存脚本并处理-tsv)。每步给出可观察的结果 |
+| 怎样统计词频，再给同频的词排序？ | [Rosetta Code](../examples/rosetta.md#word-frequency) | 给出完整的输入和解法。说明怎样处理多余的空格、大小写和并列 |
+| `as` 和 `;` 怎样配合？ | [绑定与分号](../spec/evaluation.md#绑定与分号) | 用最小输入展示绑定与返回值的关系。完整管道见[规范首页](../spec/README.md#读懂一条管道) |
 | 缺列时怎样保留编号？ | [表格实例](../examples/fields.md#区分缺列空字段和缺失标记) | 给出可复用的完整命令，列出缺列、空字段和 `NA` 的输入和输出 |
-| `Type` 是哪条数据引起的？ | [排错](../examples/troubleshooting.md#从报错找到输入记录) | 从一条真实诊断出发，缩成一行输入，说明如何验证改法 |
+| `Type` 是哪条数据引起的？ | [排错](../spec/troubleshooting.md#从报错找到输入记录) | 从一条真实诊断出发，缩成一行输入，说明如何验证改法 |
 | `-2**2` 为什么得 −4？ | [运算符](../spec/operators.md#乘方和前缀) | 在同一处展示优先级、显式分组和结果。[文法](../spec/syntax.md#程序)保留产生式，用链接指向分组示例 |
 | 管道里的 `_` 代表什么？ | [语言规范](../spec/functions.md#嵌套管道和回调) | 用最小例子区分管道值和匿名函数参数。精确预期放进[核验用例](conformance.md#维护核验用例) |
 | `map` 和 `flat_map` 怎样选？ | [函数库](../functions/higher-order.md#flat_map) | 把同一输入交给两个函数，展示结果的层次。[回调规则](../functions/higher-order.md#实参和回调何时执行)集中说明 |
 | 换文件后怎样重新找列？ | [hxe 输入](../cli/input.md#列顺序和行宽变化)或 [Rust 表格接口](../host/rows.md#行宽与列名) | 区分 hxe 自动处理的步骤和 Rust 调用方要显式传入的内容 |
 | 开发时怎样复测历史差异？ | [兼容性复测用例](migration.md) | 按脚本来源给出旧写法、结果差别和改法。复现输入和测试见[规范核验](conformance.md#反查实现) |
 
-[入门与实例](../examples/README.md)把需要按顺序完成的练习串成[一篇教程](../examples/tutorial.md)。可以独立运行的表格实例按任务分篇，报错和结果差异集中在[排错篇](../examples/troubleshooting.md)。
+[实例目录](../examples/README.md)按题目和表格任务组织。[Rosetta Code](../examples/rosetta.md)展示从输入到结果的完整程序。需要文件、表头、输出模式或会话的任务按实际数据分篇，见[给位置表追加距离列](../examples/positions.md)。基础写法和[排错指南](../spec/troubleshooting.md)在语言规范中查阅。
 
 每条规则只定义一次，最小例子紧跟规则。别处引用时，直接链接说明差异的小节。
 例如[会话提交](../spec/rows.md#会话)定义成功和失败时的状态，[条件累计](../examples/totals.md#只累计达标行)只需用具体数据说明为什么差了 2000。
@@ -46,14 +47,15 @@ cargo test --locked -p helixexpr --lib handbook
 表达式用单引号包围，放在 `-E` 或以 `E` 结尾的短开关之后。其他参数用空白分开。
 成功时逐行写标准输出。保留字段间的制表符和行末空列。
 
-对退出码为 1 的例子，先写已产生的标准输出，再在最后一行写完整的 `hxe: ` 诊断，见[输入记录出错的例子](../examples/troubleshooting.md#从报错找到输入记录)。
+对退出码为 1 的例子，先写已产生的标准输出，再在最后一行写完整的 `hxe: ` 诊断，见[输入记录出错的例子](../spec/troubleshooting.md#从报错找到输入记录)。
 测试分别检查两个通道。需要 Shell 的管道、重定向、多步操作或没有输出的检查命令放到 `sh` 块，单独复核。
 
 ### 在线程序
 
-1. 把源码放在讲解它的二级或三级标题下。在讲解段末用“试算”链接到稳定的示例标识，空一行接 `helixexpr` 代码块。参照[教程第一步](../examples/tutorial.md#第一条表达式)。
-2. [示例索引](../examples/README.md#按任务选示例)的左栏指向这段讲解，右栏使用英文示例名和同一个运行链接。[入门练习](../examples/README.md#入门练习)按教程中程序出现的顺序排列。[Rosetta Code](../examples/rosetta.md)用题名作链接，标题与代码间有一段简短说明，索引保留题目顺序。
-3. 在[预期结果](../../site/expected.json)中按标识写入独立预期。移动程序时保留标识，更新索引左栏。[位置脚本](../examples/tutorial.md#给缺失的位置留空)还用于终端测试，改动时请同时核对本节的 TSV 结果。
+1. 把源码放在讲解它的二级或三级标题下。在讲解段末用“试算”链接到稳定的示例标识，空一行接 `helixexpr` 代码块。参照[分号与返回值](../spec/syntax.md#多步计算和注释)。
+2. [Rosetta Code](../examples/rosetta.md)用英文题名作运行链接，标题与代码间有一段简短说明。按正文顺序写入[题目索引](../examples/README.md#rosetta-code)，左栏指向讲解，右栏使用同一个题名和运行链接。
+3. 其他在线程序在[示例库标签](../../site/labels.json)中按标识填写英文名称。表格实例归入 `Table tasks`，基础用法按主题归到速查。讲解链接由构建工具根据代码块所在小节生成。
+4. 在[预期结果](../../site/expected.json)中按标识写入独立预期。移动程序时保留标识。[位置脚本](../examples/positions.md#给缺失的位置留空)还用于终端测试，改动时请同时核对本节的 TSV 结果。
 
 首页的六个按钮由[站点构建](../../tools/pages.py)中的 `featured` 按标识选出。源码和讲解链接来自手册，按钮名和顺序由 `featured` 决定。
 预览时检查按钮运行结果与“Read the explanation”打开的小节，见[输出和返回值](../functions/environment.md#输出和返回值)中的实例。
@@ -61,7 +63,7 @@ cargo test --locked -p helixexpr --lib handbook
 位置脚本的 `// rows:` 对应 [positions.tsv](../data/positions.tsv) 的 `value` 列。
 [hxe 入门](../cli/README.md#用同一张表比较五种模式)展示的原表和[筛选示例](../cli/README.md#filter-保留原行)的 `@rows` 都取自 [diamonds-example.tsv](../data/diamonds-example.tsv)。
 
-[单行速查](../examples/quick.md)直接从表格取出表达式、类型和结果。小节标题链接到相关手册。管道符写成 `\|`。
+[单行速查](../spec/quick.md)直接从表格取出表达式、类型和结果。小节标题链接到相关手册。管道符写成 `\|`。
 在线标识取决于表达式原文，重新归类时保留原有空格和引号。语法变更导致表达式必须改写时，可在[站点构建](../../tools/pages.py)的 `published_ids` 中保留原链接。
 
 ### Rust 程序

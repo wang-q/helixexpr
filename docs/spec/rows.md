@@ -13,7 +13,7 @@
 | [提交](#会话) | 本行声明要保存的值 | 所有保留值合计超过[容量上限](diagnostics.md#工作量和容量)，报 `Limit` |
 
 [命令行](../cli/input.md#表头和分隔符)负责拆行、取表头和选择文件。已有拆好的字段时，见 [Rust 表格接口](../host/rows.md)。
-浏览器可以[模拟一列输入](../examples/troubleshooting.md#模拟逐行输入)。
+浏览器可以[模拟一列输入](troubleshooting.md#模拟逐行输入)。
 
 ## 表格输入
 
@@ -30,6 +30,16 @@
 $ hxe -n name,age -r John,30 -E '[@1,@age,type(@2),len(@0)]'
 John	30	int	7
 ```
+
+浏览器把首行 `// rows:` 后的三个位置当作三条记录，每次用 `@value` 读取一个位置。第一条距离不足 3，`if` 在原位返回 `null`，合起来得到 `[null,3,10]`。[试算](https://wang-q.github.io/helixexpr/#distance-rows)
+
+```helixexpr
+// rows: 180000000 180000003 180000010
+@value - 180000000 as @distance;
+if(@distance >= 3, @distance, null)
+```
+
+[在数组里筛选](functions.md#管道)则只留下两个距离。要保留每行的编号并处理缺失值，见[给位置表追加一列](../examples/positions.md)。
 
 表头里有两个 `price` 时，用位置取第二个。列名为 `01` 或含空格时，[加上引号](syntax.md#名字和引用)，如 `@"01"` 或 `@"unit cost"`。
 
@@ -162,7 +172,7 @@ $ hxe -r 10 -r 20 -E 'default(@__sum,0)+@1 as @__sum; [@__sum,999 as @__sum,@__s
 ### 跨行保存闭包
 
 三条读数是 100、120、85。要看每条读数相对**第一条**的变化，可以在第一行创建函数，把它保存在 `@__f` 中。
-用 `// rows:` [模拟逐行输入](../examples/troubleshooting.md#模拟逐行输入)。[试算](https://wang-q.github.io/helixexpr/#row-baseline)
+用 `// rows:` [模拟逐行输入](troubleshooting.md#模拟逐行输入)。[试算](https://wang-q.github.io/helixexpr/#row-baseline)
 
 ```helixexpr
 // rows: 100 120 85

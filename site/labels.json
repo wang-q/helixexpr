@@ -1,0 +1,85 @@
+{
+  "Table tasks": {
+    "distance-script": "Skip missing positions",
+    "clean-fields": "Clean fields",
+    "price-stages": "Mark, filter and sum",
+    "price-filter": "Filter prices",
+    "running-prices": "Running prices",
+    "total": "Running total",
+    "matching-prices": "Collect matching prices",
+    "totals-by-cut": "Totals by cut",
+    "order-quantity": "Fill in a missing quantity",
+    "order-summary": "Summarize orders"
+  },
+  "Values": {
+    "types": "Mixed values",
+    "quotes": "Raw strings",
+    "empty": "Empty fields",
+    "order": "Order total",
+    "association-list": "Find a key"
+  },
+  "Variables and functions": {
+    "shadow": "Shadow a name",
+    "unpack-orders": "Unpack orders",
+    "scope": "Parameter scope",
+    "capture": "Capture a variable",
+    "closure": "Capture before shadowing",
+    "lambda": "Call a bound lambda",
+    "return-closure": "Return a closure",
+    "stored-functions": "Call stored functions",
+    "countdown": "Recursive countdown",
+    "named-start": "Name the start",
+    "map-positions": "Map positions"
+  },
+  "Operators": {
+    "power": "Power and signs",
+    "compare": "Text and numbers",
+    "short": "Short circuit",
+    "grades": "Pass or fail",
+    "offset": "Single offset"
+  },
+  "Pipelines": {
+    "calls": "Function calls and pipes",
+    "bind": "Bind in a pipeline",
+    "pipeline": "Filter and map",
+    "label-distances": "Label distances"
+  },
+  "Numbers": {
+    "roots": "Angles and roots",
+    "stats": "Numeric summary",
+    "integer-mean": "Mean of large integers"
+  },
+  "Text and dates": {
+    "tidy": "Clean a name",
+    "slice-or-length": "Slice or length",
+    "parts": "Split and join",
+    "sample-ids": "Extract sample identifiers",
+    "decode": "Decode and check text",
+    "utc": "Normalize timestamps"
+  },
+  "Formatting": {
+    "sample-labels": "Label samples",
+    "fmt": "Reorder values",
+    "format-id": "Format an identifier",
+    "labels": "Format each row"
+  },
+  "Arrays": {
+    "step": "Range steps",
+    "squares": "Squares",
+    "sum-of-squares": "Sum of squares",
+    "abs": "Sort by magnitude",
+    "length": "Sort by length",
+    "sort-rows": "Stable row order",
+    "route-miles": "Miles by route",
+    "keep-distances": "Keep distances"
+  },
+  "Rows and environment": {
+    "demo-rows": "Inspect demo rows",
+    "diamonds": "Filter diamonds",
+    "row-baseline": "Row baseline",
+    "environment": "Environment",
+    "output-channels": "Output channels",
+    "trace-values": "Trace a calculation",
+    "distance-rows": "One position per row"
+  }
+}

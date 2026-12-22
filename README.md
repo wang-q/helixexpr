@@ -126,12 +126,12 @@ row sessions, custom functions, diagnostics and shared values.
 
 [Documentation index](docs/README.md) · [Online manual](https://wang-q.github.io/helixexpr/library.html#manual)
 
-- [Tutorial](docs/examples/tutorial.md)
-- [Language specification](docs/spec/README.md)
+- [Rosetta Code](docs/examples/rosetta.md) · [Word frequency](docs/examples/rosetta.md#word-frequency) · [Run-length encoding](docs/examples/rosetta.md#run-length-encoding) · [Pascal's triangle](docs/examples/rosetta.md#pascals-triangle)
+- [TSV examples](docs/examples/README.md#表格处理实例)
+- [Language specification](docs/spec/README.md) · [Quick reference](docs/spec/quick.md)
 - [Function index](docs/functions/README.md)
 - [CLI guide](docs/cli/README.md)
 - [Rust host guide](docs/host/README.md)
-- [Examples](docs/examples/README.md)
 - [Design and compatibility notes](docs/design/README.md)
 
 ## Local development

@@ -1,6 +1,6 @@
 # 用 hxe 处理一整月的航班记录
 
-[入门与实例](README.md) · [查看几列](#先查看几列) · [筛选](#筛出延误的航班) · [追加计算列](#计算延误的变化)
+[实例目录](README.md) · [查看几列](#先查看几列) · [筛选](#筛出延误的航班) · [追加计算列](#计算延误的变化)
 
 [航班样本](../data/nyc-flights-2013-01.tsv)有 27,004 条记录、19 列，约 2.5 MB。它取自 [nycflights13 的 flights 表](https://nycflights13.tidyverse.org/reference/flights.html)，包含该表在 2013 年 1 月从 JFK、LGA 和 EWR 出发的全部记录，也保留没有实际起飞或到达时间的记录。原始数据来自美国运输统计局，分发所用的 [nycflights13 1.0.2](https://github.com/tidyverse/nycflights13/blob/2d67fceeb80b415ee8ba6d4b50bb0cb49c961a92/DESCRIPTION) 标注为 CC0。样本保留原有列和行序，把缺失值写成空字段。导出详情见[测试数据来源](../maintenance/test-sources.md#航班样本)。
 

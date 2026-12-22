@@ -72,7 +72,9 @@ def check(browser, base):
         """, want))
 
     browser.visit(base)
-    result("[0, 3, 10]")
+    result('[["the", 3], ["brown", 2], ["fox", 2], ["quick", 2], ["dog", 1], ["jumps", 1], ["lazy", 1], ["over", 1]]')
+    if js('return document.querySelector("#explanation").hash') != "#manual/examples/rosetta.md#word-frequency":
+        raise RuntimeError("The initial example should open the word frequency explanation")
     js("""
         [...document.querySelectorAll(".choices button")]
             .find(b => b.textContent === "Sort rows").click();
@@ -117,8 +119,33 @@ def check(browser, base):
     if js('return document.querySelector("#source").value') != original:
         raise RuntimeError("The handbook reopened a different script")
 
+    browser.visit(base + "library.html")
+    wait_for("the task library", lambda: js("""
+        return document.querySelector("#entries a")?.hash === "#words" &&
+            !!document.querySelector('#entries a[href="./#distance-script"]');
+    """))
+    if js('return !!document.querySelector(\'#entries a[href="./#offset"]\')'):
+        raise RuntimeError("Basic expressions leaked into the task library")
+    js('document.querySelector("#reference").click()')
+    wait_for("the quick reference", lambda: js("""
+        return !!document.querySelector('#entries a[href="./#offset"]') &&
+            !!document.querySelector('#entries a[href="./#quick-9c365b414e"]') &&
+            !document.querySelector('#entries a[href="./#words"]');
+    """))
+    browser.visit(base + "library.html#examples?topic=Tutorial")
+    wait_for("the previous tutorial topic", lambda: js("""
+        return document.activeElement.id === "manual/spec/README.md#读懂一条管道";
+    """))
+    browser.visit(base + "library.html#manual/examples/quick.md#类型判断")
+    wait_for("the previous quick reference bookmark", lambda: js("""
+        return document.activeElement.id === "manual/spec/quick.md#类型判断" &&
+            !!document.querySelector('.reader td a[href^="./#quick-"]');
+    """))
+
     # Firefox imposes a minimum window width. Use the page's real layout in a narrow frame.
-    for page, marker in [("", "#source"), ("library.html#" + section, ".reader article")]:
+    for page, marker in [("", "#source"), ("library.html", "#entries.cards a"),
+                         ("library.html#reference", "#entries.cards a"),
+                         ("library.html#" + section, ".reader article")]:
         js("""
             document.getElementById("narrow-check")?.remove();
             const frame = document.createElement("iframe");
@@ -136,7 +163,7 @@ def check(browser, base):
         """, marker))
         if metrics[0] != 375 or metrics[1] > metrics[0]:
             raise RuntimeError(f"Unexpected narrow viewport for {page or 'playground'}: {metrics}")
-    print("Example selection, edit, reset, Unicode highlight, handbook round trip, "
+    print("Example selection, edit, reset, Unicode highlight, handbook round trip, library, "
           "and narrow layouts passed.")
 
 

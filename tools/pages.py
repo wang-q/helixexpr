@@ -19,12 +19,12 @@ docs = root / "docs"
 # Each handbook starts at its README. Read siblings in the order they
 # first appear there, independently of the runnable example catalog.
 topics = {
-    ".": "Tutorial and examples", "examples": "Tutorial and examples",
+    ".": "Examples", "examples": "Examples",
     "spec": "Language", "functions": "Functions", "cli": "CLI",
     "host": "Rust", "design": "Background",
 }
 example_index = "examples/README.md"
-quick_index = "examples/quick.md"
+quick_index = "spec/quick.md"
 function_index = "functions/README.md"
 
 
@@ -87,22 +87,9 @@ for file in documents:
     path = file.relative_to(docs).as_posix()
     if not path.startswith("maintenance/") and path not in reference:
         raise ValueError(f"Missing manual chapter: {path}")
-labels = {
-    "入门练习": "Tutorial", "值和类型": "Values", "名字和函数": "Variables and functions",
-    "运算符和条件": "Operators", "调用和管道": "Pipelines", "数值与统计": "Numbers",
-    "文本与时间": "Text and dates", "格式化": "Formatting", "数组和排序": "Arrays",
-    "表格与环境": "Rows and environment", "Rosetta Code": "Rosetta Code",
-}
 
-
-def sections(path, level):
-    for section in re.split("^" + "#" * level + " ", reference[path]["text"], flags=re.M)[1:]:
-        title, body = section.split("\n", 1)
-        yield labels[title], body
-
-
-# Each named example has a single source next to its explanation. The two
-# links in the catalog must point to the same section and the same program.
+# Read each program and its explanation from the same handbook section.
+# Rosetta Code uses each task title as the English label in the library.
 programs = {}
 rosetta = []
 for path, chapter in reference.items():
@@ -124,22 +111,24 @@ for path, chapter in reference.items():
             if path == "examples/rosetta.md":
                 rosetta.append((heading_text(title), slug))
 
+# Check both links and the order of the task index against the chapter.
+rows = re.findall(
+    r"^\| \[[^]]+\]\(([^)]+)\) \| \[([^]]+)\]\(https://wang-q\.github\.io/helixexpr/#([a-z-]+)\) \|$",
+    reference[example_index]["text"], re.M)
+if not rows or rosetta != [(name, slug) for _, name, slug in rows]:
+    raise ValueError("Rosetta Code index differs from the chapter")
+for section, _, slug in rows:
+    if urljoin(example_index, section) != programs[slug][0]:
+        raise ValueError(f"Example #{slug} in {section} should link to {programs[slug][0]}")
+
+# Other programs need only a library label, not another table of links.
+labels = json.loads((root / "site/labels.json").read_text(encoding="utf-8"))
 examples = []
-for topic, body in sections(example_index, 3):
-    rows = re.findall(
-        r"^\| \[[^]]+\]\(([^)]+)\) \| \[([^]]+)\]\(https://wang-q\.github\.io/helixexpr/#([a-z-]+)\) \|$",
-        body, re.M)
-    if not rows or "```helixexpr" in body:
-        raise ValueError(f"Invalid example index in {topic}")
-    if topic == "Rosetta Code" and rosetta != [(name, slug) for _, name, slug in rows]:
-        raise ValueError("Rosetta Code index differs from the chapter")
-    for section, name, slug in rows:
-        section = urljoin(example_index, section)
+for topic, names in {"Rosetta Code": {slug: name for name, slug in rosetta}, **labels}.items():
+    for slug, name in names.items():
         if slug not in programs:
             raise ValueError(f"Missing or already listed program #{slug} in {topic}")
-        chapter, source = programs.pop(slug)
-        if section != chapter:
-            raise ValueError(f"Example #{slug} in {section} should link to {chapter}")
+        section, source = programs.pop(slug)
         examples.append(dict(topic=topic, name=name, id=slug, source=source, section=section))
 if programs:
     raise ValueError(f"Unlisted examples: {list(programs)}")
@@ -155,7 +144,14 @@ published_ids = {
     "quick-0b5ef53dee": "quick-9c365b414e",  # upper on a pipe placeholder
     "quick-2f498b18e9": "quick-9682d813e3",  # sort_by with the first field
 }
-for topic, body in sections(quick_index, 2):
+quick_topics = {
+    "值和类型": "Values", "名字和函数": "Variables and functions", "运算符和条件": "Operators",
+    "调用和管道": "Pipelines", "数值与统计": "Numbers", "文本与时间": "Text and dates",
+    "格式化": "Formatting", "数组和排序": "Arrays",
+}
+for group in re.split(r"^## ", reference[quick_index]["text"], flags=re.M)[1:]:
+    title, body = group.split("\n", 1)
+    topic = quick_topics[title]
     section = None
     for line in body.splitlines():
         if line.startswith("### "):
@@ -184,8 +180,8 @@ for path, body in sources.items():
 # Keep the six editor buttons available without fetching the full catalog.
 # The programs and their explanation links come from the handbook.
 featured = {
-    "Offsets": "map-positions", "Sort rows": "sort-rows", "Reduce": "sum-of-squares",
-    "Precision": "integer-mean", "Format text": "format-id", "Output": "trace-values",
+    "Word counts": "words", "Sort rows": "sort-rows", "Dot product": "dot-product",
+    "Run lengths": "run-length", "Pascal's triangle": "pascal", "Output": "trace-values",
 }
 buttons = [dict(name=name, source=by_id[slug]["source"], section=by_id[slug]["section"])
            for name, slug in featured.items()]

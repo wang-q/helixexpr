@@ -200,7 +200,7 @@ hxe -n price,qty -r 12,3 -E 'print("price",@price); @price * @qty' -o total.tsv
 
 结果使用缓冲写出，`print` 直接写标准输出。后调用的 `print` 可能先于缓冲中的表头或前一行出现。要逐行保持顺序，使用 `--line-buffered`。过滤、跳过和求值失败都不会撤销已经执行的 `print`。
 
-表达式诊断包含类别和源码的 UTF-8 字节范围，处理记录时还带输入源和物理行号。已知原因附在同一行末尾，不回显字段值或动态模板文本。见[定位和排错示例](../examples/troubleshooting.md#读懂错误位置)。
+表达式诊断包含类别和源码的 UTF-8 字节范围，处理记录时还带输入源和物理行号。已知原因附在同一行末尾，不回显字段值或动态模板文本。见[定位和排错示例](../spec/troubleshooting.md#读懂错误位置)。
 
 每条记录开始时，hxe 都会重置 `print` 和 `eprint` 的[共享输出额度](../spec/diagnostics.md#工作量和容量)。结果行不消耗这份额度，整条命令没有累计输出上限。
 两种输出函数怎样拼接参数、返回什么值，见[标准环境](../functions/environment.md#输出和返回值)。

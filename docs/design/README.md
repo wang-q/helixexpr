@@ -1,6 +1,6 @@
 # HelixExpr 的设计原则
 
-[文档目录](../README.md) · [入门教程](../examples/tutorial.md) · [语言规范](../spec/README.md) · [项目分工](hosts.md#项目分工)
+[文档目录](../README.md) · [编程实例](../examples/README.md) · [语言规范](../spec/README.md) · [项目分工](hosts.md#项目分工)
 
 HelixExpr 的公共核心是一门面向数据变换与计算的纯表达式语言。每个表达式求值成功都有值，整个程序可以没有返回值。
 只使用公共核心时，给定相同的表达式和输入，求值不依赖时钟、当前目录或上一行的执行历史。
