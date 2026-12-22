@@ -55,19 +55,33 @@ pub enum DateFormatError {
     TimezoneName,
 }
 
-fn date_item_error(item: &Item<'_>, parsing: bool) -> Option<DateFormatError> {
-    match item {
+pub(super) fn date_format_error(fmt: &str, parsing: bool) -> Option<DateFormatError> {
+    StrftimeItems::new(fmt).find_map(|item| match item {
         Item::Error => Some(DateFormatError::InvalidSpecifier),
         // Chrono consumes %Z without resolving the zone name.
         Item::Fixed(Fixed::TimezoneName) if parsing => {
             Some(DateFormatError::TimezoneName)
         }
         _ => None,
-    }
+    })
 }
 
-pub(super) fn date_format_error(fmt: &str, parsing: bool) -> Option<DateFormatError> {
-    StrftimeItems::new(fmt).find_map(|item| date_item_error(&item, parsing))
+fn parse_epoch<'a>(
+    parsed: &mut Parsed,
+    rest: &'a str,
+    item: Item<'_>,
+) -> Result<&'a str, Kind> {
+    // Chrono formats negative %s but only parses nonnegative values.
+    let field = rest.trim_start();
+    if let Some(digits) = field.strip_prefix('-') {
+        let end = 1 + digits.bytes().take_while(u8::is_ascii_digit).count();
+        let timestamp = field[..end].parse().map_err(|_| Kind::Domain)?;
+        parsed.set_timestamp(timestamp).map_err(|_| Kind::Domain)?;
+        Ok(&field[end..])
+    } else {
+        parse_and_remainder(parsed, rest, std::iter::once(item))
+            .map_err(|_| Kind::Domain)
+    }
 }
 
 pub(super) fn strptime(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
@@ -77,23 +91,30 @@ pub(super) fn strptime(args: &[Value], budget: &mut EvalState) -> Result<Value, 
     budget.spend(s.len() + fmt.len())?;
     let mut parsed = Parsed::new();
     let mut rest: &str = s;
-    for item in StrftimeItems::new(fmt) {
-        if date_item_error(&item, true).is_some() {
-            return Err(Kind::Domain);
+    let mut items = StrftimeItems::new(fmt);
+    while let Some(first) = items.next() {
+        if matches!(first, Item::Numeric(Numeric::Timestamp, _)) {
+            rest = parse_epoch(&mut parsed, rest, first)?;
+            continue;
         }
-        // Chrono formats negative %s but only parses nonnegative values.
-        if matches!(item, Item::Numeric(Numeric::Timestamp, _)) {
-            let field = rest.trim_start();
-            if let Some(digits) = field.strip_prefix('-') {
-                let end = 1 + digits.bytes().take_while(u8::is_ascii_digit).count();
-                let timestamp = field[..end].parse().map_err(|_| Kind::Domain)?;
-                parsed.set_timestamp(timestamp).map_err(|_| Kind::Domain)?;
-                rest = &field[end..];
-                continue;
-            }
+        // Parse adjacent calendar fields together. End the group before an
+        // epoch field so its signed input follows the same rules everywhere.
+        let mut epoch = None;
+        let group = std::iter::once(first)
+            .chain(items.by_ref())
+            .map_while(|item| match item {
+                Item::Fixed(Fixed::TimezoneName) => Some(Item::Error),
+                Item::Numeric(Numeric::Timestamp, _) => {
+                    epoch = Some(item);
+                    None
+                }
+                _ => Some(item),
+            });
+        rest =
+            parse_and_remainder(&mut parsed, rest, group).map_err(|_| Kind::Domain)?;
+        if let Some(item) = epoch {
+            rest = parse_epoch(&mut parsed, rest, item)?;
         }
-        rest = parse_and_remainder(&mut parsed, rest, std::iter::once(item))
-            .map_err(|_| Kind::Domain)?;
     }
     if !rest.is_empty() {
         return Err(Kind::Domain);

@@ -44,6 +44,9 @@ fn parse_format_and_reparse_the_same_instant(input: &str, fmt: &str, utc: &str) 
 #[test_case("1969-12-31T23:59:59.250Z", "秒%%s=%s%.3f%:z尾", "秒%s=-1.250+00:00尾"; "literals fractions and offset")]
 #[test_case("1969-12-31T23:59:59Z", "%F %T %z %s", "1969-12-31 23:59:59 +0000 -1"; "matching calendar fields before timestamp")]
 #[test_case("1969-12-31T23:59:59Z", "%s %s", "-1 -1"; "matching repeated timestamp fields")]
+#[test_case("1970-01-01T00:00:01Z", "前%s中%s尾", "前1中1尾"; "literals between positive timestamps")]
+#[test_case("1969-12-31T23:59:59Z", "前%-s中%0s尾", "前-1中-00000001尾"; "literals between negative timestamps")]
+#[test_case("1970-01-01T00:00:00Z", "%%s:%F %T", "%s:1970-01-01 00:00:00"; "literal percent and s before a calendar date")]
 fn epoch_seconds_round_trip(utc: &str, fmt: &str, text: &str) {
     let src = format!(
         "strptime('{utc}','%+') as @instant; \
@@ -83,6 +86,8 @@ fn literal_minus_in_the_format_does_not_negate_epoch_seconds() {
 #[test_case("-1 1970-01-01 00:00:00", "%s %F %T"; "conflicting calendar fields")]
 #[test_case("-1 +2400", "%s %z"; "invalid offset")]
 #[test_case("-1 UTC", "%s %Z"; "timezone name remains invalid")]
+#[test_case("1970-01-01 00:00:01 1 UTC", "%F %T %s %Z"; "zone name after calendar fields and positive timestamp")]
+#[test_case("1/", "%s/%"; "incomplete specifier after a positive timestamp")]
 fn invalid_epoch_seconds_and_formats_fail(input: &str, fmt: &str) {
     let src = format!("'时刻🧭'; strptime('{input}','{fmt}')");
     fails_on(&src, Eval, Kind::Domain, "strptime");
