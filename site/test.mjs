@@ -43,8 +43,12 @@ const {examples} = await import(new URL("./examples.mjs", pathToFileURL(process.
 assert.deepEqual(examples.map(e => e.name),
   ["Offsets", "Sort rows", "Reduce", "Precision", "Format text", "Output"]);
 const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
-const offsets = readme.match(/```helixexpr\n([\s\S]*?)\n```/)[1];
-assert.equal(offsets, examples[0].source);
+const trace = readme.match(/```helixexpr\n([\s\S]*?)\n```/)[1];
+assert.equal(trace, examples[5].source);
+assert.deepEqual(evaluate(wasm, trace.replace("print(@x * 2)", "@x * 2")), {
+  type:"Int", value:"12", events:[["stderr","Doubling each value\n"]]
+});
+const offsets = examples[0].source;
 assert.equal(evaluate(wasm, offsets.replace("180000000", "179999999")).value, "[1, 4, 11]");
 for (const [i, value] of ["[0, 3, 10]", '["002", "001", "003"]', "14", "0.5", '"中文 001 001"'].entries()) {
   assert.equal(evaluate(wasm, examples[i].source).value, value);

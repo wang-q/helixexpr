@@ -24,22 +24,27 @@ stable source revision.
 
 ## Try it now
 
-Open the [browser playground](https://wang-q.github.io/helixexpr/) to edit and
-run examples locally in your browser. The [documentation index](docs/README.md)
-and [online manual](https://wang-q.github.io/helixexpr/library.html#manual) cover
-the language, functions and command-line workflows.
+[Run this example in the playground](https://wang-q.github.io/helixexpr/#trace-values)
+to see each number double before the pipeline adds up the results.
 
-A short expression can bind values, transform an array and return the result:
-
-```text
-180000000 as @start;
-[180000000, 180000003, 180000010] as @positions;
-map(@positions, p => @p - @start)
+```helixexpr
+eprint("Doubling each value");
+[1, 2, 3]
+  | map(x => print(@x * 2))
+  | sum()
 ```
 
-```text
-[0, 3, 10]
-```
+The playground shows the output separately from the result.
+
+| Channel | What you see |
+| --- | --- |
+| Standard error | `Doubling each value` |
+| Standard output | `2`, `4`, `6` on separate lines |
+| Return value | `12` |
+
+Each call to `print` returns the number it prints, so `map` passes `[2, 4, 6]`
+to `sum`. Try replacing `print(@x * 2)` with `@x * 2`. The three lines
+disappear and the result stays `12`.
 
 ## Run `hxe`
 
@@ -76,7 +81,7 @@ Use [`--inspect`](docs/cli/options.md#查看引用和检查列名) to check refe
 column names and warnings without executing the script. The [CLI guide](docs/cli/README.md)
 describes input selection, headers, output modes and protected output paths.
 
-## Use the library
+## Embed in Rust
 
 Add the Git repository and pin a release tag in the consuming project's
 `Cargo.toml`:
@@ -108,6 +113,8 @@ or earlier HelixExpr versions.
 
 ## Documentation
 
+[Documentation index](docs/README.md) · [Online manual](https://wang-q.github.io/helixexpr/library.html#manual)
+
 - [Tutorial](docs/examples/tutorial.md)
 - [Language specification](docs/spec/README.md)
 - [Function index](docs/functions/README.md)
@@ -116,7 +123,7 @@ or earlier HelixExpr versions.
 - [Examples](docs/examples/README.md)
 - [Design and compatibility notes](docs/design/README.md)
 
-## Development
+## Local development
 
 The workspace contains the `helixexpr` library and the `hxe` CLI. Run the core
 checks from the repository root:
