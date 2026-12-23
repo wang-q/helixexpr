@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.0 - 2026-12-23
+
 The first release of HelixExpr includes an expression language for data
 transformation, the reusable `helixexpr` Rust library, the `hxe` tool for TSV,
 and a browser playground.

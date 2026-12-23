@@ -170,7 +170,7 @@ checks, host compatibility, release preparation and GitHub tag workflows.
 
 ## Project status
 
-Current release: 0.0.0
+Current release: 0.1.0
 
 HelixExpr is an active development project. The current branch is prepared for
 GitHub-tagged releases. GitHub Actions tests the workspace and builds the
