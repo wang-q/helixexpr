@@ -3,7 +3,7 @@
 [示例索引](README.md#按主题选示例) · [全部示例](README.md#按主题选示例)
 
 
-先比较前三题。[词频](text-and-groups.md#word-frequency)只保留次数，[变位词](text-and-groups.md#anagrams)还要保留原词，[游程编码](text-and-groups.md#run-length-encoding)连相同字符出现在哪一段都要保留。选函数时，先看[分组后还需要哪些信息](../design/rosetta.md#分组时哪些信息不能丢)。
+先比较前三题。[词频](text-and-groups.md#word-frequency)只保留次数，[变位词](text-and-groups.md#anagrams)还要保留原词，[游程编码](text-and-groups.md#run-length-encoding)连相同字符出现在哪一段都要保留。`AAABBA` 和 `AAAABB` 的字符频次相同，按相邻字符切段后，段长分别是 `[3,2,1]` 和 `[4,2]`。
 
 ### [Word frequency](https://wang-q.github.io/helixexpr/#words)
 

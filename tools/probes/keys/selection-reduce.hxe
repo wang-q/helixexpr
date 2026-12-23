@@ -1,0 +1,39 @@
+// Independent scripts used by rosetta.py to check selection and ties.
+
+// pick-by
+(better => (xs,key) =>
+  reduce(@xs, null, (best,row) => {
+    @key(@row) as @k;
+    if(is_null(@best) or @better(@k,first(@best)),
+       [@k,@row], @best)
+  }) | last()) as @pick_by;
+
+@pick_by((a,b) => @a < @b) as @min_by;
+@pick_by((a,b) => @a > @b) as @max_by;
+
+[["B","05"],["A","5"],["C","2"],["D","2"]] as @rows;
+([id,s] => int(@s)) as @score;
+[@rows | @min_by(@score), @rows | @max_by(@score)]
+
+// leader
+[["C","2"],["B","05"],["A","5"],["D","2"]] as @rows;
+((best,row) => {
+  int(last(@row)) as @score;
+  if(is_null(@best) or @score > first(@best),
+     [@score,@row], @best)
+}) as @lead;
+
+[
+  reduce(@rows, null, @lead) | last(),
+  scan(@rows, null, @lead) | map([score,row] => first(@row))
+]
+
+// extremes
+[["B","05"],["A","5"],["C","2"],["D","2"]]
+  | reduce([null,null], ([lo,hi],row) => {
+      int(last(@row)) as @k;
+      [@k,@row] as @entry;
+      [if(is_null(@lo) or @k < first(@lo), @entry, @lo),
+       if(is_null(@hi) or @k > first(@hi), @entry, @hi)]
+    })
+  | map(p => last(@p))

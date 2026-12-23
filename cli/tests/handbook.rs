@@ -50,9 +50,7 @@ transcript_pages!(
     "cli/input",
     "cli/output",
     "design/README",
-    "design/collections",
     "design/comparison",
-    "design/rosetta",
 );
 
 #[test]

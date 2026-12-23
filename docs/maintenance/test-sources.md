@@ -128,7 +128,7 @@ work   a2553fda645827098bf0f20c69ca8aa39cb9f75c0160dfb1f9d27d055fd34451
 
 ### 按键操作对照
 
-[施瓦茨转换和按键极值](../design/collections.md#五种实现怎样处理相同的键)用同样四张成绩单检查排序、并列时选中的记录和实际取键顺序。进入 `tools/probes/keys/`，只需准备要复跑的那一行所用的运行时。工作区构建和测试不依赖这些工具。
+[施瓦茨转换和按键极值探针](../../tools/probes/keys/)用同样四张成绩单检查排序、并列时选中的记录和实际取键顺序。进入 `tools/probes/keys/`，只需准备要复跑的那一行所用的运行时。工作区构建和测试不依赖这些工具。
 
 | 实现和脚本 | 本次版本 | 命令 |
 | --- | --- | --- |
@@ -138,22 +138,27 @@ work   a2553fda645827098bf0f20c69ca8aa39cb9f75c0160dfb1f9d27d055fd34451
 | [jq](../../tools/probes/keys/jq.jq) | 1.8.1 | `jq -nc -f jq.jq` |
 | [Elixir](../../tools/probes/keys/elixir.exs) | 1.18.3 | `elixir elixir.exs` |
 
-Clojure 的类路径见 [Lisp 实现对照](../design/lisp.md#怎样复跑)。原始输入顺序为 `BACD`，按数值升序得到 `CDBA`。jq 的标准错误应依次打印四轮 `BACD`，分别对应排序、取最小项、取最大项和去重。比较时反复调用取键函数的排序可能出现不同的调用次数，脚本只检查这类排序的结果。
+Clojure 的类路径见 [Lisp 容器对照](#lisp-容器对照)。原始输入顺序为 `BACD`，按数值升序得到 `CDBA`。jq 的标准错误应依次打印四轮 `BACD`，分别对应排序、取最小项、取最大项和去重。比较时反复调用取键函数的排序可能出现不同的调用次数，脚本只检查这类排序的结果。
 
-[复测脚本](../../tools/probes/keys/rosetta.py)从在线目录读取[现行四题](../design/rosetta.md#不用新函数怎样改写这四道题)及最大连续子段和的线性扫描。在原生和 WASI 演示程序上对照独立算法。四题共用 2,549 组输入，包括为 Dijkstra 扩充的 68 组空图、单节点、不可达和有向图。最大子段和的两种写法分别核对相同的 1,094 组普通输入和单个最小整数，穷举写法还检查累加溢出的错误范围。最长递增子序列另与[前驱下标试验](../../tools/probes/storage/lis-predecessors.hxe)对照，覆盖 1,094 组小输入和 300、320 项的严格递增输入。
+[复测脚本](../../tools/probes/keys/rosetta.py)从在线目录读取最长递增子序列、Dijkstra、最长公共子串和最大连续子段和，以及最大连续子段和的线性扫描对照。在原生和 WASI 演示程序上对照独立算法。四题共用 2,549 组输入，包括为 Dijkstra 扩充的 68 组空图、单节点、不可达和有向图。最大子段和的两种写法分别核对相同的 1,094 组普通输入和单个最小整数，穷举写法还检查累加溢出的错误范围。最长递增子序列另与[前驱下标试验](../../tools/probes/storage/lis-predecessors.hxe)对照，覆盖 1,094 组小输入和 300、320 项的严格递增输入。两种写法在 300 项时均成功，320 项时只有保留路径的公开示例在额度内完成。
 
-脚本还核对了[领先者和并列者](../design/collections.md#谁在领先)。按集合顺序给 20 个键预先标注 17 个等级，取空输入、所有单项和有序对，另从中选 9 个键组成全部有序三元组，共 1,150 组。对照排序首尾、最高组的首项与全部成员、逐步比较新旧两条记录的结果。只输出原下标，避免把 `NaN` 和时间转为 JSON 时改变类型。
+脚本还核对了[领先者和并列者](../../tools/probes/keys/selection-reduce.hxe)。按集合顺序给 20 个键预先标注 17 个等级，取空输入、所有单项和有序对，另从中选 9 个键组成全部有序三元组，共 1,150 组。对照排序首尾、最高组的首项与全部成员、逐步比较新旧两条记录的结果。只输出原下标，避免把 `NaN` 和时间转为 JSON 时改变类型。
 
 ```sh
 python3 tools/pages.py
 python3 tools/probes/keys/rosetta.py
 ```
 
-用 `--compare-sort` 加测[四道旧例](../../tools/probes/keys/selection-sort.hxe)和[用闭包替换排序](../design/collections.md#能否用一段归约产生两个函数)的写法。这个对照保留原来的 2,481 组输入，并检查旧例对最小整数取负时的溢出。试验版支持 `min_by` 和 `max_by` 时，可用 `--candidate` 加上该演示程序来验证这两个函数。若要用另一份现行求值器复测，则使用 `--playground`。这两个选项都可重复传入原生程序或 `.wasm` 文件。
+用 `--compare-sort` 加测[四道旧例](../../tools/probes/keys/selection-sort.hxe)和[用闭包替换排序](../../tools/probes/keys/selection-reduce.hxe)的写法。这个对照保留原来的 2,481 组输入，并检查旧例对最小整数取负时的溢出。历史试验中的 `min_by` 和 `max_by` 未采用。手头有该试验版时，可以用 `--candidate` 复跑原来的对照。若要用另一份现行求值器复测，则使用 `--playground`。这两个选项都可重复传入原生程序或 `.wasm` 文件。
+
+### 复用航班排序键
+
+前七日的 6,099 条航班使用 `strptime` 把时刻文本转为排序键。只排序时，直接用 `sort_by` 比单独保存键列更省空间。还要统计各时刻次数时，复用键列省去 6,099 次解析，两轮中位用时由 5.32、5.01 毫秒降至 4.15、3.82 毫秒，堆峰值从 1.35 MB 增至 1.48 MB。
+用 [bench_keys.py](../../tools/bench_keys.py)核对每个行号、键和计数。数据来自[航班样本](#航班样本)，耗时包含进程启动、拆列、求值和输出。这组数字只适用于测过的时刻解析任务。
 
 ### 反复查航线对照
 
-[查组实测](../design/rosetta.md#重复查组值得先建索引吗)使用同一份前七日航班，先按航线分组，再查 1、64 和 512 次。后两组查询包含未命中的键，512 次覆盖全部航线并包含重复项。另用 256、1,024 和 4,096 个合成键比较重复查询。计时前逐字节核对查询的顺序和每一组的原行下标。Linux x86_64 上用 release 版 hxe 跑两轮，次序交错，每轮各预热三次，再取 21 次整进程测量的中位数。
+从前七日航班得到 186 个航线组，再比较查询 1、64 和 512 次时的反复 `lookup`、排序后二分和批量分组。后两组查询包含未命中的键，512 次覆盖全部航线并包含重复项。另用 256、1,024 和 4,096 个合成键比较重复查询。计时前逐字节核对查询的顺序和每一组的原行下标。Linux x86_64 上用 release 版 hxe 跑两轮，次序交错，每轮各预热三次，再取 21 次整进程测量的中位数。
 
 ```sh
 cargo build --locked --release -p hxe
@@ -166,7 +171,7 @@ python3 tools/probes/storage/lookup.py
 
 ### 直接聚合对照
 
-[点积实测](../design/rosetta.md#点积需要同时保存多少对数)对照保存映射数组和直接累积的两个 release 版本。内存用 `heaptrack` 测量单次求值，耗时用相同的命令行和多行输入测量，记录整进程峰值和用时。复测时给 `--baseline` 传入改动前的二进制。
+[点积示例](../examples/sequences-and-matrices.md#dot-product)对应的实测对照保存映射数组和直接累积的两个 release 版本。内存用 `heaptrack` 测量单次求值，耗时用相同的命令行和多行输入测量，记录整进程峰值和用时。复测时给 `--baseline` 传入改动前的二进制。
 
 ```sh
 cargo build --locked --release -p hxe
@@ -180,7 +185,7 @@ cargo test --locked -p helixexpr --lib direct_map_aggregates_preserve_work_and_f
 
 ### 增长中的数组对照
 
-[数组分块试验](../design/rosetta.md#按块追加能省多少复制)用同样的 Hamming 递推，对照单数组和分块数组。先构建站点，再复跑脚本。
+沿用 [Hamming 数列](../examples/stepwise-algorithms.md#hamming-numbers)的递推，对照单数组和分块数组。先构建站点，再复跑脚本。
 
 ```sh
 python3 tools/pages.py
@@ -191,7 +196,7 @@ python3 tools/probes/storage/hamming.py
 
 ### 矩阵形状对照
 
-[多步矩阵试验](../design/rosetta.md#哪些信息需要随值传下去)用 `[列数,行数组]` 传递已验证的形状。[复测脚本](../../tools/probes/storage/matrix.py)把 `A B`、`(A B) C`、两次转置后的结果和 `Cᵀ (A B)ᵀ` 都与独立的下标算法比较。四个维度从 0 到 3 取遍，另测 14 组非法输入、维度不相容和混合整数与浮点的正常乘法。
+多步矩阵试验用 `[列数,行数组]` 传递已验证的形状。[复测脚本](../../tools/probes/storage/matrix.py)把 `A B`、`(A B) C`、两次转置后的结果和 `Cᵀ (A B)ᵀ` 都与独立的下标算法比较。四个维度从 0 到 3 取遍，另测 14 组非法输入、维度不相容和混合整数与浮点的正常乘法。
 
 ```sh
 python3 tools/pages.py
@@ -200,7 +205,7 @@ python3 tools/probes/storage/matrix.py
 
 ### 遍历终止对照
 
-[提前终止试验](../design/rosetta.md#什么时候可以停止递推)记录输入读取、步进和谓词的调用顺序，并比较停止时保留哪一个状态。下表的脚本均核对独立预期。
+提前终止试验记录输入读取、步进和谓词的调用顺序，并比较停止时保留哪一个状态。下表的脚本均核对独立预期。
 
 | 脚本 | 实测版本 | 复跑命令 |
 | --- | --- | --- |
@@ -213,7 +218,7 @@ python3 tools/probes/storage/matrix.py
 | [JavaScript](../../tools/probes/stop/iterator.mjs) | Node.js 24.22.2 | `node tools/probes/stop/iterator.mjs` |
 | [Gleam](../../tools/probes/stop/gleam_fold.gleam) | 1.12.0，标准库 0.61.0 | 将脚本作为 `src/gleam_fold.gleam` 放入使用该标准库的项目，再运行 `gleam run -m gleam_fold` |
 
-Clojure 的类路径见 [Lisp 实现对照](../design/lisp.md#怎样复跑)。jq 1.8.1 从 `4467af7` 构建。Rust 和 Racket 的脚本还核对停止时是否读了下一项。Haskell 和 jq 用会报错的尾部检验是否真的停止读取。
+Clojure 的类路径见 [Lisp 容器对照](#lisp-容器对照)。jq 1.8.1 从 `4467af7` 构建。Rust 和 Racket 的脚本还核对停止时是否读了下一项。Haskell 和 jq 用会报错的尾部检验是否真的停止读取。
 
 ```sh
 python3 tools/pages.py
@@ -224,7 +229,7 @@ python3 tools/probes/stop/rosetta.py
 
 ### Scala 的遍历和递推
 
-[ScalaStop.scala](../../tools/probes/stop/ScalaStop.scala) 用 Scala 2.13.18 复核了[遍历、截取和递推](../design/rosetta.md#从-scala-借鉴什么)。脚本核对普通数组式求值与按需求值的顺序，比较 `takeWhile` 和 `span` 对边界项的处理。用 `take(0)` 至 `take(6)` 检查 `Iterator.iterate` 和忽略输入值的 `scanLeft`，同时核对结果和步进次数。`List.unfold` 的用例验证完整递推是否保留初值和终值。
+[ScalaStop.scala](../../tools/probes/stop/ScalaStop.scala) 用 Scala 2.13.18 复核了遍历、截取和递推。脚本核对普通数组式求值与按需求值的顺序，比较 `takeWhile` 和 `span` 对边界项的处理。用 `take(0)` 至 `take(6)` 检查 `Iterator.iterate` 和忽略输入值的 `scanLeft`，同时核对结果和步进次数。`List.unfold` 的用例验证完整递推是否保留初值和终值。
 
 ```sh
 mkdir -p target/scala-stop
@@ -234,7 +239,7 @@ scala -cp target/scala-stop ScalaStop
 
 ### 显式按需遍历
 
-[阶段组合试验](../design/rosetta.md#用显式按需遍历组合短操作)用 [Kotlin](../../tools/probes/stop/SequenceStop.kt)、[Java](../../tools/probes/stop/StreamStop.java)和 Python 对照已经存在的序列接口。实测 Kotlin 2.1.21、OpenJDK 8u442 和 Python 3.11.11。下面两组命令分别用 Kotlin 编译器和 JDK 8 复跑 JVM 对照。
+本节保留显式启用按需遍历的历史试验。现行语义由[条件截取](../functions/higher-order.md#提前截取管道结果)确定，此原型未采用。试验用 [Kotlin](../../tools/probes/stop/SequenceStop.kt)、[Java](../../tools/probes/stop/StreamStop.java)和 Python 对照已经存在的序列接口。实测 Kotlin 2.1.21、OpenJDK 8u442 和 Python 3.11.11。下面两组命令分别用 Kotlin 编译器和 JDK 8 复跑 JVM 对照。
 
 ```sh
 kotlinc tools/probes/stop/SequenceStop.kt -include-runtime -d target/sequence-stop.jar
@@ -247,12 +252,41 @@ java -cp target/stream-stop StreamStop
 
 [Python 入口](../../tools/probes/stop/sequence.py)同时核对 `itertools` 和 [HelixExpr 闭包试验](../../tools/probes/stop/sequence.hxe)。闭包试验让 `take`、`take_while`、`take_until` 直接返回数组。它用独立预期检查 1,705 组预算前缀与 128 条冰雹数列，并单独检查回调次序、截取后接数组操作、重复遍历、错误范围和额度。冰雹数列每轮最多比较 32 个起点，避免同一次程序为过多轨迹共用一份额度。无需修改求值器或安装参考语言即可复测闭包版本。
 
-针对[由截取函数启用按需遍历](../design/rosetta.md#由截取函数启用按需遍历)，入口还比较普通调用、管道、占位符和先绑定扫描结果的行为。内置调用和闭包原型同时核对预算前缀的 1,705 组预期，另查输入构造错误、尾部步进错误和取得谓词时的输出。带映射、筛选和展开的管道也用 Python 核对 1,705 组预期，包括空输入和截取在一次展开中途结束的情况。
+针对[逐项处理与截取](../spec/functions.md#逐项处理与截取)，入口还比较普通调用、管道、占位符和先绑定扫描结果的行为。内置调用和闭包原型同时核对预算前缀的 1,705 组预期，另查输入构造错误、尾部步进错误和取得谓词时的输出。带映射、筛选和展开的管道也用 Python 核对 1,705 组预期，包括空输入和截取在一次展开中途结束的情况。
 
 ```sh
 python3 tools/pages.py
 python3 tools/probes/stop/sequence.py
 ```
+
+## 容器与宿主兼容性对照
+
+### Lisp 容器对照
+
+容器对照分别检查按位置读值、行宽检查、同名键处理和相等规则。SBCL 的 `destructuring-bind` 能检查普通列表的固定长度，Clojure 的向量解构在缺项时保留 `nil`，多项时丢掉剩余值。
+Racket 的关联列表和哈希表可共用 `dict-ref`。关联列表保留原来的顺序和重名项，查找先命中第一项。Clojure 和 Janet 的字典构造会覆盖同名键。HelixExpr 保留[有序数组和定长解构](../spec/values.md#值的集合)，按名称取值时仍可区分键缺失与键存在但值为空。
+
+脚本逐项打印并核对结果。以下是已核对的版本，常规构建和测试不需要安装它们。复跑某一行时，从仓库根目录进入 `tools/probes/collections/`，只需准备对应运行时。
+
+| 实现和脚本 | 版本 | 命令 |
+| --- | --- | --- |
+| [PicoLisp](../../tools/probes/collections/picolisp.l) | 25.12.21 | `picolisp picolisp.l -bye` |
+| [SBCL](../../tools/probes/collections/sbcl.lisp) | 2.6.0.debian | `sbcl --script sbcl.lisp` |
+| [Racket CS](../../tools/probes/collections/racket.rkt) | 8.18 | `racket racket.rkt` |
+| [Clojure](../../tools/probes/collections/clojure.clj) | 1.12.8 | `java -cp "$CLOJURE_CP" clojure.main clojure.clj` |
+| [Janet](../../tools/probes/collections/janet.janet) | 1.43.1 | `janet janet.janet` |
+
+PicoLisp 直接运行解释器，不加载启动库。Clojure 使用 Java 17，`CLOJURE_CP` 指向包含 Clojure、`spec.alpha` 0.5.238 和 `core.specs.alpha` 0.4.74 三个 JAR 的类路径。
+
+### HXS 语法对照
+
+以下记录固定在测试时的 HelixLang 版本。接入或更换公共求值器时，按[宿主约定](../host/README.md#嵌入-hxs)用实际版本复跑。
+
+| 固定版本 | 原 HXS 的结果 | 接入时核对 |
+| --- | --- | --- |
+| `7b6a025` | `circle ([shift=(10,0)] 1,1) r=1;` 的横坐标是 11。把 `[2,5]` 写到 `let` 的算式位置时，在第一个 `[` 报错 | 保持坐标修饰的结果。表达式 `([x,y]=>@x*@y)([2,5])` 得 10，`[2,5] as [@x,@y] \| sum()` 得 7。传短行时错误应指向形参，给解构传标量时指向绑定目标 |
+| `7b6a025` | `group at=(10,0) { circle (1,1) r=1; }` 的圆横坐标是 11。`let v={1;2};` 在左花括号报错 | 绘图组仍由宿主解释。`let v={1;2};` 的右侧得 2，`{1;2;}` 的右侧得 `null`。分号归属由配对的花括号确定 |
+| `4a3e719` | 算式 `1++2` 和 `1--2` 都得 3，`1 != 2` 得数值 1，`sin(90)` 得 1 | 公共表达式用 `1 + +2` 和 `1 - -2`。比较结果是布尔值。按度计算用 `sin_deg(90)`。坐标中点、相对位移和渐变由宿主处理 |
 
 ## 从 TVA 迁入的测试
 

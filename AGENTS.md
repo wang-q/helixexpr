@@ -17,8 +17,8 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 根包的 Cargo 包名和 Rust 引用名都是 `helixexpr`。`cli/` 是命令行包 `hxe`。两个包都是工作区默认成员。
 
 - 核心负责解析、绑定、求值和诊断。通用运算即使只有一个宿主在用，也可进入核心。`Session` 提供跨行状态机制，宿主决定会话何时创建、重绑和重置。
-- hxe 按顺序执行用户脚本，管理文件、解压、表头、记录和输出。共用的 TSV 读取交给 HelixTSV，专用原生算法由 TVA 维护。参见[项目分工](docs/design/hosts.md#项目分工)。
-- HXS 的设计目标是成为 HelixExpr 的语法超集。新增符号先查[宿主兼容性](docs/design/hosts.md#符号设计与宿主语言兼容性)，核对同一表达式的分组、顺序和结果。
+- hxe 按顺序执行用户脚本，管理文件、解压、表头、记录和输出。共用的 TSV 读取交给 HelixTSV，专用原生算法由 TVA 维护。参见[项目分工](docs/maintenance/README.md#项目分工)。
+- HXS 的设计目标是成为 HelixExpr 的语法超集。新增符号先查[宿主兼容性](docs/host/README.md#嵌入-hxs)，核对同一表达式的分组、顺序和结果。
   绘图单位、几何和布局归 HelixLang。工作区副本由宿主按提交同步。
 - 普通 `parse` 不启用标准环境。时钟、进程环境和输出由宿主选择注册。区分原生命令与浏览器可用的能力，见[宿主接口](docs/host/README.md)。
 
@@ -60,9 +60,9 @@ HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保�
 ## 修改 hxe 与表格处理
 
 - 先查 [TVA 实现对照](docs/maintenance/test-sources.md#重跑命令行对照)，再看原生命令、公共模块、设计说明、提交历史和测试。记录原方案解决的问题。优先调用 HelixTSV 的公开接口，迁移适用的 TVA 实现和用例，说明偏离原因与验证依据。
-- [显式 stdin](docs/design/cli.md#为什么显式指定-stdin) 已定。没有数据源只求值一次，读取管道必须写 `stdin`。标准输出写作 `stdout`。
+- [显式 stdin](docs/cli/input.md#为什么显式指定-stdin) 已定。没有数据源只求值一次，读取管道必须写 `stdin`。标准输出写作 `stdout`。
   按[输入示例](docs/cli/input.md#命令参数与输入)核对空管道和两行输入。不把自动探测、`-` 别名或脚本 shebang 列为待补功能。
-- 保留[单行命令](docs/design/cli.md#从-perl-单行命令出发)的短开关，模式和表头的互斥交给 Clap。
+- 保留[单行命令](docs/cli/README.md#从-perl-单行命令出发)的短开关，模式和表头的互斥交给 Clap。
   检查五种输出模式、四种表头模式、`-E`、`-F` 和位置脚本。核对参数优先级、错误先后和 `--help`，同步更新 [CLI 手册](docs/cli/README.md)。
 - 区分命令、文件与记录的状态。换文件或行宽变化时检查列绑定、重名和重排，区分物理行号与 `@__index`。
   检查空文件、仅表头、尾空列、非法字段、连续求值、失败和重试。求值成功后才提交跨行绑定，过滤输出不撤销更新。
@@ -94,7 +94,7 @@ cargo test --locked -p helixexpr --test tva_cases --test tva_rows
 ## 手册与在线演示
 
 - `src/handbook.rs` 核对函数索引与两个注册表的名字、分组、顺序和参数数量。`cli/tests/handbook.rs` 检查命令行选项，直接运行手册 `console` 块里的 `$ hxe` 命令并核对输出。按现有格式给表达式加单引号，保留制表符和换行。依赖 Shell 的管道、重定向和多步命令用 `sh` 块并单独验证。
-- `docs/examples/` 按 Rosetta Code 编程题和实际表格任务组织。基础写法跟随 `docs/spec/` 的对应规则，`docs/spec/quick.md` 的表格提供单行表达式、类型和结果。每段在线程序只写在讲解处，格式见[维护说明](docs/maintenance/handbook.md#可运行的示例)。Rosetta Code 的程序按主题写在 `docs/examples/rosetta/`，入口和任务索引分别见 `docs/examples/rosetta/README.md` 与 `docs/examples/README.md`。其他程序的英文名称和分组见 `site/labels.json`。核对 `site/expected.json` 和 `site/test.mjs` 的预期，变更时说明依据。
+- `docs/examples/` 按 Rosetta Code 编程题和实际表格任务组织。基础写法跟随 `docs/spec/` 的对应规则，`docs/spec/quick.md` 的表格提供单行表达式、类型和结果。每段在线程序只写在讲解处，格式见[维护说明](docs/maintenance/handbook.md#可运行的示例)。Rosetta Code 与实际任务共用主题文档，题目和运行链接统一在[示例索引](docs/examples/README.md#按主题选示例)登记。其他程序的英文名称和分组见 `site/labels.json`。核对 `site/expected.json` 和 `site/test.mjs` 的预期，变更时说明依据。
 - `tools/pages.py` 构建 `target/pages/`，对照原生和 WASM 示例，验证示例链接与诊断。修改 `site/` 或文档源，重新构建后预览。界面改动用浏览器验证选例、编辑、运行、错误高亮和窄屏布局，尤其检查 UTF-8 字节位置到 UTF-16 选区的转换。
 
 ## 构建与验证

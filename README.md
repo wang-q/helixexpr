@@ -140,7 +140,7 @@ for braced programs. The body retains all its statements.
 - [Function index](docs/functions/README.md)
 - [CLI guide](docs/cli/README.md)
 - [Rust host guide](docs/host/README.md)
-- [Design and compatibility notes](docs/design/README.md)
+- [Design rationale and language comparisons](docs/design/README.md)
 
 ## Local development
 
@@ -169,6 +169,8 @@ The [maintenance guide](docs/maintenance/README.md) documents conformance
 checks, host compatibility, release preparation and GitHub tag workflows.
 
 ## Project status
+
+Current release: 0.0.0
 
 HelixExpr is an active development project. The current branch is prepared for
 GitHub-tagged releases. GitHub Actions tests the workspace and builds the

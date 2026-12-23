@@ -99,11 +99,10 @@ def tasks():
     yield "dijkstra", "graph", "v => item(@dist,@v)", 1, distances, list(graphs())
 
 
-def example(chapter, marker):
-    notes = (ROOT / f"docs/design/{chapter}.md").read_text(encoding="utf-8")
-    blocks = re.findall(r"^```helixexpr\n(.*?)^```", notes, re.M | re.S)
-    (match,) = [code for code in blocks if marker in code]
-    return match
+def selection_cases(file):
+    source = Path(__file__).with_name(file).read_text(encoding="utf-8")
+    _, *parts = re.split(r"^// ([a-z-]+)\s*\n", source, flags=re.M)
+    return dict(zip(parts[::2], parts[1::2], strict=True))
 
 
 def split_input(source, param):
@@ -140,13 +139,11 @@ def check_lis_predecessors(binaries, body, cases, size):
 
 
 def check_legacy(current, binaries, sources):
-    path = Path(__file__).with_name("selection-sort.hxe")
-    _, *parts = re.split(r"^// ([a-z-]+)\s*\n", path.read_text(encoding="utf-8"), flags=re.M)
-    originals = dict(zip(parts[::2], parts[1::2], strict=True))
-    program = example("collections", "as @pick_by;")
+    originals = selection_cases("selection-sort.hxe")
+    program = selection_cases("selection-reduce.hxe")["pick-by"]
     prelude, stop, _ = program.partition("as @max_by;")
     if not stop:
-        raise ValueError("Missing @max_by definition in collections.md")
+        raise ValueError("Missing @max_by definition in selection-reduce.hxe")
     prefix = prelude + stop + "\n"
     for name, param, selector, count, oracle, extras in tasks():
         initial, _ = split_input(sources[name], param)
@@ -233,8 +230,9 @@ def main():
     if not catalog.is_file() or not all(binary.is_file() for binary in [*current, *args.candidate]):
         parser.error("run python3 tools/pages.py first to build the examples and both playgrounds")
     sources = {e["id"]: e["source"] for e in json.loads(catalog.read_bytes())}
-    expect(current, example("collections", "as @lead;"), [["B", "05"], ["C", "B", "B", "B"]])
-    expect(current, example("collections", "([lo,hi],row)"), [["C", "2"], ["B", "05"]])
+    reductions = selection_cases("selection-reduce.hxe")
+    expect(current, reductions["leader"], [["B", "05"], ["C", "B", "B", "B"]])
+    expect(current, reductions["extremes"], [["C", "2"], ["B", "05"]])
     check_order(current)
     for name, param, _, _, oracle, extras in tasks():
         initial, body = split_input(sources[name], param)

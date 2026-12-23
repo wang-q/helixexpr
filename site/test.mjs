@@ -508,16 +508,17 @@ assert.equal(catalog.find(e => e.id === "route-miles").section, "functions/highe
 assert.equal(catalog.find(e => e.id === "order-summary").section, "examples/grouping.md#一次汇总数量和金额");
 assert.equal(catalog.find(e => e.id === "price-stages").section, "examples/totals.md#一次处理一个数组");
 assert.equal(catalog.find(e => e.id === "countdown").section, "spec/diagnostics.md#深度");
-// Readers should see the same exercises in order, through the final TSV script.
+// The topic index and example catalog should list the tasks in the same order.
 const tasks = [...chapters]
   .filter(([file]) => ["examples/text-and-groups.md", "examples/records-and-statistics.md",
     "examples/sequences-and-matrices.md", "examples/stepwise-algorithms.md",
     "examples/combinatorics-and-functions.md", "examples/conditionals-and-output.md"].includes(file))
   .flatMap(([, chapter]) => chapter.sections.filter(s => s.body.includes("```helixexpr")));
 assert.deepEqual(catalog.slice(0, tasks.length).map(e => e.section), tasks.map(s => s.id));
-const review = chapters.get("design/rosetta.md").sections.find(s => s.title === "逐题速查");
-assert.deepEqual(Array.from(review.body.matchAll(/^\| \[[^\]]+\]\(\.\.\/(examples\/[^)]+)\)/gm),
-  match => match[1]), tasks.map(s => s.id));
+const taskIndex = chapters.get("examples/README.md").sections.flatMap(({body}) =>
+  Array.from(body.matchAll(/^\| \[[^\]]+\]\(([^)]+)\) \| \[[^\]]+\]\(https:\/\/wang-q\.github\.io\/helixexpr\/#([^)]*)\) \|$/gm),
+    ([, href, id]) => ["examples/" + href, id]));
+assert.deepEqual(taskIndex, catalog.slice(0, tasks.length).map(e => [e.section, e.id]));
 assert.deepEqual(topicsFor(catalog.filter(e => e.section.startsWith("examples/"))),
   ["Text and groups", "Records and statistics",
    "Pairs, matrices and ranges", "Stepwise algorithms",
@@ -669,14 +670,24 @@ for (const [bookmark, target] of [
   ["cli/input.md#位置脚本与静态检查", "cli/options.md#位置脚本与静态检查"],
   ["CLI.md#源码和路径", "cli/options.md#源码和路径"],
   ["CLI.md#输出模式", "cli/options.md#输出模式"],
-  ["CLI.md#从-perl-单行命令出发", "design/cli.md#从-perl-单行命令出发"],
-  ["DESIGN.md#项目分工", "design/hosts.md#项目分工"],
-  ["design/rosetta.md#二十道题分别说明了什么", "design/rosetta.md#逐题速查"],
+  ["CLI.md#从-perl-单行命令出发", "cli/README.md#从-perl-单行命令出发"],
+  ["DESIGN.md#项目分工", "host/README.md#核心与宿主的职责"],
+  ["design/cli.md", "cli/README.md#从-perl-单行命令出发"],
+  ["design/cli.md#为什么显式指定-stdin", "cli/input.md#为什么显式指定-stdin"],
+  ["design/hosts.md", "host/README.md#核心与宿主的职责"],
+  ["design/hosts.md#符号设计与宿主语言兼容性", "host/README.md#嵌入-hxs"],
+  ["design/blocks.md", "spec/evaluation.md#复合语句"],
+  ["design/blocks.md#条件和分支怎样共用名字", "spec/evaluation.md#两个分支共用一个结果"],
+  ["design/collections.md", "spec/values.md#值的集合"],
+  ["design/collections.md#按键操作和施瓦茨转换", "functions/higher-order.md#复用已经计算的键"],
+  ["design/lisp.md", "design/README.md#用数组表示关联列表"],
+  ["design/rosetta.md#逐题速查", "examples/README.md#按主题选示例"],
+  ["design/rosetta.md#二十道题分别说明了什么", "examples/README.md#按主题选示例"],
   ["design/collections.md#一个值可以绑定几个名字", "spec/functions.md#数组形参"],
   ["design/collections.md#什么时候检查什么时候能读到新名字", "spec/evaluation.md#定长数组解构"],
   ["design/collections.md#会话与输出", "spec/rows.md#会话"],
-  ["design/collections.md#原型验证", "design/collections.md#验收用例"],
-  ["DESIGN.md#为什么显式指定-stdin", "design/cli.md#为什么显式指定-stdin"],
+  ["design/collections.md#原型验证", "spec/cases.md#11-定长数组解构"],
+  ["DESIGN.md#为什么显式指定-stdin", "cli/input.md#为什么显式指定-stdin"],
   ["EXAMPLES.md#模拟逐行输入", "spec/troubleshooting.md#模拟逐行输入"],
   ["HOST.md#语法树和解析缓存", "host/README.md#语法树和解析缓存"],
   ["host/programs.md", "host/README.md#语法树和解析缓存"],
@@ -711,7 +722,7 @@ for (const [bookmark, target] of [
   ["spec/08-errors.md#位置", "spec/diagnostics.md#位置"],
   ["spec/09-limits.md#可观察行为", "spec/diagnostics.md#资源限制"],
   ["spec/10-extensions.md#会话", "spec/rows.md#会话"],
-  ["spec/10-extensions.md#嵌入-hxs", "design/hosts.md#嵌入-hxs"],
+  ["spec/10-extensions.md#嵌入-hxs", "host/README.md#嵌入-hxs"],
   ["spec/02-grammar.md#核验用例", "spec/cases.md#02-文法"],
   ["spec/10-extensions.md#" + encodeURIComponent("核验用例"), "spec/cases.md#10-宿主与扩展"],
   ["QUICK.md#类型判断", "spec/quick.md#类型判断"],

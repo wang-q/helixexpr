@@ -1,6 +1,6 @@
 # HelixExpr 与其他语言
 
-[语言规范与示例](../spec/README.md) · [hxe 命令行](../cli/README.md) · [宿主接入](../host/README.md)
+[设计原则](README.md) · [语言规范与示例](../spec/README.md) · [hxe 命令行](../cli/README.md) · [宿主接入](../host/README.md)
 
 要筛出价格至少为 2500 的商品，表格工具可以逐行写出结果，JSON 接口可能要求始终返回一个数组，结算页面则只需要知道当前商品是否达标。
 选择语言时，先看数据放在哪里，谁负责遍历和保存状态，以及下游需要什么结果。
@@ -316,6 +316,20 @@ HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](../spec
 Luau 用 `local function down(n) if n == 0 then return 0 end return down(n - 1) end` 定义同样的函数，`down(100)` 得 0。由于 Luau [不做尾调用优化](https://luau.org/compatibility/)，本文使用的解释器执行 `down(100000)` 会报 `stack overflow`。JSONata 的 JavaScript 实现可以把这种[尾递归](https://docs.jsonata.org/programming#tail-call-optimization-tail-recursion)改写成循环。
 
 在 HelixExpr 里，已知要遍历哪些项时，可用 [reduce](../functions/higher-order.md#高阶函数) 逐项更新累计值。例如 `reduce(range(100), 100, (n,i) => @n - 1)` 也得到 0。每次调用都在下一项开始前返回，调用深度不会随项数增长。构造数组和逐项计算仍消耗工作量预算。
+
+## 编程题里哪些写法更直接
+
+同一道题可以有不同的输入、顺序和出错约定。先固定这些条件，再比较程序实际做了哪些工作。下表以[主题示例](../examples/README.md#按主题选示例)为准。
+
+| 任务 | 对照写法 | HelixExpr 的取舍 |
+| --- | --- | --- |
+| [变位词](../examples/text-and-groups.md#anagrams) | [Python](https://rosettacode.org/wiki/Anagrams#Python)按排序后的字符收集原词 | `collect_by` 直接用字符数组作键，并保留全部原词和首次出现顺序 |
+| [游程编码](../examples/text-and-groups.md#run-length-encoding) | [Haskell](https://rosettacode.org/wiki/Run-length_encoding#Haskell)用 `group` 切出相邻段 | `chunk_by` 也保留连续段边界。需要汇总全部同名项时，改用 `frequency` 或 `collect_by` |
+| [向量点积](../examples/sequences-and-matrices.md#dot-product) | [Python](https://rosettacode.org/wiki/Dot_product#Python)在生成器中解开数对，[Haskell](https://rosettacode.org/wiki/Dot_product#Haskell)用 `zipWith` 配对相乘 | `zip`、`map` 和 `sum` 可独立组合。长度不同由脚本明确处理，因为 `zip` 只生成完整的数对 |
+| [矩阵转置](../examples/sequences-and-matrices.md#matrix-transposition) | [Python](https://rosettacode.org/wiki/Matrix_transposition#Python)把各行展开成 `zip` 的实参 | 可以先检查行宽，再遍历列号。要恢复空矩阵的两维形状，须另外保留原列数 |
+| [每月最后一个星期五](../examples/records-and-statistics.md#last-friday-of-each-month) | [Python](https://rosettacode.org/wiki/Last_Friday_of_each_month#Python)从各月末倒推 | 对已有按日排列的数据，可按年月切段并取末项。由年份生成日历时，从月末倒推会少生成日期 |
+
+这里比较表达方式和工作量，未测量不同语言的运行时间。
 
 ## 对照范围
 

@@ -2,25 +2,51 @@
 
 ## Unreleased - ReleaseDate
 
-### Added
+The first release of HelixExpr includes an expression language for data
+transformation, the reusable `helixexpr` Rust library, the `hxe` tool for TSV,
+and a browser playground.
 
-- Embed HelixExpr in Rust to parse expressions, bind input names, and reuse a program across rows. Register host functions or use a session to retain state.
-- Run scripts with `hxe` to filter TSV records, calculate columns, and process multiple files. Specify `stdin` to read a pipe.
-- Split adjacent records by key with `chunk_by`, count occurrences with `frequency`, and choose the width and step of each sliding `window`.
-- Group records by one or more fields with `collect_by`. Each group keeps its first key and all matching records in input order.
-- Use `take_until` to take a prefix through the first item that matches a stopping condition.
-- Unpack fixed-length lists with `as [@x,@y]` or `[x,y] => @x * @y`. Each list parameter takes one argument.
-- Use a nonempty block such as `{ @x + 1 as @y; @y * @y }` anywhere an expression is allowed. Bindings are local to the block. A final semicolon makes its value `null`.
-- Try examples in the browser and inspect diagnostics against the original source.
+### Expression language
 
-### Changed
+- Compose calculations with pipelines, `as` bindings, lexical closures, and
+  short-circuit conditions. Use blocks for local intermediate results and
+  unpack fixed-length arrays in bindings and function parameters.
+- Work with numbers, booleans, Unicode text, UTC timestamps, and arrays. Use
+  `null` for missing values and ordered lists of key-value pairs for records.
+  Built-in functions cover numeric and statistical calculations, regex
+  processing, formatting, and date handling.
+- Transform sequences with mapping, filtering, grouping, stable sorting,
+  sliding windows, reductions, and scans. `take_while` and `take_until` can
+  stop supported upstream stages once the requested prefix is known.
 
-- `take_while` and `take_until` process adjacent built-in `map`, `filter`, `flat_map`, and `scan` calls item by item. When the prefix is known, those calls skip the remaining items. Bind an intermediate result to a name to complete that step before testing the predicate.
-- Built-in `sum` and `mean` can aggregate a direct `map` without storing its integer outputs. They still run every callback in order and preserve the usual numeric and error behavior.
-- Exhaustive matches on `ast::Expr` need an arm for `Expr::Compound(Box<Expr>)`. Its body uses the same representation as a top-level program.
-- Diagnostics for malformed blocks now point to the unexpected token inside the braces or the end of input. For example, `{}` reports `Syntax` at bytes `1..2`.
-- In the Rust syntax tree, `Expr::Lambda` takes `params: Vec<Pattern>` and `Expr::Bind` takes `target: Pattern` in place of `name: String`. Use `ast::Pattern::Name` for a single name and `ast::Pattern::List` for positional names.
+### Rust library
 
-### Fixed
+- Parse an expression, bind it to the host's input names, and reuse the same
+  program with different values or rows. Inspect the syntax tree and input
+  references before running a script.
+- Register host functions, opt into the standard environment, and use a
+  `Session` to carry state across rows. Diagnostics identify error categories
+  and point to the relevant UTF-8 byte range when available.
 
-- Generate automatic headers when an earlier statement exceeds only the written syntax tree depth limit.
+### TSV command line
+
+- Evaluate an expression once or run a script for each row of TSV files,
+  including gzip-compressed files. Specify `stdin` to process a pipe. Refer
+  to columns by name or position and preserve selected fields as text.
+- Produce new rows, append calculated columns, replace a named column,
+  skip null results, or filter the original rows. Generate headers from
+  result expressions and use `--inspect` to check scripts before execution.
+
+### Playground and documentation
+
+The [browser playground](https://wang-q.github.io/helixexpr/) runs the same
+Rust evaluator and highlights errors in the source. The
+[searchable handbook](https://wang-q.github.io/helixexpr/library.html) groups
+runnable Rosetta Code examples and practical data tasks by topic alongside
+the language reference, function index, and integration guides.
+
+### Distribution
+
+Pin the Rust library to the GitHub release tag. The release provides native
+`hxe` archives for Linux, macOS, and Windows. Building from source requires
+Rust 1.97.1 or newer. Neither package is published to crates.io.

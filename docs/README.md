@@ -25,6 +25,6 @@
 
 ## 设计与验证
 
-- [设计原则](design/README.md)解释[终止性](design/README.md#计算能力与终止性)、[数值精度](design/README.md#共享语义按数据精度设计)、[宿主分工](design/hosts.md)和[命令行约定](design/cli.md)。[语言对照](design/comparison.md)按任务组织，[Rosetta Code 评估](design/rosetta.md)比较同一道题的不同写法。
+- [设计原则](design/README.md)解释绑定、终止性与数值精度。[语言对照](design/comparison.md)比较各语言处理同一张表和同一道编程题的写法。宿主边界见[Rust 接入指南](host/README.md#核心与宿主的职责)。
 - 核对一个实现时，先看[一致性判据](spec/README.md#如何判定一致)，再用[核验用例](spec/cases.md)逐条检查行为。
 - 参与开发时，见[本地构建](../README.md#local-development)、[编写手册](maintenance/handbook.md)和[维护与验证](maintenance/README.md)。
