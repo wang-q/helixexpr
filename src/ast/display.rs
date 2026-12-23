@@ -6,8 +6,9 @@ use std::fmt::Write;
 impl Expr {
     /// Display the last expression with the parentheses required by its grouping.
     /// A terminated statement keeps its semicolon. Literals retain their type
-    /// and value, but their spelling may change. Earlier statements and comments
-    /// are omitted. Use [Self::header_name] to derive a single TSV column label.
+    /// and value, but their spelling may change. All statements inside braces
+    /// are retained. Earlier top-level statements and comments are omitted.
+    /// Use [Self::header_name] to derive a single TSV column label.
     pub fn format(&self) -> String {
         Printer::default().print(self)
     }
@@ -176,6 +177,18 @@ impl Printer {
                 }
                 self.text.push_str(" => ");
                 self.expr(body, End, End);
+            }
+            Expr::Compound(body) => {
+                self.text.push_str("{ ");
+                for statement in body.statements() {
+                    self.expr(statement, End, End);
+                    self.text.push_str("; ");
+                }
+                if let Some(result) = body.result_expr() {
+                    self.expr(result, End, End);
+                    self.text.push(' ');
+                }
+                self.text.push('}');
             }
             Expr::Block(items) | Expr::Statements(items) => {
                 if let Some(last) = items.last() {

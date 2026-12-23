@@ -1,0 +1,58 @@
+// Each source holds an initial cursor and a pull function. A pull returns
+// [] at the end or [item, next_cursor]. Both cursors and items may be null.
+(xs => [0, i => if(@i == count(@xs), [], [item(@xs,@i), @i+1])]) as @stream;
+
+((seed, step) => [[false,@seed], [advance,state] => {
+  if(@advance, @step(@state), @state) as @value;
+  [@value, [true,@value]]
+}]) as @iterate;
+
+(([cursor,pull], seed, step) => [[@cursor,@seed], [pos,state] => {
+  @pull(@pos) as @entry;
+  if(is_empty(@entry), [], {
+    @step(@state, first(@entry)) as @value;
+    [@value, [last(@entry),@value]]
+  })
+}]) as @scan;
+
+// Traverse successively larger chunks. Dividing each chunk keeps the
+// recursion depth below that of one recursive call per produced item.
+// The prefix functions call this helper and return its array.
+([cursor,pull] => {
+  ((self, pos, size) => if(@size == 1, {
+    @pull(@pos) as @entry;
+    if(is_empty(@entry), [[],[]], [[first(@entry)],[last(@entry)]])
+  }, {
+    floor(@size/2) as @half;
+    @self(@self, @pos, @half) as [@head,@rest];
+    if(is_empty(@rest), [@head,[]], {
+      @self(@self, first(@rest), @half) as [@tail,@next];
+      [concat(@head,@tail),@next]
+    })
+  })) as @chunk;
+  ((self, pos, size) => {
+    @chunk(@chunk, @pos, @size) as [@values,@more];
+    if(is_empty(@more), @values,
+      concat(@values, @self(@self, first(@more), @size*2)))
+  }) as @gather;
+  @gather(@gather, @cursor, 4)
+}) as @read_source;
+
+// Use whole counts of zero or more in this probe.
+(([cursor,pull], n) => @read_source([[@cursor,@n], [pos,left] => if(@left == 0, [], {
+  @pull(@pos) as @entry;
+  if(is_empty(@entry), [], [first(@entry), [last(@entry),@left-1]])
+})])) as @take;
+
+(([cursor,pull], keep) => @read_source([@cursor, pos => {
+  @pull(@pos) as @entry;
+  if(is_empty(@entry) or not @keep(first(@entry)), [], @entry)
+}])) as @take_while;
+
+(([cursor,pull], stop) => @read_source([[@cursor], pos => if(is_empty(@pos), [], {
+  @pull(first(@pos)) as @entry;
+  if(is_empty(@entry), [], {
+    first(@entry) as @value;
+    [@value, if(@stop(@value), [], [last(@entry)])]
+  })
+})])) as @take_until;

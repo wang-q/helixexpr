@@ -281,7 +281,9 @@ fn main() {
 ## 不执行脚本也能取得列名
 
 如果应用既要检查并执行脚本，也要按原写法生成表头，用 `parse_with_result_ast` 一次取得可绑定的程序和结果表达式。
-前面的语句仍然参与检查和执行。只有语句时第二项为 `None`，最后写了 `null` 则为 `Some(ast::Expr::Null)`。
+前面的语句仍然参与检查和执行。[源码树深度](../spec/diagnostics.md#深度)只检查返回的树，包括结果块里的语句。
+只有语句时第二项为 `None`，最后写了 `null` 则为 `Some(ast::Expr::Null)`。
+`{ 1; }` 有结果表达式，第二项是 `Some(ast::Expr::Compound(…))`，求值得到 `Some(Value::Null)`。把分号移到块外，`{ 1 };` 的这两项结果都是 `None`。
 
 ```rust
 use helixexpr::{parse_with_result_ast, Value::Int};
@@ -346,13 +348,18 @@ fn main() {
 
 `statements()` 按源码顺序列出每条语句中的表达式，`result_expr()` 单独给出可选的结果表达式。`last_expr()` 则取源码中最后一个顶层表达式，它可能属于一条语句。
 只有语句时，语法树是 `Expr::Statements`。语句后还有结果表达式时是 `Expr::Block`。只有结果表达式时，直接返回它的语法树。
+
+花括号在语法树中保留为 `Expr::Compound(Box<Expr>)`，内部程序也按这三种形式表示。穷举匹配 `Expr` 的代码需要增加 `Expr::Compound(body)` 分支。
+例如 `{ 1; 2 }` 的外层没有前置语句。对 `body` 调用 `statements()` 得到整数 1 对应的语句，调用 `result_expr()` 得到整数 2 对应的结果表达式。
+块内绑定只在这层程序中可见，分析外部依赖时可以直接用 `Expression::references()`。
+
 `header_names` 和 hxe 一样[按结果表达式生成列名](../cli/output.md#表头怎样生成)，[实际结果的列数](../cli/output.md#让结果列数和表头一致)仍取决于值。
 `get_mutate_target` 要求结果最外层是 `as @name`。数组中的 `as @offset` 和最外层的 `as [@price,@qty]` 只提供列名。
 
 `Expr::Bind` 的 `target` 和 `Expr::Lambda` 的每个 `params` 元素都是 `ast::Pattern`。`Pattern::Name` 绑定整个值，`Pattern::List` 要求实参或左侧值是[定长数组](../spec/evaluation.md#定长数组解构)。`names()` 按声明顺序返回名字，均省略 `@`。统计实参时用 `params.len()`，统计引入的名字时再逐个展开。
 
 `format()` 显示最后一个表达式，保留影响分组的括号。例如 `1+(2*3)` 显示为 `1 + 2 * 3`，`(1+2)*3` 则显示为 `(1 + 2) * 3`。
-若最后一项是语句，显示时保留末尾分号。字面量保留类型和值，写法可能改变。例如 `1e0` 显示为 `1.0`，`q(a"b)` 显示为 `'a"b'`。
+若最后一项是语句，显示时保留末尾分号。花括号内的语句全部保留，例如 `0; { 1; 2; };` 显示为 `{ 1; 2; };`。字面量保留类型和值，写法可能改变。例如 `1e0` 显示为 `1.0`，`q(a"b)` 显示为 `'a"b'`。
 
 `header_name()` 和 `header_names()` 还会转义表达式列名里的控制字符。比如同时含有两种引号和换行的文本，`format()` 在 `q(...)` 中保留实际换行，列名则用可见的 `\n` 替代它。
 直接投影表头中已有的名字时，只转义制表符、换行和整行末尾的回车。单独调用 `header_name()` 时按最后一列处理。

@@ -2,7 +2,7 @@
 use crate::{
     DetailedError, Error, EvaluationReason, Function, Kind, LimitReason, Program, Value,
     ast::BinaryOp,
-    builtin::{self, Series},
+    builtin::{self, Builtin, Series},
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
     plan::{BuiltinCall, Fold, Members, Plan},
@@ -82,6 +82,10 @@ impl Term {
                 .and_then(|c| c.replay(self, depth, budget))
         {
             return Ok(value.clone());
+        }
+        // Braces group expressions at the caller's depth and cost no call.
+        if let Node::Compound { items, has_result } = &self.node {
+            return run_sequence(terms, items, *has_result, slots, budget, host, depth);
         }
         self.enter(depth, budget)?;
         if let Some(value) = self.leaf(terms, slots) {
@@ -329,19 +333,69 @@ impl Program<'_> {
             .map_err(|kind| e.last_term().error(kind))?;
         }
 
-        for &root in &e.statements {
-            match e[root].node {
-                Node::Lambda(..) => {}
-                // Move a statement's result directly into its binding.
-                Node::Bind(slot, child) => {
-                    slots[slot] = evaluate(e, child, &mut slots, budget, host)?;
-                }
-                _ => {
-                    evaluate(e, root, &mut slots, budget, host)?;
-                }
-            }
+        if !e.statements.is_empty() {
+            run_sequence(e, &e.statements, false, &mut slots, budget, host, 0)?;
         }
         Ok(slots)
+    }
+}
+
+// A recursive function may traverse many nested blocks per call without
+// increasing its evaluation depth. Resume enclosing statements explicitly
+// so this nesting does not multiply the use of the native stack.
+#[inline(never)]
+fn run_sequence<'a>(
+    terms: &'a BoundCode,
+    mut items: &'a [Id],
+    mut has_result: bool,
+    slots: &mut [Value],
+    budget: &mut EvalState,
+    host: &mut Host<'_>,
+    depth: usize,
+) -> Result<Value, Error> {
+    let mut parents = Vec::new();
+    loop {
+        let value = loop {
+            let Some((&root, rest)) = items.split_first() else {
+                break Value::Null;
+            };
+            items = rest;
+            let tail = has_result && rest.is_empty();
+            let (id, target) = match terms[root].node {
+                Node::Lambda(..) if !tail => continue,
+                // Move a statement's value directly into its binding.
+                Node::Bind(slot, child) if !tail => (child, Some(slot)),
+                _ => (root, None),
+            };
+            if let Node::Compound {
+                items: inner,
+                has_result: returns,
+            } = &terms[id].node
+            {
+                if !tail {
+                    parents.push((items, has_result, target));
+                }
+                items = inner;
+                has_result = *returns;
+                continue;
+            }
+            let value = run(terms, id, slots, budget, host, depth)?;
+            if tail {
+                break value;
+            }
+            if let Some(slot) = target {
+                slots[slot] = value;
+            }
+        };
+
+        let Some((outer, returns, target)) = parents.pop() else {
+            return Ok(value);
+        };
+        items = outer;
+        has_result = returns;
+        if let Some(slot) = target {
+            slots[slot] = value;
+        }
     }
 }
 
@@ -478,7 +532,9 @@ fn run_composite(
     use Value::*;
     let mut child = |id| run(terms, id, slots, budget, host, depth + 1);
     let (op, args) = match &t.node {
-        Node::Literal(_) | Node::Slot(_) | Node::Input(_) => unreachable!(),
+        Node::Literal(_) | Node::Slot(_) | Node::Input(_) | Node::Compound { .. } => {
+            unreachable!()
+        }
         Node::Bind(slot, id) => {
             let value = child(*id)?;
             slots[*slot] = value.clone();
@@ -555,7 +611,7 @@ fn run_composite(
             budget.spend(items.len()).map_err(|k| t.error(k))?;
             Ok(List(items.into()))
         }
-        Call::Pipe => {
+        Call::Pipe { .. } => {
             arg(0)?;
             arg(1)
         }
@@ -630,6 +686,28 @@ impl BuiltinCall {
                     budget,
                     |id, budget| run(terms, id, slots, budget, host, depth + 2),
                     |values, budget| query.split(values, budget),
+                )
+            }
+            Plan::MapAggregate(op) => {
+                let map = &terms[args[0]];
+                let depth = depth + 1;
+                map.enter(depth, budget)?;
+                let Node::ArrayCall(operation, input, args) = &map.node else {
+                    unreachable!("the aggregation plan requires a map")
+                };
+                higher_order::Call {
+                    terms,
+                    site: map,
+                    operation: *operation,
+                    depth,
+                }
+                .aggregate_map(
+                    *input,
+                    args,
+                    slots,
+                    budget,
+                    host,
+                    (t, *op == Builtin::Mean),
                 )
             }
             Plan::Members(cache) => {

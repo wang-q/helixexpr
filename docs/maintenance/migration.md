@@ -136,6 +136,8 @@ Rust 宿主可以删除对 `ast::Expr::MethodCall` 的匹配，普通命名调�
 Rust 宿主调用 `eval_row` 或 `Program`、`Session` 的求值方法时，把成功分支 `Ok(value)` 分成 `Ok(Some(value))` 和 `Ok(None)`。
 需要值的宿主可[在执行前检查](../host/README.md#判断程序有没有返回值)。穷举匹配语法树时补上 `Expr::Statements`。函数和闭包的调用接口保持不变。
 
+[复合语句](../spec/evaluation.md#复合语句)使用 `Expr::Compound(body)`。穷举匹配 `Expr` 的宿主要处理这个分支，按[程序结构](../host/README.md#不执行脚本也能取得列名)递归访问 `body`。`{ 1; }` 在外层有值，求值得到 `Ok(Some(Value::Null))`。只有块外也加分号，整个程序才没有返回值。
+
 ### 位置与数量要求整数值
 
 数组下标、切片两端、文本长度和分组大小遇到小数部分都报 `Domain`。保留早期 HelixExpr 的向零截断时，在对应实参上显式调用 `int`，例如把 `take(@xs,@n)` 改成 `take(@xs,int(@n))`。
@@ -144,6 +146,7 @@ Rust 宿主调用 `eval_row` 或 `Program`、`Session` 的求值方法时，把�
 ### 从早期记录改用关联列表
 
 把 `{x:1}` 改成 `[["x",1]]`，保留 `@r:x`。现在[重名键取第一项，缺键返回空值](../spec/values.md#重名键和缺键)。用 `assoc` 区分缺键与值为 `null` 的键。
+花括号现在包围一段计算。`{"x":"y"}` 会被读成对文本取键，求值时报 `Type`。要保留这对键值，写 `[["x","y"]]`。
 空记录原来为真，空数组为假。键值对的顺序会影响比较。hxe 展开最外层数组，整行要写进一列时用 `str`。
 
 ```console
@@ -161,6 +164,38 @@ $ hxe -E 'map(null,int("bad"))'
 hxe: Type at bytes 9..12 (Cannot convert the text argument to an integer)
 $ hxe -E 'map(1,int("bad"))'
 hxe: Type at bytes 6..9 (Cannot convert the text argument to an integer)
+```
+
+### 先扫描整个数组再截取
+
+内置 `scan` 直接接内置 `take_while` 时，现在每步更新后立即检查保留条件。已有脚本若依赖停止项之后的输出或错误，先用 `as` 保存整个扫描结果，再截取该数组。下面第二条命令保留了早期 hxe 的输出顺序。
+
+```console
+$ hxe -E '[1,2,99] | scan(0,(s,x)=>print(@s+@x)) | take_while(s=>@s<3) | str()'
+1
+3
+[1]
+$ hxe -E '[1,2,99] | scan(0,(s,x)=>print(@s+@x)) as @states; @states | take_while(s=>@s<3) | str()'
+1
+3
+102
+[1]
+```
+
+### 先完成整个映射或筛选再截取
+
+直接接到截取函数的 `map`、`filter` 和 `flat_map` 会和 `scan` 一起逐项执行。截取后的数组仍可正常使用。若早期 HelixExpr 脚本依赖完整处理的输出或错误，可在相应调用后用 `as` 保存整个结果。多步之间都需要保持旧有的执行顺序时，在每步后分别绑定。下面第二条命令先打印 99，再返回前缀。
+
+```console
+$ hxe -E '[1,2,99] | map(x=>print(@x)) | take_until(x=>@x==2) | str()'
+1
+2
+[1,2]
+$ hxe -E '[1,2,99] | map(x=>print(@x)) as @values; @values | take_until(x=>@x==2) | str()'
+1
+2
+99
+[1,2]
 ```
 
 ### 负号和 q 文本

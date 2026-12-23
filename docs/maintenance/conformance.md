@@ -12,6 +12,9 @@
 错误用例须注明首次失败的阶段以及原始源码中的 UTF-8 字节范围。
 进入求值的用例会在优化前后分别调用 `eval` 和 `eval_detailed`，两者核对同一份预期。调用路径、源码标识和超限原因另见[详细诊断测试](../../tests/hosts/diagnostics.rs)。
 
+`wrapped_programs` 把每条语法合法的用例放入一层和两层[复合语句](../spec/evaluation.md#复合语句)，复用原表的预期。错误范围按前缀的字节数平移，原本无返回值的程序在块内产生 `null`。
+接近[深度上限](../spec/diagnostics.md#深度)的源码可能因为花括号增加语法深度而提前失败，这类边界另放在专项测试里。
+
 移动规范正文时，更新往返链接，保留组号和表格顺序。生成的测试入口逐行核对组号、阶段、类型或错误类别和完整源码。增删、改动这些字段或调整顺序后，按[测试入口维护步骤](../../AGENTS.md#测试与迁移)刷新对应清单。
 涉及宿主回调、语法树或多次输入的用例放在[专项测试](../../tests/conformance)中。
 
@@ -26,13 +29,14 @@
 | [02 文法](../spec/syntax.md#程序) | 26 | [运算符组合](../../tests/syntax/precedence.rs)、[显式分组](../../tests/syntax/grouping.rs)、[长链](../../tests/syntax/chains.rs) | 前缀和后缀、负号与乘方、分号和管道分组，见[优先级复测](test-sources.md#优先级和求值顺序) |
 | [03 值与类型](../spec/values.md#值的集合) | 5、8、9.3、17、22 | [数值](../../tests/language/numeric.rs)、[函数值](../../tests/functions/function_values.rs)、[Unicode](../../tests/perl/unicode.rs) | 空值和显示、真假、标量计数、精确整数 |
 | [04 名称与绑定](../spec/evaluation.md#名字空间) | 12、28、29 | [名字](../../tests/language/bindings.rs)、[闭包](../../tests/perl/closures.rs) | 形参、外部值、模板和跨行引用 |
-| [05 求值](../spec/evaluation.md#一次求值) | 11、19、20、31 | [分支](../../tests/language/branches.rs)、[优化前后](../../tests/language/optimization.rs)、[属性测试](../../tests/language/properties.rs) | 延迟分支、隐式与显式管道的首次错误和事件 |
+| [05 求值](../spec/evaluation.md#一次求值) | 11、19、20、31 | [分支](../../tests/language/branches.rs)、[优化前后](../../tests/language/optimization.rs)、[属性测试](../../tests/language/properties.rs)、[回调顺序](../../tests/conformance/evaluation.rs) | 延迟分支、隐式与显式管道的首次错误和事件、逐项截取与完整遍历 |
 | [06 运算符](../spec/operators.md#算术) | 1、2、15、16、18 | [运算与比较](../../tests/language/operators.rs)、[非有限数](../../tests/language/nonfinite.rs)、[整数](../../tests/perl/integer.rs) | 零、最小整数、混合数值与集合相等 |
 | [07 函数](../spec/functions.md#调用约定)、[函数库](../functions/README.md)、[集合比较](../spec/operators.md#集合比较) | 3、4、6、7、9.1、9.2、13、21、23、24、25 | [签名](../../src/handbook.rs)、[数组](../../tests/functions/arrays.rs)、[序列与文本](../../tests/functions/sequences.rs)、[内置函数](../../tests/functions/builtins.rs) | 核对函数分派、回调、下标、格式、日期和异常值 |
 | [08 错误](../spec/diagnostics.md#失败阶段) | 32 | [语法诊断](../../tests/syntax/diagnostics.rs)、[失败阶段和范围](../../tests/language/diagnostics.rs) | 分开检查语法树、静态调用、输入绑定和求值，保留字节范围 |
-| [09 限制](../spec/diagnostics.md#资源限制) | 9.4、19 | [深度和容量](../../tests/language/limits.rs)、[状态与捕获](../../tests/functions/function_values.rs) | 常量折叠、运行深度、状态容量、输出限额 |
+| [09 限制](../spec/diagnostics.md#资源限制) | 9.4、19 | [深度和容量](../../tests/language/limits.rs)、[语法树与表头](../../cli/tests/command/headers.rs)、[状态与捕获](../../tests/functions/function_values.rs) | 源码树与可执行深度的区别、常量折叠、运行深度、状态容量、输出限额 |
 | [10 宿主](../spec/functions.md#核心和注册表)、[表格与会话](../spec/rows.md)、[标准环境](../functions/environment.md) | 10、14、30 | [标准环境](../../tests/hosts/standard.rs)、[会话](../../tests/hosts/session.rs)、[字节输入](../../tests/hosts/session_fields.rs) | 有无返回值、注册与覆盖、重绑与回滚、空列名、只读输入 |
 | [11 定长数组解构](../spec/evaluation.md#定长数组解构) | [语法扩展](tva.md#定长数组解构) | [语法树](../../tests/syntax/destructuring.rs)、[求值](../../tests/language/destructuring.rs)、[顺序](../../tests/conformance/evaluation.rs) | 实参数量、行宽、重名、闭包捕获、短路和错误范围 |
+| [12 复合语句](../spec/evaluation.md#复合语句) | [语法扩展](tva.md#复合语句) | [语法树与显示](../../tests/syntax/blocks.rs)、[词法作用域与额度](../../tests/language/blocks.rs)、[闭包与会话](../../tests/hosts/blocks.rs)、[执行顺序](../../tests/conformance/evaluation.rs) | 内外分号、局部遮蔽、短路、管道占位、静态检查、跨行保存和首次错误 |
 
 ## 反查实现
 

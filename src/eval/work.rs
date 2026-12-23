@@ -236,6 +236,16 @@ fn range_before_short_circuit(
 #[test_case("len(concat([1,2],null,[3,4,5]))", 2+5+1+7+5, Int(5), vec![]; "null between arrays")]
 #[test_case("[['中',1],['中',2]]:中", 1+3+2*5+2+3, Int(1), vec![]; "first key still checks every pair")]
 #[test_case("reduce(range(2),event(5),(a,x)=>event(@x))", 3+2+3+2*(1+3), Int(1), vec![Int(5),Int(0),Int(1)]; "seed and steps in order")]
+#[test_case("scan([1,2,99],0,(s,x)=>event(@s+@x)) | take_until(x=>event(-@x)<=-3)",
+    10+2*(6+8+1), List([Int(1),Int(3)].into()), vec![Int(1),Int(-1),Int(3),Int(-3)]; "include the stopping item")]
+#[test_case("scan([1,2,99],0,(s,x)=>event(@s+@x)) | take_while(x=>event(-@x)>-3)",
+    10+2*(6+8)+1, List([Int(1)].into()), vec![Int(1),Int(-1),Int(3),Int(-3)]; "exclude the stopping item")]
+#[test_case("[1,2,99] | map(x=>event(@x)) | filter(_, x=>event(@x)==2) \
+    | scan(0,(s,x)=>event(@s+@x)) | take_until(x=>true)",
+    15+2*(4+6)+6+3, List([Int(2)].into()), vec![Int(1),Int(1),Int(2),Int(2),Int(2)]; "linked array steps charge reached visits")]
+#[test_case("[1,9] | flat_map(x=>[event(@x),@x+1]) | filter(x=>event(@x)>1) \
+    | take_until(x=>true)",
+    8+10+2*6+3, List([Int(2)].into()), vec![Int(1),Int(1),Int(2)]; "charge the expansion and only reached downstream visits")]
 #[test_case("[1,2] as [@x,@y]", 1+5+2, List([Int(1),Int(2)].into()), vec![]; "binding charges each extracted item")]
 #[test_case("[1,2] as [@x,@y]; @y", 1+5+2+1, Int(2), vec![]; "discarded array still checks its width")]
 #[test_case("([x,y]=>0)([1,2])", 1+5+2+1, Int(0), vec![]; "direct call checks unused arguments")]
@@ -244,8 +254,34 @@ fn range_before_short_circuit(
 #[test_case("map([[1,2]],[x,y]=>@y)", 1+7+1+2+1+1, List([Int(2)].into()), vec![]; "callback reads second item")]
 #[test_case("any(zip([1,2],[3,4]),[x,y]=>event(true))", 8+4+2*3+1+2+3, Bool(true), vec![Bool(true)]; "unpack only the first generated pair")]
 #[test_case("any(window([1,2,3],2),[x,y]=>event(true))", 7+3+2*3+1+2+3, Bool(true), vec![Bool(true)]; "unpack only the first window")]
+#[test_case("{ event(1) as @n; @n }", 3+1, Int(1), vec![Int(1)]; "move statement result in a block")]
+#[test_case("{ event(1) as @n }", 3+1, Int(1), vec![Int(1)]; "tail binding evaluates as an expression")]
+#[test_case("{{ event(1); event(2) } as @x; { event(@x); }}", 3*3, Null, vec![Int(1),Int(2),Int(2)]; "resume and discard the outer block")]
+#[test_case("{ (x=>event(@x)); }", 0, Null, vec![]; "unused lambda in a block")]
 fn replay_at_every_budget(source: &str, work: usize, value: Value, events: Vec<Value>) {
     check_replay(source, work, value, events, 1);
+}
+
+#[test]
+fn explicit_prefix_step_prepares_its_left_side_before_entering_the_call() {
+    let source = "[event(1)] | map(x=>@x) | filter(_,x=>@x) | take_until(x=>true)";
+    let program = script(source).bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        // The preparation reaches the host, but cannot pay for its return.
+        let outcome = observe(p, &[], 7);
+        assert_eq!(outcome.used, 7);
+        assert_eq!(outcome.events, [Int(1)]);
+        let error = outcome.result.unwrap_err();
+        assert_eq!(
+            error.error,
+            Error {
+                kind: Kind::Limit,
+                span: 1..6
+            }
+        );
+        assert_eq!(error.limit_reason, Some(LimitReason::Work));
+        assert!(error.frames.is_empty());
+    }
 }
 
 #[test]
@@ -367,6 +403,46 @@ fn concat_validates_every_argument_before_charging_for_copies() {
                 span: 0..6
             }
         );
+    }
+}
+
+#[test_case("sum(map(@xs,x=>event(@x)))"; "aggregate eager values")]
+#[test_case("@xs | map(x=>event(@x)) | mean()"; "mean with implicit pipeline")]
+#[test_case("zip(@xs,[2,3]) | map([a,b]=>event(@a*@b)) | sum()"; "pairs without materializing rows")]
+#[test_case("sum(map(@xs,x=>if(event(@x)==2,int('坏'),'bad')))"; "callback failure before invalid aggregate")]
+#[test_case("sum(map(@xs,{event(0); x=>event(@x)}))"; "dynamically prepared callback")]
+#[test_case("sum(map(@xs,x=>{event(@x); reduce(range(96),null,(a,i)=>[@a])}))"; "depth check follows mapping")]
+fn direct_map_aggregates_preserve_work_and_failures(source: &str) {
+    let direct = script(source);
+    let mut materialized = script(source);
+    assert_eq!(
+        std::sync::Arc::get_mut(&mut materialized.terms)
+            .unwrap()
+            .materialize_map_outputs(),
+        1
+    );
+    let direct = direct.bind(&["xs"]).unwrap();
+    let materialized = materialized.bind(&["xs"]).unwrap();
+    for inputs in [
+        Null,
+        List([Int(1), Int(2)].into()),
+        List([Float(1.), Null, Int(2)].into()),
+        List([Text("甲".into()), Int(2)].into()),
+    ] {
+        let inputs = std::slice::from_ref(&inputs);
+        for (direct, materialized) in [
+            (&direct, &materialized),
+            (&direct.optimized(), &materialized.optimized()),
+        ] {
+            let used = observe(materialized, inputs, 5000).used;
+            for limit in 0..=used + 1 {
+                assert_eq!(
+                    observe(direct, inputs, limit),
+                    observe(materialized, inputs, limit),
+                    "{source}: work {limit}, input {inputs:?}"
+                );
+            }
+        }
     }
 }
 

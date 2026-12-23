@@ -42,9 +42,9 @@ fn incomplete(prefix: &str, suffix: &str) {
 
 // JSONata errors 007-024, blocks, token-conversion and Perl t/base/num.t.
 // Ranges refer to the original bytes, including skipped comments.
-#[test_case("{值:1,\"值\":2}", 0..1; "removed duplicate record")]
-#[test_case("{}", 0..1; "removed empty record")]
-#[test_case("if(true,1,{x:2})", 10..11; "removed record in skipped branch")]
+#[test_case("{值:1,\"值\":2}", 1..4; "removed duplicate record")]
+#[test_case("{}", 1..2; "removed empty record")]
+#[test_case("if(true,1,{x:2})", 11..12; "removed record in skipped branch")]
 #[test_case("1; // {列:1}\n }", 15..16; "closing brace outside comment")]
 #[test_case("[]:null", 3..7; "reserved key needs quotes")]
 #[test_case("[]:@x", 3..5; "dynamic key needs lookup")]

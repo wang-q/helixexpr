@@ -26,7 +26,7 @@ pub(super) enum Call {
     Unary(UnaryOp),
     Binary(BinaryOp),
     List,
-    Pipe,
+    Pipe { array_first: bool },
     Apply,
     PipeApply,
 }
@@ -38,7 +38,7 @@ impl fmt::Debug for Call {
             Self::Unary(op) => op.symbol(),
             Self::Binary(op) => op.symbol(),
             Self::List => "list",
-            Self::Pipe => "pipe",
+            Self::Pipe { .. } => "pipe",
             Self::Apply => "apply",
             Self::PipeApply => "pipe_apply",
         };
@@ -99,6 +99,11 @@ pub(super) enum Node {
     Slot(usize),
     Bind(usize, Id),
     Unpack(Range<usize>, Id),
+    // Nonempty. Only the last item can supply the compound's value.
+    Compound {
+        items: Vec<Id>,
+        has_result: bool,
+    },
     Field(Id, String),
     Call(Call, Vec<Id>),
     Builtin(BuiltinCall),
@@ -118,7 +123,8 @@ impl Node {
     // A call with no arguments still adds one level to the parsed tree.
     pub fn children(&self) -> Option<&[Id]> {
         match self {
-            Self::Call(_, args)
+            Self::Compound { items: args, .. }
+            | Self::Call(_, args)
             | Self::Builtin(BuiltinCall { args, .. })
             | Self::ArrayCall(_, _, args)
             | Self::Host(_, args)
@@ -166,6 +172,21 @@ impl Code {
             roots[id] = true;
         }
         roots
+    }
+
+    #[cfg(test)]
+    pub(super) fn materialize_map_outputs(&mut self) -> usize {
+        use crate::plan::Plan;
+        let mut count = 0;
+        for term in &mut self.nodes {
+            if let Node::Builtin(call) = &mut term.node
+                && let Plan::MapAggregate(op) = call.plan
+            {
+                call.plan = Plan::Ordinary(op);
+                count += 1;
+            }
+        }
+        count
     }
 }
 

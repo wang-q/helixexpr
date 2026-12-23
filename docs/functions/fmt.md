@@ -66,7 +66,7 @@ $ hxe -E '2 as @x; fmt("%(@x) %()",3 as @x)'
 ```
 
 只有字面量模板能使用 `@` 引用，引用仍受[列号规则](../spec/syntax.md#名字和引用)约束。
-字面量可以加括号，也可以由[管道](../spec/functions.md#管道)自动传入首参。
+字面量可以加圆括号、放在只有该表达式的[块](../spec/evaluation.md#复合语句)中，也可以由[管道](../spec/functions.md#管道)自动传入首参。
 用变量或 `_` 传入的模板是动态文本，其中的 `@` 引用会在执行时报 `Syntax`。可以把模板写在调用里，用 `_` 传入要显示的值。
 
 ```console
@@ -77,6 +77,9 @@ hxe: Syntax at bytes 19..22 (Column and variable references require a literal fm
 $ hxe -E '1 as @x; 2 | fmt("%(@x) %()",_)'
 1 2
 ```
+
+`{ 2 as @x; fmt("%(@x)") }` 和 `2 as @x; fmt({ "%(@x)" })` 都返回 `"2"`。
+`fmt({ 2 as @x; "%(@x)" })` 的模板要先执行块内语句才能得到，属于动态文本，执行时报 `Syntax`。要从块里传值，可以写 `fmt("%()",{ 2 as @x; @x })`。
 
 检查字面量模板中的引用和应用格式发生在不同[阶段](../spec/diagnostics.md#失败阶段)。
 例如 `if(true,1,fmt("%(@missing)"))` 在没有 `missing` 输入时绑定失败，报 `UnknownName`。

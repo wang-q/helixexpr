@@ -2,6 +2,49 @@ use super::{piped, run};
 use std::fs;
 use test_case::test_case;
 
+#[test]
+fn amount_checks_keep_each_field_and_continue_after_bad_rows() {
+    let data = concat!(
+        "002\t12\t3\t1\t4\t5\n",
+        "001\t0\t\tbad\t9223372036854775808\t42\n",
+        "003\t+0012\t-9223372036854775808\t-9223372036854775809\tNA\t1.5\n",
+    );
+    let columns = "[@1,@2,@3,@4,@5,@6]";
+    let raw = format!("str({columns})");
+    let inferred = piped(&["-E", &raw], data.as_bytes());
+    assert_eq!(inferred.status.code(), Some(1), "{inferred:?}");
+    assert_eq!(inferred.stdout, b"[2,12,3,1,4,5]\n");
+    assert_eq!(
+        inferred.stderr,
+        b"hxe: stdin:2: Overflow at bytes 17..19 (Integer in input column 5 is outside the signed 64-bit range)\n"
+    );
+
+    let chapter = include_str!("../../../docs/examples/fields.md");
+    let (_, task) = chapter.split_once("/#check-amounts)").unwrap();
+    let (_, code) = task.split_once("```helixexpr\n").unwrap();
+    let (parse, _) = code.split_once(" as @cents;\n").unwrap();
+    let source = format!("{parse} as @cents; str([@1,map([@2,@3,@4,@5,@6],@cents)])");
+    let mut args = Vec::new();
+    for column in ["@1", "@2", "@3", "@4", "@5", "@6"] {
+        args.extend(["--text-column", column]);
+    }
+    args.extend(["-E", &source]);
+    let checked = piped(&args, data.as_bytes());
+    assert!(
+        checked.status.success() && checked.stderr.is_empty(),
+        "{checked:?}"
+    );
+    assert_eq!(
+        checked.stdout,
+        concat!(
+            "[\"002\",[[\"ok\",12],[\"ok\",3],[\"ok\",1],[\"ok\",4],[\"ok\",5]]]\n",
+            "[\"001\",[[\"ok\",0],[\"missing\",null],[\"format\",null],[\"range\",null],[\"ok\",42]]]\n",
+            "[\"003\",[[\"ok\",12],[\"ok\",-9223372036854775808],[\"range\",null],[\"missing\",null],[\"format\",null]]]\n",
+        )
+        .as_bytes()
+    );
+}
+
 #[test_case("@id"; "column name")]
 #[test_case("@1"; "physical position")]
 fn text_and_inferred_values(selector: &str) {

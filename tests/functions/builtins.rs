@@ -52,6 +52,91 @@ fn numeric_errors(source: &str, stage: Stage, kind: Kind, token: &str) {
     fails_on(source, stage, kind, token);
 }
 
+#[test_case("sum(map([9223372036854775807,1,-1],x=>@x))", Int(i64::MAX); "integer overflow only after cancellation")]
+#[test_case("map([1e16,1,-1e16],x=>@x) | sum()", Float(1.); "float compensation")]
+#[test_case("sum(map([9007199254740993,-9007199254740992.0],x=>@x))", Float(1.); "integer residual before the first float")]
+#[test_case("sum(map([1e308,1e308,-1e308,-1e308,4e-323,null],x=>@x))", Float(4e-323); "scaled float replay with a subnormal and a null")]
+#[test_case("sum(map([1,1e308,1e308,-1e308,-1e308],x=>@x))", Float(1.); "scaled float replay preserves an integer prefix")]
+#[test_case("sum(map([1e308,1e308,-Inf],x=>@x))", Float(f64::NEG_INFINITY); "avoid confusing temporary overflow with infinity")]
+#[test_case("sum(map([Inf,-Inf],x=>@x))", Float(f64::NAN); "mixed infinities")]
+#[test_case("sum(map([null,null],x=>@x))", Int(0); "all nulls")]
+#[test_case("mean(map([],x=>@x))", Null; "empty mean")]
+#[test_case("mean(map([null,1e308,1e308],x=>@x))", Float(1e308); "scaled mean divides by nonnull count")]
+#[test_case("mean(map([null,9223372036854775807,1],x=>@x))", Float(4611686018427387904.0); "mean accepts a wide integer sum")]
+#[test_case("zip(range(3),range(3,0,-1)) | map([a,b]=>@a*@b) | sum()", Int(4); "zip rows with a destructured product")]
+fn aggregating_mapped_numbers(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("sum(map(null,0))", Type, "sum"; "null input stays nonnumeric")]
+#[test_case("mean(map([1],x=>true))", Type, "mean"; "booleans are not aggregate numbers")]
+#[test_case("sum(map([9223372036854775807,1],x=>@x))", Overflow, "sum"; "integer total overflow")]
+#[test_case("'中'; sum(map([1,2],x=>if(@x==1,'bad',int('甲'))))", Type, "int"; "a later callback fails before aggregation")]
+#[test_case("sum(map([1], x=>reduce(range(96),null,(a,i)=>[@a])))", Limit, "map"; "discarding a result must keep the map output depth check")]
+fn mapped_aggregate_errors(source: &str, kind: Kind, token: &str) {
+    fails_on(source, Eval, kind, token);
+}
+
+#[test_case("sum"; "sum")]
+#[test_case("mean"; "mean")]
+fn mapped_aggregates_match_materialized_arrays(operation: &str) {
+    let direct_source = format!("{operation}(map(@xs,x=>@x))");
+    let saved_source = format!("map(@xs,x=>@x) as @ys; {operation}(@ys)");
+    let direct = parse(&direct_source).unwrap().bind(&["xs"]).unwrap();
+    let saved = parse(&saved_source).unwrap().bind(&["xs"]).unwrap();
+    let optimized_direct = direct.optimized();
+    let optimized_saved = saved.optimized();
+    let mut seed = 82161_u64;
+    let mut sample = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        seed
+    };
+    for index in 0..4096 {
+        let length = index % 45;
+        let prefix = index % 49;
+        let input = [List(
+            (0..length)
+                .map(|i| {
+                    let bits = sample();
+                    let case = (bits >> 59) % if i < prefix { 4 } else { 12 };
+                    match case {
+                        0 => Null,
+                        1 => Int(bits as i64),
+                        2 => Int((1_i64 << 53) + (bits as i8 as i64)),
+                        3 => Int(bits as i16 as i64),
+                        4 => Float(-0.0),
+                        5 => Float(f64::from_bits(bits % 16)),
+                        6 => Float(f64::MAX),
+                        7 => Float(-f64::MAX),
+                        8 => Float(f64::INFINITY),
+                        9 => Float(f64::NEG_INFINITY),
+                        _ => Float(f64::from_bits(bits)),
+                    }
+                })
+                .collect(),
+        )];
+        for (a, b) in [(&direct, &saved), (&optimized_direct, &optimized_saved)] {
+            match (a.eval(&input), b.eval(&input)) {
+                (Ok(Some(Float(actual))), Ok(Some(Float(expected)))) => {
+                    if !(actual.is_nan() && expected.is_nan()) {
+                        assert_eq!(
+                            actual.to_bits(),
+                            expected.to_bits(),
+                            "{operation} {input:?}"
+                        );
+                    }
+                }
+                (Err(actual), Err(expected)) => {
+                    assert_eq!(actual.kind, expected.kind, "{operation} {input:?}");
+                }
+                (actual, expected) => {
+                    assert_eq!(actual, expected, "{operation} {input:?}")
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn square_root_requires_explicit_rounding_for_oversized_integer_text() {
     fails_on("sqrt('9223372036854775808')", Eval, Overflow, "sqrt");

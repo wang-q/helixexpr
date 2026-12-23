@@ -1,0 +1,25 @@
+// A source is [cursor, pull]. Pull returns [] or [value, next].
+((xs, seed, step) => [
+  [0, @seed],
+  [i, acc] => if(@i == count(@xs), [], {
+    @step(@acc, item(@xs,@i)) as @next;
+    [@next, [@i+1,@next]]
+  })
+]) as @scan_source;
+
+(([cursor,pull], keep) => [
+  @cursor,
+  (pos => {
+    @pull(@pos) as @entry;
+    if(is_empty(@entry) or not @keep(first(@entry)), [], @entry)
+  })
+]) as @prefix_source;
+
+(([cursor,pull], n) => {
+  ((self, pos, left) => if(@left <= 0, [], {
+    @pull(@pos) as @entry;
+    if(is_empty(@entry), [],
+      concat([first(@entry)], @self(@self,last(@entry),@left-1)))
+  })) as @consume;
+  @consume(@consume,@cursor,@n)
+}) as @collect_source;

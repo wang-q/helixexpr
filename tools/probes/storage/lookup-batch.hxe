@@ -1,0 +1,18 @@
+// Each input pair has a key and a value. Return the first matching pair,
+// or null if a request has no match. Preserve the order of the requests.
+((pairs, requests) => {
+  map(@pairs, [key, value] => [@key, true, [@key, @value]]) as @rows;
+  zip(@requests, range(count(@requests)))
+    | map([key, index] => [@key, false, @index]) as @queries;
+  concat(@rows, @queries)
+    | collect_by([key, is_record, data] => @key)
+    | flat_map([key, group] => {
+        first(@group) as [@first_key, @is_record, @data];
+        if(@is_record, @data, null) as @match;
+        @group
+          | filter([key, is_record, data] => not @is_record)
+          | map([key, is_record, index] => [@index, @match])
+      })
+    | sort_by([index, pair] => @index)
+    | map([index, pair] => @pair)
+}) as @lookup_batch;

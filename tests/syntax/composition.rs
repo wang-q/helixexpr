@@ -26,6 +26,8 @@ const CONTEXTS: &[&str] = &[
     "@x(□)",
     "[(□),@x]",
     "if(false,(□),@x)",
+    "{ 1 as @x; (□) }",
+    "{ (□); @x; }",
 ];
 
 #[test_case("-9223372036854775808"; "folded minimum")]
@@ -42,6 +44,8 @@ const CONTEXTS: &[&str] = &[
 #[test_case("1 as @x | abs()"; "bound pipeline")]
 #[test_case("1 | max(_,_)"; "repeated placeholder")]
 #[test_case("not 1 == 2"; "low precedence prefix")]
+#[test_case("{ 1 as @x; @x+1 }"; "block with a tail")]
+#[test_case("{ (_)=>@_; }"; "block ending in a discarded function")]
 fn display_in_nested_contexts(atom: &str) {
     for inner in CONTEXTS {
         let operand = inner.replace('□', atom);
@@ -92,6 +96,7 @@ fn a_constructed_negative_float_is_grouped_as_the_base(
 #[test_case("(1 | if(true,_,2 as @x))"; "binding in a pipe branch")]
 #[test_case("(q(中\\)😀\\\\))"; "escaped delimiters")]
 #[test_case("(fmt('%(@价格)',1))"; "named template reference")]
+#[test_case("{ @中 as @名; // ; } 😀\n { @名; }; @名 }"; "nested blocks")]
 fn truncate_and_restore(source: &str) {
     let mut cache = ParseCache::default();
     for cached in [0, 1] {
@@ -121,6 +126,8 @@ fn truncate_and_restore(source: &str) {
 #[test_case("(@列 | map(x=>@x:'名') | first()) as @__值; @__值", None; "fields and session target")]
 #[test_case("1 as @x; if(false,missing(@中),@x)", Some(Kind::UnknownName); "unselected invalid call")]
 #[test_case("(@中 | if(true,_,2)) | max(_, @外 | abs())", None; "nested placeholders")]
+#[test_case("1; { [1,2] as [@甲,@乙]; @甲+@乙 } as @总; @总", None; "destructure in a block")]
+#[test_case("if(true,1,{ @列; abs() })", Some(Kind::Arity); "invalid call in skipped block")]
 fn complete_and_truncated_programs_agree_across_entry_points(
     source: &str,
     problem: Option<Kind>,
@@ -224,7 +231,8 @@ fn large_scopes_restore_shadowed_names_after_nested_blocks() {
     let mut source = many_external_bindings("1 as @名; (a=>@a+10) as @f;");
     source.push_str(
         "[(名=>[if(true,2 as @名,0),@名,(名=>@名)(3),@名])(4), \
-         false and (5 as @名), if(true,7 as @新,0), @名, @f(2), @新]",
+         false and (5 as @名), if(true,7 as @新,0), \
+         { (a=>@a*2) as @f; 5 as @名; @f(@名) }, @名, @f(2), @新]",
     );
     let syntax = parse(&source).unwrap();
     let (expr, tree) = helixexpr::parse_with_result_ast(&source, |_| None).unwrap();
@@ -239,6 +247,7 @@ fn large_scopes_restore_shadowed_names_after_nested_blocks() {
             List([Int(2), Int(4), Int(3), Int(4)].into()),
             Bool(false),
             Int(7),
+            Int(10),
             Int(1),
             Int(12),
             Int(9),

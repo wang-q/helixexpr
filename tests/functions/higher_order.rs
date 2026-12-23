@@ -22,11 +22,133 @@ use test_case::test_case;
 #[test_case("sort_by(x=>@x)", ints(&[1,3,5]))]
 #[test_case("reduce(10,(a,x)=>@a-@x)", Int(1))]
 #[test_case("scan(10,(a,x)=>@a-@x)", ints(&[5,2,1]))]
+#[test_case("take_until(x=>@x==3)", ints(&[5,3]))]
 #[test_case("take_while(x=>@x>1)", ints(&[5,3]))]
 fn descending_range_matches_a_saved_list(call: &str, expected: Value) {
     for input in ["range(5,0,-2)", "range(5,0,-2) as @xs; @xs"] {
         check(&format!("{input} | {call}"), expected.clone());
     }
+}
+
+#[test_case("take_until([],x=>int('bad'))", ints(&[]); "empty input")]
+#[test_case("take_until(null,0)", Null; "missing input")]
+#[test_case("take_until([3,1],x=>@x>=3)", ints(&[3]); "first item is the stop")]
+#[test_case("take_until([1,2],x=>@x>=3)", ints(&[1,2]); "no stop")]
+#[test_case("take_until([1,null,2],x=>if(is_null(@x),'stop',''))",
+    List([Int(1), Null].into()); "truthy stop retains a null item")]
+#[test_case("[[1,2],[3,4],[5]] | take_until([x,y]=>@x+@y>=7)",
+    pairs(&[[1,2],[3,4]]); "destructure only visited rows")]
+#[test_case("scan([],7,(a,x)=>int('bad')) | take_until(x=>int('bad'))",
+    ints(&[]); "empty scan skips both bodies")]
+#[test_case("scan(null,7,0) | take_until(0)", Null; "missing scan skips dynamic callback checks")]
+#[test_case("[1,9,'bad'] | scan(0,(s,x)=>@s+int(@x)) | take_until(s=>@s>=3)",
+    ints(&[1,10]); "keep overshoot")]
+#[test_case("[1,9,'bad'] | scan(0,(s,x)=>@s+int(@x)) | take_while(s=>@s<3)",
+    ints(&[1]); "drop overshoot")]
+#[test_case("take_until(scan([1,2,'bad'],0,(s,x)=>@s+int(@x)),s=>@s>=3)",
+    ints(&[1,3]); "ordinary nested calls")]
+#[test_case("scan([1,2,'bad'],0,(s,x)=>@s+int(@x)) | take_until(_,s=>@s>=3) | sum()",
+    Int(4); "one placeholder returns an ordinary array")]
+#[test_case("scan([1,2,'bad'],0,(s,x)=>@s+int(@x)) | take_while(_,s=>@s<3)",
+    ints(&[1]); "one placeholder preserves the exclusive stop")]
+#[test_case("[1,2,'bad'] | scan(_,0,(s,x)=>@s+int(@x)) | take_until(_,s=>@s>=3)",
+    ints(&[1,3]); "placeholders connect both calls")]
+#[test_case("({ scan([1,2,'bad'],0,(s,x)=>@s+int(@x)) }) | take_until(s=>@s>=3)",
+    ints(&[1,3]); "a block that only wraps the scan")]
+#[test_case("scan([[1,2],[4]],0,(s,[x,y])=>@s+@x+@y) | take_until(s=>@s==3)",
+    ints(&[3]); "scan stops before a malformed row")]
+#[test_case("scan([1,2],[],(s,x)=>[@x,@x+1]) | take_while([x,y]=>@y<=2)",
+    pairs(&[[1,2]]); "destructure a scan result")]
+#[test_case("((s,x)=>@s+int(@x)) as @step; (s=>@s>=3) as @stop; \
+    scan([1,2,'bad'],0,@step) | take_until(@stop)",
+    ints(&[1,3]); "stored step and predicate")]
+#[test_case("scan(range(200000),0,(s,x)=>@s+1) | take_until(s=>@s>=3)",
+    ints(&[1,2,3]); "work is bounded by the reached steps")]
+#[test_case("scan([1,9223372036854775807],0,(s,x)=>@s+@x) | take_until(s=>true)",
+    ints(&[1]); "stop before overflowing the accumulator")]
+#[test_case("scan([1],null,(s,x)=>reduce(range(96),null,(a,i)=>[@a])) | take_while(x=>false)",
+    ints(&[]); "a discarded state needs no extra array layer")]
+fn prefixes_and_short_scans(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("[1,2,'bad'] | map(x=>int(@x)) | take_until(x=>@x==2)",
+    ints(&[1,2]); "map stops before converting a trailing value")]
+#[test_case("take_while(filter([1,2,'bad'], x=>int(@x)>0), x=>@x<2)",
+    ints(&[1]); "nested filter stops before a trailing value")]
+#[test_case("[1,2,'bad'] | flat_map(x=>[int(@x),@x*10]) | take_until(x=>@x==10)",
+    ints(&[1,10]); "flat_map stops inside an expansion")]
+#[test_case("scan([1,2,'bad'],0,(s,x)=>@s+int(@x)) | map(x=>@x) | take_until(s=>@s>=3)",
+    ints(&[1,3]); "map passes the stop back to scan")]
+#[test_case("[1,2,3,'bad'] | map(x=>int(@x)) | filter(_, x=>@x%2!=0) \
+    | scan(_, 0, (s,x)=>@s+@x) | take_until(_, s=>@s>=4)",
+    ints(&[1,4]); "one array-position placeholder links each step")]
+#[test_case("flat_map([[],null,[1,2],'end'],x=>@x) | take_until(x=>@x=='end')",
+    List([Null,Int(1),Int(2),Text("end".into())].into()); "arrays expand one level and scalars stay single")]
+#[test_case("zip([1,2],[3,4]) | map([x,y]=>@x+@y) | filter(x=>@x>0) | take_until(x=>true)",
+    ints(&[4]); "destructure a generated row")]
+#[test_case("range(200000) | map(x=>@x+1) | filter(x=>@x%2==0) | take_until(x=>@x>=6)",
+    ints(&[2,4,6]); "only reached callbacks count against the budget")]
+#[test_case("map(null,0) | flat_map(0) | filter(0) | scan(0,0) | take_while(0)",
+    Null; "null propagates across all steps")]
+#[test_case("map([1,2,'bad'],x=>()=>int(@x)) | take_until(f=>@f()==2) as @fs; \
+    first(@fs)()+last(@fs)()", Int(3); "each retained closure captures its own item")]
+fn prefixes_stop_preceding_array_steps(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case(" | map(x=>@x)", 80; "long implicit pipe")]
+#[test_case(" | flat_map(_, x=>[@x,@x])", 40; "nested expansions with a sole placeholder")]
+fn a_long_prefix_pipeline_only_evaluates_the_reached_items(stage: &str, count: usize) {
+    check(
+        &format!(
+            "[1,'bad'] | map(x=>int(@x)){} | take_until(x=>true)",
+            stage.repeat(count)
+        ),
+        ints(&[1]),
+    );
+}
+
+#[test_case("take_until([1],(x,y)=>true)", Check, Arity, "take_until"; "static callback arity")]
+#[test_case("if(true,0,scan([1],0,(s,x)=>missing()) | take_until(x=>true))",
+    Check, UnknownName, "missing"; "skipping a traversal does not skip static checking")]
+#[test_case("take_until([],false)", Eval, Type, "take_until"; "empty validates a dynamic predicate")]
+#[test_case("scan([],0,false) | take_until(x=>true)", Eval, Type, "scan"; "empty validates the step")]
+#[test_case("scan([1,2,int('bad')],0,(s,x)=>@s+@x) | take_until(s=>@s>=3)",
+    Eval, Type, "int"; "input construction remains eager")]
+#[test_case("scan([1,2,'bad'],0,(s,x)=>@s+int(@x)) as @states; @states | take_while(s=>@s<3)",
+    Eval, Type, "int"; "binding keeps the complete scan")]
+#[test_case("scan([1,2,'bad'],0,(s,x)=>@s+int(@x)) | take_until(_,s=>@s==count(_))",
+    Eval, Type, "int"; "predicate uses the complete scan")]
+#[test_case("scan([1,2,'bad'],0,(s,x)=>@s+int(@x)) | sort() | take_while(s=>@s<3)",
+    Eval, Type, "int"; "sorting requires the complete scan")]
+#[test_case("map([1,2,'bad'],x=>int(@x)) | map(_, x=>@x+count(_)) | take_until(x=>true)",
+    Eval, Type, "int"; "an intermediate callback reads a complete array")]
+#[test_case("map([1,2,'bad'],x=>int(@x)) | take(1)",
+    Eval, Type, "int"; "take with a count still sees the complete map")]
+#[test_case("map([1,2,'bad'],x=>int(@x)) as @xs; @xs | take_until(x=>true)",
+    Eval, Type, "int"; "binding keeps the complete map")]
+#[test_case("map([1,2,'bad'],x=>int(@x)) | group_by(x=>str(@x)) | take_until(x=>true)",
+    Eval, Type, "int"; "grouping receives the complete map")]
+#[test_case("flat_map([1],x=>[1,int('bad')]) | take_until(x=>true)",
+    Eval, Type, "int"; "each callback's array is constructed before its items are read")]
+#[test_case("map([1],x=>@x) | filter(false) | take_until(x=>true)",
+    Eval, Type, "filter"; "validate every step's callback before traversing")]
+#[test_case("filter([1],x=>false) | map(false) | take_until(x=>true)",
+    Eval, Type, "map"; "an empty intermediate array still requires a function")]
+#[test_case("{ 0; scan([1,2,'bad'],0,(s,x)=>@s+int(@x)) } | take_until(s=>@s>=3)",
+    Eval, Type, "int"; "a block with a statement runs normally")]
+#[test_case("scan(range(1000001),0,(s,x)=>@s+1) | take_until(s=>true)",
+    Eval, Limit, "range"; "source construction still counts against the work budget")]
+#[test_case("scan([1],null,(s,x)=>reduce(range(96),null,(a,i)=>[@a])) | take_until(x=>true)",
+    Eval, Limit, "take_until"; "preserving the state checks the output array depth")]
+fn prefix_errors(
+    source: &str,
+    stage: super::errors::Stage,
+    kind: helixexpr::Kind,
+    token: &str,
+) {
+    fails_on(source, stage, kind, token);
 }
 
 #[test_case("count()", Int(3); "length")]
@@ -143,6 +265,14 @@ fn range_validation_precedes_the_consumer(source: &str, kind: helixexpr::Kind) {
 #[test_case("zip([1],[2]) | last()", "zip", vec![ints(&[1]),ints(&[2])], ints(&[8]), Int(8); "host zip before a query")]
 #[test_case("map(zip([1],[2]),x=>@x+1)", "zip", vec![ints(&[1]),ints(&[2])], ints(&[8]), ints(&[9]); "host zip before map")]
 #[test_case("zip([1,2],[3]) | count()", "count", vec![pairs(&[[1,3]])], Int(9), Int(9); "host receives complete pairs")]
+#[test_case("scan([1,2],0,7) | take_until(x=>@x>=3)", "scan", vec![ints(&[1,2]),Int(0),Int(7)],
+    ints(&[1,3,2]), ints(&[1,3]); "host scan supplies the input to take_until")]
+#[test_case("scan([1,2,99],0,(s,x)=>@s+@x) | take_until(false)", "take_until", vec![ints(&[1,3,102]),Bool(false)],
+    Int(9), Int(9); "host take_until receives the complete scan")]
+#[test_case("scan([1,2,99],0,(s,x)=>@s+@x) | take_while(_,false)", "take_while", vec![ints(&[1,3,102]),Bool(false)],
+    Int(9), Int(9); "host take_while receives the complete scan")]
+#[test_case("[1,2,99] | map(x=>@x+1) | filter(_,7) | map(x=>@x*2) | take_until(x=>true)",
+    "filter", vec![ints(&[2,3,100]),Int(7)], ints(&[4,5]), ints(&[8]); "host filter receives the complete upstream array")]
 fn series_calls_respect_host_overrides(
     source: &str,
     name: &str,

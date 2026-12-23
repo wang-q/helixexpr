@@ -1,0 +1,13 @@
+// Visit the index interval in order without one nested call per input item.
+((xs, seed, step, keep) => {
+  ((self, lo, hi, state) =>
+    if(@lo == @hi, [true, @state],
+      if(@lo + 1 == @hi,
+        if(@keep(@state), [true, @step(@state, item(@xs, @lo))], [false, @state]),
+        {
+          floor((@lo + @hi) / 2) as @mid;
+          @self(@self, @lo, @mid, @state) as [@more, @left];
+          if(@more, @self(@self, @mid, @hi, @left), [false, @left])
+        }))) as @visit;
+  last(@visit(@visit, 0, count(@xs), @seed))
+}) as @fold;

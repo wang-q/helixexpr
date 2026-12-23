@@ -92,9 +92,13 @@ range(1, @days + 1)
 ```helixexpr
 [[9, 1, 5], [8, 2, 3, 6], [1, null, 3], []]
   | map(xs => filter(@xs, x => not is_null(@x)) | sort())
-  | map(xs => if((count(@xs) as @n) % 2 == 1,
-      item(@xs, floor(@n / 2)),
-      mean(slice(@xs, @n / 2 - 1, @n / 2 + 1))))
+  | map(xs => {
+      count(@xs) as @n;
+      floor(@n / 2) as @mid;
+      if(@n % 2 == 1,
+        item(@xs, @mid),
+        mean(slice(@xs, @mid - 1, @mid + 1)))
+    })
 ```
 
 四组结果依次为 `[5,4.5,2.0,null]`。第一组有三个数，直接取中间项，整数不会因求均值而损失精度。第二组排序后为 `[2,3,6,8]`，取下标 1 和 2 的平均值。[slice](../functions/sequences.md#slice) 不包含终点，所以右下标要加 1。
@@ -103,42 +107,42 @@ range(1, @days + 1)
 
 ### [Greatest subsequential sum](https://wang-q.github.io/helixexpr/#greatest-subsequence)
 
-从一串整数中找出和最大的连续片段。[C++ 实现](https://rosettacode.org/wiki/Greatest_subsequential_sum#C.2B.2B)用线性扫描更新当前候选和最大和。这里用两层映射枚举每个连续片段，再加入空片段并按总和降序取第一项。
+从一串整数中找出和最大的连续片段。这版穷举所有起点和终点，每向右延长一项，就在上一段的和上加一个数。最佳答案只保存总和与边界。
 
 ```helixexpr
 [-2, 11, -4, 13, -5, 2] as @xs;
-concat([[]], range(len(@xs))
-  | flat_map(start =>
-      map(range(@start + 1, len(@xs) + 1), end =>
-        slice(@xs, @start, @end))))
-  | sort_by(segment => -sum(@segment))
-  | first() as @best;
-[sum(@best), @best]
+count(@xs) as @n;
+reduce(range(@n), [0,0,0], (best, left) => {
+  reduce(range(@left, @n), [0,@best], ([sum,chosen], right) => {
+    @sum + item(@xs, @right) as @total;
+    [@total, if(@total > first(@chosen), [@total,@left,@right + 1], @chosen)]
+  }) | last()
+}) as [@total,@left,@end];
+[@total, slice(@xs, @left, @end)]
 ```
 
-结果是 `[20,[11,-4,13]]`。枚举会生成 `n(n+1)/2` 个非空片段，另外加上空片段。全负输入 `[-8,-3,-6]` 得到 `[0,[]]`，与原题允许空子序列的规则一致。
+结果是 `[20,[11,-4,13]]`。内层归约比较同一起点的各段，外层归约把目前的最佳答案带到下一个起点。比较共进行 `n(n+1)/2` 次，只有最后一段需要用 `slice` 取出原数据。
 
-枚举所有片段便于直接看出候选范围，但大输入会生成很多数组。用负号把片段和变成升序排序键时，还要注意[最小整数取负](../spec/operators.md#算术)会溢出。例如输入 `[-9223372036854775808]` 会在负号处报 `Overflow`，下面的线性扫描仍能选出空片段。
+初始答案是和为 0 的空片段，只有和严格变大时才更新，所以空输入、全负数和单个最小整数都得到 `[0,[]]`。若两个正和相等，选起点较早的一段，同起点选较早结束的一段。例如 `[0,1]` 会选整段。累加仍要遵守[整数范围](../spec/operators.md#算术)。[Rosetta Code 的 C++ 实现](https://rosettacode.org/wiki/Greatest_subsequential_sum#C.2B.2B)采用只需一次遍历的做法，下面给出 HelixExpr 的线性扫描。
 
 ### [Greatest subsequential sum/Linear scan](https://wang-q.github.io/helixexpr/#greatest-subsequence-linear)
 
 只需要最大和及其对应片段时，可以用 Kadane 算法线性扫描。状态保存当前片段的和与起点，以及目前最好的和与边界。
 
 ```helixexpr
-((xs) =>
-  ((state) => [item(@state, 2), slice(@xs, item(@state, 3), item(@state, 4))])
-  (reduce(zip(@xs, range(count(@xs))), [0, 0, 0, 0, 0],
-    ([ending, start, best, best_start, best_end], [x, i]) =>
-      ((sum) => [@sum,
-        if(@ending >= 0, @start, @i),
-        if(@sum > @best, @sum, @best),
-        if(@sum > @best, if(@ending >= 0, @start, @i), @best_start),
-        if(@sum > @best, @i + 1, @best_end)])
-      (if(@ending >= 0, @ending + @x, @x))))
-)([-2, 11, -4, 13, -5, 2])
+[-2, 11, -4, 13, -5, 2] as @xs;
+reduce(zip(@xs, range(count(@xs))), [0,0,0,0,0],
+  ([ending,start,best,left,right],[x,i]) => {
+    if(@ending >= 0, [@ending + @x,@start], [@x,@i]) as [@sum,@from];
+    if(@sum > @best, [@sum,@from,@sum,@from,@i + 1],
+                     [@sum,@from,@best,@left,@right])
+  }) as [@ending,@start,@best,@left,@right];
+[@best, slice(@xs,@left,@right)]
 ```
 
 结果仍为 `[20,[11,-4,13]]`。归约遍历一次输入，始终只传递五个整数。这里的 `zip` 可以逐对读取，但传给它的 `range` 仍要先生成整列下标，最后的 `slice` 还要复制入选片段。
+
+每轮的第一步决定延长原片段还是从当前项重新开始，把新和与起点分别绑定为 `@sum` 和 `@from`。第二步才与最佳片段比较。
 
 状态从和为 0 的空片段开始。当前和等于 0 时保留原起点，所以 `[0,1]` 会选中整个数组。只有新和严格超过最佳值时才更新最佳片段，所以全负输入仍然选中空片段，并列时保留先找到的片段。
 

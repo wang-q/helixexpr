@@ -1,0 +1,19 @@
+// Keep a length and a predecessor for each position. A tie keeps the
+// first position, both when extending a subsequence and when choosing its end.
+(xs => {
+  zip(range(count(@xs)), @xs)
+    | reduce([[], -1, 0], ([table, end, longest], [i, x]) => {
+        @table | reduce([-1, 0], (winner, [j, y, size, parent]) =>
+            if(@y < @x and @size > last(@winner), [@j, @size], @winner))
+          as [@before, @best];
+        @best + 1 as @size;
+        [concat(@table, [[@i, @x, @size, @before]]),
+         if(@size > @longest, @i, @end), max(@size, @longest)]
+      }) as [@table, @end, @longest];
+  if(@end < 0, null,
+    range(@longest - 1)
+      | scan(@end, (i, step) => last(item(@table, @i)))
+      | concat([@end], _)
+      | reverse()
+      | map(i => item(@xs, @i)))
+}) as @lis;

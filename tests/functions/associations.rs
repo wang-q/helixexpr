@@ -163,8 +163,8 @@ fn errors(source: &str, kind: helixexpr::Kind, span: std::ops::Range<usize>) {
 #[test_case("{x:}"; "missing value")]
 #[test_case("{x 1}"; "missing colon")]
 #[test_case("{x:1,}"; "trailing comma")]
-fn braces_no_longer_construct_values(source: &str) {
-    fails_at(source, Grammar, Syntax, 0..1);
+fn braces_do_not_construct_records(source: &str) {
+    fails_at(source, Grammar, Syntax, 1..2);
 }
 
 #[test]

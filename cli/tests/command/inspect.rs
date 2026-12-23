@@ -238,3 +238,15 @@ fn only_persistent_list_targets_are_reported_in_source_order() {
     assert!(out.stderr.is_empty());
     assert_eq!(out.stdout,b"column @1 at bytes 1..3\ncolumn @2 at bytes 6..8\nsession write @__z at bytes 14..18\nsession write @__a at bytes 22..26\n");
 }
+
+#[test_case("{ 1 as @__n }", ""; "block-local name")]
+#[test_case("{ [1] as [@__n] }", ""; "block-local list")]
+#[test_case("{ 1 } as @__n", "session write @__n at bytes 9..13\n"; "outer name")]
+#[test_case("{ [1] } as [@__n]", "session write @__n at bytes 12..16\n"; "outer list")]
+#[test_case("(() => @x) as @read; { 20 as @x; @read() }", "column @x at bytes 7..9\n"; "definition scope")]
+fn block_references(source: &str, expected: &str) {
+    let out = run(&["--inspect", "-E", source]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, expected.as_bytes());
+}

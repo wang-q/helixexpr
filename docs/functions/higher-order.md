@@ -12,7 +12,8 @@
 | 每项对应的结果，或把结果展开一层 | [map](#map)、[flat_map](#flat_map) |
 | 符合条件的原值，或它们在原数组中的位置 | [filter 和 filter_index](#filter-和-filter_index) |
 | 是否有一项或所有项满足条件 | [any 和 all](#any-和-all) |
-| 开头连续达标的原值，或分成两组的原值 | [take_while 和 partition](#take_while-和-partition) |
+| 按条件取开头的一段 | [take_while](#take_while-和-partition)、[take_until](#take_until) |
+| 按条件分成两组 | [partition](#take_while-和-partition) |
 | 相邻且键相同的连续记录 | [chunk_by](#chunk_by) |
 | 每个文本键对应的全部记录 | [group_by](#group_by) |
 | 按数值、数组等键收集全部记录 | [collect_by](#collect_by) |
@@ -29,6 +30,7 @@ map([1,2,3,4,5], x => @x * @x)
 
 即使函数返回数组，每次调用也只产生一个元素。`map([1,null],x=>[@x])` 得 `[[1],[null]]`。
 传入单项数组仍得到单项数组。
+需要按条件取开头的一段时，可以[让后面的截取控制映射到哪里](#提前截取管道结果)。
 
 ### flat_map
 
@@ -80,7 +82,7 @@ hxe: Type at bytes 7..10 (Cannot convert the text argument to an integer)
 
 ### take_while 和 partition
 
-`take_while` 只取连续满足条件的前缀，按真假判断，碰到第一个假值就停止。
+`take_while` 从数组开头逐项调用谓词，保留连续得到[真值](../spec/operators.md#真假)的项。谓词第一次返回假值时，舍弃当前项，后面的项不再检查。
 `partition` 遍历整个数组，只有谓词返回布尔值 `true` 才放入第一组，其余放入第二组。各组保留原顺序。例如 `partition([1,2,3],x=>@x>1)` 得 `[[2,3],[1]]`。
 
 ```console
@@ -88,6 +90,51 @@ $ hxe -E '[take_while([1,2,1],x=>@x<2),partition([1,2,1],x=>@x<2)]'
 [1]	[[1,1],[2]]
 $ hxe -E '[filter([true,1,false],x=>@x),partition([true,1,false],x=>@x)]'
 [true,1]	[[true],[1,false]]
+```
+
+### take_until
+
+`take_until` 从开头逐项调用谓词，第一次得到[真值](../spec/operators.md#真假)时保留当前项并停止。此前的项都保留，后面的项不再检查。
+
+| 函数 | 谓词表达的条件 | 何时停止 | 保留停止项 |
+| --- | --- | --- | --- |
+| `take_while` | 保留条件 | 第一次为假 | 否 |
+| `take_until` | 停止条件 | 第一次为真 | 是 |
+
+没有遇到停止项时，返回全部元素。输入为 `[]` 时返回 `[]`，为 `null` 时返回 `null`。数组中的 `null` 仍会交给谓词。
+
+```console
+$ hxe -E '[take_while([1,3,2],x=>@x<3),take_until([1,3,2],x=>@x>=3)]'
+[1]	[1,3]
+```
+
+### 提前截取管道结果
+
+`take_while` 和 `take_until` 可以直接停止前面相连的内置 `map`、`filter`、`flat_map` 和 `scan`。例如先把文本转成整数，筛去零，再累加到 7。累计值到达 7 后，最后的文本不会交给 `int`。
+
+```console
+$ hxe -E '["3","0","4","bad"] | map(x=>int(@x)) | filter(x=>@x>0) | scan(0,(s,x)=>@s+@x) | take_until(s=>@s>=7) | str()'
+[3,7]
+```
+
+每项按管道顺序处理。同一次 `flat_map` 回调产生多项时，截取可以停在其中一项。回调仍会先求出整个返回值。
+如果要让某一步先完整执行，可以用 `as` 保存其结果，再从绑定的数组开始管道。排序和分组照常处理完整输入。
+截取返回普通数组，可以继续求和、排序或再次截取。普通调用、占位符和实参的规则见[逐项处理与截取](../spec/functions.md#逐项处理与截取)。
+
+### 提前停止扫描
+
+依照[提前截取管道结果](#提前截取管道结果)的规则，`take_while` 和 `take_until` 直接接在内置 [scan](#scan) 后面时，每得到一个新的累计值就检查一次。遇到停止项后，剩余的步进和谓词都不再执行。
+初值仍不占一项。下面两条命令都只打印 1 和 3，截取后即可把数组交给 `str` 或其他函数。
+
+```console
+$ hxe -E '[1,2,99] | scan(0,(s,x)=>print(@s+@x)) | take_while(s=>@s<3) | str()'
+1
+3
+[1]
+$ hxe -E '[1,2,99] | scan(0,(s,x)=>print(@s+@x)) | take_until(s=>@s>=3) | str()'
+1
+3
+[1,3]
 ```
 
 ### chunk_by
@@ -174,6 +221,7 @@ $ hxe -E 'reduce([3,2],18,(a,b) => @a / @b)'
 ### scan
 
 `scan(xs, initial, f)` 和 [reduce](#reduce) 按相同顺序把累计值和当前项交给二元函数。每一步返回的新值都进入结果数组，初值不单独占一项。输入非空、初值和纯回调相同且两次都成功时，最后一项与 `reduce` 的结果相同。
+需要在达到条件时停下，可以直接接上 [take_while 或 take_until](#提前停止扫描)。
 
 ```console
 $ hxe -E 'scan([3,2],18,(a,b)=>@a/@b) | str()'
@@ -266,6 +314,7 @@ $ hxe -E '[sort_by([3,2,1,4],x=>@x%2),sort(["a",2,null,true]),sort([[1,10],[],[1
 
 运行时按[实参顺序](../spec/evaluation.md#一次求值)依次求出输入、初值（仅 `reduce` 和 `scan`）和回调实参。
 任一实参失败就停在该处。全部成功后，先检查输入类型。只有输入是数组时，才检查回调值是否为函数、形参数量是否匹配。
+[提前截取管道结果](#提前截取管道结果)时，先准备相连调用的实参，再逐项执行回调。
 
 | 输入 | 回调函数体 | 结果 |
 | --- | --- | --- |

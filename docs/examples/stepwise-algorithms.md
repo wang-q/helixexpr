@@ -87,14 +87,16 @@ concat([@seed], @rows)
 
 ```helixexpr
 ["", "[[]][]", "][", "[[]"]
-  | map(s => scan(split(@s, ""), 0, (n, ch) => @n + if(@ch == "[", 1, -1)))
-  | map(depth => is_empty(@depth) or
-      (last(@depth) == 0 and all(@depth, n => @n >= 0)))
+  | map(s => split(@s, "")
+      | map(ch => if(@ch == "[", 1, -1))
+      | scan(0, (n, step) => @n + @step)
+      | take_until(n => @n < 0))
+  | map(depth => is_empty(@depth) or last(@depth) == 0)
 ```
 
 结果是 `[true,true,false,false]`。空串没有待配对的括号。非空串要满足两个条件，最后的深度为 0，途中深度从未小于 0。`[[]][]` 的深度依次是 `[1,2,1,0,1,0]`。后两项各违反一条规则。
 
-- `][` 的深度是 `[-1,0]`。虽然最后回到 0，第一个右括号出现时还没有左括号。
+- `][` 只得到深度 `[-1]`。第一个右括号出现时还没有左括号，[take_until](../functions/higher-order.md#提前截取管道结果) 保留这个负值，让映射和扫描都停下。输入已经拆成字符，剩余字符无需换算步长。
 - `[[]` 的深度是 `[1,2,1]`。中途没有负数，但最后还有一个左括号没有配对。
 
 若只需要最终判断，可以用 `reduce` 只保留当前深度和是否曾经越过左边界，不保存每一步的深度数组。这仍会检查全部字符，适合省去轨迹，不会在第一个错误字符处停止。
@@ -169,32 +171,33 @@ zip(@tokens, @states)
 
 处理 `*` 后栈是 `[3,8]`。处理 `-` 后是 `[3,8,-4]`，这让后面的两个 `^` 清楚展示右操作数和左操作数的顺序。每行保留当前 token 和新栈，最后一行的栈为 `[3.0001220703125]`。这里重点展示合法输入的栈变化；完整计算器还需在每一步检查 token、操作数数量和最终栈长度，并决定怎样报告非法输入及无穷、NaN 等结果。
 
-下面先单独检查 token 是否为整数文本或支持的运算符，再用一个整数状态追踪栈深度。每个运算符消费两个值并放回一个值，所以深度减一。它能拒绝非法 token、栈下溢和最终留有多个值的输入。
+下面先检查 token 是否为十进制整数文本或受支持的运算符，再追踪栈深度。每个运算符消费两个值并放回一个值，所以深度减一。它能拒绝非法 token、栈下溢和最终留有多个值的输入。
 
 ```console
-$ hxe -E '((ops, inputs) => map(@inputs, s => ((tokens) => ((state) => all(@tokens, t => contains(@ops, @t) or regex_match(@t, "^-?[0-9]+$")) and first(@state) == 1 and last(@state))(reduce(@tokens, [0, true], ([depth, valid], t) => [if(contains(@ops, @t), @depth - 1, @depth + 1), @valid and (not contains(@ops, @t) or @depth >= 2)])))(split(@s, " "))))(["+", "-", "*", "/", "^"], ["3 4 +", "3 +", "1 2", "x 2 +"])'
+$ hxe -E '["+", "-", "*", "/", "^"] as @ops; map(["3 4 +", "3 +", "1 2", "x 2 +"], s => { split(@s, " ") as @tokens; all(@tokens, t => contains(@ops, @t) or regex_match(@t, "\\A-?[0-9]+\\z")) and { reduce(@tokens, [0, true], ([depth, valid], t) => [if(contains(@ops, @t), @depth - 1, @depth + 1), @valid and (not contains(@ops, @t) or @depth >= 2)]) as [@depth, @valid]; @depth == 1 and @valid } })'
 true	false	false	false
 ```
 
-这个检查仍会遍历全部 token，且只检查整数文本的格式，不保证它落在 64 位整数范围内。后续 `int` 转换或整数运算仍可能报错，表达式无法捕获并恢复这些错误。它说明前置校验能覆盖哪些问题，也划清了它的边界。
+这一步检查整数的写法和栈深度。若还要在转换前排除 64 位整数越界，可以沿用[金额示例的边界比较](fields.md#逐列核对整数金额)。即使每个 token 都能转换，执行算式时也要考虑整数运算溢出，以及除法和幂产生的无穷或 NaN。
 
 ### [Hailstone sequence](https://wang-q.github.io/helixexpr/#collatz)
 
-从 27 开始，偶数除以 2，奇数乘以 3 再加 1，直到得到 1。[Rosetta Code 的 Hailstone sequence 题目](https://rosettacode.org/wiki/Hailstone_sequence)要求显示这条数列。这里用 [scan](../functions/higher-order.md#scan) 逐步更新当前值，再在结果中接回起点。
+从 27 开始，偶数除以 2，奇数乘以 3 再加 1，直到得到 1。[Rosetta Code 的 Hailstone sequence 题目](https://rosettacode.org/wiki/Hailstone_sequence)要求显示这条数列。这里用 [scan](../functions/higher-order.md#scan) 逐步更新当前值，用 [take_until](../functions/higher-order.md#take_until) 保留到 1 为止的各项。
 
 ```helixexpr
 27 as @start;
-range(120)
-  | scan(@start, (n, step) =>
-      if(@n == 1 or is_null(@n), null,
-        if(@n % 2 == 0, floor(@n / 2), 3 * @n + 1)))
-  | take_while(n => not is_null(@n))
-  | concat([@start], _)
+if(@start == 1, [@start],
+  range(256)
+    | scan(@start, (n, step) => if(@n % 2 == 0, floor(@n / 2), 3 * @n + 1))
+    | take_until(n => @n == 1)
+    | concat([@start], _))
 ```
 
-27 在第 111 步到达 1，连同起点共有 112 项，最大值是 9232。此后九次回调都返回 `null`，`take_while` 只保留前面的数。起点本身就是 1 时，结果只有 `[1]`。
+27 在第 111 步到达 1，连同起点共有 112 项，最大值是 9232。达到 1 后就停止步进。`scan` 只产生更新后的值，所以最后用 `concat` 加回起点。起点本身就是 1 时，直接返回 `[1]`。
 
-把 `range(120)` 换成 `range(2)`，得到 `[27,82,41]`。末项还没有到 1，说明只算出了一段前缀。这里的步数上限限制了 `scan` 的工作量，后面的 `take_while` 只能截取结果，无法让前面的扫描提前结束。
+把起点改成 129，仍能到达 1，用了 121 步。把 `range(256)` 换成 `range(2)`，从 27 得到 `[27,82,41]`。末项还没有到 1，表示到达给定的步数上限时只算出了前缀。
+
+示例面向中间值可精确转成浮点数的小整数。`/` 返回浮点数，超过 `2**53` 后用它折半可能丢失低位。奇数步也要遵守 64 位整数范围。
 
 ### [Towers of Hanoi](https://wang-q.github.io/helixexpr/#towers-of-hanoi)
 
@@ -218,40 +221,43 @@ range(120)
 
 ```helixexpr
 [0,8,4,12,2,10,6,14,1,9,5,13,3,11,7,15] as @xs;
-scan(@xs, [[]], (paths,x) =>
-  concat(@paths, [
-    concat([[@x]],
-      filter(@paths, p => count(@p) > 0 and last(@p) < @x)
-        | map(p => concat(@p, [@x])))
-      | sort_by(p => -count(@p))
-      | first()])) as @states;
-last(@states)
-  | filter(p => count(@p) > 0)
-  | sort_by(p => -count(@p))
-  | first()
+((best, path) => if(count(@path) > count(@best), @path, @best)) as @longer;
+@xs
+  | reduce([], (paths, x) => {
+      @paths
+        | reduce([], (best, path) =>
+            if(last(@path) < @x, @longer(@best, @path), @best))
+        | concat([@x]) as @next;
+      concat(@paths, [@next])
+    })
+  | reduce([], @longer) as @best;
+if(is_empty(@best), null, @best)
 ```
 
-结果为 `[0,4,6,9,13,15]`，长度是 6。处理新数时，先单独以它开头，再尝试接到所有末项更小的已有子序列后面，保留其中最长的一条。并列时取先生成的候选。每个位置都会检查此前状态并排序候选，比较工作量大致随输入长度的平方增长，排序还会增加开销。候选子序列会被复制，`scan` 也保存每轮状态，所以实际分配和保留的元素可能增长得更快。这个写法适合展示动态规划状态；输入较大时应考虑保存前驱下标并用更高效的最长递增子序列算法。
+结果为 `[0,4,6,9,13,15]`，长度是 6。处理新数时，先在末项更小的路径中挑最长的一条，再把新数接到它后面。找不到前驱时，从空路径开始。处理完所有数，再从各位置的最佳路径中挑一条最长的。两次挑选都用 `@longer`，长度相同时保留先遇到的路径。例如 `[2,2,1,1,3]` 得到 `[2,3]`，空输入得到 `null`。
+
+每个位置检查之前各位置的最佳路径，比较次数随输入长度平方增长。归约只传递一份当前路径表，每步只扩展入选的一条路径。路径内容和不断增长的路径表仍会被复制。输入较大时，可以[对照前驱下标回溯](../design/rosetta.md#哪些中间数组可以省去)，或采用比较次数更少的算法。
 
 ### [Hamming numbers](https://wang-q.github.io/helixexpr/#hamming-numbers)
 
 生成前 20 个只含质因数 2、3、5 的数。[Rosetta Code 题目](https://rosettacode.org/wiki/Hamming_numbers)还要求更大的项。序列从 1 开始，每个候选分别是已有数乘以 2、3、5；每次取最小候选，并推进所有产生该值的下标。
 
 ```helixexpr
-reduce(range(19), [[1],0,0,0], ([values,i2,i3,i5],step) =>
-  ((n2,n3,n5) =>
-    ((next) =>
-      [concat(@values,[@next]),
-       @i2 + if(@n2 == @next,1,0),
-       @i3 + if(@n3 == @next,1,0),
-       @i5 + if(@n5 == @next,1,0)])(min(@n2,@n3,@n5)))
-    (2 * item(@values,@i2),
-     3 * item(@values,@i3),
-     5 * item(@values,@i5)))
-  | first()
+reduce(range(19), [[1],0,0,0], ([values,i2,i3,i5],step) => {
+  2 * item(@values,@i2) as @n2;
+  3 * item(@values,@i3) as @n3;
+  5 * item(@values,@i5) as @n5;
+  min(@n2,@n3,@n5) as @next;
+  [concat(@values,[@next]),
+   @i2 + if(@n2 == @next,1,0),
+   @i3 + if(@n3 == @next,1,0),
+   @i5 + if(@n5 == @next,1,0)]
+}) | first()
 ```
 
-结果从 `[1,2,3,4,5,6,8,9,10,12,15,16,18,20,24,25,27,30,32,36]` 开始。6 同时是 2×3 和 3×2，所以两个下标都要前进，避免把 6 加入两次。状态保存已生成序列和三个候选位置，只计算到第 20 项。`reduce` 只保留当前状态，不保存每一轮的完整前缀；不过 `concat` 每步仍会复制不断变长的序列，总复制量随项数平方增长。
+结果是 `[1,2,3,4,5,6,8,9,10,12,15,16,18,20,24,25,27,30,32,36]`。每轮先在块里给三个候选数和最小值取名，最后用它们更新下标。6 同时是 2×3 和 3×2，所以两个下标都要前进，避免把 6 加入两次。状态保存已生成序列和三个候选位置，只计算到第 20 项。`reduce` 只保留当前状态，不保存每一轮的完整前缀；不过 `concat` 每步仍会复制不断变长的序列，总复制量随项数平方增长。
+
+需要前 1,500 项时，直接增加迭代次数会超出工作量限制。[分块追加的对照](../design/rosetta.md#按块追加能省多少复制)沿用相同递推，按块保存前缀并缩小复制量，已核对到第 6,144 项。
 
 ### [Josephus problem](https://wang-q.github.io/helixexpr/#josephus)
 
@@ -265,27 +271,36 @@ reduce(range(2,42), 0, (survivor,n) => (@survivor + 3) % @n)
 
 ### [Dijkstra's algorithm](https://wang-q.github.io/helixexpr/#dijkstra)
 
-从节点 0 出发，求到图中各节点的最短距离。[Rosetta Code 题目](https://rosettacode.org/wiki/Dijkstra%27s_algorithm)要求实现 Dijkstra 算法。这里用邻接矩阵表示无向带权图，`null` 表示没有直接边。
+从节点 0 出发，求到图中各节点的最短距离。[Rosetta Code 题目](https://rosettacode.org/wiki/Dijkstra%27s_algorithm)要求实现 Dijkstra 算法。这里用方形邻接矩阵表示非负边权，`null` 表示没有直接边。
 
 ```helixexpr
 [[0,7,9,null,null,14],[7,0,10,15,null,null],
  [9,10,0,11,null,2],[null,15,11,0,6,null],
  [null,null,null,6,0,9],[14,null,2,null,9,0]] as @graph;
-((graph,dist,visited,from,to) =>
-  if(item(item(@graph,@from),@to) == null or contains(@visited,@to),
-    item(@dist,@to),
-    if(item(@dist,@to) == null,
-      item(@dist,@from) + item(item(@graph,@from),@to),
-      min(item(@dist,@to),
-          item(@dist,@from) + item(item(@graph,@from),@to))))) as @relax;
-reduce(range(6), [[0,null,null,null,null,null],[]], ([dist,visited],step) =>
-  ((u) =>
-    [map(range(6),v => @relax(@graph,@dist,@visited,@u,@v)),
-     concat(@visited,[@u])])
-  (first(sort_by(
-    filter(range(6),v => not contains(@visited,@v) and item(@dist,@v) != null),
-    v => item(@dist,@v))))) as @state;
-first(@state)
+range(count(@graph)) as @vertices;
+map(@vertices, v => if(@v == 0, 0, null)) as @initial;
+reduce(@vertices, [@initial, map(@vertices, v => false)], ([dist,visited], step) => {
+  reduce(@vertices, null, (best, v) => {
+    item(@dist, @v) as @d;
+    if(not item(@visited, @v) and not is_null(@d)
+      and (is_null(@best) or @d < item(@dist, @best)), @v, @best)
+  }) as @u;
+  if(is_null(@u), [@dist,@visited], {
+    item(@graph, @u) as @edges;
+    item(@dist, @u) as @base;
+    map(@vertices, v => {
+      item(@dist, @v) as @old;
+      item(@edges, @v) as @weight;
+      if(is_null(@weight) or item(@visited, @v), @old, {
+        @base + @weight as @candidate;
+        if(is_null(@old), @candidate, min(@old, @candidate))
+      })
+    }) as @next;
+    [@next, map(@vertices, v => @v == @u or item(@visited, @v))]
+  })
+}) | first()
 ```
 
-结果为 `[0,7,9,20,20,11]`。每轮先从未访问且已有暂定距离的节点中选距离最小者，再用它更新邻居。节点 2 的距离是 9，经节点 2 到节点 5 的总距离为 11。算法要求边权非负；这里的图连通，所以六轮后每个节点都已处理。示例依赖固定的六行方阵和连通图，没有校验矩阵形状、负权或不可达节点。每轮都对候选节点线性检查已访问列表，规模扩大后这部分工作可达立方量级；更一般的输入应先校验条件，并考虑更合适的图和集合表示。
+结果为 `[0,7,9,20,20,11]`。每轮先归约出距离最小的未访问节点 `@u`，距离相同则选编号较小的节点。接着用 `map` 检查从该节点出发的所有边，更新邻居距离。例如节点 2 的距离是 9，经节点 2 到节点 5 的总距离为 11。最后把 `@u` 标记为已访问。
+
+每轮按下标查询访问标记并线性扫描各顶点，整体工作量随顶点数平方增长。没有可达的新节点时，后续轮次原样返回状态，结果中的不可达距离保持 `null`。空图返回 `[]`。示例假定矩阵为方形、边权非负，调用方应先校验这两项。

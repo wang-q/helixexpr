@@ -83,18 +83,28 @@ fn code(cell: &str) -> String {
 }
 
 fn check(index: usize) {
-    let Case {
-        ref source,
-        stage,
-        kind,
-        ref expected,
-        ..
-    } = CASES[index];
-    let source = source.as_str();
-    let expected = expected.as_str();
+    let case = &CASES[index];
+    check_source(case, &case.source, 0);
+}
+
+// Wrapping a program only shifts source locations and turns a missing
+// result into null. A syntax error can move when a closing token is added.
+#[test_case("{", "}"; "one block")]
+#[test_case("{ // 中文\n {", "}}"; "nested blocks with a byte offset")]
+fn wrapped_programs(prefix: &str, suffix: &str) {
+    for case in CASES.iter().filter(|case| case.stage != "语法") {
+        let source = format!("{prefix}{}\n{suffix}", case.source);
+        check_source(case, &source, prefix.len());
+    }
+}
+
+fn check_source(case: &Case, source: &str, offset: usize) {
+    let (stage, kind, expected) = (case.stage, case.kind, case.expected.as_str());
     let error = |actual: Error| {
         assert_eq!(format!("{:?}", actual.kind), kind, "{source}");
-        assert_eq!(format!("{:?}", actual.span), expected, "{source}");
+        assert!(actual.span.start >= offset, "{source}: {actual:?}");
+        let span = actual.span.start - offset..actual.span.end - offset;
+        assert_eq!(format!("{span:?}"), expected, "{source}");
         assert!(source.get(actual.span).is_some(), "{source}");
     };
     if stage == "语法" {
@@ -125,7 +135,7 @@ fn check(index: usize) {
             assert_eq!(stage, "结果", "{source}");
             if kind == "无返回值" {
                 assert_eq!(expected, "—", "{source}");
-                assert_eq!(actual, Ok(None), "{source}");
+                assert_eq!(actual, Ok((offset > 0).then_some(Value::Null)), "{source}");
                 continue;
             }
             let value = actual.expect(source).expect(source);

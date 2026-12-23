@@ -4,6 +4,7 @@ mod sequences;
 mod series;
 mod text;
 
+pub(super) use numeric::MappedNumbers;
 pub(super) use sequences::{MemberIndex, contains};
 pub(super) use series::{Series, integer_at};
 

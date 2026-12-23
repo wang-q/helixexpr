@@ -19,6 +19,7 @@ fn ints(items: &[i64]) -> Value {
     List([Int(0),ints(&[0,2])].into()),
 ].into()), &[3,0,2,3]; "collect_by")]
 #[test_case("chunk_by", "x=>visit(@x)%2", List([ints(&[3]),ints(&[0,2]),ints(&[3])].into()), &[3,0,2,3]; "chunk_by")]
+#[test_case("take_until", "x=>not visit(@x)", ints(&[3,0]), &[3,0]; "take_until")]
 #[test_case("take_while", "x=>visit(@x)", ints(&[3]), &[3,0]; "take_while")]
 #[test_case("filter", "x=>visit(@x)", ints(&[3,2,3]), &[3,0,2,3]; "filter")]
 #[test_case("filter_index", "x=>visit(@x)", ints(&[0,2,3]), &[3,0,2,3]; "filter_index")]
@@ -81,6 +82,7 @@ fn visit_order_and_result(name: &str, callback: &str, expected: Value, visits: &
 #[test_case("reduce")]
 #[test_case("scan")]
 #[test_case("sort_by")]
+#[test_case("take_until")]
 #[test_case("take_while")]
 fn callback_arity_depends_on_when_the_function_is_known(name: &str) {
     let (seed, wrong, missing) = match name {

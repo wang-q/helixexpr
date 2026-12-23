@@ -1,0 +1,50 @@
+// Previous Rosetta Code examples used to test the selection prototypes.
+
+// lis
+scan(@xs, [[]], (paths,x) =>
+  concat(@paths, [
+    concat([[@x]],
+      filter(@paths, p => count(@p) > 0 and last(@p) < @x)
+        | map(p => concat(@p, [@x])))
+      | sort_by(p => -count(@p))
+      | first()])) as @states;
+last(@states)
+  | filter(p => count(@p) > 0)
+  | sort_by(p => -count(@p))
+  | first()
+
+// greatest-subsequence
+concat([[]], range(len(@xs))
+  | flat_map(start =>
+      map(range(@start + 1, len(@xs) + 1), end =>
+        slice(@xs, @start, @end))))
+  | sort_by(segment => -sum(@segment))
+  | first() as @best;
+[sum(@best), @best]
+
+// longest-common-substring
+split(@a, "") as @chars;
+range(1, len(@chars) + 1)
+  | flat_map(n => range(len(@chars) - @n + 1)
+      | map(i => join(slice(@chars, @i, @i + @n), "")))
+  | filter(s => contains(@b, @s))
+  | sort_by(s => -len(@s))
+  | first()
+
+// dijkstra
+range(6) as @vertices;
+reduce(@vertices, [[0,null,null,null,null,null],[]], ([dist,visited],step) => {
+  filter(@vertices, v => not contains(@visited,@v) and item(@dist,@v) != null)
+    | sort_by(v => item(@dist,@v)) | first() as @u;
+  item(@graph,@u) as @edges;
+  item(@dist,@u) as @base;
+  map(@vertices, v => {
+    item(@dist,@v) as @old;
+    item(@edges,@v) as @weight;
+    if(is_null(@weight) or contains(@visited,@v), @old, {
+      @base + @weight as @candidate;
+      if(is_null(@old), @candidate, min(@old,@candidate))
+    })
+  }) as @next;
+  [@next, concat(@visited,[@u])]
+}) | first()

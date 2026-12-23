@@ -24,19 +24,18 @@ if(count(@a) == count(@b),
 把三行两列的矩阵转成两行三列。用 [Haskell 示例](https://rosettacode.org/wiki/Matrix_transposition#Haskell)中的小矩阵，观察每个数去了哪里。
 
 ```helixexpr
-((rows) =>
-  if(is_list(@rows) and (count(@rows) == 0 or is_list(first(@rows))),
-    ((width) =>
-      if(all(@rows, row => is_list(@row) and count(@row) == @width),
-        range(@width) | map(col => map(@rows, row => item(@row, @col))),
-        null))
-    (if(count(@rows) == 0, 0, count(first(@rows)))),
-    null)) as @transpose;
+(rows =>
+  if(is_list(@rows) and (count(@rows) == 0 or is_list(first(@rows))), {
+    if(count(@rows) == 0,0,count(first(@rows))) as @width;
+    if(all(@rows, row => is_list(@row) and count(@row) == @width),
+      range(@width) | map(col => map(@rows, row => item(@row, @col))),
+      null)
+  }, null)) as @transpose;
 [@transpose([[1, 2], [3, 4], [5, 6]]), @transpose([]), @transpose([[], []]),
  @transpose([[1, 2], [3]]), @transpose([1, 2]), @transpose("rows")]
 ```
 
-先确认参数和首行是列表，再用 `all` 核对每一行的类型和长度。示例对非列表参数、非列表行和行长不一返回 `null`。空矩阵 `[]` 与没有列的矩阵 `[[],[]]` 都返回 `[]`，因为列表本身不保存空形状。
+先确认参数是列表，且矩阵为空或首行是列表。只有通过了这一步，才进入真分支的块，确定列数 `@width`，再用 `all` 检查其余各行。示例对非列表参数、非列表行和行长不一返回 `null`。空矩阵 `[]` 与没有列的矩阵 `[[],[]]` 都返回 `[]`，因为列表本身不保存空形状。
 
 外层 `map` 遍历从 0 开始的列号。内层回调捕获当前的 `@col`，依次从每行取出同一列。第 0 列组成新矩阵的第一行 `[1,3,5]`，第 1 列组成第二行 `[2,4,6]`。
 
@@ -47,19 +46,20 @@ if(count(@a) == count(@b),
 ```helixexpr
 5 as @n;
 map(range(@n), r =>
-  map(range(@n), c =>
-    ([layer, side] =>
-      @n * @n - @side * @side
-      + if(@r == @layer, @c - @layer,
-          if(@c == @n - @layer - 1, @side - 1 + @r - @layer,
-            if(@r == @n - @layer - 1,
-              2 * (@side - 1) + @n - @layer - 1 - @c,
-              3 * (@side - 1) + @n - @layer - 1 - @r))))
-    ([min([@r, @c, @n - 1 - @r, @n - 1 - @c]),
-      @n - 2 * min([@r, @c, @n - 1 - @r, @n - 1 - @c])])))
+  map(range(@n), c => {
+    min([@r, @c, @n - 1 - @r, @n - 1 - @c]) as @layer;
+    @n - 2 * @layer as @side;
+    @n - 1 - @layer as @last;
+    @n * @n - @side * @side as @base;
+    @base + if(@r == @layer, @c - @layer,
+      if(@c == @last, @side - 1 + @r - @layer,
+        if(@r == @last, 2 * (@side - 1) + @last - @c,
+                        3 * (@side - 1) + @last - @r)))
+  }))
 ```
 
-每个格子的 `layer` 是它到最近一条边的距离，`side` 是该环的边长。环里较早填入的格子数由外层方阵面积减去当前环面积得到。结果第一行是 `[0,1,2,3,4]`，最后一行是 `[12,11,10,9,8]`。把 `5` 改成 `1` 或 `2`，可检查最小方阵。
+内层回调的[块](../spec/evaluation.md#复合语句)依次算出每格到最近边界的距离 `@layer`、环的边长 `@side` 和右下角的行列号 `@last`。
+外层各环已经填了 `@base` 个格子。按上、右、下、左的顺序找到当前格所在的边，把沿环走过的步数加到 `@base` 上。结果第一行是 `[0,1,2,3,4]`，最后一行是 `[12,11,10,9,8]`。把 `5` 改成 `1` 或 `2`，可检查最小方阵。
 
 ### [Shoelace formula for polygonal area](https://wang-q.github.io/helixexpr/#shoelace)
 
@@ -104,7 +104,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
 [[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],
  [50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]]
   | reduce([@n, ""], ([left, text], [value, symbol]) =>
-      [@left - floor(@left / @value) * @value,
+      [@left % @value,
        concat(@text,
          map(range(floor(@left / @value)), i => @symbol) | join(""))])
   | last()

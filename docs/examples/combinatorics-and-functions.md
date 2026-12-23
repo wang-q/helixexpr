@@ -142,14 +142,14 @@ range(1, 101)
  ["waterproof trousers",42,70],["waterproof overclothes",43,75],
  ["note-case",22,80],["sunglasses",7,20],["towel",18,12],
  ["socks",4,50],["book",30,10]] as @items;
-((previous,entry,capacity) =>
-  if(@capacity >= item(@entry,1),
-    ((skip,take) =>
-      if(item(@skip,0) >= item(@take,0), @skip, @take))(
-        item(@previous,@capacity),
-        [item(item(@previous,@capacity-item(@entry,1)),0)+item(@entry,2),
-         concat(item(item(@previous,@capacity-item(@entry,1)),1),[item(@entry,0)])]),
-    item(@previous,@capacity))) as @update;
+((previous,[name,weight,value],capacity) => {
+  item(@previous,@capacity) as @skip;
+  if(@capacity < @weight, @skip, {
+    item(@previous,@capacity-@weight) as [@base,@names];
+    @base + @value as @score;
+    if(first(@skip) >= @score, @skip, [@score,concat(@names,[@name])])
+  })
+}) as @update;
 reduce(@items, map(range(401), c => [0,[]]), (previous,entry) =>
   map(range(401), capacity => @update(@previous,@entry,@capacity))) as @result;
 item(@result,400) as @answer;
@@ -159,7 +159,7 @@ item(@result,400) as @answer;
  last(@answer)]
 ```
 
-结果为 `[1030,396,["map","compass","water","sandwich","glucose","banana","suntan cream","waterproof trousers","waterproof overclothes","note-case","sunglasses","socks"]]`，总重量为 396 dag。每件物品都更新 0 到 400 dag 的最佳结果。某个容量格比较不选当前物品和选当前物品两种方案，并保留价值较高者；同值时沿用原方案。`reduce` 只保留最后一行状态，因此物品处理完后直接读取容量 400 的格子。
+结果为 `[1030,396,["map","compass","water","sandwich","glucose","banana","suntan cream","waterproof trousers","waterproof overclothes","note-case","sunglasses","socks"]]`，总重量为 396 dag。每件物品都更新 0 到 400 dag 的最佳结果。`@update` 先记下跳过物品的方案 `@skip`，只有物品放得下，才进入内层块，按剩余容量查上一行并计算新分数。同值时沿用原方案。`reduce` 只保留最后一行状态，因此物品处理完后直接读取容量 400 的格子。
 
 ### [Gray code](https://wang-q.github.io/helixexpr/#gray-code)
 

@@ -14,6 +14,7 @@ mod tva_names;
 
 mod ast;
 mod binary;
+mod blocks;
 mod builder;
 mod chains;
 mod composition;

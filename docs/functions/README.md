@@ -16,12 +16,13 @@
 | 生成数组，取一项或合并多组数据 | [生成序列](collections.md#范围生成)、[按下标取值](collections.md#数组操作)、[按键取值](../spec/values.md#关联列表)、[组合和分组](collections.md#修改和组合数组)、[空数组和缺失的数组](collections.md#数组与空值) |
 | 按出现次序分析一组数据 | [统计频次](collections.md#frequency)、[切分连续段](higher-order.md#chunk_by)、[滑动窗口](collections.md#window)、[按文本键分组](higher-order.md#group_by)、[按多列分组](higher-order.md#collect_by) |
 | 判断是否有元素满足条件，或是否全部满足 | [any 和 all](higher-order.md#any-和-all) |
+| 按条件取开头的一段，或在累计值到达目标时停止 | [take_while](higher-order.md#take_while-和-partition)、[take_until](higher-order.md#take_until) |
 | 对每一项使用同一个函数 | [映射、筛选和归约](higher-order.md#高阶函数)、[稳定排序](higher-order.md#稳定排序)、[编写回调](../spec/functions.md#lambda-参数) |
 | 查看运行环境或中间结果 | [读取进程信息](environment.md#时钟版本和进程信息)、[打印并返回一个值](environment.md#输出和返回值) |
 
 ## 内置函数
 
-核心提供以下 94 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
+核心提供以下 95 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
 例如 `substr(s, start, length?)` 接受两个或三个参数，`zip(xs, ys, ...)` 至少需要两个。
 两张签名表和各项链接中的函数规则都是[语言规范](../spec/README.md#适用范围)的一部分。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
@@ -110,7 +111,8 @@
 | [`substr(s, start, length?)`](sequences.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
 | [`sum(xs)`](numbers.md#sum-和-mean) | 数值 | 数组求和，空数组得整数 0 |
 | [`take(x, n)`](sequences.md#take-和-drop) | 文本、数组或空值 | 取切分点以前的部分，负数从末尾倒数 |
-| [`take_while(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 取满足条件的最长前缀 |
+| [`take_until(xs, predicate)`](higher-order.md#take_until) | 数组 | 取开头到第一个满足停止条件的项，保留该项 |
+| [`take_while(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 取开头到第一个不满足保留条件的项之前 |
 | [`tan(x)`](numbers.md#三角函数) | 浮点 | 正切，输入弧度 |
 | [`trim(s)`](text.md#trimupper-和-lower) | 文本 | 去掉两端空白 |
 | [`truncate(s, length, suffix?)`](sequences.md#truncate) | 文本 | 超长时截短，默认后缀 `...` |

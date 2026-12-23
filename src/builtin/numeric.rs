@@ -108,11 +108,7 @@ pub(super) fn aggregate(
         return Ok(if mean { Null } else { Int(0) });
     }
     if integers {
-        return if mean {
-            Ok(Float(total as f64 / count as f64))
-        } else {
-            i64::try_from(total).map(Int).map_err(|_| Kind::Overflow)
-        };
+        return integer_total(total, count, mean);
     }
     let mut sum = compensated_sum(items, 1.0)?;
     if !sum.is_finite() && count > 1 {
@@ -125,34 +121,212 @@ pub(super) fn aggregate(
     Ok(Float(if mean { sum / count as f64 } else { sum }))
 }
 
-fn compensated_sum(items: &[Value], scale: f64) -> Result<f64, Kind> {
-    // Neumaier summation also retains the low bits lost by the i64 to f64 cast.
-    let mut sum = 0.0_f64;
-    let mut correction = 0.0;
-    for item in items {
-        if item.is_null() {
-            continue;
-        }
-        let raw = number(item)?;
-        let x = raw / scale;
-        if let Int(n) = item {
-            correction += (i128::from(*n) - raw as i128) as f64 / scale;
-        }
-        let next = sum + x;
+fn integer_total(total: i128, count: usize, mean: bool) -> Result<Value, Kind> {
+    if mean {
+        Ok(Float(total as f64 / count as f64))
+    } else {
+        i64::try_from(total).map(Int).map_err(|_| Kind::Overflow)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Number {
+    Integer(i64),
+    Float(f64),
+}
+
+#[derive(Clone, Copy, Default)]
+struct FloatSum {
+    sum: f64,
+    correction: f64,
+}
+
+impl FloatSum {
+    #[inline]
+    fn add(&mut self, number: Number, scale: f64) {
+        // Neumaier summation also retains the low bits lost by the cast.
+        let raw = match number {
+            Number::Integer(n) => {
+                let raw = n as f64;
+                self.correction += (i128::from(n) - raw as i128) as f64 / scale;
+                raw
+            }
+            Number::Float(x) => x,
+        };
+        self.add_raw(raw / scale);
+    }
+
+    #[inline]
+    fn add_raw(&mut self, x: f64) {
+        let next = self.sum + x;
         // Compensation would subtract infinity from itself.
         if !next.is_finite() {
-            sum = next;
-            correction = 0.;
-            continue;
+            self.sum = next;
+            self.correction = 0.;
+            return;
         }
-        correction += if sum.abs() >= x.abs() {
-            (sum - next) + x
+        self.correction += if self.sum.abs() >= x.abs() {
+            (self.sum - next) + x
         } else {
-            (x - next) + sum
+            (x - next) + self.sum
         };
-        sum = next;
+        self.sum = next;
     }
-    Ok(sum + correction)
+
+    fn total(self) -> f64 {
+        self.sum + self.correction
+    }
+}
+
+const EXACT_INTEGER: u64 = 1 << f64::MANTISSA_DIGITS;
+
+#[derive(Default)]
+struct FloatSuffix {
+    values: Vec<f64>,
+    // Allocated from the first integer in the suffix. Applying its low bits
+    // to the compensation still precedes adding the rounded value.
+    residuals: Vec<Option<i16>>,
+}
+
+impl FloatSuffix {
+    #[inline]
+    fn push(&mut self, number: Number) {
+        let (value, residual) = match number {
+            Number::Float(x) => (x, None),
+            Number::Integer(n) => {
+                let raw = n as f64;
+                // The rounding error for an i64 fits in an i16.
+                let low = if n.unsigned_abs() <= EXACT_INTEGER {
+                    0
+                } else {
+                    (i128::from(n) - raw as i128) as i16
+                };
+                (raw, Some(low))
+            }
+        };
+        self.values.push(value);
+        if !self.residuals.is_empty() || residual.is_some() {
+            self.residuals.push(residual);
+        }
+    }
+
+    #[inline]
+    fn sum(&self, mut prefix: FloatSum, scale: f64) -> f64 {
+        prefix.sum /= scale;
+        prefix.correction /= scale;
+        let (floats, mixed) = self
+            .values
+            .split_at(self.values.len() - self.residuals.len());
+        for &value in floats {
+            prefix.add_raw(value / scale);
+        }
+        for (&value, &residual) in mixed.iter().zip(&self.residuals) {
+            if let Some(low) = residual {
+                prefix.correction += f64::from(low) / scale;
+            }
+            prefix.add_raw(value / scale);
+        }
+        prefix.total()
+    }
+}
+
+fn compensated_sum(items: &[Value], scale: f64) -> Result<f64, Kind> {
+    let mut sum = FloatSum::default();
+    for item in items {
+        let number = match item {
+            Int(n) => Number::Integer(*n),
+            Float(x) => Number::Float(*x),
+            Null => continue,
+            _ => return Err(Kind::Type),
+        };
+        sum.add(number, scale);
+    }
+    Ok(sum.total())
+}
+
+/// Numeric outputs of an eager map. Buffer the suffix after the first
+/// float so that it can still be summed with or without scaling.
+#[derive(Default)]
+pub(crate) struct MappedNumbers {
+    count: usize,
+    invalid: bool,
+    integer: i128,
+    prefix: Option<FloatSum>,
+    suffix: FloatSuffix,
+}
+
+impl MappedNumbers {
+    #[inline]
+    pub fn push(&mut self, value: &Value) {
+        if self.invalid {
+            return;
+        }
+        let number = match value {
+            Null => return,
+            Int(n) => Number::Integer(*n),
+            Float(x) => Number::Float(*x),
+            _ => {
+                self.invalid = true;
+                self.suffix = FloatSuffix::default();
+                return;
+            }
+        };
+        self.count += 1;
+        if !self.suffix.values.is_empty() {
+            self.suffix.push(number);
+            return;
+        }
+        match number {
+            Number::Integer(n) => {
+                // A prefix made of exact integers and exact partial sums has
+                // zero compensation. Begin recording it if it leaves that range.
+                let previous = self.integer;
+                self.integer += i128::from(n);
+                if let Some(prefix) = &mut self.prefix {
+                    prefix.add(number, 1.0);
+                } else if n.unsigned_abs() > EXACT_INTEGER
+                    || (previous as i64 + n).unsigned_abs() > EXACT_INTEGER
+                {
+                    let mut prefix = FloatSum {
+                        sum: previous as f64,
+                        correction: 0.,
+                    };
+                    prefix.add(number, 1.0);
+                    self.prefix = Some(prefix);
+                }
+            }
+            Number::Float(_) => self.suffix.push(number),
+        }
+    }
+
+    pub fn finish(self, mean: bool) -> Result<Value, Kind> {
+        if self.invalid {
+            return Err(Kind::Type);
+        }
+        let count = self.count;
+        if count == 0 {
+            return Ok(if mean { Null } else { Int(0) });
+        }
+        if self.suffix.values.is_empty() {
+            return integer_total(self.integer, count, mean);
+        }
+        let prefix = self.prefix.unwrap_or(FloatSum {
+            sum: self.integer as f64,
+            correction: 0.,
+        });
+        // An integer-only prefix stays finite, and each nonzero addend,
+        // sum and correction remains normal under the permitted scales.
+        // Power-of-two scaling commutes with every rounded step in it.
+        let sum = self.suffix.sum(prefix, 1.0);
+        if sum.is_finite() || count == 1 {
+            return Ok(Float(if mean { sum / count as f64 } else { sum }));
+        }
+        let scale = count.next_power_of_two() as f64;
+        Ok(Float(
+            self.suffix.sum(prefix, scale)
+                * if mean { scale / count as f64 } else { scale },
+        ))
+    }
 }
 
 pub(super) fn extrema(

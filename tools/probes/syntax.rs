@@ -1,14 +1,17 @@
 // Generate expressions and truncations for each parser entry and the display round trip.
 use helixexpr::{ast, parse_with_registry, parse_with_result_ast, standard};
 
-struct Generator(u64);
+struct Generator {
+    seed: u64,
+    blocks: bool,
+}
 impl Generator {
     fn n(&mut self, m: usize) -> usize {
-        self.0 = self
-            .0
+        self.seed = self
+            .seed
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
-        (self.0 >> 32) as usize % m
+        (self.seed >> 32) as usize % m
     }
     fn choose<'a>(&mut self, it: &'a [&'a str]) -> &'a str {
         it[self.n(it.len())]
@@ -67,7 +70,7 @@ impl Generator {
             "x", "q", "and", "'a\\n'", "\"中\"", "__x", "'2'", "''", "'a\"b'",
         ]);
         let name = self.choose(&["x", "x", "a", "__x", "q", "中", "z"]);
-        match self.n(32) {
+        match self.n(if self.blocks { 36 } else { 32 }) {
             0 => format!("{a} {op} {b}"),
             1..=4 => format!("({a}) {op} ({b})"),
             5 => format!("{prefix}({a})"),
@@ -96,14 +99,23 @@ impl Generator {
             28 => format!("[{a},{b}]"),
             29 => format!("(({a}))"),
             30 => format!("({a}) // ! 中 => q( )\n {op} ({b})"),
-            _ => format!("(({a}) as @{name}) as @x"),
+            31 => format!("(({a}) as @{name}) as @x"),
+            32 => format!("{{ {a} }}"),
+            33 => format!("{{ {a}; {b}; }}"),
+            34 => format!("{{ ({a}) as @{name}; {b} }}"),
+            _ => format!("map([{a}], {name} => {{ {b}; @{name} }})"),
         }
     }
 }
 fn main() {
-    let mut rng = Generator(19910605);
+    let mut rng = Generator {
+        seed: 19910605,
+        blocks: false,
+    };
     let (mut accepted, mut rejected, mut formatted) = (0, 0, 0);
-    for i in 0..180_000 {
+    // Preserve the original seeded corpus, then mix blocks into expressions.
+    for i in 0..240_000 {
+        rng.blocks = i >= 180_000;
         let mut source = rng.expr(2 + i % 4);
         match rng.n(5) {
             0 => source = format!("1 as @x; {source}"),

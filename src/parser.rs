@@ -4,6 +4,7 @@ use crate::{
     builtin::{Resolved, Special},
     diagnostic::MAX_DEPTH,
     format,
+    plan::ArrayInput,
     program::{Call, Code, Id, Input, Lambda, ListParam, Node, Persistent},
 };
 use chumsky::prelude::*;
@@ -48,11 +49,14 @@ pub fn parse_with_registry(
 
 /// Resolve calls as in [parse_with_registry] and collect the syntax of the
 /// result expression in the same pass. A statements-only program has no such
-/// tree. The tree preserves aliases, pipes and explicit arguments under the
+/// tree. A braced result retains the statements inside the braces.
+/// The tree preserves aliases, pipes and explicit arguments under the
 /// registry's scope rules, including a host override of `if`.
 ///
-/// Call checking precedes the syntax depth check for the output tree. To
-/// inspect all statements without checking calls, use [ast::parse].
+/// All statements undergo the same checks as in [parse_with_registry]. The
+/// additional written depth limit applies to the result tree, including any
+/// statements inside it. To inspect the full syntax tree without checking
+/// calls, use [ast::parse].
 pub fn parse_with_result_ast(
     source: &str,
     lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
@@ -163,7 +167,7 @@ fn read_program(
                 just("=>"),
             ))
             .to_slice(),
-            one_of("!().%+-*/<>=;,[]|:").to_slice(),
+            one_of("!().%+-*/<>=;,[]{}|:").to_slice(),
         ))
         .map_with(
             |word,
@@ -206,17 +210,17 @@ fn read_program(
                     span: token.span(),
                 });
             }
-            "(" | "[" => {
+            "(" | "[" | "{" => {
                 if pairs.is_empty() {
                     pairs.resize(tokens.len(), 0);
                 }
                 opens.push(i);
             }
-            ")" | "]" => {
+            ")" | "]" | "}" => {
                 if let Some(start) = opens.pop()
                     && matches!(
                         (tokens[start].word, token.word),
-                        ("(", ")") | ("[", "]")
+                        ("(", ")") | ("[", "]") | ("{", "}")
                     )
                 {
                     pairs[start] = i;
@@ -252,7 +256,7 @@ pub(super) fn ident(s: &str) -> bool {
 enum Pipe {
     Outside,
     Implicit,
-    Explicit(usize),
+    Explicit { slot: usize, single: bool },
 }
 
 enum Callee<'s> {
@@ -305,26 +309,66 @@ struct Reader<'s, 'f> {
 }
 impl<'s> Reader<'s, '_> {
     fn program(mut self) -> Result<Code, Error> {
-        if self.tokens.is_empty() {
-            return Err(self.err(Kind::Syntax));
-        }
-        while self.i < self.tokens.len() {
-            let root = self.read(Precedence::End, 0)?;
-            match self.word() {
-                ";" => {
-                    if self.registry.is_some() {
-                        self.code.statements.push(root);
-                    }
-                    if let Some(tree) = &mut self.tree {
-                        tree.statement();
-                    }
-                    self.i += 1;
-                }
-                "" => self.code.result = Some(root),
-                _ => return Err(self.err(Kind::Syntax)),
+        (self.code.statements, self.code.result) = self.sequence("", 0)?;
+        Ok(self.code)
+    }
+
+    // Both a script and a braced program require a first expression.
+    // Only a top-level semicolon can discard a result-only syntax tree.
+    fn sequence(
+        &mut self,
+        end: &str,
+        depth: usize,
+    ) -> Result<(Vec<Id>, Option<Id>), Error> {
+        let mut statements = Vec::new();
+        loop {
+            let root = self.read(Precedence::End, depth)?;
+            if self.word() == end {
+                return Ok((statements, Some(root)));
+            }
+            self.expect(";")?;
+            if end.is_empty()
+                && let Some(tree) = &mut self.tree
+            {
+                tree.end_top_level_statement();
+            }
+            if self.registry.is_some() || !end.is_empty() {
+                statements.push(root);
+            }
+            if self.word() == end {
+                return Ok((statements, None));
             }
         }
-        Ok(self.code)
+    }
+
+    fn compound(&mut self, span: Range<usize>, depth: usize) -> Result<Id, Error> {
+        let before = self.scope.len();
+        let (mut items, result) = self.sequence("}", depth + 1)?;
+        self.expect("}")?;
+        self.scope.truncate(before);
+
+        let count = items.len() + usize::from(result.is_some());
+        self.compose(count, &span, |tree| tree.compound(count, result.is_some()))?;
+        if self.registry.is_none() {
+            return Ok(0);
+        }
+
+        // Preserve known lambdas and literal templates, but never expose
+        // an inner binding as a top-level session target.
+        if items.is_empty()
+            && let Some(id) = result
+            && !matches!(self.code[id].node, Node::Bind(..) | Node::Unpack(..))
+        {
+            return Ok(id);
+        }
+        items.extend(result);
+        self.emit(
+            Node::Compound {
+                items,
+                has_result: result.is_some(),
+            },
+            span,
+        )
     }
 
     fn word(&self) -> &'s str {
@@ -430,8 +474,8 @@ impl<'s> Reader<'s, '_> {
             for token in &self.tokens[self.i..] {
                 match token.word {
                     ")" if nesting == 0 => break,
-                    "(" | "[" => nesting += 1,
-                    ")" | "]" => nesting -= 1,
+                    "(" | "[" | "{" => nesting += 1,
+                    ")" | "]" | "}" => nesting -= 1,
                     "," if nesting == 0 => commas += 1,
                     _ => {}
                 }
@@ -449,19 +493,40 @@ impl<'s> Reader<'s, '_> {
             tree.call(
                 name,
                 args.len(),
-                pipe.map(|p| matches!(p, Pipe::Explicit(_))),
+                pipe.map(|p| matches!(p, Pipe::Explicit { .. })),
             )
         })?;
         if self.registry.is_none() {
             return Ok(0);
         }
-        if let Some(Pipe::Explicit(slot)) = pipe {
+        if let Some(Pipe::Explicit { slot, single }) = pipe {
             let left = args.remove(0);
             let binding = self.emit(Node::Bind(slot, left), span.clone())?;
-            let call = self.finish_call(callee, span.clone(), args, scope, false)?;
-            return self.emit(Node::Call(Call::Pipe, vec![binding, call]), span);
+            let mut node = self.call_node(callee, &span, args, scope, false)?;
+            let mut array_first = false;
+            if single && let Node::ArrayCall(operation, input, args) = &mut node {
+                // A sole placeholder in the array position won't read the
+                // complete result in a later argument or callback.
+                if matches!(self.code[args[0]].node, Node::Slot(i) if i == slot) {
+                    if matches!(
+                        self.code.array_input(left, *operation),
+                        ArrayInput::PrefixPipeline
+                    ) {
+                        *input = ArrayInput::PrefixPipeline;
+                        args[0] = left;
+                        return self.emit(node, span);
+                    }
+                    array_first = operation.produces_items();
+                }
+            }
+            let call = self.emit(node, span.clone())?;
+            return self.emit(
+                Node::Call(Call::Pipe { array_first }, vec![binding, call]),
+                span,
+            );
         }
-        self.finish_call(callee, span, args, scope, pipe_input.is_some())
+        let node = self.call_node(callee, &span, args, scope, pipe_input.is_some())?;
+        self.emit(node, span)
     }
 
     fn arguments(
@@ -488,20 +553,20 @@ impl<'s> Reader<'s, '_> {
         Ok(())
     }
 
-    fn apply(
-        &mut self,
+    fn apply_node(
+        &self,
         id: Id,
-        span: Range<usize>,
+        span: &Range<usize>,
         mut args: Vec<Id>,
         implicit_pipe: bool,
-    ) -> Result<Id, Error> {
+    ) -> Result<Node, Error> {
         if self.registry.is_some()
             && let Node::Lambda(lambda) = self.code[id].node
             && lambda.arity != args.len()
         {
             return Err(Error {
                 kind: Kind::Arity,
-                span,
+                span: span.clone(),
             });
         }
         args.insert(0, id);
@@ -510,20 +575,20 @@ impl<'s> Reader<'s, '_> {
         } else {
             Call::Apply
         };
-        self.emit(Node::Call(op, args), span)
+        Ok(Node::Call(op, args))
     }
 
-    fn finish_call(
+    fn call_node(
         &mut self,
         callee: Callee<'s>,
-        span: Range<usize>,
+        span: &Range<usize>,
         args: Vec<Id>,
         scope: usize,
         implicit_pipe: bool,
-    ) -> Result<Id, Error> {
+    ) -> Result<Node, Error> {
         let (name, host_arity) = match callee {
-            Callee::Value(id) => return self.apply(id, span, args, implicit_pipe),
-            Callee::List => return self.emit(Node::Call(Call::List, args), span),
+            Callee::Value(id) => return self.apply_node(id, span, args, implicit_pipe),
+            Callee::List => return Ok(Node::Call(Call::List, args)),
             Callee::If(arity) => (Special::If.name(), arity),
             Callee::Named(name) => (name, self.host_arity(name)),
         };
@@ -531,10 +596,10 @@ impl<'s> Reader<'s, '_> {
             if !arity.contains(&args.len()) {
                 return Err(Error {
                     kind: Kind::Arity,
-                    span,
+                    span: span.clone(),
                 });
             }
-            return self.emit(Node::Host(name.into(), args), span);
+            return Ok(Node::Host(name.into(), args));
         }
         let call = Resolved::lookup(name).ok_or_else(|| Error {
             kind: Kind::UnknownName,
@@ -543,14 +608,14 @@ impl<'s> Reader<'s, '_> {
         if !call.arity().contains(&args.len()) {
             return Err(Error {
                 kind: Kind::Arity,
-                span,
+                span: span.clone(),
             });
         }
         let node = match call {
             Resolved::Ordinary(op) => self.code.builtin(op, args),
             Resolved::Regex(op) => self.code.regex(op, args),
             Resolved::Special(Special::If) => Node::Call(Call::If, args),
-            Resolved::Special(Special::Fmt) => self.format_call(args, &span, scope)?,
+            Resolved::Special(Special::Fmt) => self.format_call(args, span, scope)?,
             Resolved::Array(operation) => {
                 let signature = operation.signature();
                 // Check known callbacks before short-circuiting or null propagation.
@@ -560,13 +625,17 @@ impl<'s> Reader<'s, '_> {
                 {
                     return Err(Error {
                         kind: Kind::Arity,
-                        span,
+                        span: span.clone(),
                     });
                 }
-                Node::ArrayCall(operation, self.code.array_input(args[0]), args)
+                Node::ArrayCall(
+                    operation,
+                    self.code.array_input(args[0], operation),
+                    args,
+                )
             }
         };
-        self.emit(node, span)
+        Ok(node)
     }
 
     fn format_call(
@@ -832,6 +901,7 @@ impl<'s> Reader<'s, '_> {
                 }
                 inner
             }
+            "{" => self.compound(span, depth)?,
             "[" => self.call(word, span, None, depth)?,
             // Only a direct operand of unary minus can spell i64::MIN.
             // Power and postfix operations need the positive operand first.
@@ -882,13 +952,11 @@ impl<'s> Reader<'s, '_> {
                 self.literal(Value::Text(s.into()), span)?
             }
             "_" if !matches!(self.pipe, Pipe::Outside) => {
-                let slot = if let Pipe::Explicit(slot) = self.pipe {
-                    slot
-                } else {
-                    let slot = self.code.local();
-                    self.pipe = Pipe::Explicit(slot);
-                    slot
+                let (slot, single) = match self.pipe {
+                    Pipe::Explicit { slot, .. } => (slot, false),
+                    _ => (self.code.local(), true),
                 };
+                self.pipe = Pipe::Explicit { slot, single };
                 if let Some(tree) = &mut self.tree {
                     tree.leaf(ast::Expr::Underscore);
                 }
@@ -962,7 +1030,8 @@ impl<'s> Reader<'s, '_> {
                     let mut args = vec![];
                     self.arguments(&mut args, ")", depth, None)?;
                     self.compose(1 + args.len(), &at, |tree| tree.apply(args.len()))?;
-                    self.apply(left, at, args, false)?
+                    let node = self.apply_node(left, &at, args, false)?;
+                    self.emit(node, at)?
                 }
                 Operator::Field => {
                     let key = self.field_name()?;

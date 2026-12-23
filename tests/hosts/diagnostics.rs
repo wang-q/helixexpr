@@ -187,9 +187,12 @@ fn frame(
     }
 }
 
-#[test]
-fn a_callback_error_adds_the_zero_based_index_to_the_original_error() {
-    let source = r#"map(["1","bad"],x=>int(@x))"#;
+#[test_case(r#"map(["1","bad"],x=>int(@x))"#, 19..22; "single expression")]
+#[test_case(r#"map(["1","bad"],值=>{ @值; int(@值); 7 })"#, 29..32; "statement inside a block")]
+fn a_callback_error_adds_the_zero_based_index_to_the_original_error(
+    source: &str,
+    span: Range<usize>,
+) {
     let p = parse(source)
         .unwrap()
         .with_source_id("prices")
@@ -202,7 +205,7 @@ fn a_callback_error_adds_the_zero_based_index_to_the_original_error() {
             DetailedError {
                 error: Error {
                     kind: Kind::Type,
-                    span: 19..22
+                    span: span.clone()
                 },
                 source_id: Some("prices".into()),
                 frames: vec![frame("prices", 0..3, Some(("map", 1)))],
@@ -763,6 +766,7 @@ fn an_overdeep_value_is_rejected_at_construction_before_commit() {
 #[test_case("reduce", "(a,x)", "@a+@x")]
 #[test_case("scan", "(a,x)", "@a+@x")]
 #[test_case("sort_by", "x", "@x")]
+#[test_case("take_until", "x", "false")]
 #[test_case("take_while", "x", "true")]
 fn foreign_callback_failure_keeps_both_sources(name: &str, params: &str, result: &str) {
     let definition = format!("'定义'; {params}=>if(record(@x),{result},null)");
@@ -812,6 +816,57 @@ fn foreign_callback_failure_keeps_both_sources(name: &str, params: &str, result:
                 expected
             );
             assert_eq!(seen, [Int(8), Int(9), Int(8), Int(9)]);
+        }
+    }
+}
+
+#[test_case(
+    "'调用'; scan([1,'坏',99],0,@f) | take_until(x=>@x>=3)",
+    "(s,x)=>@s+int(@x)", "scan"; "the second step fails"
+)]
+#[test_case(
+    "'调用'; scan([1,2,99],0,(s,x)=>@s+@x) | take_until(@f)",
+    "x=>if(@x==1,false,int('坏'))", "take_until"; "the second predicate fails"
+)]
+#[test_case(
+    "'调用'; filter([0,1,'坏',99],x=>@x!=0) | map(_, @f) | take_until(x=>false)",
+    "x=>int(@x)", "map"; "the map index excludes filtered items"
+)]
+#[test_case(
+    "'调用'; flat_map([[1,'坏'],[99]],x=>@x) | filter(@f) | take_until(x=>false)",
+    "x=>int(@x)>0", "filter"; "the filter index includes expanded items"
+)]
+fn prefix_pipeline_preserves_the_failing_callback_origin(
+    source: &str,
+    definition: &str,
+    name: &str,
+) {
+    let start = definition.find("int").unwrap();
+    let site = source.find(name).unwrap();
+    let expected = DetailedError {
+        error: Error {
+            kind: Kind::Type,
+            span: start..start + 3,
+        },
+        source_id: Some("definition".into()),
+        frames: vec![frame("caller", site..site + name.len(), Some((name, 1)))],
+        limit_reason: None,
+        truncated: false,
+    };
+    let p = parse(source)
+        .unwrap()
+        .with_source_id("caller")
+        .bind(&["f"])
+        .unwrap();
+    for optimize_definition in [false, true] {
+        let args = [external_function(
+            definition,
+            Some("definition"),
+            optimize_definition,
+        )];
+        for program in [&p, &p.optimized()] {
+            assert_eq!(program.eval(&args).unwrap_err(), expected.error);
+            assert_eq!(program.eval_detailed(&args).unwrap_err(), expected);
         }
     }
 }

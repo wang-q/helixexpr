@@ -17,6 +17,7 @@ stable source revision.
 
 - Parse expressions with variables, arrays, records, closures, pipelines and short-circuit conditions.
 - Unpack fixed-length arrays in bindings and function parameters.
+- Use [blocks](https://wang-q.github.io/helixexpr/#block-price) to keep intermediate bindings local to a calculation.
 - Bind one expression to many input layouts and evaluate it repeatedly.
 - Register host functions and keep state across rows with `Session`.
 - Report errors against the original UTF-8 byte range.
@@ -46,6 +47,11 @@ The playground shows the output separately from the result.
 Each call to `print` returns the number it prints, so `map` passes `[2, 4, 6]`
 to `sum`. Try replacing `print(@x * 2)` with `@x * 2`. The three lines
 disappear and the result stays `12`.
+
+For a multi-step callback, try `x => { @x * 2 as @n; print(@n) }`.
+The last expression supplies the block's value. Add a semicolon after
+`print(@n)` and each block returns `null`. The three lines still print
+and `sum` returns `0`.
 
 ## Run `hxe`
 
@@ -121,6 +127,8 @@ assert_eq!(
 
 See the [Rust host guide](docs/host/README.md) for reusable programs,
 row sessions, custom functions, diagnostics and shared values.
+If you match `ast::Expr` exhaustively, handle `Expr::Compound(body)`
+for braced programs. The body retains all its statements.
 
 ## Documentation
 

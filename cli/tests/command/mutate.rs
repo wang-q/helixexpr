@@ -24,6 +24,8 @@ fn replacement_expands_top_level_arrays() {
 #[test_case::test_case("print(1);missing()", "UnknownName at bytes 9..16"; "unknown function")]
 #[test_case::test_case(r#""中"; abs()"#, "Arity at bytes 7..10"; "bad arity after unicode")]
 #[test_case::test_case("print(1)", "Expected final as @column binding"; "missing binding")]
+#[test_case::test_case("{ 2 as @id }", "Expected final as @column binding"; "block-local name")]
+#[test_case::test_case("{ [1] } as [@id]", "Expected final as @column binding"; "outer list binding")]
 fn mutate_checks_calls_before_the_final_binding(source: &str, message: &str) {
     let args = ["-uE", source];
     for out in [
@@ -157,4 +159,12 @@ fn a_single_outer_name_can_replace_a_column_with_multiple_fields() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(out.stderr.is_empty());
     assert_eq!(out.stdout, b"row\tz\n1\t2\t3\n");
+}
+
+#[test]
+fn a_binding_outside_the_block_can_replace_a_column() {
+    let out = piped(&["-HuE", "{ 2 } as @id"], b"id\tv\n12\t3\n");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, b"id\tv\n2\t3\n");
 }

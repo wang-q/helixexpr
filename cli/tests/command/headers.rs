@@ -236,8 +236,9 @@ fn header_checks() {
 }
 
 #[test]
-fn named_headers_also_need_the_written_syntax_tree() {
-    let source = format!("(x=>@x{}) as @f; 0", "+1".repeat(95));
+fn named_headers_check_the_written_depth_of_the_result_expression() {
+    let alias = format!("(x=>@x{}) as @f", "+1".repeat(95));
+    let source = format!("{alias}; 0");
     let check = run(&["-cE", &source]);
     assert!(
         check.status.success() && check.stdout.is_empty() && check.stderr.is_empty()
@@ -245,7 +246,7 @@ fn named_headers_also_need_the_written_syntax_tree() {
     let result = run(&["-E", &source]);
     assert!(result.status.success() && result.stderr.is_empty());
     assert_eq!(result.stdout, b"0\n");
-    let out = piped(&["-HE", &source], b"");
+    let out = piped(&["-HE", &alias], b"");
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
     assert_eq!(out.stderr, b"hxe: Limit at bytes 198..200\n");
@@ -482,26 +483,28 @@ fn written_aliases_and_pipes_supply_labels_without_hidden_arguments() {
 }
 
 #[test]
-fn statement_only_scripts_do_not_need_an_output_tree() {
+fn only_the_result_expression_needs_an_output_tree() {
     // Binding a direct lambda adds one written level but no executable term.
     let alias = format!("(x=>{}1) as @f", "1+".repeat(95));
-    for (suffix, flag, expected) in [
-        ("; // no result", "-HE", ""),
+    for (suffix, flag, stdout, error) in [
+        ("; // no result", "-HE", "", ""),
         (
             ";",
             "-HuE",
+            "",
             "mutate requires a result. Remove the trailing semicolon",
         ),
-        ("; 1", "-HE", "Limit at bytes 197..199"),
-        ("; missing()", "-HE", "UnknownName at bytes 204..211"),
+        ("; 1", "-HE", "1\n1\n", ""),
+        ("; 1 as @q", "-HuE", "q\n1\n", ""),
+        ("; missing()", "-HE", "", "UnknownName at bytes 204..211"),
     ] {
         let out = piped(&[flag, &format!("{alias}{suffix}")], b"q\n7\n");
-        assert!(out.stdout.is_empty(), "{out:?}");
-        assert_eq!(out.status.success(), expected.is_empty(), "{out:?}");
-        if expected.is_empty() {
+        assert_eq!(out.stdout, stdout.as_bytes(), "{out:?}");
+        assert_eq!(out.status.success(), error.is_empty(), "{out:?}");
+        if error.is_empty() {
             assert!(out.stderr.is_empty(), "{out:?}");
         } else {
-            assert_eq!(out.stderr, format!("hxe: {expected}\n").as_bytes());
+            assert_eq!(out.stderr, format!("hxe: {error}\n").as_bytes());
         }
     }
 }
@@ -524,4 +527,66 @@ fn nested_destructuring_supplies_one_label_and_one_value() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(out.stderr.is_empty());
     assert_eq!(out.stdout, b"[@x, 2] as [@a, @b]\t@a + @b\n[1,2]\t3\n");
+}
+
+#[test_case::test_case("([1,2])", "1\t2"; "grouped list")]
+#[test_case::test_case("{ [1,2] }", "{ [1, 2] }"; "compound returning a list")]
+#[test_case::test_case("{ [1,2] as [@a,@b] }", "{ [1, 2] as [@a, @b] }"; "inner binding")]
+#[test_case::test_case("{ [1,2] } as [@a,@b]", "a\tb"; "outer binding")]
+#[test_case::test_case("0; { 1 as @n; [@n,2] }", "{ 1 as @n; [@n, 2] }"; "preserve inner statements")]
+fn only_the_written_outer_expression_supplies_column_names(source: &str, names: &str) {
+    let out = piped(&["-HE", source], b"id\n12\n");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, format!("{names}\n1\t2\n").as_bytes());
+}
+
+#[test]
+fn a_header_checks_the_depth_of_the_written_compound() {
+    let sum = "1+".repeat(96) + "1";
+    let block = format!("{{ {sum} }}");
+    for source in [&sum, &block] {
+        let out = run(&["-E", source]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert!(out.stderr.is_empty());
+        assert_eq!(out.stdout, b"97\n");
+    }
+
+    let out = piped(&["-HE", &sum], b"id\n12\n");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(
+        out.stdout,
+        format!("{}\n97\n", sum.replace('+', " + ")).as_bytes()
+    );
+
+    let out = piped(&["-HE", &format!("{block};")], b"id\n12\n");
+    assert!(
+        out.status.success() && out.stderr.is_empty() && out.stdout.is_empty(),
+        "{out:?}"
+    );
+    let out = piped(&["-HE", &block], b"id\n12\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"hxe: Limit at bytes 0..1\n");
+}
+
+#[test]
+fn automatic_header_ignores_the_written_depth_of_a_preceding_statement() {
+    let sum = "1+".repeat(96) + "1";
+    let source = format!("{{ {sum} }}; 7");
+    let out = piped(&["-HE", &source], b"id\n12\n");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, b"7\n7\n");
+}
+
+#[test]
+fn a_preceding_statement_over_the_written_depth_limit_still_runs() {
+    let sum = "eprint(1)".to_owned() + &"+1".repeat(95);
+    let source = format!("{{ {sum} }}; 7");
+    let out = piped(&["-HE", &source], b"id\n12\n");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(out.stderr, b"1\n");
+    assert_eq!(out.stdout, b"7\n7\n");
 }

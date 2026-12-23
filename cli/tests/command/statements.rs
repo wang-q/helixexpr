@@ -1,6 +1,9 @@
 use super::{piped, run};
 use test_case::test_case;
 
+#[test_case("{ 1; 2 }", "2\n"; "value of a block")]
+#[test_case("{ print(42); }", "42\n\n"; "block returns null")]
+#[test_case("{ print(42); };", "42\n"; "discard block result")]
 #[test_case("1 + 2", "3\n"; "value")]
 #[test_case("1 + 2;", ""; "no value")]
 #[test_case("null", "\n"; "null field")]

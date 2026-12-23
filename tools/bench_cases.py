@@ -77,6 +77,10 @@ def matrix_group(group):
         yield rows("bound", 4200, "range(500) as @x; mean(@x)")
         yield rows("max-two", 3500, "max(range(400),30)")
         yield rows("plain-array", 75_000, "sum([1,null,20.0])")
+        yield rows("mapped-int", 48, "sum(map(range(32768),i=>@i))")
+        yield rows("mapped-float", 48, "mean(map(range(32768),i=>@i+0.5))")
+        yield rows("mapped-float-tail", 48, "sum(map(range(32768),i=>if(@i<32760,@i,@i+0.5)))")
+        yield rows("mapped-product", 48, "zip(range(32768),range(32768,0,-1)) | map([a,b]=>@a*@b) | sum()")
         yield table("diamonds", "sum(range(0,@price,100))")
     elif group == "expand":
         for name, n, source in [
@@ -286,8 +290,11 @@ def farthest_flight_cases():
     pairs = "zip(range(count(@miles)),@miles)"
     for name, operation in [
         ("sort", pairs + " | sort_by(r=>-last(@r)) | first()"),
+        ("sort-pattern", pairs + " | sort_by([i,d]=>-@d) | first()"),
         ("reduce", pairs + " | reduce(null,(best,r)=>"
          "if(is_null(@best) or last(@r)>last(@best),@r,@best))"),
+        ("reduce-pattern", pairs + " | reduce(null,(best,[i,d])=>"
+         "if(is_null(@best) or @d>last(@best), [@i,@d], @best))"),
         ("max", "max(@miles) as @d; [first(filter_index(@miles,x=>@x==@d)),@d]"),
     ]:
         yield Case(f"farthest/{name}", prefix + operation,
@@ -350,6 +357,12 @@ def heap_cases():
     ]:
         source = f"{bindings} if(count(@a)==count(@b), {products} | sum(), null)"
         yield Case(f"dot/{name}-{count}", source, expected=f"{total}\n".encode())
+    for name, callback, result in [
+        ("all-floats", "i=>@i+0.5", "536870912"),
+        ("floating-tail", "i=>if(@i<32760,@i,@i+0.5)", "536854532"),
+    ]:
+        source = f"range(32768) | map({callback}) | sum()"
+        yield Case(f"mapped/{name}", source, expected=f"{result}\n".encode())
     yield Case("zip/last", "last(zip(range(32768),range(1,32769)))", expected=b"32767\t32768\n")
     yield Case("zip/any", "zip(range(32768),range(1,32769)) | any(p=>last(@p)==1)", expected=b"true\n")
     # The unused tail should be released before the callback allocates its own array.

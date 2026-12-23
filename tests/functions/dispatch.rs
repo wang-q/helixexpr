@@ -219,6 +219,7 @@ examples! {
     "substr", ["'a中b'","1","1"], Text("中".into());
     "sum", ["[1,null,4]"], Int(5);
     "take", ["'a中b'","-1"], Text("a中".into());
+    "take_until", ["[3,0,2]","x=>not @x"], ints(&[3,0]);
     "take_while", ["[3,0,2]","x=>@x"], ints(&[3]);
     "tan", ["-0.0"], Float(-0.);
     "trim", ["'　abc '"], Text("abc".into());

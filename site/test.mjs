@@ -135,6 +135,16 @@ assert.equal(evaluate(wasm, "null").type, "Null");
 assert.deepEqual(evaluate(wasm, "-1.abs()"), {error:"Syntax", start:2, end:3});
 assert.deepEqual(evaluate(wasm, "'🧭'.len()"), {error:"Syntax", start:4, end:5});
 assert.deepEqual(evaluate(wasm, "[abs(-1), -1 | abs()]"), {type:"List", value:"[1, 1]"});
+assert.deepEqual(evaluate(wasm, "{ print(42); }"), {
+  type:"Null", value:"null", events:[["stdout","42\n"]]
+});
+assert.deepEqual(evaluate(wasm, "{ print(42); };"), {
+  noResult:true, events:[["stdout","42\n"]]
+});
+assert.deepEqual(evaluate(wasm, "1 as @x; [{ 2 as @x; @x }, @x]"), {type:"List", value:"[2, 1]"});
+assert.deepEqual(evaluate(wasm, "map([1], 值 => {print(@值); @值 + '坏'; 7})"), {
+  error:"Type", start:29, end:30, events:[["stdout","1\n"]]
+});
 assert.deepEqual(evaluate(wasm, "null;"), {noResult:true});
 assert.deepEqual(evaluate(wasm, "print(42); // 🧭"), {
   noResult:true, events:[["stdout","42\n"]]
@@ -157,8 +167,8 @@ for (const source of ["print(42);", "// rows: 42\nprint(@value);"]) {
   assert.equal(run.stderr, "");
 }
 assert.equal(evaluate(wasm, "1+2").value, "3");
-assert.deepEqual(evaluate(wasm, "{x:2} as @r; @r:x"), {error:"Syntax", start:0, end:1});
-assert.deepEqual(evaluate(wasm, "q(😀); {}"), {error:"Syntax", start:7, end:8});
+assert.deepEqual(evaluate(wasm, "{x:2} as @r; @r:x"), {error:"Syntax", start:1, end:2});
+assert.deepEqual(evaluate(wasm, "q(😀); {}"), {error:"Syntax", start:8, end:9});
 assert.deepEqual(evaluate(wasm, "[['x',2],['x',3]] as @r; @r:x"), {type:"Int", value:"2"});
 assert.deepEqual(evaluate(wasm, "[['x',2],[]]:价格"), {error:"Type", start:13, end:15});
 assert.deepEqual(evaluate(wasm, "lookup([['x',1]],'y')"), {type:"Null", value:"null"});
@@ -232,6 +242,14 @@ for (let n = 2; n <= 10000; n++) {
   while (d * d <= n && n % d !== 0) d++;
   if (d * d > n) primes.push(n);
 }
+const hailstone = start => {
+  const values = [start];
+  for (let n = start; n !== 1n;) {
+    n = n % 2n === 0n ? n / 2n : 3n * n + 1n;
+    values.push(n);
+  }
+  return "[" + values.join(", ") + "]";
+};
 
 // Exercise the published programs with other inputs. Keep the rendered values
 // as strings so that JSON parsing cannot round a large integer or hide a Float.
@@ -242,10 +260,12 @@ for (const [id, pattern, input, expected] of [
   ["factorial", /concat\(\[1\], _\)/, "concat([1])", "[1, 2, 6, 24, 120, 720, 5040, 40320, 362880, 3628800, 1]"],
   ["fib", /range\(20\)/, "range(0)", "[]"],
   ["fib", /range\(20\)/, "range(1)", "[0]"],
-  ["collatz", /range\(120\)/, "range(2)", "[27, 82, 41]"],
-  ["collatz", /range\(120\)/, "range(0)", "[27]"],
+  ["collatz", /range\(256\)/, "range(2)", "[27, 82, 41]"],
+  ["collatz", /range\(256\)/, "range(0)", "[27]"],
   ["collatz", /^27 as @start;/, "1 as @start;", "[1]"],
-  ["collatz", /^27 as @start;\nrange\(120\)/, "2 as @start;\nrange(1)", "[2, 1]"],
+  ["collatz", /^27 as @start;([\s\S]*?)range\(256\)/, "2 as @start;$1range(1)", "[2, 1]"],
+  ["collatz", /^27 as @start;/, "13 as @start;", hailstone(13n)],
+  ["collatz", /^27 as @start;/, "129 as @start;", hailstone(129n)],
   ["palindrome", /^"[^"]*"/, '"A1, a!"', "true"],
   ["palindrome", /^"[^"]*"/, '"A1, a2"', "false"],
   ["palindrome", /^"[^"]*"/, '"!?"', "true"],
@@ -285,6 +305,8 @@ for (const [id, pattern, input, expected] of [
   ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[-8,-3,-6]", "[0, []]"],
   ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[]", "[0, []]"],
   ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[5]", "[5, [5]]"],
+  ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[0,1]", "[1, [0, 1]]"],
+  ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[-9223372036854775808]", "[0, []]"],
   ["greatest-subsequence-linear", /\[-2, 11, -4, 13, -5, 2\]/, "[-8,-3,-6]", "[0, []]"],
   ["greatest-subsequence-linear", /\[-2, 11, -4, 13, -5, 2\]/, "[-9223372036854775808]", "[0, []]"],
   ["greatest-subsequence-linear", /\[-2, 11, -4, 13, -5, 2\]/, "[]", "[0, []]"],
@@ -303,6 +325,18 @@ for (const [id, pattern, input, expected] of [
     '"abc" as @a;\n"xyz" as @b;', "null"],
   ["longest-common-substring", /"thisisatest" as @a;\n"testing123testing" as @b;/,
     '"abxxcd" as @a;\n"abyycd" as @b;', '"ab"'],
+  ["longest-common-substring", /"thisisatest" as @a;\n"testing123testing" as @b;/,
+    '"" as @a;\n"中😀" as @b;', "null"],
+  ["longest-common-substring", /"thisisatest" as @a;\n"testing123testing" as @b;/,
+    '"中😀a中" as @a;\n"😀a中" as @b;', '"😀a中"'],
+  ["longest-common-substring", /"thisisatest" as @a;\n"testing123testing" as @b;/,
+    `"${"ab".repeat(400)}" as @a;\n@a as @b;`, JSON.stringify("ab".repeat(400))],
+  ["lis", /^\[0,[^\]]+\]/, "[]", "null"],
+  ["lis", /^\[0,[^\]]+\]/, "[2,2,1,1,3]", "[2, 3]"],
+  ["lis", /^\[0,[^\]]+\]/, "[3,2,1]", "[3]"],
+  ["dijkstra", /^[\s\S]+?(?= as @graph;)/, "[]", "[]"],
+  ["dijkstra", /^[\s\S]+?(?= as @graph;)/, "[[0]]", "[0]"],
+  ["dijkstra", /^[\s\S]+?(?= as @graph;)/, "[[0,0,null],[0,0,null],[null,null,0]]", "[0, 0, null]"],
   ["luhn-test", /\[49927398716, 49927398717, 1234567812345678, 1234567812345670\]/,
     "[0, 1]", "[true, false]"],
   ["one-hundred-doors", /^range\(1, 101\)/, "range(1, 10)", "[1, 4, 9]"],
@@ -359,6 +393,23 @@ for (const [numbers, text] of [
   const literal = JSON.stringify(text);
   const code = `${ranges};\n[@pack(${numbers}), @expand(${literal})]`;
   assert.equal(evaluateExample("ranges", code).value, `[${literal}, ${numbers}]`);
+}
+
+{
+  // The program result keeps exact integers even at the two i64 boundaries.
+  const {source} = catalog.find(e => e.id === "check-amounts");
+  const definition = " as @cents;\n";
+  assert.ok(source.includes(definition));
+  const inputs = [
+    "9223372036854775807", "+09223372036854775808",
+    "-09223372036854775808", "-9223372036854775809",
+    "-000", "1e2", " 2", "2\n", "１", "NA", "", null,
+  ];
+  const code = source.split(definition)[0] + definition + `map(${JSON.stringify(inputs)}, @cents)`;
+  assert.equal(evaluateExample("check-amounts", code).value,
+    '[["ok", 9223372036854775807], ["range", null], ["ok", -9223372036854775808], ["range", null], '
+    + '["ok", 0], ["format", null], ["format", null], ["format", null], ["format", null], '
+    + '["missing", null], ["missing", null], ["missing", null]]');
 }
 
 const orders = catalog.find(e => e.id === "unpack-orders");
@@ -691,7 +742,7 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 101);
+assert.equal(functions.length, 102);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
   .map(f => [f.signature, f.result]), [["substr(s, start, length?)", "文本"]]);
@@ -706,7 +757,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 216);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 220);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 function evaluateExample(id, source) {
   const result = evaluate(wasm, source);
@@ -718,6 +769,24 @@ function evaluateExample(id, source) {
   assert.equal(native.stdout, output("stdout") + result.type + "\n" + result.value + "\n", id);
   assert.equal(native.stderr, output("stderr"), id);
   return result;
+}
+for (const [call, value] of [
+  ["take_while(_,s=>print(-@s)>-3)", "[1]"],
+  ["take_until(_,s=>print(-@s)<=-3)", "[1, 3]"],
+]) {
+  assert.deepEqual(evaluateExample(call, `[1,2,"坏"] | scan(0,(s,x)=>print(@s+int(@x))) | ${call}`), {
+    type:"List", value, events:[["stdout","1\n"],["stdout","-1\n"],["stdout","3\n"],["stdout","-3\n"]]
+  });
+}
+{
+  const source = `'😀'; [1,2,"坏"] | map(x=>print(int(@x))) | filter(_,x=>eprint(-@x)<0)
+    | flat_map(x=>[@x,@x*10]) | scan(0,(s,x)=>@s+@x) | take_until(_,s=>print(@s)>=13)`;
+  assert.deepEqual(evaluateExample("prefix-pipeline", source), {
+    type:"List", value:"[1, 11, 13]", events:[
+      ["stdout","1\n"],["stderr","-1\n"],["stdout","1\n"],["stdout","11\n"],
+      ["stdout","2\n"],["stderr","-2\n"],["stdout","13\n"],
+    ],
+  });
 }
 for (const example of catalog) {
   const result = evaluateExample(example.id, example.source);

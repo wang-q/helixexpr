@@ -6,6 +6,9 @@
 //! used by [Program::eval].
 //! Each semicolon ends a statement. A program runs its [statements](ast::Expr::statements)
 //! in order, then evaluates its optional [result expression](ast::Expr::result_expr).
+//! A nonempty [block](ast::Expr::Compound) such as `{ @x+1 as @y; @y*@y }`
+//! introduces a lexical scope. Without a result expression, a block yields
+//! [Value::Null] and a top-level program yields `None`.
 //!
 //! ```
 //! use helixexpr::{parse, Value::Int};

@@ -1,9 +1,9 @@
 //! Signatures and evaluation of array functions that take callbacks.
 use crate::{
-    Error, Function, Host, Kind, Value,
+    Error, Function, Host, Kind, LimitReason, Value,
     Value::*,
-    builtin::{Series, integer_at},
-    diagnostic::EvalState,
+    builtin::{MappedNumbers, Series, integer_at},
+    diagnostic::{EvalState, MAX_DEPTH},
     eval::{run, series_input, unpack, unpack_items},
     function::Parameter,
     plan::ArrayInput,
@@ -15,6 +15,8 @@ use std::{
     collections::{BTreeMap, btree_map::Entry},
     ops::RangeInclusive,
 };
+
+mod prefix;
 
 #[derive(Clone, Copy)]
 pub(super) struct Signature {
@@ -88,12 +90,36 @@ array_functions! {
     Reduce => "reduce", ACCUMULATE;
     Scan => "scan", ACCUMULATE;
     SortBy => "sort_by", UNARY;
+    TakeUntil => "take_until", UNARY;
     TakeWhile => "take_while", UNARY;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PrefixAction {
+    KeepGoing,
+    StopBefore,
+    StopAfter,
 }
 
 impl Operation {
     pub fn can_fold(self) -> bool {
         !matches!(self, Self::Filter | Self::Map | Self::SortBy)
+    }
+
+    pub fn takes_prefix(self) -> bool {
+        matches!(self, Self::TakeWhile | Self::TakeUntil)
+    }
+
+    pub fn produces_items(self) -> bool {
+        matches!(self, Self::Map | Self::Filter | Self::FlatMap | Self::Scan)
+    }
+
+    fn prefix_action(self, result: &Value) -> PrefixAction {
+        match (self, value::truthy(result)) {
+            (Self::TakeWhile, false) => PrefixAction::StopBefore,
+            (Self::TakeUntil, true) => PrefixAction::StopAfter,
+            _ => PrefixAction::KeepGoing,
+        }
     }
 }
 
@@ -106,6 +132,15 @@ struct Local<'a> {
     seed: Option<Parameter<'a>>,
     item: Parameter<'a>,
     body: &'a Term,
+}
+
+enum Prepared<'a> {
+    Missing(Value),
+    Ready {
+        items: Series,
+        seed: Value,
+        function: Callable<'a, Function>,
+    },
 }
 
 impl Parameter<'_> {
@@ -149,6 +184,48 @@ impl Parameter<'_> {
     }
 }
 
+enum Item<'a> {
+    Source(&'a Series, usize),
+    Value(Value),
+}
+
+impl Item<'_> {
+    fn read(&mut self) -> Value {
+        match self {
+            Self::Source(items, index) => {
+                let value = items.item(*index);
+                // Several stages can read the same generated row.
+                if matches!(items, Series::Windows { .. } | Series::Zip { .. }) {
+                    *self = Self::Value(value.clone());
+                }
+                value
+            }
+            Self::Value(value) => value.clone(),
+        }
+    }
+
+    fn into_value(self) -> Value {
+        match self {
+            Self::Source(items, index) => items.item(index),
+            Self::Value(value) => value,
+        }
+    }
+
+    fn bind(
+        &mut self,
+        parameter: Parameter<'_>,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+    ) -> Result<(), Error> {
+        match self {
+            Self::Source(items, index) if parameter.list.is_some() => {
+                parameter.bind_item(items, *index, slots, budget)
+            }
+            _ => parameter.bind(self.read(), slots, budget),
+        }
+    }
+}
+
 pub(super) struct Call<'a> {
     pub terms: &'a BoundCode,
     pub site: &'a Term,
@@ -156,7 +233,7 @@ pub(super) struct Call<'a> {
     pub depth: usize,
 }
 
-impl Call<'_> {
+impl<'a> Call<'a> {
     pub fn eval(
         self,
         source: ArrayInput,
@@ -165,56 +242,18 @@ impl Call<'_> {
         budget: &mut EvalState,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
-        let signature = self.operation.signature();
-        let mut input = match source {
-            ArrayInput::Series => {
-                series_input(self.terms, args[0], slots, budget, host, self.depth + 1)?
-                    .ok_or(Null)
-            }
-            ArrayInput::Value => {
-                match run(self.terms, args[0], slots, budget, host, self.depth + 1)? {
-                    List(items) => Ok(Series::List(items)),
-                    other => Err(other),
-                }
-            }
-        };
-        // Temporary arguments have now been dropped. Discard unused tails
-        // before the seed or callback can allocate other large values.
-        if let Ok(Series::Zip { columns, count }) = &mut input {
-            for column in columns {
-                column.trim_unshared_tail(*count);
-            }
+        if matches!(source, ArrayInput::PrefixPipeline) {
+            return self.eval_prefix(args[0], args[1], slots, budget, host);
         }
-        let mut arg =
-            |i: usize| run(self.terms, args[i], slots, budget, host, self.depth + 1);
-        let acc = signature.seed_index.map_or(Ok(Null), &mut arg)?;
-        // Only arrays need a callable value. A direct lambda has
-        // no work here, but other arguments can bind, print or fail.
-        let callback = args[signature.callback_index];
-        let candidate = match &self.terms[callback].node {
-            Node::Lambda(lambda) => {
-                let mut params = lambda.parameters(self.terms);
-                Callable::Local(Local {
-                    seed: signature.seed_index.and_then(|_| params.next()),
-                    item: params.next().expect("checked callback arity"),
-                    body: &self.terms[lambda.body],
-                })
-            }
-            _ => Callable::Stored(arg(signature.callback_index)?),
-        };
-        let items = match input {
-            Ok(items) => items,
-            Err(Null) if self.operation == Operation::Reduce => return Ok(acc),
-            Err(Null) => return Ok(Null),
-            Err(_) => return Err(self.site.error(Kind::Type)),
-        };
-        let function = match candidate {
-            Callable::Local(local) => Callable::Local(local),
-            Callable::Stored(value) => Callable::Stored(
-                Function::from_argument(value, signature.callback_arity, budget)
-                    .map_err(|kind| self.site.error(kind))?,
-            ),
-        };
+        let (items, acc, function) =
+            match self.prepare(source, args, slots, budget, host)? {
+                Prepared::Missing(value) => return Ok(value),
+                Prepared::Ready {
+                    items,
+                    seed,
+                    function,
+                } => (items, seed, function),
+            };
         // Choose how to read an item once for the entire traversal.
         budget.traverse(items.len(), |budget| match &items {
             Series::List(values) => self.apply(
@@ -252,6 +291,256 @@ impl Call<'_> {
         })
     }
 
+    fn prepare(
+        &self,
+        source: ArrayInput,
+        args: &[Id],
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+    ) -> Result<Prepared<'a>, Error> {
+        let mut input = match source {
+            ArrayInput::Series => {
+                series_input(self.terms, args[0], slots, budget, host, self.depth + 1)?
+                    .ok_or(Null)
+            }
+            ArrayInput::Value => {
+                match run(self.terms, args[0], slots, budget, host, self.depth + 1)? {
+                    List(items) => Ok(Series::List(items)),
+                    other => Err(other),
+                }
+            }
+            ArrayInput::PrefixPipeline => {
+                unreachable!("prefix pipeline prepares its own source")
+            }
+        };
+        // Temporary arguments have now been dropped. Discard unused tails
+        // before the seed or callback can allocate other large values.
+        if let Ok(Series::Zip { columns, count }) = &mut input {
+            for column in columns {
+                column.trim_unshared_tail(*count);
+            }
+        }
+        let (seed, callback) = self.prepare_args(args, slots, budget, host)?;
+        let items = match input {
+            Ok(items) => items,
+            Err(Null) if self.operation == Operation::Reduce => {
+                return Ok(Prepared::Missing(seed));
+            }
+            Err(Null) => return Ok(Prepared::Missing(Null)),
+            Err(_) => return Err(self.site.error(Kind::Type)),
+        };
+        let function = self.check_callback(callback, budget)?;
+        Ok(Prepared::Ready {
+            items,
+            seed,
+            function,
+        })
+    }
+
+    fn prepare_args(
+        &self,
+        args: &[Id],
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+    ) -> Result<(Value, Callable<'a, Value>), Error> {
+        let signature = self.operation.signature();
+        let seed = signature.seed_index.map_or(Ok(Null), |i| {
+            run(self.terms, args[i], slots, budget, host, self.depth + 1)
+        })?;
+        // Only arrays need a callable value. A direct lambda has
+        // no work here, but other arguments can bind, print or fail.
+        let callback =
+            self.callback(args[signature.callback_index], slots, budget, host)?;
+        Ok((seed, callback))
+    }
+
+    fn callback(
+        &self,
+        id: Id,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+    ) -> Result<Callable<'a, Value>, Error> {
+        Ok(match &self.terms[id].node {
+            Node::Lambda(lambda) => {
+                let mut params = lambda.parameters(self.terms);
+                Callable::Local(Local {
+                    seed: self
+                        .operation
+                        .signature()
+                        .seed_index
+                        .and_then(|_| params.next()),
+                    item: params.next().expect("checked callback arity"),
+                    body: &self.terms[lambda.body],
+                })
+            }
+            _ => Callable::Stored(run(
+                self.terms,
+                id,
+                slots,
+                budget,
+                host,
+                self.depth + 1,
+            )?),
+        })
+    }
+
+    fn check_callback(
+        &self,
+        callback: Callable<'a, Value>,
+        budget: &mut EvalState,
+    ) -> Result<Callable<'a, Function>, Error> {
+        Ok(match callback {
+            Callable::Local(local) => Callable::Local(local),
+            Callable::Stored(value) => Callable::Stored(
+                Function::from_argument(
+                    value,
+                    self.operation.signature().callback_arity,
+                    budget,
+                )
+                .map_err(|kind| self.site.error(kind))?,
+            ),
+        })
+    }
+
+    fn frame(&self, index: usize, callee: &BoundCode, budget: &mut EvalState) {
+        budget.frame(
+            self.terms,
+            self.site,
+            callee,
+            Some((self.operation.name(), index)),
+        );
+    }
+
+    fn spend_at(
+        &self,
+        index: usize,
+        cost: usize,
+        budget: &mut EvalState,
+    ) -> Result<(), Error> {
+        budget.spend(cost).map_err(|kind| {
+            self.frame(index, self.terms, budget);
+            self.site.error(kind)
+        })
+    }
+
+    fn advance(
+        &self,
+        function: &Callable<'_, Function>,
+        (index, item): (usize, &mut Item<'_>),
+        acc: Value,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
+        self.spend_at(index, 1, budget)?;
+        match function {
+            Callable::Stored(f) => f
+                .invoke([acc, item.read()], budget, host, self.depth)
+                .inspect_err(|_| self.frame(index, f.code(), budget)),
+            Callable::Local(local) => local
+                .seed
+                .expect("accumulator")
+                .bind(acc, slots, budget)
+                .and_then(|()| item.bind(local.item, slots, budget))
+                .and_then(|()| {
+                    local
+                        .body
+                        .run(self.terms, slots, budget, host, self.depth + 1)
+                })
+                .inspect_err(|_| self.frame(index, self.terms, budget)),
+        }
+    }
+
+    fn invoke_unary(
+        &self,
+        function: &Callable<'_, Function>,
+        (items, index, read): (&Series, usize, impl FnOnce(usize) -> Value),
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
+        self.spend_at(index, 1, budget)?;
+        let (terms, depth) = (self.terms, self.depth);
+        match function {
+            Callable::Stored(f) => f
+                .invoke([read(index)], budget, host, depth)
+                .inspect_err(|_| self.frame(index, f.code(), budget)),
+            Callable::Local(local) => {
+                let body = local.body;
+                let slot = local.item.slot;
+                let result = if local.item.list.is_some() {
+                    local
+                        .item
+                        .bind_item(items, index, slots, budget)
+                        .and_then(|()| body.run(terms, slots, budget, host, depth + 1))
+                } else {
+                    // A leaf cannot read this parameter indirectly or let it escape.
+                    match &body.node {
+                        Node::Slot(i) if *i == slot => {
+                            body.enter(depth + 1, budget).map(|_| read(index))
+                        }
+                        Node::Literal(_) | Node::Input(_) | Node::Slot(_) => {
+                            body.run(terms, slots, budget, host, depth + 1)
+                        }
+                        _ => {
+                            slots[slot] = read(index);
+                            body.run(terms, slots, budget, host, depth + 1)
+                        }
+                    }
+                };
+                result.inspect_err(|_| self.frame(index, terms, budget))
+            }
+        }
+    }
+
+    pub fn aggregate_map(
+        &self,
+        source: ArrayInput,
+        args: &[Id],
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+        (consumer, mean): (&Term, bool),
+    ) -> Result<Value, Error> {
+        let Prepared::Ready {
+            items, function, ..
+        } = self.prepare(source, args, slots, budget, host)?
+        else {
+            return Err(consumer.error(Kind::Type));
+        };
+        let len = items.len();
+        let mut numbers = MappedNumbers::default();
+        let mut too_deep = false;
+        budget.traverse(len, |budget| {
+            for index in 0..len {
+                let value = self.invoke_unary(
+                    &function,
+                    (&items, index, |i| items.item(i)),
+                    slots,
+                    budget,
+                    host,
+                )?;
+                self.spend_at(index, 1, budget)?;
+                if matches!(value, List(_) | Lambda(_)) {
+                    too_deep |= value.info().depth >= MAX_DEPTH;
+                }
+                numbers.push(&value);
+            }
+            Ok(())
+        })?;
+        drop(items);
+        // A bad aggregate element cannot hide a later callback failure or
+        // a map result that exceeds the depth limit. Pay for aggregation last.
+        if too_deep {
+            return Err(self.site.error(budget.limit(LimitReason::Depth)));
+        }
+        budget.spend(len).map_err(|kind| consumer.error(kind))?;
+        numbers.finish(mean).map_err(|kind| consumer.error(kind))
+    }
+
     fn apply(
         self,
         function: Callable<'_, Function>,
@@ -261,12 +550,12 @@ impl Call<'_> {
         budget: &mut EvalState,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
-        let Self {
+        let &Self {
             terms,
             site: t,
             operation,
-            depth,
-        } = self;
+            ..
+        } = &self;
         use Operation::*;
         let name = operation.name();
         let len = items.len();
@@ -279,22 +568,14 @@ impl Call<'_> {
         let mut out = Vec::new();
         if matches!(operation, Reduce | Scan) {
             for index in 0..len {
-                budget.spend(1).map_err(|k| item_error(budget, index, k))?;
-                let step = Some((name, index));
-                acc = match function {
-                    Callable::Stored(ref f) => f
-                        .invoke([acc, item(index)], budget, host, depth)
-                        .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
-                    Callable::Local(ref local) => local
-                        .seed
-                        .expect("accumulator")
-                        .bind(acc, slots, budget)
-                        .and_then(|()| local.item.bind_item(items, index, slots, budget))
-                        .and_then(|()| {
-                            local.body.run(terms, slots, budget, host, depth + 1)
-                        })
-                        .inspect_err(|_| budget.frame(terms, t, terms, step))?,
-                };
+                acc = self.advance(
+                    &function,
+                    (index, &mut Item::Source(items, index)),
+                    acc,
+                    slots,
+                    budget,
+                    host,
+                )?;
                 if operation == Scan {
                     budget.spend(1).map_err(|k| item_error(budget, index, k))?;
                     out.push(acc.clone());
@@ -314,40 +595,16 @@ impl Call<'_> {
         let mut groups = Groups::new();
         // Only read the current item. Short-circuiting leaves the tail untouched.
         for index in 0..len {
-            let step = Some((name, index));
             let charge = |state: &mut EvalState, n| {
                 state.spend(n).map_err(|k| item_error(state, index, k))
             };
-            charge(budget, 1)?;
-            let result = match function {
-                Callable::Stored(ref f) => f
-                    .invoke([item(index)], budget, host, depth)
-                    .inspect_err(|_| budget.frame(terms, t, f.code(), step))?,
-                Callable::Local(ref local) if local.item.list.is_some() => local
-                    .item
-                    .bind_item(items, index, slots, budget)
-                    .and_then(|()| local.body.run(terms, slots, budget, host, depth + 1))
-                    .inspect_err(|_| budget.frame(terms, t, terms, step))?,
-                Callable::Local(ref local) => {
-                    let body = local.body;
-                    let slot = local.item.slot;
-                    // These leaves cannot read their parameter indirectly or
-                    // escape with a capture. Keep the leaf's depth and charge.
-                    match &body.node {
-                        Node::Slot(i) if *i == slot => {
-                            body.enter(depth + 1, budget).map(|_| item(index))
-                        }
-                        Node::Literal(_) | Node::Input(_) | Node::Slot(_) => {
-                            body.run(terms, slots, budget, host, depth + 1)
-                        }
-                        _ => {
-                            slots[slot] = item(index);
-                            body.run(terms, slots, budget, host, depth + 1)
-                        }
-                    }
-                    .inspect_err(|_| budget.frame(terms, t, terms, step))?
-                }
-            };
+            let result = self.invoke_unary(
+                &function,
+                (items, index, &mut item),
+                slots,
+                budget,
+                host,
+            )?;
             let item = match operation {
                 SortBy | ChunkBy | CollectBy => {
                     budget
@@ -411,8 +668,16 @@ impl Call<'_> {
                 }
                 Partition => item(index),
                 FilterIndex if value::truthy(&result) => Int(index as i64),
-                Filter | TakeWhile if value::truthy(&result) => item(index),
-                TakeWhile => break,
+                Filter if value::truthy(&result) => item(index),
+                TakeWhile | TakeUntil => match operation.prefix_action(&result) {
+                    PrefixAction::KeepGoing => item(index),
+                    PrefixAction::StopBefore => break,
+                    PrefixAction::StopAfter => {
+                        charge(budget, 1)?;
+                        out.push(item(index));
+                        break;
+                    }
+                },
                 FilterIndex | Filter => continue,
                 Reduce | Scan => unreachable!(),
             };

@@ -1,0 +1,21 @@
+// Keep the column count when there are no rows. Check the representation at input.
+(matrix => if(is_list(@matrix) and count(@matrix) == 2, {
+  @matrix as [@cols,@rows];
+  if(type(@cols) == "int" and @cols >= 0 and is_list(@rows)
+    and all(@rows, row => is_list(@row) and count(@row) == @cols
+      and all(@row, x => is_numeric(@x))), @matrix, null)
+}, null)) as @check;
+
+// These operations receive only checked inputs or the results of other operations.
+([cols,rows] => [count(@rows), map(range(@cols), j =>
+  map(@rows, row => item(@row, @j)))]) as @transpose;
+
+(([inner,left], right) => {
+  @right as [@cols,@rows];
+  if(@inner != count(@rows), null,
+    if(is_empty(@left), [@cols,[]], {
+      last(@transpose(@right)) as @columns;
+      [@cols, map(@left, row => map(@columns, col =>
+        sum(map(zip(@row, @col), [x,y] => @x * @y))))]
+    }))
+}) as @multiply;

@@ -7,7 +7,7 @@
 `ast::parse`、`parse` 和 `parse_with_result_ast` 共用[解析器](../../src/parser.rs)。
 [语法树构造器](../../src/ast/builder.rs)按源码写法组合操作数，生成可执行代码时则允许复用函数节点、插入管道绑定和追加模板捕获。
 命名调用先查宿主声明。宿主覆盖 `if` 时，必须在解析实参前确定分支是否各有作用域。宿主覆盖 `fmt` 时，模板不产生隐藏参数。
-词元只保存源码切片和起始字节。只有发现 `(` 或 `[` 才分配配对表，注释在收集词元时丢弃。
+词元只保存源码切片和起始字节。遇到第一个 `(`、`[` 或 `{` 时才分配配对表，注释在收集词元时丢弃。
 [作用域](../../src/parser/scope.rs)优先查最近绑定。大量查找需要反复扫描较长的作用域时，才建立名字索引。退出作用域时恢复被遮蔽的定义。`fmt` 仍按调用前的作用域查找。
 
 | 复用范围 | 保存的数据 | 改动时重点检查 |
@@ -47,7 +47,7 @@
 
 | 要核对的问题 | 从哪里查 |
 | --- | --- |
-| 怎样区分语句和结果表达式？ | [解析器](../../src/parser.rs)的 `Reader::program` 把每个分号前的顶层表达式记入 `statements`，只有未加分号的表达式进入 `result`。[求值器](../../src/eval.rs)先执行语句，再求可选的结果。对照[语法树](../../tests/syntax/grouping.rs)和[调用顺序](../../tests/conformance/evaluation.rs)。 |
+| 怎样区分语句和结果表达式？ | [解析器](../../src/parser.rs)的 `Reader::sequence` 在顶层和块内都区分带分号的语句和可选的结果表达式。`Reader::compound` 在右花括号处恢复外层名字。[求值器](../../src/eval.rs)的 `run_sequence` 共用语句执行规则，块内没有结果表达式时返回 `null`。对照[语法树](../../tests/syntax/blocks.rs)和[调用顺序](../../tests/conformance/evaluation.rs)。 |
 | 表达式显示时哪些括号必须保留？ | [解析器](../../src/parser.rs)和[显示代码](../../src/ast/display.rs)共用[运算符定义](../../src/ast.rs)中的优先级和结合方向。[优先级测试](test-sources.md#怎样复测组合)独立给出预期，检查显示后重新解析的分组。 |
 | `replace` 如何限制扩展后的输出？ | `text::replace` 在分配前计算 UTF-8 字节数，空模式也要计入替换次数。 |
 | 结构化输出怎样给引号内的文本计费？ | [格式化器](../../src/format.rs)整段写普通字符，余额不足时按 Unicode 标量扣费。引号和反斜杠的转义可一次写两个字节，只够一个字节时仍扣除开头的反斜杠。 |
@@ -56,7 +56,8 @@
 | 内置 `if` 为何跳过一个分支？ | [求值器](../../src/eval.rs)的 `Call::If` 先算条件，再求选中的一支。`and` 和 `or` 也各按条件短路。普通内置函数的一两个实参用定长数组传递，与 `eval_args` 一样从左到右求值，遇到首个错误即停止。 |
 | `fmt` 的位置参数能否读到捕获值？ | 不能。`format_call` 先记录模板和显式参数的总数，再按调用前的作用域追加捕获。[静态检查](../../src/inspect.rs)和[渲染](../../src/format.rs)都按 `Node::Format` 保存的分界确定可用的位置参数。 |
 | 解构引入几个局部名字？ | [解析器](../../src/parser.rs)用 `Node::Unpack` 记录 `as` 引入的连续槽位，对数组形参另记实参序号、宽度和源码范围。[闭包](../../src/function.rs)按实参个数检查调用，计算捕获时排除全部形参槽位。`(acc,[x,y])` 接收两个实参，占用三个槽位。 |
-| `map` 何时调用回调？ | [`higher_order.rs`](../../src/higher_order.rs) 的 `Signature` 指明回调的位置和形参数量。`Call::eval` 先求实参，再检查输入。`Call::apply` 按数组顺序逐项调用回调，`any` 等操作的提前结束条件也在这里。 |
+| `map` 何时调用回调？ | [`higher_order.rs`](../../src/higher_order.rs) 的 `Signature` 指明回调的位置和形参数量。`Call::prepare` 依次求实参并检查输入。`Call::apply` 按数组顺序逐项调用回调，`any` 等操作的提前结束条件也在这里。 |
+| 截取能停止哪些步骤？ | [调用计划](../../src/plan.rs)在名字解析后识别截取函数是否直接接收可逐项产生值的内置函数。[截取求值](../../src/higher_order/prefix.rs)先准备输入和各步实参，再沿相连调用传递每项。`flat_map` 用一组待访问的数组记录展开位置。普通扫描与逐项扫描共用 `Call::advance`，两种截取共用停止项的保留规则。 |
 
 静态查询不执行函数。字面量正则和模板的缓存只在求值或常量折叠时填充。`fmt` 最多缓存 512 处占位符和 `%%` 的位置及格式说明。更多时仍可执行，和动态模板一样逐段扫描。准备失败也走逐段扫描，避免靠后的语法错误盖过前面的输出错误。
 [常量折叠](../host/README.md#预先计算常量)时，从语句和结果逆序查找仍可能执行的节点。每个用到的 Lambda 继续检查函数体。仅字面量能确定跳过的分支才排除。
@@ -196,11 +197,14 @@ python3 tools/bench_rows.py
 
 复测[数组操作](../design/rosetta.md#数组操作的实测结果)时，词表使用三种重复率。移动平均分别用逐项切片、先保存全部窗口、直接把窗口传给 `map` 三种写法。
 `route/*` 用[航班样本](test-sources.md#航班样本)的前七天比较[按航线分组](../design/collections.md#航线验证)的四种写法。`route/collect` 直接用出发和到达机场组成的数组作键。在 Python 中按文件顺序累计每条航线的里程和下标，逐字节核对组间顺序、组内顺序与总里程。
-`farthest/*` 按文件顺序把全月里程放在同一条输入里，比较[选出第一班最远航班](../design/rosetta.md#只取一条记录需要排序吗)的三种写法。用 Python 的 `max` 和 `list.index` 独立求出最大里程和第一次出现的位置，核对并列时选中的原记录。
+`farthest/*` 按文件顺序把全月里程放在同一条输入里，比较[选出第一班最远航班](../design/rosetta.md#只取一条记录需要排序吗)的三种办法。排序和归约分别用整行和数组形参，后者的名字含 `pattern`。用 Python 的 `max` 和 `list.index` 独立求出最大里程和第一次出现的位置，核对并列时选中的原记录。复测[直接查询排序结果](../design/rosetta.md#能否省掉只取首尾的排序)时，给下方的 `farthest/*` 命令加 `--baseline` 和旧版 hxe 的路径。
 `dot/*` 用两列等长整数做点积。第一组对照把两列交错排列，用宽度和步长均为 2 的窗口复核配对。第二组先绑定向量、核对长度，再对照普通形参、数组形参和按下标访问。`delta/*` 比较 `zip` 和 `window` 求相邻差时两种形参的分配次数。`zip/*` 单独检查取末行、首行命中和长短列配对。与 `42159d7` 的 hxe 对照时，用 `--case` 选择两版都支持的写法，跳过名字含 `pattern` 的数组形参用例。
+
+[取键复测](../../tools/bench_keys.py)使用前七天的航班时刻，分别核对只排序和同时统计频数的输出。每种写法独立预热 3 次、计时 31 次，共跑两轮，结果见[什么时候值得保存一列键](../design/collections.md#什么时候值得保存一列键)。省略 `--heap` 即可只测时间。
 
 ```sh
 cargo build --locked --release -p hxe
+python3 tools/bench_keys.py --heap
 python3 tools/bench_rows.py --suite heap --case 'frequency/*' --case 'delta/*' --case 'moving-mean/*'
 python3 tools/bench_rows.py --suite heap --case 'route/*'
 python3 tools/bench_rows.py --suite heap --case 'farthest/*'

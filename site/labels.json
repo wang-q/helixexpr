@@ -3,6 +3,7 @@
     "clean-fields": "Clean fields"
   },
   "Records and statistics": {
+    "check-amounts": "Validate amounts by field",
     "price-stages": "Mark, filter and sum",
     "price-filter": "Filter prices",
     "running-prices": "Running prices",
@@ -24,6 +25,7 @@
   },
   "Variables and functions": {
     "shadow": "Shadow a name",
+    "block-price": "Keep a discount local to a block",
     "unpack-orders": "Unpack orders",
     "scope": "Parameter scope",
     "capture": "Capture a variable",

@@ -10,7 +10,7 @@ pub(crate) struct Builder {
     operands: Vec<Expr>,
     depths: Vec<usize>,
     result_only: bool,
-    error: Option<Error>,
+    depth_error: Option<Error>,
 }
 
 impl Builder {
@@ -21,26 +21,42 @@ impl Builder {
         }
     }
 
-    pub fn finish(mut self, returns_value: bool) -> Result<Expr, Error> {
-        if let Some(error) = self.error {
+    pub fn finish(self, returns_value: bool) -> Result<Expr, Error> {
+        if let Some(error) = self.depth_error {
             return Err(error);
         }
-        Ok(match (returns_value, self.operands.len()) {
-            (false, _) => Expr::Statements(self.operands),
-            (true, 1) => self.pop(),
-            (true, _) => Expr::Block(self.operands),
-        })
+        Ok(Self::program(self.operands, returns_value))
     }
 
-    pub fn statement(&mut self) {
+    fn program(mut items: Vec<Expr>, returns_value: bool) -> Expr {
+        match (returns_value, items.len()) {
+            (false, _) => Expr::Statements(items),
+            (true, 1) => items.pop().expect("single expression"),
+            (true, _) => Expr::Block(items),
+        }
+    }
+
+    pub fn compound(&mut self, count: usize, returns_value: bool) -> Expr {
+        let body = if count == 1 && returns_value {
+            self.pop()
+        } else {
+            Self::program(self.arguments(count), returns_value)
+        };
+        Expr::Compound(Box::new(body))
+    }
+
+    pub fn end_top_level_statement(&mut self) {
         if self.result_only {
+            // The statement is outside the result tree, together with its
+            // written depth. The parser still checks its executable form.
             self.depths.clear();
             self.operands.clear();
+            self.depth_error = None;
         }
     }
 
     pub fn leaf(&mut self, expr: Expr) {
-        if self.error.is_none() {
+        if self.depth_error.is_none() {
             self.operands.push(expr);
             self.depths.push(0);
         }
@@ -69,7 +85,7 @@ impl Builder {
         span: &Range<usize>,
         build: impl FnOnce(&mut Self) -> Expr,
     ) -> Result<(), Error> {
-        if self.error.is_some() {
+        if self.depth_error.is_some() {
             return Ok(());
         }
         let start = self.depths.len() - count;
@@ -82,7 +98,7 @@ impl Builder {
             if !self.result_only {
                 return Err(error);
             }
-            self.error = Some(error);
+            self.depth_error = Some(error);
             return Ok(());
         }
         let parent = build(self);

@@ -104,7 +104,20 @@ pub enum Expr {
         params: Vec<Pattern>,
         body: Box<Expr>,
     },
-    /// Statements followed by a result expression.
+    /// A braced program with its own lexical scope. The body is a single
+    /// expression, a [Self::Block] or [Self::Statements]. A body without a
+    /// result yields [Value::Null] as the value of the compound expression.
+    ///
+    /// ```
+    /// use helixexpr::ast::{parse, Expr};
+    /// let Expr::Compound(body) = parse("{ 1; 2 }").unwrap() else {
+    ///     panic!("expected a compound expression");
+    /// };
+    /// assert_eq!(body.statements(), &[Expr::Int(1)]);
+    /// assert_eq!(body.result_expr(), Some(&Expr::Int(2)));
+    /// ```
+    Compound(Box<Expr>),
+    /// Statements followed by a result expression, without enclosing braces.
     Block(Vec<Expr>),
     /// One or more semicolon-terminated expressions with no program result.
     Statements(Vec<Expr>),

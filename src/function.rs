@@ -197,7 +197,10 @@ fn captures(
 impl Program<'_> {
     /// Capture a statically known unary lambda. For a dynamically selected
     /// function, evaluate the program and match `Some(Value::Lambda(_))`.
-    /// A program with no result returns [Kind::Type].
+    /// A block containing just a known lambda preserves that identity.
+    /// A block with preceding statements requires [Self::eval] instead.
+    /// With a result, top-level statements run before the type check.
+    /// A program with no result returns [Kind::Type] without running them.
     pub fn capture(&self, inputs: &[Value]) -> Result<Closure<'_>, Error> {
         let t = self.code.last_term();
         if !self.returns_value() {
@@ -411,6 +414,33 @@ mod tests {
         assert_eq!(c.call(Value::Bool(true)), Ok(Value::Int(7)));
         assert_eq!(c.call(Value::Bool(false)), Ok(Value::Null));
     }
+
+    #[test]
+    fn a_compound_body_charges_each_captured_node_even_after_caching() {
+        let expression = parse("x => { 1 as @t }").unwrap();
+        let program = expression.bind(&[]).unwrap();
+        // The lambda itself, the compound, the binding and its literal.
+        for p in [&program, &program.optimized()] {
+            let mut exact = EvalState::new(4);
+            assert!(matches!(
+                p.eval_in(&[], &mut no_host, &mut exact),
+                Ok(Some(Value::Lambda(_)))
+            ));
+            assert_eq!(exact.remaining, 0);
+            for (quota, span) in [(1, 5..6), (2, 9..11), (3, 7..8)] {
+                let mut short = EvalState::new(quota);
+                let error = p.eval_in(&[], &mut no_host, &mut short).unwrap_err();
+                assert_eq!(
+                    error,
+                    Error {
+                        kind: Kind::Limit,
+                        span
+                    }
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_cached_capture_walk_replays_each_limit_at_its_original_term() {
         let source = "x=>[@x,@甲,@乙]";

@@ -1,8 +1,9 @@
-//! Choose how to execute a resolved built-in without changing its arguments.
+//! Execution plans for resolved built-ins and directly combined calls.
 use crate::{
     Value,
     builtin::{Builtin, ListQuery, MemberIndex, RegexOp},
     diagnostic::LIMIT,
+    higher_order::Operation,
     program::{Cached, Call, Code, Id, Node},
     transform::{Pattern, PatternSource},
 };
@@ -19,7 +20,8 @@ impl std::fmt::Debug for BuiltinCall {
             Plan::Ordinary(op)
             | Plan::KnownLambda(op, _)
             | Plan::SeriesQuery(op, _)
-            | Plan::SplitQuery(op, _) => op.name(),
+            | Plan::SplitQuery(op, _)
+            | Plan::MapAggregate(op) => op.name(),
             Plan::Regex(op, _) => op.name(),
             Plan::Members(_) => Builtin::Contains.name(),
         };
@@ -34,6 +36,7 @@ pub(super) enum Plan {
     Members(Box<Members>),
     SeriesQuery(Builtin, ListQuery),
     SplitQuery(Builtin, ListQuery),
+    MapAggregate(Builtin),
 }
 
 pub(super) enum Fold {
@@ -46,6 +49,7 @@ impl Plan {
     pub fn folding(&self) -> Fold {
         match self {
             Self::Ordinary(op) if !op.can_fold() => Fold::Skip,
+            Self::MapAggregate(_) => Fold::Skip,
             // Capture expansion can require more work up front than is charged.
             Self::Regex(RegexOp::Replace, _) => Fold::Recheck,
             _ => Fold::Once,
@@ -57,6 +61,7 @@ impl Plan {
 pub(super) enum ArrayInput {
     Value,
     Series,
+    PrefixPipeline,
 }
 
 #[derive(Default)]
@@ -66,7 +71,18 @@ pub(super) struct Members {
 }
 
 impl Code {
-    pub fn array_input(&self, id: Id) -> ArrayInput {
+    pub fn is_prefix_stage(&self, id: Id) -> bool {
+        let node = match &self[id].node {
+            Node::Call(Call::Pipe { .. }, args) => &self[args[1]].node,
+            node => node,
+        };
+        matches!(node, Node::ArrayCall(operation, _, _) if operation.produces_items())
+    }
+
+    pub fn array_input(&self, id: Id, consumer: Operation) -> ArrayInput {
+        if consumer.takes_prefix() && self.is_prefix_stage(id) {
+            return ArrayInput::PrefixPipeline;
+        }
         match self[id].node.ordinary_builtin() {
             Some((op, _)) if op.is_series() => ArrayInput::Series,
             _ => ArrayInput::Value,
@@ -97,6 +113,10 @@ impl Code {
                 Some((Builtin::Split, _)) => Plan::SplitQuery(op, query),
                 _ => Plan::Ordinary(op),
             }
+        } else if matches!(op, Builtin::Sum | Builtin::Mean)
+            && matches!(self[args[0]].node, Node::ArrayCall(Operation::Map, ..))
+        {
+            Plan::MapAggregate(op)
         } else if let [id] = args.as_slice()
             && matches!(self[*id].node, Node::Lambda(_))
             && let Some(value) = op.on_known_lambda()
@@ -212,6 +232,31 @@ mod tests {
             })
             .count();
         assert_eq!(queries, usize::from(direct));
+    }
+
+    #[test_case("sum(map(@xs,x=>@x))", None, true; "direct sum")]
+    #[test_case("@xs | map(x=>@x) | mean()", None, true; "implicit mean")]
+    #[test_case("map(@xs,x=>@x) | mean(_)", None, false; "placeholder mean")]
+    #[test_case("map(@xs,x=>@x) as @ys; sum(@ys)", None, false; "saved map")]
+    #[test_case("sum(map(@xs,x=>@x))", Some(("sum",1)), false; "host sum")]
+    #[test_case("sum(map(@xs,x=>@x))", Some(("map",2)), false; "host map")]
+    fn only_direct_builtin_aggregates_plan_a_map(
+        source: &str,
+        host: Option<(&str, usize)>,
+        direct: bool,
+    ) {
+        let overrides: Vec<_> = host.into_iter().collect();
+        let expr = parse_with_functions(source, &overrides).unwrap();
+        let planned = expr.terms.iter().any(|t| {
+            matches!(
+                t.node,
+                Node::Builtin(BuiltinCall {
+                    plan: Plan::MapAggregate(_),
+                    ..
+                })
+            )
+        });
+        assert_eq!(planned, direct);
     }
 
     #[test]

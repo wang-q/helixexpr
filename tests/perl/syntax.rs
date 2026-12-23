@@ -31,7 +31,7 @@ fn association_lists(src: &str, want: Value) {
 }
 use helixexpr::Kind::*;
 #[test_case("1<2<3",Syntax,3,4; "chain")]
-#[test_case("{x:1,x:2}",Syntax,0,1; "retired duplicate syntax")]
+#[test_case("{x:1,x:2}",Syntax,1,2; "retired duplicate syntax")]
 #[test_case("[['x']]:y",Type,8,9; "missing value in pair")]
 #[test_case("[['半径']]:值",Type,13,16; "malformed unicode pair")]
 #[test_case("default(1,int(NaN))",Domain,10,13; "eager fallback")]

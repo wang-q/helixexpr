@@ -52,8 +52,8 @@ hxe -H -F unit.hxe docs/data/diamonds-example.tsv
 
 `-c` 也不建立[会话](../spec/rows.md#会话)。例如 `hxe -c -E '1 as @__index'` 能通过，实际执行时才会发现该名字只读。
 省略数据源会执行一次。指定文件或 `stdin` 时，读到第一条数据记录才开始绑定，空文件或只有表头的文件不会建立会话。`-u` 另有[目标列检查](output.md#mutate-的目标检查)。
-带 `-H`、`--header-hash1` 读取文件或使用 `-u` 时，hxe 还会在读入数据前建立语法树，检查其[深度](../spec/diagnostics.md#深度)。
-这是 `-c` 不做的额外检查。
+带 `-H`、`--header-hash1` 读取文件或使用 `-u` 时，hxe 还会在读入数据前建立结果表达式的语法树，检查其[深度](../spec/diagnostics.md#深度)。
+`-c` 仍会检查解析递归和可执行深度，无需建立源码语法树。
 
 ```console
 $ hxe -n price,carat -r 2880,1.2 -E '@price / @carat as @unit'

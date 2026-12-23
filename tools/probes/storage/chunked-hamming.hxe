@@ -1,0 +1,25 @@
+// @width is a positive integer supplied by the probe.
+(([blocks,tail], i) => {
+  floor(@i / @width) as @block;
+  item(if(@block == count(@blocks), @tail, item(@blocks, @block)), @i % @width)
+}) as @at;
+
+(([blocks,tail], value) => {
+  concat(@tail, [@value]) as @next;
+  if(count(@next) == @width, [concat(@blocks, [@next]), []], [@blocks, @next])
+}) as @append;
+
+(n => if(@n == 0, [], {
+  @append([[], []], 1) as @initial;
+  reduce(range(@n - 1), [@initial,0,0,0], ([values,i2,i3,i5],step) => {
+    2 * @at(@values, @i2) as @n2;
+    3 * @at(@values, @i3) as @n3;
+    5 * @at(@values, @i5) as @n5;
+    min(@n2, @n3, @n5) as @next;
+    [@append(@values, @next),
+     @i2 + if(@n2 == @next, 1, 0),
+     @i3 + if(@n3 == @next, 1, 0),
+     @i5 + if(@n5 == @next, 1, 0)]
+  }) | first() as [@blocks,@tail];
+  flat_map(concat(@blocks, [@tail]), block => @block)
+})) as @hamming;

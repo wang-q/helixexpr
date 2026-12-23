@@ -108,21 +108,21 @@ split("abcdefghijklmnopqrstuvwxyz", "") as @letters;
 
 ### [Longest common substring](https://wang-q.github.io/helixexpr/#longest-common-substring)
 
-找出两个文本共有的最长连续片段。[Rosetta Code 题目](https://rosettacode.org/wiki/Longest_common_substring)指定的输入是 `thisisatest` 和 `testing123testing`，结果为 `test`。这里枚举第一个文本的所有非空子串，保留也出现在第二个文本中的项，再按长度降序排列。
+找出两个文本共有的最长连续片段。[Rosetta Code 题目](https://rosettacode.org/wiki/Longest_common_substring)给出 `thisisatest` 和 `testing123testing`，结果为 `test`。按长度从大到小枚举第一个文本的非空子串，找到也出现在第二个文本中的一项就停。
 
 ```helixexpr
 "thisisatest" as @a;
 "testing123testing" as @b;
 split(@a, "") as @chars;
-range(1, len(@chars) + 1)
+range(len(@chars), 0, -1)
   | flat_map(n => range(len(@chars) - @n + 1)
       | map(i => join(slice(@chars, @i, @i + @n), "")))
   | filter(s => contains(@b, @s))
-  | sort_by(s => -len(@s))
+  | take_until(s => true)
   | first()
 ```
 
-子串长度从短到长枚举，最后用稳定排序按长度降序排列。同长度时保留第一个文本中的先后顺序。此题要求一个最长子串，`first` 因此只返回一个；若有多个并列答案，可以在排序后筛出长度相同的全部项。
+`filter` 只放过匹配的子串，所以 `take_until(s => true)` 会在收到首个匹配时截取。截取会停止相连的 `flat_map` 和 `filter`，后续长度不再生成。每次 `flat_map` 回调仍会先生成这一长度的整组候选。相同长度按第一个文本中的起点递增排列，所以并列时选起点较早的子串。没有公共子串时，`first` 从空数组取值，返回 `null`。
 
 ### [Luhn test of credit card numbers](https://wang-q.github.io/helixexpr/#luhn-test)
 
