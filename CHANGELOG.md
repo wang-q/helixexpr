@@ -2,6 +2,17 @@
 
 ## Unreleased - ReleaseDate
 
+### Release fixes
+
+- `cargo release` now pushes the release commit and version tag by default,
+  triggering the GitHub Release workflow.
+- The release page now appears once version checks and tests pass. Linux,
+  macOS, and Windows binaries become available as each build finishes, even
+  if another platform is queued or fails. `SHA256SUMS` follows once all three
+  builds succeed.
+
+This patch leaves the expression language and `hxe` behavior unchanged.
+
 ## 0.1.0 - 2026-12-23
 
 The first release of HelixExpr includes an expression language for data

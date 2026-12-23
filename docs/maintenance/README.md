@@ -152,12 +152,12 @@ python3 tools/regressions.py
 
 核心库和 hxe 共用一个 Git 标签 `vX.Y.Z`，两个包都保留 `publish = false`。
 在根目录和 `cli/` 的清单中分别保留版本字段，方便 HelixLang 去掉根清单的工作区配置后独立同步核心库。
-`release.toml` 让 cargo-release 同步版本，只在根目录更新 README 和 CHANGELOG。默认关闭上传和推送。
+`release.toml` 让 cargo-release 同步版本，只在根目录更新 README 和 CHANGELOG。执行发布时默认推送发布提交和标签，不上传到 crates.io。
 
 1. 在根目录的 `CHANGELOG.md` 中整理未发布的变更，核对旧脚本的改写说明。提交相关改动后，在干净的 main 分支执行[复核命令](#复核命令)。
-2. 用 `cargo release minor --workspace --no-publish --no-push -v` 预演次版本发布。修订版用 `patch`。核对两个包的目标版本、README、变更日期和唯一的标签名。
-3. 获得发布授权后才加 `--execute`。核对发布提交中的两个清单、根锁文件和文档，复跑测试，确认 `hxe --version` 与标签一致。
-4. 获得推送授权后，只推送已核对的分支和指定标签。用 `git ls-remote` 核对远端标签指向的提交。下游可直接引用标签。推送标签也会触发下面的 GitHub Release 工作流。
+2. 用 `cargo release minor --workspace --no-publish -v` 预演次版本发布。修订版用 `patch`。核对两个包的目标版本、README、变更日期和唯一的标签名。
+3. 获得发布和推送授权后才加 `--execute`。如只获准在本地发布，另加 `--no-push`。核对发布提交中的两个清单、根锁文件和文档，复跑测试，确认 `hxe --version` 与标签一致。
+4. 推送后用 `git ls-remote` 核对远端分支和标签指向的提交。下游可直接引用标签。推送标签也会触发下面的 GitHub Release 工作流。
 
 下游项目可以在 `[dependencies]` 中按标签引用。写法见[Rust 接入指南](../host/README.md#通过-git-标签引入)。
 
@@ -165,7 +165,7 @@ python3 tools/regressions.py
 
 ### 自动检查与发布产物
 
-- 推送 `v*` 标签时，`publish.yml` 核对标签、两个包的版本、README 和变更记录，运行工作区测试，在 Linux、macOS 和 Windows 上分别构建宿主平台的 hxe。三个压缩包齐备后才用本版变更记录创建 GitHub Release，附上 `SHA256SUMS`。只有创建发布的任务需要仓库内容写权限。失败时标签可能已经可用，先核对已有发布和附件。
+- 推送 `v*` 标签时，`publish.yml` 核对标签、两个包的版本、README 和变更记录，运行工作区测试。检查通过后用本版变更记录创建 GitHub Release，重跑时复用已有发布。Linux、macOS 和 Windows 分别构建 hxe，打包后立即上传，单个平台失败不会取消其他平台的任务。三个平台都成功后再上传汇总校验文件 `SHA256SUMS`。失败时标签可能已经可用，先核对已有发布和附件。
 - `codecov.yml` 在 main 收到推送时运行，也可手动执行。用 `cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info` 生成报告，保存为 Actions 产物。main 上还会向 Codecov 提交报告，请在仓库的 Actions secrets 中配置 `CODECOV_TOKEN`。
 - `fuzz.yml` 每周一执行 `python3 tools/check_eval.py syntax`，用固定种子生成表达式与截断输入，复核优先级、解析入口和格式化往返。排查时从相同提交复跑。
 - `bench.yml` 每周二构建 release 版 hxe，核对输出并为每个场景采集三轮耗时。下载 Actions 产物可查看样本、结果和运行环境。两项每周检查都允许手动执行。

@@ -27,9 +27,32 @@ jobs:
           grep -F "## $version - " CHANGELOG.md
       - run: cargo test --workspace --locked
 
-  build:
+  release:
     needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Create the release if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="$version" '/^## / { if (show) exit; show = ($2 == v); next } show' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md
+
+  build:
+    needs: release
+    permissions:
+      contents: write
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -49,13 +72,18 @@ jobs:
           test "$(target/release/"$exe" --version)" = "hxe ${GITHUB_REF_NAME#v}"
           mkdir dist
           tar -czf "dist/$name.tar.gz" LICENSE README.md CHANGELOG.md -C target/release "$exe"
+      - name: Publish the platform archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: hxe-${{ matrix.os }}
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  release:
+  checksums:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -70,16 +98,12 @@ jobs:
           pattern: hxe-*
           merge-multiple: true
           path: dist
-      - name: Publish all archives together
+      - name: Publish checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=${GITHUB_REF_NAME#v}
-          awk -v v="$version" '/^## / { if (show) exit; show = ($2 == v); next } show' CHANGELOG.md > notes.md
-          grep -q '[^[:space:]]' notes.md
           cd dist
           files=(*.tar.gz)
           test "${#files[@]}" -eq 3
           sha256sum *.tar.gz > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes-file ../notes.md *.tar.gz SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS --clobber

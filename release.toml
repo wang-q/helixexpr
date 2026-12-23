@@ -1,5 +1,4 @@
 publish = false
-push = false
 shared-version = true
 pre-release-commit-message = "Release HelixExpr {{version}}"
 tag-message = "Release HelixExpr {{version}}"
