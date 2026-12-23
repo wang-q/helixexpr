@@ -274,6 +274,26 @@ def route_cases():
                    group=data, expected=expected, stdin=True)
 
 
+def farthest_flight_cases():
+    # Include the original index so returning a different tied row is observable.
+    path = Path(__file__).resolve().parents[1] / "docs/data/nyc-flights-2013-01.tsv"
+    with path.open(encoding="utf-8", newline="") as stream:
+        miles = [int(r["distance"]) for r in csv.DictReader(stream, delimiter="\t")]
+    farthest = max(miles)
+    expected = f"{miles.index(farthest)}\t{farthest}\n".encode()
+    data = (",".join(map(str, miles)) + "\n").encode()
+    prefix = "split(@1,',') | map(x=>int(@x)) as @miles; "
+    pairs = "zip(range(count(@miles)),@miles)"
+    for name, operation in [
+        ("sort", pairs + " | sort_by(r=>-last(@r)) | first()"),
+        ("reduce", pairs + " | reduce(null,(best,r)=>"
+         "if(is_null(@best) or last(@r)>last(@best),@r,@best))"),
+        ("max", "max(@miles) as @d; [first(filter_index(@miles,x=>@x==@d)),@d]"),
+    ]:
+        yield Case(f"farthest/{name}", prefix + operation,
+                   group=data, expected=expected, stdin=True)
+
+
 def heap_cases():
     for name, source, expected in [
         ("comments", "// x\n" * 200_000 + "42", b"42\n"),
@@ -290,6 +310,7 @@ def heap_cases():
     yield Case("concat/reduce", "len(reduce(range(900),[],(a,i)=>concat(@a,[@i])))", expected=b"900\n")
     yield Case("concat/scan", "len(scan(range(650),[],(a,i)=>concat(@a,[@i])))", expected=b"650\n")
     yield from route_cases()
+    yield from farthest_flight_cases()
     # Descending keys make first-seen order observable even with equal counts.
     for distinct in (8, 1200, 12000):
         words = [f"w{i:05d}" for i in range(distinct, 0, -1)]

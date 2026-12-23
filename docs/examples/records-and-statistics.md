@@ -118,6 +118,30 @@ concat([[]], range(len(@xs))
 
 结果是 `[20,[11,-4,13]]`。枚举会生成 `n(n+1)/2` 个非空片段，另外加上空片段。全负输入 `[-8,-3,-6]` 得到 `[0,[]]`，与原题允许空子序列的规则一致。
 
+枚举所有片段便于直接看出候选范围，但大输入会生成很多数组。用负号把片段和变成升序排序键时，还要注意[最小整数取负](../spec/operators.md#算术)会溢出。例如输入 `[-9223372036854775808]` 会在负号处报 `Overflow`，下面的线性扫描仍能选出空片段。
+
+### [Greatest subsequential sum/Linear scan](https://wang-q.github.io/helixexpr/#greatest-subsequence-linear)
+
+只需要最大和及其对应片段时，可以用 Kadane 算法线性扫描。状态保存当前片段的和与起点，以及目前最好的和与边界。
+
+```helixexpr
+((xs) =>
+  ((state) => [item(@state, 2), slice(@xs, item(@state, 3), item(@state, 4))])
+  (reduce(zip(@xs, range(count(@xs))), [0, 0, 0, 0, 0],
+    ([ending, start, best, best_start, best_end], [x, i]) =>
+      ((sum) => [@sum,
+        if(@ending >= 0, @start, @i),
+        if(@sum > @best, @sum, @best),
+        if(@sum > @best, if(@ending >= 0, @start, @i), @best_start),
+        if(@sum > @best, @i + 1, @best_end)])
+      (if(@ending >= 0, @ending + @x, @x))))
+)([-2, 11, -4, 13, -5, 2])
+```
+
+结果仍为 `[20,[11,-4,13]]`。归约遍历一次输入，始终只传递五个整数。这里的 `zip` 可以逐对读取，但传给它的 `range` 仍要先生成整列下标，最后的 `slice` 还要复制入选片段。
+
+状态从和为 0 的空片段开始。当前和等于 0 时保留原起点，所以 `[0,1]` 会选中整个数组。只有新和严格超过最佳值时才更新最佳片段，所以全负输入仍然选中空片段，并列时保留先找到的片段。
+
 ### [Cumulative standard deviation](https://wang-q.github.io/helixexpr/#cumulative-sd)
 
 每读入一个数，就计算截至此时的总体标准差。参考 [V 的 Welford 算法实现](https://rosettacode.org/wiki/Cumulative_standard_deviation#V_%28Vlang%29)，用三个数记录已经读了几项、当前均值和离均差平方和。这里由 `scan` 把上一步的状态传给下一步。

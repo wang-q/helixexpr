@@ -24,14 +24,19 @@ if(count(@a) == count(@b),
 把三行两列的矩阵转成两行三列。用 [Haskell 示例](https://rosettacode.org/wiki/Matrix_transposition#Haskell)中的小矩阵，观察每个数去了哪里。
 
 ```helixexpr
-[[1, 2], [3, 4], [5, 6]] as @rows;
-len(first(@rows)) as @width;
-if(all(@rows, row => count(@row) == @width),
-  range(@width) | map(col => map(@rows, row => item(@row, @col))),
-  null)
+((rows) =>
+  if(is_list(@rows) and (count(@rows) == 0 or is_list(first(@rows))),
+    ((width) =>
+      if(all(@rows, row => is_list(@row) and count(@row) == @width),
+        range(@width) | map(col => map(@rows, row => item(@row, @col))),
+        null))
+    (if(count(@rows) == 0, 0, count(first(@rows)))),
+    null)) as @transpose;
+[@transpose([[1, 2], [3, 4], [5, 6]]), @transpose([]), @transpose([[], []]),
+ @transpose([[1, 2], [3]]), @transpose([1, 2]), @transpose("rows")]
 ```
 
-用首行的长度确定列数，再用 `all` 核对每一行的长度。行长不一时返回 `null`，无论短行在前还是在后。空矩阵的 `first([])` 是 `null`，[`len(null)`](../functions/sequences.md#lencount-和-char_len) 是 0，所以 `[]` 和没有列的矩阵 `[[],[]]` 都返回 `[]`。
+先确认参数和首行是列表，再用 `all` 核对每一行的类型和长度。示例对非列表参数、非列表行和行长不一返回 `null`。空矩阵 `[]` 与没有列的矩阵 `[[],[]]` 都返回 `[]`，因为列表本身不保存空形状。
 
 外层 `map` 遍历从 0 开始的列号。内层回调捕获当前的 `@col`，依次从每行取出同一列。第 0 列组成新矩阵的第一行 `[1,3,5]`，第 1 列组成第二行 `[2,4,6]`。
 
@@ -74,11 +79,11 @@ map(range(@n), r =>
 
 ### [Roman numerals/Decode](https://wang-q.github.io/helixexpr/#roman-decode)
 
-给定写法正确的大写罗马数字，计算它的整数值。参考 [Python 的相邻比较法](https://rosettacode.org/wiki/Roman_numerals/Decode#Python)，当前符号比右邻小时减去它，否则加上它。
+给定规范的大写罗马数字，计算它的整数值。参考 [Python 的相邻比较法](https://rosettacode.org/wiki/Roman_numerals/Decode#Python)，当前符号比右邻小时减去它，否则加上它。这里只按相邻数值计算，不检查罗马数字的书写规则。例如 `IM` 会算成 `999`，但不是规范写法。输入应由 `I`、`V`、`X`、`L`、`C`、`D`、`M` 组成，并符合常见的减法规则。
 
 ```helixexpr
 zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
-["IV", "LVIII", "MCMXCIV"]
+["IV", "LVIII", "MCMXCIV", "IM"]
   | map(s => split(@s, "") | map(ch => lookup(@values, @ch)))
   | map(xs => concat(@xs, [0])
       | window(2)
@@ -86,7 +91,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
       | sum())
 ```
 
-结果是 `[4,58,1994]`。以 `IV` 为例，查表得到 `[1,5]`，末尾补零得到 `[1,5,0]`。[window](../functions/collections.md#window) 取出相邻两项 `[1,5]` 和 `[5,0]`。`[v,next]` 分别绑定当前值和右邻值。若 `@v` 小于 `@next`，就把 `@v` 取负。两对分别贡献 −1 和 5，相加得 4。
+结果是 `[4,58,1994,999]`。前三项是规范写法，最后一项 `IM` 仅按相邻比较算出 999，说明这个算法没有验证输入格式。以 `IV` 为例，查表得到 `[1,5]`，末尾补零得到 `[1,5,0]`。[window](../functions/collections.md#window) 取出相邻两项 `[1,5]` 和 `[5,0]`。`[v,next]` 分别绑定当前值和右邻值。若 `@v` 小于 `@next`，就把 `@v` 取负。两对分别贡献 −1 和 5，相加得 4。
 
 补的 0 保证最后一个符号总是参与加法。把 `IV` 换成 `VI`，相同的两个符号就会算出 6。
 
@@ -127,7 +132,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
 
 ### [Range expansion](https://wang-q.github.io/helixexpr/#range-expansion)
 
-把上一题的格式还原成整数数组。遇到 `-3--1` 时，哪一条短横线是区间分隔符？参考 [Perl 示例](https://rosettacode.org/wiki/Range_expansion#Perl)，只把紧跟数字的短横线当作分隔符，保留两端的负号。
+把上一题生成的格式还原成整数数组。遇到 `-3--1` 时，哪一条短横线是区间分隔符？参考 [Perl 示例](https://rosettacode.org/wiki/Range_expansion#Perl)，只把紧跟数字的短横线当作分隔符，保留两端的负号。这个表达式按格式拆分，不验证一般输入。区间须从小到大，且各项须为整数；例如 `5-3` 会展开成 `[3]`，因为 `range(5,3)` 为空，随后仍会追加右端点。
 
 ```helixexpr
 ((lo, hi) => concat(range(@lo, @hi), [@hi])) as @closed;
@@ -137,16 +142,16 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
       | map(part => split(@part, ":") | map(n => int(@n)))
       | flat_map(ns => @closed(first(@ns), last(@ns))))) as @expand;
 
-@expand("-6,-3--1,3-5,7-11,14,15,17-20")
+[@expand("-6,-3--1,3-5,7-11,14,15,17-20"), @expand("5-3")]
 ```
 
 [替换模板](../functions/regex.md#替换模板)中的 `$1` 放回匹配到的数字，`-3--1` 变成 `-3:-1`。拆开后得到两个端点 −3 和 −1。[range](../functions/collections.md#范围生成) 不含右端点，`@closed` 把它补回。只有一个数时两端相等，`range` 为空，补回的就是这个数。
 
 ```text
-[-6,-3,-2,-1,3,4,5,7,8,9,10,11,14,15,17,18,19,20]
+[[-6,-3,-2,-1,3,4,5,7,8,9,10,11,14,15,17,18,19,20],[3]]
 ```
 
-输入约定为格式正确的区间文本，空串对应空数组。把[上一题](sequences-and-matrices.md#range-extraction)的结果传给 `@expand`，可以取回那 33 个整数。
+空串对应空数组。把[上一题](sequences-and-matrices.md#range-extraction)的结果传给 `@expand`，可以取回那 33 个整数。输入含非整数、格式错误或超出整数范围时，转换可能报错；超大区间还可能触发求值资源限制。
 
 ### [Pythagorean triples](https://wang-q.github.io/helixexpr/#pythagorean-triples)
 
@@ -170,15 +175,31 @@ range(1, @limit + 1)
 
 ### [Matrix multiplication](https://wang-q.github.io/helixexpr/#matrix-multiplication)
 
-将一个 `2 × 3` 矩阵乘以一个 `3 × 2` 矩阵。[Rosetta Code 题目](https://rosettacode.org/wiki/Matrix_multiplication)允许任意维度，只要求左矩阵的列数等于右矩阵的行数。这里按结果的行列位置计算每个点积。
+将一个 `2 × 3` 矩阵乘以一个 `3 × 2` 矩阵。[Rosetta Code 题目](https://rosettacode.org/wiki/Matrix_multiplication)允许任意维度，只要求左矩阵的列数等于右矩阵的行数。这里先检查两个矩阵和各行都是列表、矩阵非空、各自行宽一致且乘法维度相容，不满足时返回 `null`，再按结果的行列位置计算每个点积。由于列表不记录零行矩阵的列数，这个例子把空矩阵和零列矩阵也视为无效输入。矩阵元素须为数值。
 
 ```helixexpr
-[[1,2,3],[4,5,6]] as @a;
-[[7,8],[9,10],[11,12]] as @b;
-map(range(len(@a)), i =>
-  map(range(len(first(@b))), j =>
-    sum(map(range(len(@b)), k =>
-      item(item(@a,@i),@k) * item(item(@b,@k),@j)))))
+((a,b) =>
+  if(is_list(@a) and is_list(@b)
+      and count(@a) > 0 and count(@b) > 0
+      and is_list(first(@a)) and is_list(first(@b))
+      and len(first(@a)) > 0 and len(first(@b)) > 0
+      and all(@a, row => is_list(@row) and len(@row) == len(first(@a)))
+      and all(@b, row => is_list(@row) and len(@row) == len(first(@b)))
+      and all(@a, row => all(@row, x => is_numeric(@x)))
+      and all(@b, row => all(@row, x => is_numeric(@x)))
+      and len(first(@a)) == count(@b),
+    map(range(count(@a)), i =>
+      map(range(len(first(@b))), j =>
+        sum(map(range(count(@b)), k =>
+          item(item(@a,@i),@k) * item(item(@b,@k),@j))))),
+    null)) as @multiply;
+[@multiply([[1,2,3],[4,5,6]],[[7,8],[9,10],[11,12]]),
+ @multiply([[1,2]],[[3,4],[5,6],[7,8]]),
+ @multiply([[1,2],[3]],[[4],[5]]),
+ @multiply([],[[1]]),
+ @multiply([[],[]],[[1]]),
+ @multiply([1],[[1]]),
+ @multiply([[1,"x"]],[[2],[3]])]
 ```
 
-结果为 `[[58,64],[139,154]]`。第一格是 `1×7 + 2×9 + 3×11 = 58`。外层遍历左矩阵的行，内层遍历右矩阵的列，最内层把同一位置的元素相乘并求和。示例假定输入维度相容且各行等长。
+结果为 `[[[58,64],[139,154]],null,null,null,null,null,null]`。第一格是 `1×7 + 2×9 + 3×11 = 58`。外层遍历左矩阵的行，内层遍历右矩阵的列，最内层把同一位置的元素相乘并求和。其余各项依次展示维度不相容、左矩阵行宽不一、空矩阵、零列矩阵、非列表行和非数值元素时返回 `null`。数值运算自身的溢出仍会报错。

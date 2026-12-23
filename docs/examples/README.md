@@ -39,6 +39,7 @@
 | [找出每月最后一个星期五](records-and-statistics.md#last-friday-of-each-month) | [Last Friday of each month](https://wang-q.github.io/helixexpr/#last-fridays) |
 | [求奇数项和偶数项的中位数](records-and-statistics.md#averagesmedian) | [Averages/Median](https://wang-q.github.io/helixexpr/#median) |
 | [找出和最大的连续片段](records-and-statistics.md#greatest-subsequential-sum) | [Greatest subsequential sum](https://wang-q.github.io/helixexpr/#greatest-subsequence) |
+| [线性扫描找出和最大的连续片段](records-and-statistics.md#greatest-subsequential-sumlinear-scan) | [Greatest subsequential sum/Linear scan](https://wang-q.github.io/helixexpr/#greatest-subsequence-linear) |
 | [逐项更新总体标准差](records-and-statistics.md#cumulative-standard-deviation) | [Cumulative standard deviation](https://wang-q.github.io/helixexpr/#cumulative-sd) |
 
 相关的 TSV 任务包括[按切工汇总价格](grouping.md#按键分组求和)、[跨行累计和求差](totals.md#只累计达标行)以及[按航班月份筛选并比较延误](flights.md#筛出延误的航班)。

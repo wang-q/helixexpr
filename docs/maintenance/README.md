@@ -192,16 +192,18 @@ python3 tools/bench_rows.py
 ### 跨版本和堆分配复测
 
 [扩展用例](../../tools/bench_cases.py)中的 `matrix` 默认有 167 组合成输入、18 组[钻石样本](test-sources.md#钻石样本)和 6 组[航班样本](test-sources.md#航班样本)。读完整航班表时分别计量整行拆列、按名取列、筛选、追加列、时间格式化和逐行累计。可用 `--case 'flights/*'` 单独复测这 6 组。用 `--baseline` 指定基线，两个程序在同一输入上输出逐字节相等才开始计时。
-`heap` 有 49 组独立预期，需要本机的 `heaptrack` 和 `heaptrack_print` 才进行分析。它统计整进程的分配调用与堆峰值，包括启动开销。加 `--check-only` 时只检查输出，可省去两项分析工具。
+`heap` 有 52 组独立预期，需要本机的 `heaptrack` 和 `heaptrack_print` 才进行分析。它统计整进程的分配调用与堆峰值，包括启动开销。加 `--check-only` 时只检查输出，可省去两项分析工具。
 
 复测[数组操作](../design/rosetta.md#数组操作的实测结果)时，词表使用三种重复率。移动平均分别用逐项切片、先保存全部窗口、直接把窗口传给 `map` 三种写法。
 `route/*` 用[航班样本](test-sources.md#航班样本)的前七天比较[按航线分组](../design/collections.md#航线验证)的四种写法。`route/collect` 直接用出发和到达机场组成的数组作键。在 Python 中按文件顺序累计每条航线的里程和下标，逐字节核对组间顺序、组内顺序与总里程。
+`farthest/*` 按文件顺序把全月里程放在同一条输入里，比较[选出第一班最远航班](../design/rosetta.md#只取一条记录需要排序吗)的三种写法。用 Python 的 `max` 和 `list.index` 独立求出最大里程和第一次出现的位置，核对并列时选中的原记录。
 `dot/*` 用两列等长整数做点积。第一组对照把两列交错排列，用宽度和步长均为 2 的窗口复核配对。第二组先绑定向量、核对长度，再对照普通形参、数组形参和按下标访问。`delta/*` 比较 `zip` 和 `window` 求相邻差时两种形参的分配次数。`zip/*` 单独检查取末行、首行命中和长短列配对。与 `42159d7` 的 hxe 对照时，用 `--case` 选择两版都支持的写法，跳过名字含 `pattern` 的数组形参用例。
 
 ```sh
 cargo build --locked --release -p hxe
 python3 tools/bench_rows.py --suite heap --case 'frequency/*' --case 'delta/*' --case 'moving-mean/*'
 python3 tools/bench_rows.py --suite heap --case 'route/*'
+python3 tools/bench_rows.py --suite heap --case 'farthest/*'
 python3 tools/bench_rows.py --suite heap --case 'dot/*' --case 'zip/*'
 ```
 

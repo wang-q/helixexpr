@@ -97,6 +97,13 @@ concat([@seed], @rows)
 - `][` 的深度是 `[-1,0]`。虽然最后回到 0，第一个右括号出现时还没有左括号。
 - `[[]` 的深度是 `[1,2,1]`。中途没有负数，但最后还有一个左括号没有配对。
 
+若只需要最终判断，可以用 `reduce` 只保留当前深度和是否曾经越过左边界，不保存每一步的深度数组。这仍会检查全部字符，适合省去轨迹，不会在第一个错误字符处停止。
+
+```console
+$ hxe -E '["", "[[]][]", "][", "[[]"] | map(s => ((state) => first(@state) == 0 and last(@state))(reduce(split(@s, ""), [0, true], ([depth, valid], ch) => ((next) => [@next, @valid and @next >= 0])(@depth + if(@ch == "[", 1, -1)))) | str())'
+true	true	false	false
+```
+
 ### [Equilibrium index](https://wang-q.github.io/helixexpr/#equilibrium)
 
 找出左右两边之和相等的所有下标，两边都不计当前位置。[Python 的两遍扫描](https://rosettacode.org/wiki/Equilibrium_index#Python)先算总和，再逐项更新。这里用 [scan](../functions/higher-order.md#scan) 一次算出所有前缀和，最后一项就是总和。
@@ -143,7 +150,7 @@ concat([@seed], @rows)
 
 ### [Parsing/RPN calculator algorithm](https://wang-q.github.io/helixexpr/#rpn-calculator)
 
-计算题目给出的后缀表达式 `3 4 2 * 1 5 - 2 3 ^ ^ / +`。[JavaScript 实现](https://rosettacode.org/wiki/Parsing/RPN_calculator_algorithm#JavaScript)用栈求值。这里把每个 token 和处理后的栈配对输出。
+计算题目给出的后缀表达式 `3 4 2 * 1 5 - 2 3 ^ ^ / +`。[JavaScript 实现](https://rosettacode.org/wiki/Parsing/RPN_calculator_algorithm#JavaScript)用栈求值。这里把每个 token 和处理后的栈配对输出。输入约定为以空格分隔的整数和二元运算符，且每一步都有足够操作数、结束时栈里恰好有一个值。示例没有做这些校验，非法 token、栈下溢或整数运算溢出会报错；浮点运算可能得到无穷或 NaN，示例不会把它们转成计算器级错误。
 
 ```helixexpr
 "3 4 2 * 1 5 - 2 3 ^ ^ / +" | split(" ") as @tokens;
@@ -160,20 +167,34 @@ concat([@seed], @rows)
 zip(@tokens, @states)
 ```
 
-处理 `*` 后栈是 `[3,8]`。处理 `-` 后是 `[3,8,-4]`，这让后面的两个 `^` 清楚展示右操作数和左操作数的顺序。每行保留当前 token 和新栈，最后一行的栈为 `[3.0001220703125]`。示例假定输入是空格分隔的合法整数与二元运算符。
+处理 `*` 后栈是 `[3,8]`。处理 `-` 后是 `[3,8,-4]`，这让后面的两个 `^` 清楚展示右操作数和左操作数的顺序。每行保留当前 token 和新栈，最后一行的栈为 `[3.0001220703125]`。这里重点展示合法输入的栈变化；完整计算器还需在每一步检查 token、操作数数量和最终栈长度，并决定怎样报告非法输入及无穷、NaN 等结果。
+
+下面先单独检查 token 是否为整数文本或支持的运算符，再用一个整数状态追踪栈深度。每个运算符消费两个值并放回一个值，所以深度减一。它能拒绝非法 token、栈下溢和最终留有多个值的输入。
+
+```console
+$ hxe -E '((ops, inputs) => map(@inputs, s => ((tokens) => ((state) => all(@tokens, t => contains(@ops, @t) or regex_match(@t, "^-?[0-9]+$")) and first(@state) == 1 and last(@state))(reduce(@tokens, [0, true], ([depth, valid], t) => [if(contains(@ops, @t), @depth - 1, @depth + 1), @valid and (not contains(@ops, @t) or @depth >= 2)])))(split(@s, " "))))(["+", "-", "*", "/", "^"], ["3 4 +", "3 +", "1 2", "x 2 +"])'
+true	false	false	false
+```
+
+这个检查仍会遍历全部 token，且只检查整数文本的格式，不保证它落在 64 位整数范围内。后续 `int` 转换或整数运算仍可能报错，表达式无法捕获并恢复这些错误。它说明前置校验能覆盖哪些问题，也划清了它的边界。
 
 ### [Hailstone sequence](https://wang-q.github.io/helixexpr/#collatz)
 
 从 27 开始，偶数除以 2，奇数乘以 3 再加 1，直到得到 1。[Rosetta Code 的 Hailstone sequence 题目](https://rosettacode.org/wiki/Hailstone_sequence)要求显示这条数列。这里用 [scan](../functions/higher-order.md#scan) 逐步更新当前值，再在结果中接回起点。
 
 ```helixexpr
+27 as @start;
 range(120)
-  | scan(27, (n, step) =>
-      if(@n % 2 == 0, floor(@n / 2), 3 * @n + 1)) as @steps;
-concat([27], take_while(@steps, n => @n != 1), [1])
+  | scan(@start, (n, step) =>
+      if(@n == 1 or is_null(@n), null,
+        if(@n % 2 == 0, floor(@n / 2), 3 * @n + 1)))
+  | take_while(n => not is_null(@n))
+  | concat([@start], _)
 ```
 
-`scan` 每次记录更新后的值，所以开头还要补上 27。27 在 111 步后到达 1，序列共有 112 项，最大值是 9232。`range(120)` 给扫描设定有限上限，`take_while` 只保留第一次出现 1 之前的项，最后再补回这个终点。数组操作会先算出 120 步，因此这里也会执行到达 1 后的九步；换起始数时要确保扫描上限足够到达 1。
+27 在第 111 步到达 1，连同起点共有 112 项，最大值是 9232。此后九次回调都返回 `null`，`take_while` 只保留前面的数。起点本身就是 1 时，结果只有 `[1]`。
+
+把 `range(120)` 换成 `range(2)`，得到 `[27,82,41]`。末项还没有到 1，说明只算出了一段前缀。这里的步数上限限制了 `scan` 的工作量，后面的 `take_while` 只能截取结果，无法让前面的扫描提前结束。
 
 ### [Towers of Hanoi](https://wang-q.github.io/helixexpr/#towers-of-hanoi)
 
@@ -210,29 +231,27 @@ last(@states)
   | first()
 ```
 
-结果为 `[0,4,6,9,13,15]`，长度是 6。处理新数时，先单独以它开头，再尝试接到所有末项更小的已有子序列后面，保留其中最长的一条。并列时取先生成的候选。这个动态规划检查每个数之前的状态，并对候选排序，工作量约随输入长度的平方乘以对数增长。
+结果为 `[0,4,6,9,13,15]`，长度是 6。处理新数时，先单独以它开头，再尝试接到所有末项更小的已有子序列后面，保留其中最长的一条。并列时取先生成的候选。每个位置都会检查此前状态并排序候选，比较工作量大致随输入长度的平方增长，排序还会增加开销。候选子序列会被复制，`scan` 也保存每轮状态，所以实际分配和保留的元素可能增长得更快。这个写法适合展示动态规划状态；输入较大时应考虑保存前驱下标并用更高效的最长递增子序列算法。
 
 ### [Hamming numbers](https://wang-q.github.io/helixexpr/#hamming-numbers)
 
 生成前 20 个只含质因数 2、3、5 的数。[Rosetta Code 题目](https://rosettacode.org/wiki/Hamming_numbers)还要求更大的项。序列从 1 开始，每个候选分别是已有数乘以 2、3、5；每次取最小候选，并推进所有产生该值的下标。
 
 ```helixexpr
-range(19)
-  | scan([[1],0,0,0], ([values,i2,i3,i5],step) =>
-      ((n2,n3,n5) =>
-        ((next) =>
-          [concat(@values,[@next]),
-           @i2 + if(@n2 == @next,1,0),
-           @i3 + if(@n3 == @next,1,0),
-           @i5 + if(@n5 == @next,1,0)])(min(@n2,@n3,@n5)))
-        (2 * item(@values,@i2),
-         3 * item(@values,@i3),
-         5 * item(@values,@i5)))
-  | last()
+reduce(range(19), [[1],0,0,0], ([values,i2,i3,i5],step) =>
+  ((n2,n3,n5) =>
+    ((next) =>
+      [concat(@values,[@next]),
+       @i2 + if(@n2 == @next,1,0),
+       @i3 + if(@n3 == @next,1,0),
+       @i5 + if(@n5 == @next,1,0)])(min(@n2,@n3,@n5)))
+    (2 * item(@values,@i2),
+     3 * item(@values,@i3),
+     5 * item(@values,@i5)))
   | first()
 ```
 
-结果从 `[1,2,3,4,5,6,8,9,10,12,15,16,18,20,24,25,27,30,32,36]` 开始。6 同时是 2×3 和 3×2，所以两个下标都要前进，避免把 6 加入两次。状态保存已生成序列和三个候选位置，只计算到第 20 项。
+结果从 `[1,2,3,4,5,6,8,9,10,12,15,16,18,20,24,25,27,30,32,36]` 开始。6 同时是 2×3 和 3×2，所以两个下标都要前进，避免把 6 加入两次。状态保存已生成序列和三个候选位置，只计算到第 20 项。`reduce` 只保留当前状态，不保存每一轮的完整前缀；不过 `concat` 每步仍会复制不断变长的序列，总复制量随项数平方增长。
 
 ### [Josephus problem](https://wang-q.github.io/helixexpr/#josephus)
 
@@ -269,4 +288,4 @@ reduce(range(6), [[0,null,null,null,null,null],[]], ([dist,visited],step) =>
 first(@state)
 ```
 
-结果为 `[0,7,9,20,20,11]`。每轮先从未访问且已有暂定距离的节点中选距离最小者，再用它更新邻居。节点 2 的距离是 9，经节点 2 到节点 5 的总距离为 11。算法要求边权非负；这里的图连通，所以六轮后每个节点都已处理。
+结果为 `[0,7,9,20,20,11]`。每轮先从未访问且已有暂定距离的节点中选距离最小者，再用它更新邻居。节点 2 的距离是 9，经节点 2 到节点 5 的总距离为 11。算法要求边权非负；这里的图连通，所以六轮后每个节点都已处理。示例依赖固定的六行方阵和连通图，没有校验矩阵形状、负权或不可达节点。每轮都对候选节点线性检查已访问列表，规模扩大后这部分工作可达立方量级；更一般的输入应先校验条件，并考虑更合适的图和集合表示。

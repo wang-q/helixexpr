@@ -42,13 +42,16 @@ transcript_pages!(
     "examples/totals",
     "examples/grouping",
     "examples/files",
-    "examples/rosetta",
+    "examples/text-and-groups",
+    "examples/conditionals-and-output",
+    "examples/stepwise-algorithms",
     "cli/README",
     "cli/options",
     "cli/input",
     "cli/output",
     "design/README",
     "design/comparison",
+    "design/rosetta",
 );
 
 #[test]
@@ -167,7 +170,7 @@ fn position_script_uses_the_same_source_for_demo_rows_and_tsv() {
 
 #[test]
 fn fizzbuzz_chapter_writes_one_value_per_line() {
-    let chapter = include_str!("../../docs/examples/rosetta.md");
+    let chapter = include_str!("../../docs/examples/conditionals-and-output.md");
     let (_, task) = chapter.split_once("### [FizzBuzz]").unwrap();
     let (_, code) = task.split_once("```helixexpr\n").unwrap();
     let (source, _) = code.split_once("\n```").unwrap();
