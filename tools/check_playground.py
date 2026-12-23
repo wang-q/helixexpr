@@ -62,6 +62,41 @@ class Browser:
         self.request(self.session, method="DELETE")
 
 
+def check_featured(browser, base):
+    def selection():
+        return browser.js("""
+            const value = document.querySelector("#value")?.textContent;
+            if (!value || document.querySelector("#run").disabled) return null;
+            const pressed = document.querySelectorAll('.choices button[aria-pressed="true"]');
+            return [[...pressed].map(b => b.textContent), document.querySelector("#title").textContent,
+                document.querySelector("#source").value, document.querySelector("#explanation").hash, value];
+        """)
+
+    clicked = {}
+    for i, slug in enumerate(["words", "sort-rows", "dot-product", "run-length", "pascal", "trace-values"]):
+        name = browser.js("""
+            const button = document.querySelectorAll(".choices button")[arguments[0]];
+            button.click();
+            return button.textContent;
+        """, i)
+        state = wait_for(f"button {name}", selection)
+        if state[:2] != [[name], name]:
+            raise RuntimeError(f"Unexpected selection for {name}: {state[:2]!r}")
+        clicked[slug] = state
+    for slug, state in clicked.items():
+        browser.visit(base + "#" + slug)
+        wait_for(f"#{slug} to match its button", lambda: selection() == state)
+    if browser.js('return performance.getEntriesByType("resource").some(e => e.name.endsWith("/catalog.json"))'):
+        raise RuntimeError("Bundled examples should be available without loading the catalog")
+
+    browser.visit(base + "#quick-9c365b414e")
+    wait_for("a quick reference example", lambda: browser.js("""
+        return document.querySelector("#value").textContent === '"ABC"' &&
+            document.querySelector("#title").textContent === "Pipelines" &&
+            !document.querySelector('.choices button[aria-pressed="true"]');
+    """))
+
+
 def check(browser, base):
     js = browser.js
 
@@ -118,6 +153,7 @@ def check(browser, base):
     result(wanted)
     if js('return document.querySelector("#source").value') != original:
         raise RuntimeError("The handbook reopened a different script")
+    check_featured(browser, base)
 
     browser.visit(base + "library.html")
     wait_for("the task library", lambda: js("""
@@ -160,6 +196,28 @@ def check(browser, base):
         return document.activeElement.id === "manual/spec/quick.md#类型判断" &&
             !!document.querySelector('.reader td a[href^="./#quick-"]');
     """))
+    browser.visit(base + "library.html#manual/spec/diagnostics.md")
+    wait_for("diagnostic headings", lambda: js("""
+        return document.activeElement.id === "manual/spec/diagnostics.md";
+    """))
+    for title in ["读取值和处理内容", "宿主输入、会话和输出"]:
+        target = "spec/diagnostics.md#" + title.replace("、", "")
+        if not js("""
+            const [title, target] = arguments;
+            const heading = document.getElementById("manual/" + target);
+            const jump = document.querySelector(".chapter-tools select");
+            if (heading?.tagName !== "H5" || heading.querySelector(".permalink")?.ariaLabel !== title ||
+                ![...jump.options].some(o => o.value === target && o.text.trim() === title)) return false;
+            jump.value = target;
+            jump.dispatchEvent(new Event("change"));
+            return true;
+        """, title, target):
+            raise RuntimeError(f"Missing heading or jump entry for {title}")
+        wait_for(title, lambda: js('return document.activeElement.id === "manual/" + arguments[0]', target))
+    browser.visit(base + "library.html#manual/design/comparison.md")
+    wait_for("a linked code span with brackets", lambda: js("""
+        return document.querySelector('.reader a[href$="#list-operators"] code')?.textContent === "list(A)[int] -> A";
+    """))
 
     # Firefox imposes a minimum window width. Use the page's real layout in a narrow frame.
     for page, marker in [("", "#source"), ("library.html", "#entries .cards a"),
@@ -182,7 +240,7 @@ def check(browser, base):
         """, marker))
         if metrics[0] != 375 or metrics[1] > metrics[0]:
             raise RuntimeError(f"Unexpected narrow viewport for {page or 'playground'}: {metrics}")
-    print("Example selection, edit, reset, Unicode highlight, handbook round trip, library, "
+    print("Example selection, deep links, edit, reset, Unicode highlight, handbook headings and links, library, "
           "and narrow layouts passed.")
 
 

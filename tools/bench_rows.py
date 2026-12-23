@@ -17,6 +17,8 @@ import time
 
 from bench_cases import Case, heap_cases, matrix_cases
 
+HISTORICAL_MATRIX_SIZE = 185
+
 
 def sequences():
     # Keep the consumers, saved lists, and unrelated controls in the same build.
@@ -199,7 +201,7 @@ def main():
                         help="select matching cases and repeat to include more")
     parser.add_argument("--list", action="store_true", help="list case names without running hxe")
     parser.add_argument("--diamonds", type=Path,
-                        help="run the historical matrix with this diamonds TSV and omit the flight cases")
+                        help=f"run the original {HISTORICAL_MATRIX_SIZE}-case matrix with this diamonds TSV")
     parser.add_argument("--check-only", action="store_true", help="compare bytes and report hashes")
     parser.add_argument("--samples", type=Path, help="save timing samples to a new CSV file")
     opts = parser.parse_args()
@@ -210,7 +212,10 @@ def main():
     if opts.samples is not None and (opts.suite == "heap" or opts.check_only or opts.list):
         parser.error("--samples requires a timed run")
     if opts.suite == "matrix":
-        workloads = matrix_cases(historical=opts.diamonds is not None)
+        workloads = list(matrix_cases(historical=opts.diamonds is not None))
+        # Check the full historical selection before applying any --case filters.
+        if opts.diamonds is not None and len(workloads) != HISTORICAL_MATRIX_SIZE:
+            raise RuntimeError(f"Expected {HISTORICAL_MATRIX_SIZE} historical cases, found {len(workloads)}")
     elif opts.suite == "heap":
         workloads = heap_cases()
     else:

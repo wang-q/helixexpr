@@ -1,16 +1,19 @@
 export const docs = "https://github.com/wang-q/helixexpr/blob/main/docs/";
 export const topicsFor = items => [...new Set(Array.from(items, item => item.topic))];
 
+// Inside a link label, consume a whole code span before looking for the closing ].
+export const inlineMarkup = /`([^`]+)`|\[((?:`[^`]+`|[^\]`])+)\]\(([^)]+)\)|\*\*(.+?)\*\*/g;
+
 // Use the same headings for the reader, search results and fragment links.
 // Some headings are themselves links, including task examples.
 export function indexManual(reference) {
   const chapters = new Map();
   for (const [file, {topic, text}] of Object.entries(reference)) {
-    const sections = text.split(/^(?=#{1,3} )/m).map(part => {
+    const sections = text.split(/^(?=#{1,4} )/m).map(part => {
       const first = part.indexOf("\n");
       const level = part.indexOf(" ");
       const heading = part.slice(level + 1, first);
-      const title = heading.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+      const title = heading.replace(inlineMarkup, (match, code, label) => label ?? match);
       const slug = title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-");
       const id = level === 1 ? file : file + "#" + slug;
       return {id, level, title, heading, body:part.slice(first + 1).trim()};

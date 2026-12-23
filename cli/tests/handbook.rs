@@ -79,6 +79,50 @@ fn every_console_chapter_has_a_test() {
     }
 }
 
+fn transcript_command(line: &str) -> Command {
+    // Only the expression is quoted. Flags and file names on either
+    // side are literal arguments separated by whitespace.
+    let (flags, rest) = line.split_once('\'').expect("expected 'expression'");
+    let (source, files) = rest.split_once('\'').expect("unclosed expression");
+    assert!(flags.ends_with("E ") && !files.contains('\''), "{line}");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_hxe"));
+    command
+        .current_dir(ROOT)
+        .args(flags.split_ascii_whitespace())
+        .arg(source)
+        .args(files.split_ascii_whitespace());
+    command
+}
+
+#[test]
+fn readme_filters_tsv_from_stdin() {
+    use std::io::{Write, pipe};
+    let readme = include_str!("../../README.md");
+    let input = "sample\tdepth\na\t3\nb\t7\n";
+    let expected = "sample\tdepth\nb\t7\n";
+    let prefix = format!("printf '{}' |\n", input.escape_default());
+    let (_, example) = readme.split_once(&prefix).expect("missing TSV pipeline");
+    let (line, rest) = example.split_once('\n').unwrap();
+    let (comments, _) = rest.split_once("\n```").unwrap();
+    assert_eq!(
+        comments,
+        format!(
+            "# {}",
+            expected.trim_end_matches('\n').replace('\n', "\n# ")
+        )
+    );
+
+    let (reader, mut writer) = pipe().unwrap();
+    writer.write_all(input.as_bytes()).unwrap();
+    drop(writer);
+    let out = transcript_command(line.trim().strip_prefix("hxe ").unwrap())
+        .stdin(reader)
+        .output()
+        .unwrap();
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, expected.as_bytes());
+}
+
 fn run_transcripts(page: &str) {
     let book = std::fs::read_to_string(Path::new(ROOT).join(format!("docs/{page}.md")))
         .unwrap();
@@ -92,18 +136,7 @@ fn run_transcripts(page: &str) {
         {
             let (line, expected) =
                 example.split_once('\n').expect("missing example output");
-            // Only the expression is quoted. Flags and file names on either
-            // side are literal arguments separated by whitespace.
-            let (flags, rest) = line.split_once('\'').expect("expected 'expression'");
-            let (source, files) = rest.split_once('\'').expect("unclosed expression");
-            assert!(flags.ends_with("E ") && !files.contains('\''), "{line}");
-            let out = Command::new(env!("CARGO_BIN_EXE_hxe"))
-                .current_dir(ROOT)
-                .args(flags.split_ascii_whitespace())
-                .arg(source)
-                .args(files.split_ascii_whitespace())
-                .output()
-                .unwrap();
+            let out = transcript_command(line).output().unwrap();
             // A final hxe diagnostic goes to stderr, independently of stdout buffering.
             let expected = format!("{expected}\n");
             let (stdout, stderr) = match expected.lines().last() {

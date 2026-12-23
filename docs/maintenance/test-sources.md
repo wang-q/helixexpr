@@ -320,6 +320,8 @@ python3 tools/compare_tva.py --tva ../tva/target/debug/tva
 
 HelixExpr `61b304c` 与上述 TVA 基线的 1,364 条对照中，899 条成功一致，254 条失败一致，211 条差异符合预期。对照覆盖缺失子串、缺失数组及无效的其他参数，以及表格处理中出错前已写出的记录。缺失值的[现行规则](tva.md#文本截取和查找中的缺失值)见兼容性决定。
 
+现版另有 3 条[表头对照](tva.md#自动生成的结果列名)，分别检查 `filter`、`extend` 和 `mutate` 保留的输入列名含制表符时，两版的表头字节和数据行。
+
 ## Perl 边界用例
 
 [独立测试](../../tests/perl/main.rs)借鉴 Perl 5.42.0 的 `t/op/` 和 `t/re/`，按本语言规范编写预期。运行 `cargo test --test perl` 可检查优化前后的结果，无须安装 Perl。

@@ -27,7 +27,7 @@ GROUPS = (
 
 def matrix_cases(*, historical=False):
     for group in GROUPS:
-        yield from matrix_group(group)
+        yield from matrix_group(group, historical=historical)
     if not historical:
         yield from flight_cases()
 
@@ -45,7 +45,7 @@ def flight_cases():
         yield Case(f"flights/{name}", source, flags, table="flights")
 
 
-def matrix_group(group):
+def matrix_group(group, *, historical=False):
     def rows(name, n, source, row="alpha12\tabc123\n", flags=("-E",)):
         return Case(f"{group}/{name}", source, flags, row.encode("utf-8"), n)
 
@@ -77,10 +77,11 @@ def matrix_group(group):
         yield rows("bound", 4200, "range(500) as @x; mean(@x)")
         yield rows("max-two", 3500, "max(range(400),30)")
         yield rows("plain-array", 75_000, "sum([1,null,20.0])")
-        yield rows("mapped-int", 48, "sum(map(range(32768),i=>@i))")
-        yield rows("mapped-float", 48, "mean(map(range(32768),i=>@i+0.5))")
-        yield rows("mapped-float-tail", 48, "sum(map(range(32768),i=>if(@i<32760,@i,@i+0.5)))")
-        yield rows("mapped-product", 48, "zip(range(32768),range(32768,0,-1)) | map([a,b]=>@a*@b) | sum()")
+        if not historical:
+            yield rows("mapped-int", 48, "sum(map(range(32768),i=>@i))")
+            yield rows("mapped-float", 48, "mean(map(range(32768),i=>@i+0.5))")
+            yield rows("mapped-float-tail", 48, "sum(map(range(32768),i=>if(@i<32760,@i,@i+0.5)))")
+            yield rows("mapped-product", 48, "zip(range(32768),range(32768,0,-1)) | map([a,b]=>@a*@b) | sum()")
         yield table("diamonds", "sum(range(0,@price,100))")
     elif group == "expand":
         for name, n, source in [

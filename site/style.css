@@ -104,10 +104,11 @@ footer{padding:24px 0}
 .reader article{padding:clamp(14px,3vw,34px);line-height:1.8}
 .chapter-tools{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;font-size:14px;margin:12px 0}
 .chapter-tools select{font:inherit;color:inherit;padding:5px;border:1px solid var(--edge);background:white;border-radius:6px;max-width:100%}
-.reader h2,.reader h3,.reader h4{scroll-margin:12px;padding-top:18px}
+.reader h2,.reader h3,.reader h4,.reader h5{scroll-margin:12px;padding-top:18px}
 .reader h2{font-size:24px;line-height:1.4}
 #entries.reader h3{font-size:20px;border-bottom:1px solid var(--edge)}
 .reader h4{font-size:17px;margin:0}
+.reader h5{font-size:16px;margin:0}
 .reader .calls{display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0;color:var(--muted);font-size:14px}
 .reader .calls code{color:#192239}
 .reader .permalink{padding:0 8px;font-size:.86em;font-weight:400;color:#7464ca}

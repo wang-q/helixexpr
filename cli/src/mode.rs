@@ -4,7 +4,6 @@ mod fields;
 use crate::{output::Output, record::Record};
 use fields::{Field, render, write_line, write_values};
 use helixexpr::{Expression, TextRow, Value, ast};
-use std::borrow::Cow;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -46,18 +45,21 @@ impl Mode {
         buffer: &mut Vec<u8>,
         dest: &mut Output,
     ) -> Result<(), String> {
-        let mut labels = if self.keeps_input() {
-            names.to_vec()
+        let labels = if self.appends_result() {
+            tree.header_names(names)
         } else {
             Vec::new()
         };
-        if self.appends_result() {
-            labels.extend(tree.header_names(names));
-        }
+        let retained = if self.keeps_input() { names } else { &[] };
+        let width = retained.len() + labels.len();
+        let fields = retained
+            .iter()
+            .enumerate()
+            .map(|(i, name)| Field::from(ast::input_header_name(name, i + 1 == width)));
         write_line(
             buffer,
             dest,
-            labels.iter().map(|s| Field::Bytes(s.as_bytes())),
+            fields.chain(labels.into_iter().map(Field::Cached)),
         )
     }
 
@@ -105,10 +107,7 @@ impl Mode {
                 fields.push(if valid {
                     Field::Bytes(bytes)
                 } else {
-                    match String::from_utf8_lossy(bytes) {
-                        Cow::Borrowed(_) => Field::Bytes(bytes),
-                        Cow::Owned(text) => Field::Cached(text),
-                    }
+                    Field::from(String::from_utf8_lossy(bytes))
                 });
             }
         }

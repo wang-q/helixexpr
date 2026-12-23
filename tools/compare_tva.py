@@ -263,6 +263,16 @@ def redirected(root):
 def boundaries():
     # Direct projections retain the difference between CR and backslash-r.
     yield Case(["-H", "-E", "[@1,@2]", "stdin"], b"a\rb\ta\\rb\n1\t2\n")
+    # TVA emitted the tab inside the first input name as an extra TSV separator.
+    for mode, expr, suffix, row in [
+        ("filter", "true", b"", b"1\t2\n"),
+        ("extend", "3 as @z", b"\tz", b"1\t2\t3\n"),
+        ("mutate", "8 as @c", b"", b"1\t8\n"),
+    ]:
+        yield Case(
+            ["-H", "-d", ",", "--mode", mode, "-E", expr, "stdin"], b"a\tb,c\n1,2\n",
+            expected=label_difference(b"a\tb\tc" + suffix, b"a\\tb\tc" + suffix, row),
+        )
     # Generated labels must preserve grouping and literals in one TSV field.
     # The result bytes after the header stay identical.
     for expr, old, new, row in [

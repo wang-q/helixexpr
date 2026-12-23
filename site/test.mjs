@@ -4,7 +4,7 @@ import {pathToFileURL} from "node:url";
 import {readFile} from "node:fs/promises";
 import {evaluate} from "./engine.mjs";
 import {highlights} from "./highlight.mjs";
-import {indexFunctions, indexManual, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
+import {indexFunctions, indexManual, inlineMarkup, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
 
 const wasm = await WebAssembly.compile(await readFile(process.argv[2]));
 const colors = source => Array.from(highlights(source), token => [token.kind, token.text]);
@@ -229,11 +229,18 @@ const offsets = catalog.find(e => e.id === "map-positions").source;
 assert.equal(evaluate(wasm, offsets.replace("180000000", "179999999")).value, "[1, 4, 11]");
 assert.equal(catalog.find(e => e.id === "quick-9c365b414e").expected, '"ABC"');
 assert.equal(catalog.find(e => e.id === "quick-9682d813e3").expected, '[[1, "a"], [2, "b"], [3, "c"]]');
-for (const {name, source, section} of examples) {
-  assert.ok(catalog.some(e => e.source === source && e.section === section),
+for (const {id, name, source, section} of examples) {
+  assert.ok(catalog.some(e => e.id === id && e.source === source && e.section === section),
     name + " should use the program from its handbook section");
 }
 const chapters = indexManual(JSON.parse(await readFile(process.argv[5], "utf8")));
+const signatureLink = "[`list(A)[int] -> A`](#list-operators)";
+assert.deepEqual(Array.from(signatureLink.matchAll(inlineMarkup), m => [m[2], m[3]]),
+  [["`list(A)[int] -> A`", "#list-operators"]]);
+for (const slug of ["读取值和处理内容", "宿主输入会话和输出"]) {
+  const id = "spec/diagnostics.md#" + slug;
+  assert.ok(chapters.get("spec/diagnostics.md").sections.some(s => s.level === 4 && s.id === id), id);
+}
 
 // Check the larger sieve against trial division, independently of the example.
 const primes = [];

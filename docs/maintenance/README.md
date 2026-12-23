@@ -71,7 +71,8 @@
 | `map` 何时调用回调？ | [`higher_order.rs`](../../src/higher_order.rs) 的 `Signature` 指明回调的位置和形参数量。`Call::prepare` 依次求实参并检查输入。`Call::apply` 按数组顺序逐项调用回调，`any` 等操作的提前结束条件也在这里。 |
 | 截取能停止哪些步骤？ | [调用计划](../../src/plan.rs)在名字解析后识别截取函数是否直接接收可逐项产生值的内置函数。[截取求值](../../src/higher_order/prefix.rs)先准备输入和各步实参，再沿相连调用传递每项。`flat_map` 用一组待访问的数组记录展开位置。普通扫描与逐项扫描共用 `Call::advance`，两种截取共用停止项的保留规则。 |
 
-显式的花括号在公开语法树中始终保留。编译为可执行节点时，只有一个表达式且不直接写入绑定槽位的块可复用该表达式的节点。单名绑定、解构、前置语句和末尾分号需要保留相应的块结构。这样既能保留字面量模板和已知回调的静态信息，也不会把块内目标误识别成[跨行写入](../spec/rows.md#跨行变量)。
+显式的花括号在公开语法树中始终保留。编译时，只有一个表达式且不直接写入绑定槽位的块可复用该表达式的节点，从而保留字面量模板和已知回调的静态信息。例如 `{ (x=>@x+1) as @f }` 中的普通别名沿用 Lambda 节点，宿主可以直接[取得函数](../host/functions.md#调用函数值)。
+改用 `@__f` 时，单名绑定会生成 `Node::Bind`。这类绑定和解构产生的 `Node::Unpack` 都要保留在块内，以免被误识别成[跨行写入](../spec/rows.md#跨行变量)。有前置语句或末尾分号的块也保留原结构。
 修改这条规则时，核对[语法树](../../tests/syntax/blocks.rs)、[闭包捕获与会话](../../tests/hosts/blocks.rs)、[执行及计量](../../tests/language/blocks.rs)和[自动表头](../../cli/tests/command/headers.rs)。[规范核验](conformance.md)还会给合法程序套块，检查返回值、输出和错误位置。
 
 静态查询不执行函数。字面量正则和模板的缓存只在求值或常量折叠时填充。`fmt` 最多缓存 512 处占位符和 `%%` 的位置及格式说明。更多时仍可执行，和动态模板一样逐段扫描。准备失败也走逐段扫描，避免靠后的语法错误盖过前面的输出错误。
@@ -203,8 +204,14 @@ python3 tools/bench_rows.py
 
 ### 跨版本和堆分配复测
 
-[扩展用例](../../tools/bench_cases.py)中的 `matrix` 默认有 167 组合成输入、18 组[钻石样本](test-sources.md#钻石样本)和 6 组[航班样本](test-sources.md#航班样本)。读完整航班表时分别计量整行拆列、按名取列、筛选、追加列、时间格式化和逐行累计。可用 `--case 'flights/*'` 单独复测这 6 组。用 `--baseline` 指定基线，两个程序在同一输入上输出逐字节相等才开始计时。
-`heap` 有 52 组独立预期，需要本机的 `heaptrack` 和 `heaptrack_print` 才进行分析。它统计整进程的分配调用与堆峰值，包括启动开销。加 `--check-only` 时只检查输出，可省去两项分析工具。
+[扩展用例](../../tools/bench_cases.py)中的 `matrix` 默认有 195 组，含 171 组合成输入、18 组[钻石样本](test-sources.md#钻石样本)和 6 组[航班样本](test-sources.md#航班样本)。读完整航班表时分别计量整行拆列、按名取列、筛选、追加列、时间格式化和逐行累计。可用 `--case 'flights/*'` 单独复测这 6 组。用 `--baseline` 指定基线，两个程序在同一输入上输出逐字节相等才开始计时。
+`heap` 有 56 组独立预期，需要本机的 `heaptrack` 和 `heaptrack_print` 才进行分析。它统计整进程的分配调用与堆峰值，包括启动开销。加 `--check-only` 时只检查输出，可省去两项分析工具。用 `--list` 可在构建前核对各套用例的名称和数量。
+
+```sh
+python3 tools/bench_rows.py --suite matrix --list | wc -l
+python3 tools/bench_rows.py --suite matrix --diamonds docs/data/diamonds.tsv --list | wc -l
+python3 tools/bench_rows.py --suite heap --list | wc -l
+```
 
 复测直接计数时，词表使用三种重复率。移动平均分别用逐项切片、先保存全部窗口、直接把窗口传给 `map` 三种写法。
 `route/*` 用[航班样本](test-sources.md#航班样本)的前七天比较[按数组键分组](../functions/higher-order.md#collect_by)的四种写法。`route/collect` 直接用出发和到达机场组成的数组作键。在 Python 中按文件顺序累计每条航线的里程和下标，逐字节核对组间顺序、组内顺序与总里程。
@@ -222,7 +229,7 @@ python3 tools/bench_rows.py --suite heap --case 'farthest/*'
 python3 tools/bench_rows.py --suite heap --case 'dot/*' --case 'zip/*'
 ```
 
-下方命令重建旧对照的两个版本，并在当前的默认矩阵上复测。分别使用独立的源码和 Cargo 目标目录。提交的文件时间可能早于上一轮产物，复用目录容易误用旧二进制。
+下方命令重建旧对照的两个版本，用 `--diamonds` 复跑原来的 185 组。两个版本都不支持当前默认矩阵中 `aggregate/mapped-product` 使用的数组形参。分别使用独立的源码和 Cargo 目标目录。提交的文件时间可能早于上一轮产物，复用目录容易误用旧二进制。
 
 ```sh
 scratch=$(mktemp -d)
@@ -233,7 +240,8 @@ for revision in cfb8f1c 61b304c; do
 done
 baseline="$scratch/cfb8f1c/target/release/hxe"
 current="$scratch/61b304c/target/release/hxe"
-python3 tools/bench_rows.py --suite matrix --hxe "$current" --baseline "$baseline" --rounds 17
+python3 tools/bench_rows.py --suite matrix --diamonds docs/data/diamonds.tsv \
+  --hxe "$current" --baseline "$baseline" --rounds 17
 python3 tools/bench_rows.py --suite heap --hxe "$current" --baseline "$baseline" --case 'split/*'
 ```
 
@@ -244,7 +252,7 @@ python3 tools/bench_rows.py --suite heap --hxe "$current" --baseline "$baseline"
 
 从 `cfb8f1c` 到 `61b304c`，用同一台 Linux x86_64 主机（Ryzen 9 7945HX，Rust 1.100.1）比较默认 release 构建。185 组命令先核对退出状态、标准错误和输出字节，再交错执行 17 轮。下表为整条命令的中位耗时，单位是毫秒。
 
-这 185 组包括 167 组合成输入和 18 组钻石用例。要复跑当时的矩阵，给上面的命令追加 `--diamonds docs/data/diamonds.tsv`，会使用[仓库中的全表](test-sources.md#钻石样本)并省去后来加入的 6 组航班用例。
+这 185 组包括 167 组合成输入和 18 组钻石用例。上面的 `--diamonds docs/data/diamonds.tsv` 指定[仓库中的全表](test-sources.md#钻石样本)，同时排除后来加入的 6 组航班用例和 4 组 `aggregate/mapped-*` 用例。
 TVA 的 `diamonds.48.tsv` 是绘图示例用的子集，保留 `x` 和 `y` 都在 4 到 8 毫米之间（含端点）的 51,514 条记录。上述历史耗时使用 53,940 条记录的全表。
 
 | 矩阵用例 | 行数 | 基线 | 改动后 |

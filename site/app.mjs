@@ -5,7 +5,7 @@ const get = id => document.getElementById(id);
 const source = get("source"), run = get("run"), copy = get("copy");
 const result = get("value"), type = get("type"), status = get("status");
 const locationButton = get("location"), paint = get("paint");
-let selected = 0, worker, timer, ready = false;
+let selected = examples[0], worker, timer, ready = false;
 
 function highlight() {
   const text = source.value;
@@ -105,25 +105,24 @@ function changed(autoRun = false) {
   highlight();
   show("Edited", "", "Run to update the result");
 }
-function choose(index) {
-  selected = index;
-  const example = examples[index];
-  get("title").textContent = example.topic || "Expression";
-  if (example.id && example.expected === undefined) get("title").textContent = example.name;
+function choose(example) {
+  selected = example;
+  get("title").textContent = example.expected === undefined ? example.name : example.topic;
   get("explanation").href = "./library.html#manual/" + example.section;
   source.value = example.source;
   source.scrollTop = source.scrollLeft = 0;
-  document.querySelectorAll(".choices button").forEach((b,i) =>
-    b.setAttribute("aria-pressed", i === index));
+  document.querySelectorAll("#examples button").forEach(button =>
+    button.setAttribute("aria-pressed", button.value === example.id));
   changed(true);
   execute();
 }
-examples.forEach(({name}, index) => {
+examples.forEach(example => {
   const button = document.createElement("button");
-  button.textContent = name;
+  button.value = example.id;
+  button.textContent = example.name;
   button.onclick = () => {
     history.replaceState(null, "", location.pathname);
-    choose(index);
+    choose(example);
   };
   get("examples").append(button);
 });
@@ -145,17 +144,18 @@ const library = document.createElement("a");
 library.href = "./library.html";
 library.textContent = "Example library →";
 get("examples").append(library);
-choose(0);
+choose(selected);
 async function openExample() {
   const slug = location.hash.slice(1);
   if (!slug || slug === "guide") return;
+  const featured = examples.find(item => item.id === slug);
+  if (featured) return choose(featured);
   try {
     const catalog = await (await fetch("./catalog.json")).json();
     if (slug !== location.hash.slice(1)) return;
     const example = catalog.find(item => item.id === slug);
     if (!example) throw new Error("Missing example");
-    const index = examples.findIndex(item => item.id === slug);
-    choose(index < 0 ? examples.push(example) - 1 : index);
+    choose(example);
   } catch {
     show("Unavailable", "Example not found. Open the library to choose another.", "Library error", true);
     return false;

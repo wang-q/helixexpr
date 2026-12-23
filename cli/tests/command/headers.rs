@@ -101,6 +101,74 @@ fn projected_names_cannot_insert_an_extra_field_or_line_ending() {
     assert_eq!(out.stdout, b"c\r\tx\n1\t2\n");
 }
 
+#[test_case::test_case("-HfE", "true", "a\\tb\tc\n1\t2\n", "c\n2\n"; "filter")]
+#[test_case::test_case("-HaE", "3 as @z", "a\\tb\tc\tz\n1\t2\t3\n", "c\n2\n"; "extend")]
+#[test_case::test_case("-HuE", "8 as @c", "a\\tb\tc\n1\t8\n", "c\n8\n"; "mutate")]
+fn retained_names_keep_columns_aligned(
+    flag: &str,
+    source: &str,
+    expected: &str,
+    column: &str,
+) {
+    let out = piped(&["-d", ",", flag, source], b"a\tb,c\n1,2\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, expected.as_bytes());
+    let next = piped(&["-HE", "@c"], &out.stdout);
+    assert!(next.status.success() && next.stderr.is_empty(), "{next:?}");
+    assert_eq!(next.stdout, column.as_bytes());
+}
+
+#[test_case::test_case("-fE", "true", "a\tb\\r\n"; "filter")]
+#[test_case::test_case("-aE", "[]", "a\tb\\r\n"; "no appended labels")]
+#[test_case::test_case("-aE", "@a as @z", "a\tb\r\tz\n"; "appended label")]
+fn retained_cr_depends_on_the_last_output_label(flag: &str, source: &str, header: &str) {
+    // The first CR belongs to the name and the second to the line ending.
+    let out = piped(&["--header-hash1", flag, source], b"# note\na\tb\r\r\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, header.as_bytes());
+}
+
+#[test]
+fn retained_names_are_escaped_only_when_written() {
+    let out = piped(
+        &["-d", ",", "-HaE", "len(@\"a\tb\") as @n"],
+        b"a\tb,c\nx\ty,2\n",
+    );
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"a\\tb\tc\tn\nx\ty\t2\t3\n");
+}
+
+#[test]
+fn files_reorder_by_input_names_even_when_their_output_labels_match() {
+    use std::fs;
+    let dir =
+        std::env::temp_dir().join(format!("hxe-tab-header-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let first = dir.join("first.csv");
+    let data = b"a\tb,a\\tb,c\n01,2,3\n";
+    fs::write(&first, data).unwrap();
+    let out = piped(
+        &[
+            "-d",
+            ",",
+            "--header-hash1",
+            "--text-column",
+            "@\"a\tb\"",
+            "-aE",
+            "[@\"a\tb\" as @raw,@\"a\\tb\" as @literal]",
+            first.to_str().unwrap(),
+        ],
+        b"# source\na\\tb,c,a\tb\n5,6,04\n",
+    );
+    assert_eq!(fs::read(&first).unwrap(), data);
+    fs::remove_dir_all(dir).unwrap();
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"a\\tb\ta\\tb\tc\traw\tliteral\n01\t2\t3\t01\t2\n04\t5\t6\t04\t5\n"
+    );
+}
+
 #[test]
 fn float_literal_labels_do_not_change_numeric_fields() {
     let out = piped(&["-HE", "[1.0,1,0.00001,-0.0,1e20]"], b"x\n3\n");

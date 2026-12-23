@@ -5,6 +5,7 @@ mod display;
 pub(super) use builder::Builder;
 
 use crate::{Error, Value, diagnostic::MAX_DEPTH};
+use std::borrow::Cow;
 
 /// Inspect the source before lowering bindings and pipes to slots and calls.
 /// This uses the built-in `if` branch scopes. To find external inputs when a
@@ -12,6 +13,32 @@ use crate::{Error, Value, diagnostic::MAX_DEPTH};
 /// parsed with that registry.
 pub fn parse(source: &str) -> Result<Expr, Error> {
     crate::parser::read_syntax(source)
+}
+
+/// Format an existing column name as one TSV header field, as in a direct
+/// projection with [Expr::header_names]. Set `last` for the final output
+/// field, where a trailing CR would become part of the CRLF line ending.
+pub fn input_header_name(name: &str, last: bool) -> Cow<'_, str> {
+    escape_label(name, |i, ch| {
+        matches!(ch, '\t' | '\n') || (last && ch == '\r' && i + 1 == name.len())
+    })
+}
+
+fn escape_label(label: &str, escape: impl Fn(usize, char) -> bool) -> Cow<'_, str> {
+    let mut escaped = String::new();
+    let mut start = 0;
+    for (i, ch) in label.char_indices() {
+        if escape(i, ch) {
+            escaped.push_str(&label[start..i]);
+            escaped.extend(ch.escape_debug());
+            start = i + ch.len_utf8();
+        }
+    }
+    if start == 0 {
+        return Cow::Borrowed(label);
+    }
+    escaped.push_str(&label[start..]);
+    Cow::Owned(escaped)
 }
 
 /// One binding target or one lambda parameter. Names omit the `@` prefix.
@@ -374,19 +401,11 @@ impl Expr {
             Expr::ColumnRef(ColumnRef::Index(_)) => true,
             _ => false,
         };
-        // An embedded CR is data. At the end of the last field it would
-        // instead become the first byte of a CRLF line ending.
-        let mut escaped = String::with_capacity(label.len());
-        for (i, ch) in label.char_indices() {
-            let separates = matches!(ch, '\t' | '\n')
-                || (last && ch == '\r' && i + 1 == label.len());
-            if separates || (!inherited && ch.is_control()) {
-                escaped.extend(ch.escape_debug());
-            } else {
-                escaped.push(ch);
-            }
+        if inherited {
+            input_header_name(&label, last).into_owned()
+        } else {
+            escape_label(&label, |_, ch| ch.is_control()).into_owned()
         }
-        escaped
     }
 
     /// Use the names of an outer list pattern or one [Self::header_name]

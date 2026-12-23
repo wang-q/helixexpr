@@ -81,11 +81,11 @@ hxe -E '[[100,2],[50,3]] | map([price,qty] => @price * @qty) | sum()'
 [Try splitting the orders into two groups](https://wang-q.github.io/helixexpr/#unpack-orders)
 with `as [@orders,@skipped]`.
 
-Filter TSV records by explicitly naming standard input:
+Use `-H` to read the header and `stdin` to filter records from a pipe.
 
 ```sh
 printf 'sample\tdepth\na\t3\nb\t7\n' |
-  hxe -fE '@2 > 5' stdin
+  hxe -HfE '@2 > 5' stdin
 # sample	depth
 # b	7
 ```

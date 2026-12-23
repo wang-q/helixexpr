@@ -1,4 +1,4 @@
-import {docs, indexFunctions, indexManual, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
+import {docs, indexFunctions, indexManual, inlineMarkup, manualLink, resolveChapter, topicsFor} from "./manual.mjs";
 
 const get = id => document.getElementById(id);
 const query = get("query"), topic = get("topic"), entries = get("entries");
@@ -37,7 +37,7 @@ async function load() {
   // Render only the Markdown used in the handbooks, always as text nodes.
   function inline(node, text, file) {
     let start = 0;
-    for (const match of text.matchAll(/`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*(.+?)\*\*/g)) {
+    for (const match of text.matchAll(inlineMarkup)) {
       node.append(text.slice(start, match.index));
       if (match[1]) node.append(element("code", match[1]));
       else if (match[2]) node.append(inline(link("", manualLink(chapters, file, match[3])), match[2], file));
@@ -113,7 +113,7 @@ async function load() {
       heading.id = "manual/" + section.id;
       heading.tabIndex = -1;
       if (section.level > 1) {
-        jump.add(new Option((section.level === 3 ? "　" : "") + section.title, section.id));
+        jump.add(new Option("　".repeat(section.level - 2) + section.title, section.id));
         const anchor = link("#", "#" + heading.id);
         anchor.className = "permalink";
         anchor.setAttribute("aria-label", section.title);

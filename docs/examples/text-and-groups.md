@@ -178,4 +178,4 @@ range(len(@chars), 0, -1)
   | map(state => join(concat(last(@state),[first(@state)]),"\n"))
 ```
 
-宽度 20 时，`examples show how a` 正好占 20 个字符。当前行加上一个空格和下一个单词会超宽时，回调把当前行放入已完成行，再从新单词开始。这个贪心方法不拆分超长单词，也不处理段落间的空行。
+宽度为 20 时，`examples show how a` 占 19 个字符。再加一个空格和 `small` 就有 25 个字符，所以回调保存当前行，从 `small` 开始新的一行。宽度为 30 时，`Rosetta Code examples show how` 正好填满第一行。这个贪心方法不拆分超长单词，也不处理段落间的空行。

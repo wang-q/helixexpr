@@ -1,7 +1,7 @@
 //! Format TSV fields and validate a complete row before the first write.
 use crate::output::Output;
 use helixexpr::Value;
-use std::{fmt, io::Write};
+use std::{borrow::Cow, fmt, io::Write};
 
 // A shared value may occur in many columns. Keep only a small amount of
 // formatted data and validate the entire record before opening the output.
@@ -11,6 +11,15 @@ pub(super) enum Field<'a> {
     Bytes(&'a [u8]),
     Cached(String),
     Checked(&'a Value),
+}
+
+impl<'a> From<Cow<'a, str>> for Field<'a> {
+    fn from(text: Cow<'a, str>) -> Self {
+        match text {
+            Cow::Borrowed(s) => Self::Bytes(s.as_bytes()),
+            Cow::Owned(s) => Self::Cached(s),
+        }
+    }
 }
 
 fn columns(value: &Value) -> &[Value] {

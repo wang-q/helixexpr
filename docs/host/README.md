@@ -326,6 +326,8 @@ fn main() {
     let tree = ast::parse(source).unwrap();
     let headers = ["id".to_owned(), "position".to_owned()];
     assert_eq!(tree.header_names(&headers), ["id", "offset"]);
+    assert_eq!(ast::input_header_name("a\tb\r", false), "a\\tb\r");
+    assert_eq!(ast::input_header_name("a\tb\r", true), r"a\tb\r");
     assert_eq!(tree.get_mutate_target(), None);
     assert_eq!(parse(source).unwrap_err().kind, Kind::UnknownName);
 
@@ -376,6 +378,7 @@ fn main() {
 
 `header_name()` 和 `header_names()` 还会转义表达式列名里的控制字符。比如同时含有两种引号和换行的文本，`format()` 在 `q(...)` 中保留实际换行，列名则用可见的 `\n` 替代它。
 直接投影表头中已有的名字时，只转义制表符、换行和整行末尾的回车。单独调用 `header_name()` 时按最后一列处理。
+宿主自行保留输入列时，用 `ast::input_header_name(name, last)` 生成同样的 TSV 列名。仅在该列是输出表头的最后一列时传入 `true`。无需转义时，返回的 `Cow<str>` 直接借用原名。
 表达式里的引号名字按原文解析，`format()` 保留其中的反斜杠，生成表头时才把一个写成两个。直接沿用的输入列名保留原有反斜杠。
 显示文本省略此前的语句和注释。要重新执行或标出错误位置，请保留原始源码。
 
