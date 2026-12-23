@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.1 - 2026-12-23
+
 ### Release fixes
 
 - `cargo release` now pushes the release commit and version tag by default,
