@@ -19,7 +19,7 @@ Cargo 包名和 Rust 引用名都是 `helixexpr`。同一个包用默认特性 `
 - 核心负责解析、绑定、求值和诊断。通用运算即使只有一个宿主在用，也可进入核心。`Session` 提供跨行状态机制，宿主决定会话何时创建、重绑和重置。
 - hxe 按顺序执行用户脚本，管理文件、解压、表头、记录和输出。共用的 TSV 读取交给 HelixTSV，专用原生算法由 TVA 维护。参见[项目分工](docs/maintenance/README.md#项目分工)。
 - HXS 的设计目标是成为 HelixExpr 的语法超集。新增符号先查[宿主兼容性](docs/host/README.md#嵌入-hxs)，核对同一表达式的分组、顺序和结果。
-  绘图单位、几何和布局归 HelixLang。工作区副本由宿主按提交同步。
+  绘图单位、几何和布局归 HelixLang。HelixLang 通过 crates.io 引入库，关闭默认特性。
 - 普通 `parse` 不启用标准环境。时钟、进程环境和输出由宿主选择注册。区分原生命令与浏览器可用的能力，见[宿主接口](docs/host/README.md)。
 
 ## 源码导航

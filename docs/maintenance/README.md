@@ -152,7 +152,7 @@ python3 tools/regressions.py
 
 ## 发布前核对
 
-库和 `hxe` 同属 Cargo 包 `helixexpr`，版本只在根目录的 `Cargo.toml` 中声明。默认特性 `cli` 启用命令行及其依赖。网页演示、WASI 回归和[只用库的宿主](../host/README.md#从本地源码引入)关闭默认特性。
+库和 `hxe` 同属 Cargo 包 `helixexpr`，版本只在根目录的 `Cargo.toml` 中声明。默认特性 `cli` 启用命令行及其依赖。网页演示、WASI 回归和[只用库的宿主](../host/README.md#通过-cratesio-引入)关闭默认特性。
 `Cargo.toml` 将上传目标限定为 crates.io。用 `cargo release config` 核对生效的配置。完整发布时 `publish`、`tag` 和 `push` 均为 `true`。上传包由本地 cargo-release 执行，推送标签后 GitHub Actions 构建各平台的 `hxe`。
 
 ### 本地打包与安装
@@ -174,7 +174,7 @@ test "$("$prefix/bin/hxe" --version)" = "hxe $version"
 ### 发布 Cargo 包与 GitHub 标签
 
 1. 在根目录的 `CHANGELOG.md` 中整理未发布的变更，核对旧脚本的改写说明。提交相关改动后，在干净的 main 分支执行[复核命令](#复核命令)和[本地打包与安装](#本地打包与安装)。
-2. 用 `cargo release minor -v` 预演次版本发布。修订版用 `patch`。核对目标版本、README、变更日期和标签名 `vX.Y.Z`。已发布的 `v0.1.1` 标签早于包合并和新增的绑定接口，首次上传要用新版本。
+2. 用 `cargo release minor -v` 预演次版本发布。修订版用 `patch`。核对目标版本、README、变更日期和标签名 `vX.Y.Z`。
 3. 完整发布需要获得上传到 crates.io、打标签和推送的授权。只发布 GitHub 版本时加 `--no-publish`。只在本地生成发布提交和标签时，同时加 `--no-publish --no-push`。核对授权范围和预演结果后，保留预演时的选项并加 `--execute` 执行。单用 `--no-push` 仍会上传包。
 4. 推送后用 `git ls-remote` 核对远端分支和标签指向的提交。核对发布提交中的 `Cargo.toml`、`Cargo.lock` 和文档，确认 `hxe --version` 与标签一致。
 
@@ -182,7 +182,8 @@ test "$("$prefix/bin/hxe" --version)" = "hxe $version"
 
 ### 核对 crates.io 上的包
 
-完整发布后，用 `cargo install --locked helixexpr --version X.Y.Z` 检查 `hxe` 的安装，再用[版本依赖](../host/README.md#通过-cratesio-引入)在独立项目验证。核对锁文件中的来源和版本，复跑宿主测试，再替换宿主原有的源码快照。
+完整发布后，将 `X.Y.Z` 换成发布版本，用 `cargo install --locked helixexpr --version X.Y.Z` 安装命令，核对 `hxe --version`。
+在独立项目用[版本依赖](../host/README.md#通过-cratesio-引入)复跑宿主示例。HelixLang 更新依赖后，核对原生与 WASM 锁文件里的版本、来源和校验和，再运行 `cargo test --locked -p expr-check`。
 
 ### 自动检查与发布产物
 

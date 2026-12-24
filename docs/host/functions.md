@@ -9,7 +9,7 @@
 
 [函数注册规则](../spec/functions.md#核心和注册表)规定同名函数的选择顺序，以及签名检查和实际调用各自发生的时机。
 
-下面给输入的整数位置加上应用提供的偏移量。把代码放进[示例应用](README.md#从本地源码引入)，运行 `cargo run`。
+下面给输入的整数位置加上应用提供的偏移量。把代码放进[示例应用](README.md#通过-cratesio-引入)，运行 `cargo run`。
 解析时用 `parse_with_functions` 声明 `shift` 需要一个实参。求值时 `eval_with` 把函数名和已经求出的值交给 Rust 回调。
 
 ```rust

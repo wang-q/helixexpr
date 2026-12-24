@@ -6,7 +6,8 @@ hxe 可以计算一条[表达式](../spec/README.md#读懂一条管道)，也能
 
 ## 运行第一条命令
 
-Cargo 包 `helixexpr` 默认启用 `cli` 特性，安装后得到 `hxe` 命令。从源码安装时，在仓库根目录运行 `cargo install --locked --path .`。等包含命令行的版本上传到 crates.io 后，也可运行 `cargo install --locked helixexpr`。预编译程序见 [GitHub Release](https://github.com/wang-q/helixexpr/releases)。
+运行 `cargo install --locked helixexpr` 从 crates.io 安装 `hxe`。Cargo 包 `helixexpr` 默认启用 `cli` 特性，库和命令使用同一个版本号。
+从本地源码安装时，在仓库根目录运行 `cargo install --locked --path .`。预编译程序见 [GitHub Release](https://github.com/wang-q/helixexpr/releases)。
 
 只在当前终端试用时，可在仓库根目录用 Bash 构建并把编译目录加入 PATH。后面的 `$` 是提示符，复制时省略。
 

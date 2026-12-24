@@ -5,33 +5,34 @@
 [位置差示例](../spec/README.md#读懂一条管道)把起点写在表达式里。这里由 Rust 传入起点和位置。先对两组输入复用同一条规则，再试试改变输入顺序、处理错误和预览表头。
 本指南的每个 Rust 代码块都可以单独作为 `src/main.rs` 运行。成功时断言通过，程序没有输出。
 
-## 从本地源码引入
+## 通过 crates.io 引入
 
 HelixExpr 的 Cargo 包名和 Rust 引用名都是 `helixexpr`。同一个包还提供[命令行程序 hxe](../cli/README.md#运行第一条命令)。
 只嵌入表达式引擎时，用 `default-features = false` 关闭默认的 `cli` 特性，避免引入 `clap`、`flate2` 和 `helixtsv`。
-`v0.1.1` 标签尚无[读取程序结束时的绑定](#读取程序结束时的绑定)的接口。需要这一接口时，先用包含它的本地源码。
-假设应用和 `helixexpr` 目录同级。还没有应用时，在这两个目录的父目录中运行 `cargo new --bin offsets`，然后进入 `offsets`。
+从 0.1.2 起，宿主可以在一次求值中[读取程序结束时的绑定](#读取程序结束时的绑定)。
+
+还没有应用时，运行 `cargo new --bin offsets`，然后进入 `offsets` 目录。
 在应用的 `Cargo.toml` 中加入下列依赖。已有 `[dependencies]` 时只添加第二行。
 
 ```toml
 [dependencies]
+helixexpr = { version = "0.1.2", default-features = false }
+```
+
+### 从本地源码引入
+
+联调未发布的修改时，可以把 `helixexpr` 仓库放在与应用同级的目录，将上面的依赖行替换为本地路径。
+
+```toml
 helixexpr = { path = "../helixexpr", default-features = false }
 ```
 
 ### 通过 Git 标签引入
 
-远端已有发布标签时，也可以按标签固定版本。下面的 `vX.Y.Z` 是占位符，替换为仓库已有的标签。Cargo 会把对应提交写入锁文件。
+需要复测某个发布标签时，将依赖行改为下列写法。Cargo 会把标签对应的提交写入锁文件。
 
 ```toml
-helixexpr = { git = "https://github.com/wang-q/helixexpr.git", tag = "vX.Y.Z", default-features = false }
-```
-
-### 通过 crates.io 引入
-
-等所需版本上传到 crates.io 后，在应用的 `[dependencies]` 中加入下行，将 `X.Y.Z` 换成已上传的版本号。
-
-```toml
-helixexpr = { version = "X.Y.Z", default-features = false }
+helixexpr = { git = "https://github.com/wang-q/helixexpr.git", tag = "v0.1.2", default-features = false }
 ```
 
 ## 核心与宿主的职责
@@ -429,7 +430,7 @@ fn main() {
 
 ## 嵌入 HXS
 
-HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。绘图宿主可用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。
+HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。HelixLang 0.4.0 开发版用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。`helixlang::expr` 重新导出 HelixExpr，两个入口可以直接传递同一类型的值和闭包。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。
 
 1. **从表达式位置读完整的表达式。** 坐标、属性和绑定中的表达式可包含调用、数组、Lambda、管道、`as` 和块。先识别文本、注释和配对符号，再判断分隔符归属。例如 `{ [["x",2]] as @r; @r:x } as @v;` 的第一个分号结束块内语句，第二个结束整条语句。后续图稿能读到 `@v` 的整数值 2，块内的 `@r` 已退出作用域。`q(a,b)` 中的逗号属于文本。
 2. **由语法位置区分绘图符号。** 坐标修饰可以用方括号，绘图组可以用花括号。表达式位置的 `[x,y] => @x*@y` 是[数组形参](../spec/functions.md#数组形参)，`{ 1; 2 }` 是[复合语句](../spec/evaluation.md#复合语句)。`!`、`++`、`--` 和 `..` 可供绘图语法使用，表达式用 `not` 表示逻辑非，`!=` 是一个比较运算符。

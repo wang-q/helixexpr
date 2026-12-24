@@ -231,7 +231,8 @@ HelixExpr `138e552` 将两者都写成字面形式，再按第二列的原名读
 决定 26 为 HXS 绘图语法保留 `++` 和 `--`。TVA 的 `1++2` 得文本 `"12"`，`1--2` 得整数 `3`。hxe 对连续写法报 `Syntax`，算式在两符号间加空格，旧 TVA 拼接可[改用 `concat`](migration.md#核对计算结果)。
 [HXS 接入约定](../host/README.md#嵌入-hxs)说明绘图符号如何与表达式共用。[固定版本对照](test-sources.md#hxs-语法对照)记录算式差异和联测预期。
 
-HelixLang `4a3e719` 的 [TVA 对照脚本](https://github.com/wang-q/helixlang/blob/4a3e7191a755/tools/check_tva_expr.py) 还保留捕获组号 `1.5` 取第 2 组的旧预期。接入时复测公共核心的[整数值组号](../functions/regex.md#捕获组和空结果)规则，并将旧版 TVA 的对照结果保留作基线。
+HelixLang `4a3e719` 的 [TVA 对照脚本](https://github.com/wang-q/helixlang/blob/4a3e7191a755/tools/check_tva_expr.py) 保留了捕获组号 `1.5` 取第 2 组的旧预期。
+在 HelixLang `b0c31e7` 复测 `regex_extract('abc','(a)(b)',1.5)`，TVA `5cd509f` 返回 `b`，hxe 0.1.2 按[整数值组号](../functions/regex.md#捕获组和空结果)规则在 `0..13` 报 `Domain`。脚本分别检查两种结果。
 
 ## 保留的现行行为
 

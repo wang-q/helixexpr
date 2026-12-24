@@ -102,7 +102,7 @@ fn main() {
 
 ## 连续求值环境
 
-假设两个文件的列顺序不同，要保留累计金额。把下面的程序放入[示例应用](README.md#从本地源码引入)的 `src/main.rs`。
+假设两个文件的列顺序不同，要保留累计金额。把下面的程序放入[示例应用](README.md#通过-cratesio-引入)的 `src/main.rs`。
 第一条记录把累计值变成 10。换表头后，一条坏记录计算失败，下一条记录从 10 继续累加。
 
 ```rust
@@ -195,17 +195,19 @@ fn main() {
 ```rust
 use helixexpr::{parse, Session, Value, Value::*};
 
-let expr = parse("[@id,@price+1]").unwrap();
-let mut rows = Session::new(&expr, &["id","price"], &[]).unwrap();
-let result = rows.eval_fields_with_parser(
-    &[b"001", b"30"], 1, "a.tsv",
-    |column, s| match column {
-        1 if !s.is_empty() => Ok(Text(s.into())),
-        _ => Value::parse_field(s),
-    },
-    &mut |_, _| unreachable!(),
-);
-assert_eq!(result, Ok(Some(List([Text("001".into()), Int(31)].into()))));
+fn main() {
+    let expr = parse("[@id,@price+1]").unwrap();
+    let mut rows = Session::new(&expr, &["id","price"], &[]).unwrap();
+    let result = rows.eval_fields_with_parser(
+        &[b"001", b"30"], 1, "a.tsv",
+        |column, s| match column {
+            1 if !s.is_empty() => Ok(Text(s.into())),
+            _ => Value::parse_field(s),
+        },
+        &mut |_, _| unreachable!(),
+    );
+    assert_eq!(result, Ok(Some(List([Text("001".into()), Int(31)].into()))));
+}
 ```
 
 ## 按列号提供文本

@@ -9,9 +9,10 @@ HelixExpr is a small Rust expression engine for transforming structured data.
 It provides a reusable parser, binder, evaluator and diagnostic system, plus
 `hxe`, a command-line tool for applying expressions to TSV records.
 
-The `helixexpr` Cargo package contains both the library and the `hxe`
-executable. GitHub releases also provide prebuilt binaries. For the new
-host API, use a [local checkout](#embed-in-rust) until its first release.
+The [`helixexpr` package on crates.io](https://crates.io/crates/helixexpr)
+contains both the [Rust library](#embed-in-rust) and the [`hxe` command](#run-hxe).
+[GitHub releases](https://github.com/wang-q/helixexpr/releases) also provide
+prebuilt binaries.
 
 ## What it does
 
@@ -55,15 +56,15 @@ and `sum` returns `0`.
 
 ## Run `hxe`
 
-With Rust 1.97.1 or newer, install the command from the repository root.
+With Rust 1.97.1 or newer, install `hxe` from crates.io.
 
 ```sh
-cargo install --locked --path .
+cargo install --locked helixexpr
 hxe --version
 ```
 
-Once the package is available on crates.io, `cargo install --locked helixexpr`
-will install the same `hxe` command.
+To install from a local checkout, run `cargo install --locked --path .`
+in the repository root.
 
 Evaluate one expression:
 
@@ -93,7 +94,8 @@ printf 'sample\tdepth\na\t3\nb\t7\n' |
 # b	7
 ```
 
-Process a file and add a calculated column:
+To add a calculated column, run this command from the repository root
+with the [sample data](docs/data/diamonds-example.tsv).
 
 ```sh
 hxe -HaE '@price / @carat as @unit' docs/data/diamonds-example.tsv
@@ -105,34 +107,35 @@ describes input selection, headers, output modes and protected output paths.
 
 ## Embed in Rust
 
-For the development version, check out `helixexpr` next to your application
-and add it to the application's `Cargo.toml`. Disable the default `cli`
-feature to keep `clap`, `flate2` and `helixtsv` out of the library build.
+Add `helixexpr` to your application's `Cargo.toml`. Disable the default
+`cli` feature to keep `clap`, `flate2` and `helixtsv` out of the library build.
 
 ```toml
 [dependencies]
-helixexpr = { path = "../helixexpr", default-features = false }
+helixexpr = { version = "0.1.2", default-features = false }
 ```
 
-You can also [pin a Git tag](docs/host/README.md#通过-git-标签引入) for a
-released revision. The `v0.1.1` tag predates `Program::eval_bindings`.
+For development, you can also use a [local checkout](docs/host/README.md#从本地源码引入)
+or [pin a Git tag](docs/host/README.md#通过-git-标签引入).
 
 Parse and bind once, then reuse the program for multiple inputs:
 
 ```rust
 use helixexpr::{parse, Value::{Int, List}};
 
-let tree = parse("map(@positions, p => @p - @start)").unwrap();
-let program = tree.bind(&["positions", "start"]).unwrap();
-let positions = List([Int(180000000), Int(180000003), Int(180000010)].into());
+fn main() {
+    let tree = parse("map(@positions, p => @p - @start)").unwrap();
+    let program = tree.bind(&["positions", "start"]).unwrap();
+    let positions = List([Int(180000000), Int(180000003), Int(180000010)].into());
 
-assert_eq!(
-    program.eval(&[positions, Int(180000000)]),
-    Ok(Some(List([Int(0), Int(3), Int(10)].into()))),
-);
+    assert_eq!(
+        program.eval(&[positions, Int(180000000)]),
+        Ok(Some(List([Int(0), Int(3), Int(10)].into()))),
+    );
+}
 ```
 
-On the development branch, [`Program::eval_bindings`](docs/host/README.md#读取程序结束时的绑定)
+Since 0.1.2, [`Program::eval_bindings`](docs/host/README.md#读取程序结束时的绑定)
 returns the optional result and all visible `as` bindings in one run. Use
 `eval_bindings_with` when the program calls host functions.
 
