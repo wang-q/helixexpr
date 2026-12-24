@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use test_case::test_case;
 
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 // Keep a separately runnable test for each chapter and check for omissions.
 macro_rules! transcript_pages {

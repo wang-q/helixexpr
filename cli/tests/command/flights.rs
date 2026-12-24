@@ -10,8 +10,8 @@ const ROWS: usize = 27_004;
 const LATE: &str = r#"@origin eq "JFK" and is_numeric(@arr_delay) and @arr_delay >= 60"#;
 
 fn input() -> (PathBuf, String) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../docs/data/nyc-flights-2013-01.tsv");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/data/nyc-flights-2013-01.tsv");
     let data = fs::read_to_string(&path).unwrap();
     assert_eq!(data.lines().next(), Some(HEADER));
     assert_eq!(data.lines().count(), ROWS + 1);

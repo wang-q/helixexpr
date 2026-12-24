@@ -47,12 +47,13 @@ def probe(name, dest):
         with (dest / "src/lib.rs").open("ab") as file:
             file.write(f"\n#[cfg(test)]\nmod {module};\n".encode("ascii"))
         subprocess.run([
-            "cargo", "test", "--locked", "-p", "helixexpr", "--lib",
+            "cargo", "test", "--locked", "-p", "helixexpr", "--no-default-features", "--lib",
             f"{module}::compare_work_and_host_events", "--", "--exact", "--nocapture",
         ], cwd=dest, env=env, check=True)
     else:
         shutil.copyfile(PROBES / f"{name}.rs", dest / "examples" / f"{module}.rs")
-        command = ["cargo", "run", "--locked", "--release", "-p", "helixexpr", "--example", module]
+        command = ["cargo", "run", "--locked", "--release", "-p", "helixexpr",
+                   "--no-default-features", "--example", module]
         if name == "dates":
             with transcript.open("wb") as file:
                 subprocess.run(command, cwd=dest, env=env, stdout=file, check=True)

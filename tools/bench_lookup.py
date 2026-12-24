@@ -87,7 +87,7 @@ def main():
     parser.add_argument("--hxe", type=Path, default=default)
     args = parser.parse_args()
     if not args.hxe.is_file():
-        parser.error(f"missing {args.hxe}. Build hxe with cargo build --locked --release -p hxe")
+        parser.error(f"missing {args.hxe}. Build hxe with cargo build --locked --release --bin hxe")
     tests = [*flight_cases(), *synthetic_cases()]
     commands = {case.name: [args.hxe.resolve(), *case.flags, case.source, "stdin"]
                 for case in tests}

@@ -113,15 +113,16 @@ hxe 默认按执行路径求值。Rust 宿主主动调用 `optimized()` 时，�
 ## 按模块复跑
 
 分组测试的目录名是 Cargo 的 `--test` 入口，目录内的 `main.rs` 列出模块。原来单独跑的 `--test session_fields` 现在用 `--test hosts session_fields::`。去掉模块筛选条件即可跑整个入口。
+根目录的 `Cargo.toml` 把 `cli/tests/` 下的 `command`、`handbook` 和 `tva_cli` 登记为需要 `cli` 特性的测试。默认运行时包含这三组。
 
 ```sh
-cargo test --locked -p helixexpr --test language bindings::
-cargo test --locked -p helixexpr --test functions sequences::
-cargo test --locked -p helixexpr --test functions dispatch::
-cargo test --locked -p helixexpr --test functions range_missing_end
-cargo test --locked -p helixexpr --test hosts session_fields::
-cargo test --locked -p hxe --test command files::
-cargo test --locked -p hxe --test tva_cli cli_expr_headers::
+cargo test --locked --test language bindings::
+cargo test --locked --test functions sequences::
+cargo test --locked --test functions dispatch::
+cargo test --locked --test functions range_missing_end
+cargo test --locked --test hosts session_fields::
+cargo test --locked --test command files::
+cargo test --locked --test tva_cli cli_expr_headers::
 ```
 
 上面的 `range_missing_end` 只检查 `range()` 缺少参数的情形。筛选条件没有命中时，Cargo 也会成功退出。核对输出中的测试数，或在命令末尾加 `-- --list` 查看完整名称。按来源复跑 TVA、Perl 和 JSONata 用例见[测试来源](test-sources.md)。
@@ -134,15 +135,16 @@ cargo test --locked -p hxe --test tva_cli cli_expr_headers::
 两端共用 Rust 实现，其他实现也可以读取[同一份核验表](../spec/cases.md)独立检查预期。
 
 ```sh
-cargo test --locked -p helixexpr --test syntax --test conformance
-cargo test --locked -p helixexpr --lib handbook
-cargo test --locked -p hxe --test command --test handbook
-cargo test --locked -p helixexpr --doc
+cargo test --locked --test syntax --test conformance
+cargo test --locked --lib handbook
+cargo test --locked --test command --test handbook
+cargo test --locked --doc
 cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo check --workspace --locked --examples
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps
 cargo test --workspace --locked
+cargo test --locked --no-default-features
 cargo test --workspace --locked --release
 python3 tools/pages.py
 python3 tools/regressions.py
@@ -150,39 +152,43 @@ python3 tools/regressions.py
 
 ## 发布前核对
 
-核心库和 hxe 共用一个 Git 标签 `vX.Y.Z`。两个清单分别记录版本，`release.toml` 让 cargo-release 同步版本，只在根目录更新 README 和 CHANGELOG。
-根包 `helixexpr` 的发布目标限定为 crates.io。`cli/Cargo.toml` 和 `release.toml` 保留 `publish = false`。执行 GitHub 发版时默认推送发布提交和标签，库包上传另行操作。
+库和 `hxe` 同属 Cargo 包 `helixexpr`，版本只在根目录的 `Cargo.toml` 中声明。默认特性 `cli` 启用命令行及其依赖。网页演示、WASI 回归和[只用库的宿主](../host/README.md#从本地源码引入)关闭默认特性。
+`Cargo.toml` 将上传目标限定为 crates.io。`release.toml` 保留 `publish = false`，执行 GitHub 发版时默认推送发布提交和标签，上传到 crates.io 需要另行操作。
 
-### 本地核对库包
+### 本地打包与安装
 
-在干净的工作区运行下列命令。`cargo package` 生成并验证本地归档，随后用解包后的清单执行库测试和文档示例。`build.yml` 的质量检查也执行这两步。
+在干净的工作区运行下列命令。用解包后的清单测试库、命令行和手册，再把 `hxe` 安装到临时目录，核对版本。`build.yml` 的质量检查还会验证关闭默认特性后库的依赖树里没有 `clap`、`flate2` 和 `helixtsv`。
 
 ```sh
 cargo package --locked -p helixexpr
 version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
-cargo test --locked --manifest-path "target/package/helixexpr-$version/Cargo.toml"
+package="target/package/helixexpr-$version"
+cargo test --locked --manifest-path "$package/Cargo.toml"
+prefix=$(mktemp -d)
+cargo install --locked --path "$package" --root "$prefix"
+test "$("$prefix/bin/hxe" --version)" = "hxe $version"
 ```
 
-用 `cargo package --locked -p helixexpr --list` 复核文件清单。保留源码、示例、测试、手册和小样本。检查测试依赖的[函数索引](../functions/README.md)、[核验表](../spec/cases.md)和[宿主示例](../host/README.md)。命令行包、站点工具和两份大型 TSV 样本留在仓库中。
+用 `cargo package --locked -p helixexpr --list` 复核文件清单。保留库和命令行的源码、示例、测试、手册和样本。命令行测试读取[航班样本](test-sources.md#航班样本)，手册测试会运行[筛选完整钻石表](../cli/README.md#筛选完整的钻石表)的命令，两份 TSV 都要随包分发。站点工具留在仓库中。
 
 ### GitHub 标签与命令行
 
 1. 在根目录的 `CHANGELOG.md` 中整理未发布的变更，核对旧脚本的改写说明。提交相关改动后，在干净的 main 分支执行[复核命令](#复核命令)。
-2. 用 `cargo release minor --workspace --no-publish -v` 预演次版本发布。修订版用 `patch`。核对两个包的目标版本、README、变更日期和唯一的标签名。
-3. 获得发布和推送授权后才加 `--execute`。如只获准在本地发布，另加 `--no-push`。核对发布提交中的两个清单、根锁文件和文档，复跑测试，确认 `hxe --version` 与标签一致。
+2. 用 `cargo release minor --no-publish -v` 预演次版本发布。修订版用 `patch`。核对目标版本、README、变更日期和标签名 `vX.Y.Z`。
+3. 获得发布和推送授权后才加 `--execute`。如只获准在本地发布，另加 `--no-push`。核对发布提交中的 `Cargo.toml`、`Cargo.lock` 和文档，复跑测试，确认 `hxe --version` 与标签一致。
 4. 推送后用 `git ls-remote` 核对远端分支和标签指向的提交。下游可直接引用标签。推送标签也会触发下面的 GitHub Release 工作流。
 
 下游项目可以[按标签引用](../host/README.md#通过-git-标签引入)。在下游运行 `cargo check` 并核对锁文件中的提交。
 
-### 单独上传核心库
+### 上传到 crates.io
 
-选择包含本次改动的新版本，确认标签、当前提交和库包清单一致，复跑[本地核对](#本地核对库包)。已发布的 `v0.1.1` 标签不含新增的绑定接口。
+选择包含本次改动的新版本，确认标签、当前提交和包清单一致，复跑[本地打包与安装](#本地打包与安装)。已发布的 `v0.1.1` 标签早于包合并和新增的绑定接口。
 仅在明确获准上传该版本时，从对应的干净检出运行 `cargo publish --locked -p helixexpr --registry crates-io`。
-上传后，用[版本依赖](../host/README.md#通过-cratesio-引入)在独立项目验证。核对锁文件中的来源和版本，复跑宿主测试，再替换宿主原有的源码快照。
+上传后，用 `cargo install --locked helixexpr --version X.Y.Z` 检查 `hxe` 的安装，再用[版本依赖](../host/README.md#通过-cratesio-引入)在独立项目验证。核对锁文件中的来源和版本，复跑宿主测试，再替换宿主原有的源码快照。
 
 ### 自动检查与发布产物
 
-- 推送 `v*` 标签时，`publish.yml` 核对标签、两个包的版本、README 和变更记录，运行工作区测试。检查通过后用本版变更记录创建 GitHub Release，重跑时复用已有发布。Linux、macOS 和 Windows 分别构建 hxe，打包后立即上传，单个平台失败不会取消其他平台的任务。三个平台都成功后再上传汇总校验文件 `SHA256SUMS`。失败时标签可能已经可用，先核对已有发布和附件。
+- 推送 `v*` 标签时，`publish.yml` 核对标签、包版本、README 和变更记录，运行库和命令行测试。检查通过后用本版变更记录创建 GitHub Release，重跑时复用已有发布。Linux、macOS 和 Windows 分别构建 hxe，打包后立即上传，单个平台失败不会取消其他平台的任务。三个平台都成功后再上传汇总校验文件 `SHA256SUMS`。失败时标签可能已经可用，先核对已有发布和附件。
 - `codecov.yml` 在 main 收到推送时运行，也可手动执行。用 `cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info` 生成报告，保存为 Actions 产物。main 上还会向 Codecov 提交报告，请在仓库的 Actions secrets 中配置 `CODECOV_TOKEN`。
 - `fuzz.yml` 每周一执行 `python3 tools/check_eval.py syntax`，用固定种子生成表达式与截断输入，复核优先级、解析入口和格式化往返。排查时从相同提交复跑。
 - `bench.yml` 每周二构建 release 版 hxe，核对输出并为每个场景采集三轮耗时。下载 Actions 产物可查看样本、结果和运行环境。两项每周检查都允许手动执行。
@@ -194,7 +200,7 @@ cargo test --locked --manifest-path "target/package/helixexpr-$version/Cargo.tom
 ```sh
 cargo run --locked --release --example expr_eval
 cargo run --locked --release --example expr_eval -- layout
-cargo build --locked --release -p hxe
+cargo build --locked --release --bin hxe
 python3 tools/bench_rows.py
 ```
 
@@ -238,7 +244,7 @@ python3 tools/bench_rows.py --suite heap --list | wc -l
 [取键复测](../../tools/bench_keys.py)使用前七天的航班时刻，分别核对只排序和同时统计频数的输出。每种写法独立预热 3 次、计时 31 次，共跑两轮，结果见[复用航班排序键](test-sources.md#复用航班排序键)。省略 `--heap` 即可只测时间。
 
 ```sh
-cargo build --locked --release -p hxe
+cargo build --locked --release --bin hxe
 python3 tools/bench_keys.py --heap
 python3 tools/bench_rows.py --suite heap --case 'frequency/*' --case 'delta/*' --case 'moving-mean/*'
 python3 tools/bench_rows.py --suite heap --case 'route/*'
@@ -253,7 +259,7 @@ scratch=$(mktemp -d)
 for revision in cfb8f1c 61b304c; do
     mkdir "$scratch/$revision"
     git archive "$revision" | tar -x -C "$scratch/$revision"
-    (cd "$scratch/$revision" && cargo build --locked --release -p hxe --target-dir target)
+    (cd "$scratch/$revision" && cargo build --locked --release --bin hxe --target-dir target)
 done
 baseline="$scratch/cfb8f1c/target/release/hxe"
 current="$scratch/61b304c/target/release/hxe"

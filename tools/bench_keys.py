@@ -59,7 +59,7 @@ def main():
     parser.add_argument("--heap", action="store_true", help="also measure allocations using heaptrack")
     args = parser.parse_args()
     if not args.hxe.is_file():
-        parser.error(f"missing {args.hxe}. Build hxe with cargo build --locked --release -p hxe")
+        parser.error(f"missing {args.hxe}. Build hxe with cargo build --locked --release --bin hxe")
     if args.heap and not all(map(shutil.which, ("heaptrack", "heaptrack_print"))):
         parser.error("--heap needs heaptrack and heaptrack_print on PATH")
     tests = list(cases())

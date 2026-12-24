@@ -161,7 +161,7 @@ python3 tools/probes/keys/rosetta.py
 从前七日航班得到 186 个航线组，再比较查询 1、64 和 512 次时的反复 `lookup`、排序后二分和批量分组。后两组查询包含未命中的键，512 次覆盖全部航线并包含重复项。另用 256、1,024 和 4,096 个合成键比较重复查询。计时前逐字节核对查询的顺序和每一组的原行下标。Linux x86_64 上用 release 版 hxe 跑两轮，次序交错，每轮各预热三次，再取 21 次整进程测量的中位数。
 
 ```sh
-cargo build --locked --release -p hxe
+cargo build --locked --release --bin hxe
 python3 tools/bench_lookup.py
 python3 tools/pages.py
 python3 tools/probes/storage/lookup.py
@@ -174,7 +174,7 @@ python3 tools/probes/storage/lookup.py
 [点积示例](../examples/sequences-and-matrices.md#dot-product)对应的实测对照保存映射数组和直接累积的两个 release 版本。内存用 `heaptrack` 测量单次求值，耗时用相同的命令行和多行输入测量，记录整进程峰值和用时。复测时给 `--baseline` 传入改动前的二进制。
 
 ```sh
-cargo build --locked --release -p hxe
+cargo build --locked --release --bin hxe
 python3 tools/bench_rows.py --suite heap --case 'dot/*' --case 'mapped/*' --baseline /path/to/baseline/hxe
 python3 tools/bench_rows.py --suite matrix --case 'aggregate/mapped-*' --rounds 17 --baseline /path/to/baseline/hxe
 cargo test --locked -p helixexpr --test functions mapped_aggregates_match_materialized_arrays
@@ -296,7 +296,7 @@ PicoLisp 直接运行解释器，不加载启动库。Clojure 使用 Java 17，`
 
 [原生检查](../../tests/support/tva_names.rs)对照测试程序实际列出的名称，报告未知来源、重复登记和找不到的目标。修改去向时还要逐条核对断言。运行 `cargo test --locked -p helixexpr --test syntax --test ported every_original_test_has_a_target` 可复核，无需检出 TVA。
 
-迁入的命令行用例保留在 [cli/tests/tva_cli](../../cli/tests/tva_cli) 的七份 `cli_expr*.rs` 中，用 `cargo test --locked -p hxe --test tva_cli` 复跑。当前 hxe 的[进程行为](../../cli/tests/command/main.rs)和[手册命令](../../cli/tests/handbook.rs)各有独立入口。
+迁入的命令行用例保留在 [cli/tests/tva_cli](../../cli/tests/tva_cli) 的七份 `cli_expr*.rs` 中，用 `cargo test --locked --test tva_cli` 复跑。当前 hxe 的[进程行为](../../cli/tests/command/main.rs)和[手册命令](../../cli/tests/handbook.rs)各有独立入口。
 
 [通用表](../../tests/fixtures/tva_cases.rs)有 896 条，[按行表](../../tests/fixtures/tva_rows.rs)有 505 条。编号从零开始，重复表达式按来源保留。用 `cargo test --locked --test tva_cases case_0000_` 单独运行第一条。短名只用于筛选，[生成器](../../tests/support/entries.rs)同时核对完整源码，按行表还核对表头和带类型的输入值。改动用例后[刷新测试入口](../../AGENTS.md#测试与迁移)。
 
@@ -312,7 +312,7 @@ PicoLisp 直接运行解释器，不加载启动库。Clojure 使用 Java 17，`
 只在复查旧行为时使用上述提交构建的 TVA。原版的 `src/cmd_tva/expr.rs` 统一处理三种命令。hxe 用 [HelixTSV 读取记录和表头](../../cli/src/table.rs)，换文件或行宽变化时[重新绑定列](../../cli/src/layout.rs)，[结果文件](../../cli/src/output.rs)在首次写出或成功结束时才打开。
 
 ```sh
-cargo build --locked -p hxe
+cargo build --locked --bin hxe
 python3 tools/compare_tva.py --tva ../tva/target/debug/tva
 ```
 
@@ -460,7 +460,7 @@ JSONata 的两个 JavaScript 文件在前述 2030 条 JSON 用例之外。HelixE
 cargo test --locked -p helixexpr --test syntax precedence::
 cargo test --locked -p helixexpr --test syntax _lt_add_lt_expects
 cargo test --locked -p helixexpr --test syntax -- display:: grouping:: chains:: tokens:: diagnostics::
-cargo test --locked -p hxe --test command headers::
+cargo test --locked --test command headers::
 cargo test --locked -p helixexpr --test conformance -- grouping_and_ nested_prefix_pairs
 ```
 

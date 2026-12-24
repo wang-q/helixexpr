@@ -14,7 +14,7 @@
 ## 项目边界
 
 HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保留通用函数和语言能力。
-根包的 Cargo 包名和 Rust 引用名都是 `helixexpr`。`cli/` 是命令行包 `hxe`。两个包都是工作区默认成员。
+Cargo 包名和 Rust 引用名都是 `helixexpr`。同一个包用默认特性 `cli` 构建 `cli/` 下的命令行程序 `hxe` 和进程测试。只用库的宿主可设置 `default-features = false`。
 
 - 核心负责解析、绑定、求值和诊断。通用运算即使只有一个宿主在用，也可进入核心。`Session` 提供跨行状态机制，宿主决定会话何时创建、重绑和重置。
 - hxe 按顺序执行用户脚本，管理文件、解压、表头、记录和输出。共用的 TSV 读取交给 HelixTSV，专用原生算法由 TVA 维护。参见[项目分工](docs/maintenance/README.md#项目分工)。
@@ -99,13 +99,13 @@ cargo test --locked -p helixexpr --test tva_cases --test tva_rows
 
 ## 构建与验证
 
-在仓库根目录运行。最低 Rust 版本见两个 `Cargo.toml` 和 `.github/workflows/build.yml`。演示构建需要 Python 3、Node.js 和 `wasm32-wasip1` 目标，安装与本地预览见 [README](README.md#local-development)。
+在仓库根目录运行。最低 Rust 版本见 `Cargo.toml` 和 `.github/workflows/build.yml`。演示构建需要 Python 3、Node.js 和 `wasm32-wasip1` 目标，安装与本地预览见 [README](README.md#local-development)。
 
 ```sh
-cargo run --locked -p hxe -- -E 'map([1,2,3], x => @x * 2)'
-printf 'a\t3\nb\t7\n' | cargo run --locked -p hxe -- -fE '@2 > 5' stdin
-cargo test --locked -p helixexpr --test syntax --test conformance
-cargo test --locked -p hxe --test command --test handbook
+cargo run --locked --bin hxe -- -E 'map([1,2,3], x => @x * 2)'
+printf 'a\t3\nb\t7\n' | cargo run --locked --bin hxe -- -fE '@2 > 5' stdin
+cargo test --locked --test syntax --test conformance
+cargo test --locked --test command --test handbook
 ```
 
 提交前运行以下检查。局部测试通过后仍需验证整个工作区。
@@ -114,18 +114,19 @@ cargo test --locked -p hxe --test command --test handbook
 cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked
+cargo test --locked --no-default-features
 python3 tools/pages.py
 ```
 
-- `build.yml` 在 Linux、macOS 和 Windows 测试并执行 `cargo check --workspace --locked --examples`。质量任务另跑 `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps`。调整工具链或检查范围时核对两个包、README 和工作流。
+- `build.yml` 在 Linux、macOS 和 Windows 测试并执行 `cargo check --workspace --locked --examples`。质量任务另跑 `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps`，检查纯库依赖、解包测试和 hxe 安装。调整工具链或检查范围时核对 `Cargo.toml`、README 和工作流。
 - `pages.yml` 还运行 `python3 tools/regressions.py`，先在 WASI 执行核心行为和一致性测试，再逐条比较原生与 WASI 的通用及按行回归用例。目录和迁移登记检查只在原生环境运行。修改规范用例、求值器、回归数据或 WASM 入口时用它复核。区分交叉编译、实际运行和浏览器验证。
 - 复核 CLI 兼容性时按 [TVA 对照步骤](docs/maintenance/test-sources.md#重跑命令行对照)使用指定版本的二进制。性能复测见[维护说明](docs/maintenance/README.md#性能复测)，先核对结果和计时范围。
 
 ## Git 与发布
 
-- 提交根目录 `Cargo.lock`，保留两个包的锁定构建。`target/`、`ref/`、本机临时文件和演示产物不进提交。不要强制添加被忽略的参考源码。
+- 提交根目录 `Cargo.lock`，保留库和命令行的锁定构建。`target/`、`ref/`、本机临时文件和演示产物不进提交。不要强制添加被忽略的参考源码。
 - 审核和实验结束后，将仍有用的结论并入现有文档，可复跑的脚本放进 `tools/`。大批合成数据按需生成。独立回归所需的小样本放进对应测试目录。手册、测试和基准共用的实际样本可放在 `docs/data/`，记录数据出处和导出条件，见[航班样本](docs/maintenance/test-sources.md#航班样本)。`target/` 可随时清理。
 - 文本用 LF。示例 TSV 的行尾制表符和空记录可能是数据。测试 CRLF、无效 UTF-8 或压缩输入时，可直接构造字节或使用 `.bin`、`.gz` 样本，避免 Git 换行转换。改忽略规则和文件属性时用 `git check-ignore -v`、`git check-attr` 和 `git ls-files --eol` 核实。
 - 收尾检查 `git status`、暂存文件清单和 `git diff --cached --check`。一个主题一次提交，英文标题和正文之间留空行，写成消息文件后用 `git commit -F` 提交。保留用户的未提交修改，不重写历史。
-- 只有根包 `helixexpr` 允许单独上传到 crates.io。`hxe` 和 `release.toml` 保留 `publish = false`，GitHub 发版不会上传库包。`main` 上的 Pages 工作流会部署站点。未经用户授权不推送、不打标签、不发布。
+- `helixexpr` 同时包含库和 `hxe`，上传目标限定为 crates.io。`release.toml` 保留 `publish = false`，GitHub 发版不会上传到 crates.io。`main` 上的 Pages 工作流会部署站点。未经用户授权不推送、不打标签、不发布。
 - 只要求推送时，确认推送成功，并核对远端分支指向预期提交后立即汇报。把 CI 和部署留给 GitHub，无需轮询、等待或重跑。只问 CI 状态时，查询一次并汇报当时的结果。仅在用户要求跟到结束，或 CI 结果是当前交付的必要条件时，才继续等待。旧任务的跟进要求不沿用到后续推送。

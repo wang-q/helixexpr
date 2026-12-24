@@ -8,8 +8,8 @@ runner = ["node", "tools/wasi.mjs"]
 
 
 def transcript(target):
-    command = ["cargo", "build", "--locked", "--release", "--example", "regressions",
-               "--target-dir", "target"]
+    command = ["cargo", "build", "--locked", "--no-default-features", "--release",
+               "--example", "regressions", "--target-dir", "target"]
     if target:
         command.extend(["--target", target])
     subprocess.run(command, cwd=root, check=True)
@@ -23,7 +23,7 @@ def transcript(target):
 
 # WASI aborts on panic. Show the failing assertion before the runtime exits.
 subprocess.run(
-    ["cargo", "test", "--locked", "--release", "-p", "helixexpr",
+    ["cargo", "test", "--locked", "--no-default-features", "--release",
      "--target", "wasm32-wasip1", "--tests", "--no-fail-fast",
      "--", "--test-threads=1", "--no-capture", "--quiet"],
     cwd=root, check=True,

@@ -9,8 +9,8 @@ HelixExpr is a small Rust expression engine for transforming structured data.
 It provides a reusable parser, binder, evaluator and diagnostic system, plus
 `hxe`, a command-line tool for applying expressions to TSV records.
 
-GitHub releases provide the source and prebuilt `hxe` binaries. The
-`helixexpr` library is packaged separately for crates.io. For the new
+The `helixexpr` Cargo package contains both the library and the `hxe`
+executable. GitHub releases also provide prebuilt binaries. For the new
 host API, use a [local checkout](#embed-in-rust) until its first release.
 
 ## What it does
@@ -55,12 +55,15 @@ and `sum` returns `0`.
 
 ## Run `hxe`
 
-Build the CLI from a checkout with Rust 1.97.1 or newer:
+With Rust 1.97.1 or newer, install the command from the repository root.
 
 ```sh
-cargo install --locked --path cli
+cargo install --locked --path .
 hxe --version
 ```
+
+Once the package is available on crates.io, `cargo install --locked helixexpr`
+will install the same `hxe` command.
 
 Evaluate one expression:
 
@@ -103,11 +106,12 @@ describes input selection, headers, output modes and protected output paths.
 ## Embed in Rust
 
 For the development version, check out `helixexpr` next to your application
-and add it to the application's `Cargo.toml`.
+and add it to the application's `Cargo.toml`. Disable the default `cli`
+feature to keep `clap`, `flate2` and `helixtsv` out of the library build.
 
 ```toml
 [dependencies]
-helixexpr = { path = "../helixexpr" }
+helixexpr = { path = "../helixexpr", default-features = false }
 ```
 
 You can also [pin a Git tag](docs/host/README.md#通过-git-标签引入) for a
@@ -151,13 +155,14 @@ for braced programs. The body retains all its statements.
 
 ## Local development
 
-The workspace contains the `helixexpr` library and the `hxe` CLI. Run the core
-checks from the repository root:
+Run the checks from the repository root. The default test run covers the
+library and `hxe`. The second run checks the library on its own.
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked
+cargo test --locked --no-default-features
 cargo check --workspace --locked --examples
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps
 cargo package --locked -p helixexpr
@@ -180,9 +185,10 @@ checks, host compatibility, release preparation and GitHub tag workflows.
 
 Current release: 0.1.1
 
-GitHub Actions tests the workspace and the packaged library and builds the
-browser playground. Publishing the library to crates.io is a separate
-release step. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+GitHub Actions tests the source and the unpacked crate, installs `hxe`
+from the crate and builds the browser playground. Uploading `helixexpr`
+to crates.io is a separate step from creating a GitHub release.
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 

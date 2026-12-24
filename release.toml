@@ -1,9 +1,7 @@
 publish = false
-shared-version = true
 pre-release-commit-message = "Release HelixExpr {{version}}"
 tag-message = "Release HelixExpr {{version}}"
 tag-name = "v{{version}}"
-consolidate-commits = true
 
 pre-release-replacements = [
   {file="README.md", search="Current release: [a-z0-9.-]+", replace="Current release: {{version}}", exactly=1},

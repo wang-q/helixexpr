@@ -276,6 +276,9 @@ dependencies = [
  "base64",
  "chrono",
  "chumsky",
+ "clap",
+ "flate2",
+ "helixtsv",
  "md5",
  "regex",
  "sha2",
@@ -290,17 +293,6 @@ checksum = "b918ebaec0bde845266011b4ce2b36d17acdc731f4d84895649694973c7f0f53"
 dependencies = [
  "anyhow",
  "memchr",
-]
-
-[[package]]
-name = "hxe"
-version = "0.1.1"
-dependencies = [
- "clap",
- "flate2",
- "helixexpr",
- "helixtsv",
- "test-case",
 ]
 
 [[package]]

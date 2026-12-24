@@ -7,14 +7,15 @@
 
 ## 从本地源码引入
 
-HelixExpr 的 Cargo 包名和 Rust 引用名都是 `helixexpr`。下面通过本地路径引入，也可[按已发布的 Git 标签引入](#通过-git-标签引入)。
+HelixExpr 的 Cargo 包名和 Rust 引用名都是 `helixexpr`。同一个包还提供[命令行程序 hxe](../cli/README.md#运行第一条命令)。
+只嵌入表达式引擎时，用 `default-features = false` 关闭默认的 `cli` 特性，避免引入 `clap`、`flate2` 和 `helixtsv`。
 `v0.1.1` 标签尚无[读取程序结束时的绑定](#读取程序结束时的绑定)的接口。需要这一接口时，先用包含它的本地源码。
 假设应用和 `helixexpr` 目录同级。还没有应用时，在这两个目录的父目录中运行 `cargo new --bin offsets`，然后进入 `offsets`。
 在应用的 `Cargo.toml` 中加入下列依赖。已有 `[dependencies]` 时只添加第二行。
 
 ```toml
 [dependencies]
-helixexpr = { path = "../helixexpr" }
+helixexpr = { path = "../helixexpr", default-features = false }
 ```
 
 ### 通过 Git 标签引入
@@ -22,13 +23,16 @@ helixexpr = { path = "../helixexpr" }
 远端已有发布标签时，也可以按标签固定版本。下面的 `vX.Y.Z` 是占位符，替换为仓库已有的标签。Cargo 会把对应提交写入锁文件。
 
 ```toml
-helixexpr = { git = "https://github.com/wang-q/helixexpr.git", tag = "vX.Y.Z" }
+helixexpr = { git = "https://github.com/wang-q/helixexpr.git", tag = "vX.Y.Z", default-features = false }
 ```
 
 ### 通过 crates.io 引入
 
-等所需版本上传到 crates.io 后，应用可在 `[dependencies]` 中写 `helixexpr = "X.Y.Z"`，将 `X.Y.Z` 换成已上传的版本号。
-库包包含表达式引擎和宿主接口。命令行 `hxe` 仍从 [GitHub Release](https://github.com/wang-q/helixexpr/releases) 或[源码](../../README.md#run-hxe)安装。
+等所需版本上传到 crates.io 后，在应用的 `[dependencies]` 中加入下行，将 `X.Y.Z` 换成已上传的版本号。
+
+```toml
+helixexpr = { version = "X.Y.Z", default-features = false }
+```
 
 ## 核心与宿主的职责
 

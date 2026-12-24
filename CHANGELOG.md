@@ -7,9 +7,15 @@
 - `Program::eval_bindings` and `Program::eval_bindings_with` return the optional
   result and final visible `as` bindings from a single evaluation. Hosts can
   pass values and closures to later programs even after a trailing semicolon.
-- The `helixexpr` package is ready for separate publication to crates.io.
-  CI builds and tests the packaged library. The `hxe` command continues to
-  ship through GitHub Releases.
+
+### Packaging
+
+- The `helixexpr` package now includes `hxe` under the default `cli` feature.
+  Install it from the repository root with `cargo install --locked --path .`
+  or build it with `cargo build --locked --bin hxe`. Rust hosts can set
+  `default-features = false` to omit the CLI dependencies.
+- CI tests the unpacked crate and installs `hxe` from it. GitHub Releases
+  continue to provide prebuilt binaries.
 
 ## 0.1.1 - 2026-12-23
 

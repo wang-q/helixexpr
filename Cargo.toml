@@ -3,20 +3,23 @@ name = "helixexpr"
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.97.1"
-description = "An embeddable expression language with arrays, closures and host functions for structured data"
+description = "An embeddable expression language for structured data and the hxe command for TSV files"
 license = "MIT"
 repository = "https://github.com/wang-q/helixexpr"
 documentation = "https://docs.rs/helixexpr"
 readme = "README.md"
 keywords = ["expressions", "scripting", "arrays", "parser", "wasm"]
-categories = ["parser-implementations", "text-processing"]
+categories = ["parser-implementations", "text-processing", "command-line-utilities"]
 publish = ["crates-io"]
-# Keep the runnable handbook and tests, including their small input fixtures.
+# The CLI and handbook tests read both TSV datasets under docs/data.
 include = [
-    "/src/", "/examples/", "/tests/", "/docs/",
-    "!/docs/data/diamonds.tsv", "!/docs/data/nyc-flights-2013-01.tsv",
+    "/src/", "/cli/", "/examples/", "/tests/", "/docs/",
     "/LICENSE", "/README.md", "/CHANGELOG.md",
 ]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap", "dep:flate2", "dep:helixtsv"]
 
 [dependencies]
 chumsky = "0.14.2"
@@ -25,10 +28,29 @@ md5 = "0.8.0"
 sha2 = "0.10"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
+clap = { version = "4", optional = true }
+flate2 = { version = "1", optional = true }
+helixtsv = { version = "0.2.1", optional = true }
 
 [dev-dependencies]
 test-case = "3.3"
 
-[workspace]
-members = ["cli"]
-default-members = [".", "cli"]
+[[bin]]
+name = "hxe"
+path = "cli/src/main.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "command"
+path = "cli/tests/command/main.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "handbook"
+path = "cli/tests/handbook.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "tva_cli"
+path = "cli/tests/tva_cli/main.rs"
+required-features = ["cli"]

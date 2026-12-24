@@ -32,7 +32,7 @@ fn mutate_checks_calls_before_the_final_binding(source: &str, message: &str) {
         run(&args),
         run(&["-uE", source, "-n", "x", "-r", "1"]),
         piped(&args, b""),
-        run(&["-HuE", source, "../docs/data/diamonds-example.tsv"]),
+        run(&["-HuE", source, "docs/data/diamonds-example.tsv"]),
     ] {
         assert_eq!(out.status.code(), Some(1), "{out:?}");
         assert!(out.stdout.is_empty(), "{out:?}");

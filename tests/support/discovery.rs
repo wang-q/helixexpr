@@ -21,9 +21,12 @@ pub static TESTS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
 
 #[test]
 fn every_module_has_tests() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join(env!("CARGO_CRATE_NAME"));
+    let name = env!("CARGO_CRATE_NAME");
+    let tests = match name {
+        "command" | "tva_cli" => "cli/tests",
+        _ => "tests",
+    };
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(tests).join(name);
     let modules: BTreeSet<_> = TESTS
         .iter()
         .filter_map(|name| name.split_once("::").map(|(module, _)| module))
