@@ -391,3 +391,59 @@ fn slicing_through_shared_tokens_keeps_valid_utf8_diagnostics() {
         }
     }
 }
+
+#[test]
+fn declarations_preserve_only_statically_known_lambda_arities() {
+    let text = "(x=>@x) as @f; @f as @alias; # @f as @__f; [@f] as [@g]; 3 as @f;";
+    let expr = Source::new(text)
+        .sequence_with(&parts(text), |_| None)
+        .unwrap();
+    assert_eq!(
+        expr.declarations(0).collect::<Vec<_>>(),
+        [("alias", Some(1)), ("f", Some(1))]
+    );
+    assert_eq!(
+        expr.declarations(1).collect::<Vec<_>>(),
+        [("__f", None), ("f", None), ("g", None)]
+    );
+    assert_eq!(expr.declarations(2).count(), 0);
+    let expr = parse("if(true, x => @x, null) as @f").unwrap();
+    assert_eq!(expr.declarations(0).collect::<Vec<_>>(), [("f", None)]);
+}
+
+#[test]
+fn an_enclosing_function_is_checked_before_short_circuiting() {
+    let known = |n: &str| (n == "f").then_some(1);
+    for (text, word) in [
+        ("if(true,1,@f())", "@f"),
+        ("if(true,1,reduce([],0,@f))", "reduce"),
+        ("true or (2 | @f(1))", "@f"),
+    ] {
+        let err = Source::new(text)
+            .prefix_in(0, known, |_| None, |_| false)
+            .unwrap_err();
+        assert_eq!(err.kind, Kind::Arity);
+        assert_eq!(&text[err.span], word);
+    }
+    let text = "@f as @alias; # if(true,1,@alias())";
+    let err = Source::new(text)
+        .sequence_in(&parts(text), known, |_| None)
+        .unwrap_err();
+    assert_eq!(err.kind, Kind::Arity);
+    assert_eq!(&text[err.span], "@alias");
+
+    let text = "@f as @g; # 1 as @f; if(true, @g(2), @f())";
+    let expr = Source::new(text)
+        .sequence_in(&parts(text), known, |_| None)
+        .unwrap();
+    assert_eq!(expr.declarations(0).collect::<Vec<_>>(), [("g", Some(1))]);
+    let f = parse("x => @x + 1")
+        .unwrap()
+        .bind(&[])
+        .unwrap()
+        .eval(&[])
+        .unwrap()
+        .unwrap();
+    let p = expr.bind_scoped(None, &[], &["f"]).unwrap();
+    assert_eq!(p.eval(&[f]), Ok(Some(Int(3))));
+}

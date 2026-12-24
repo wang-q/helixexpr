@@ -25,7 +25,7 @@ pub(super) type Id = usize;
 pub(super) enum Binding {
     Parameter(usize),
     Slot(usize),
-    Lambda(Id),
+    Lambda(Id, usize),
 }
 
 // Keep borrowed names out of Code: an escaping function can outlive the source.

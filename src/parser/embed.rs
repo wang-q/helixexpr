@@ -4,7 +4,7 @@
 use super::{
     Error, Expression, Kind, Operator, Precedence, Reader, Token, ast::Pattern, tokenize,
 };
-use crate::program::Segment;
+use crate::program::{Binding, Segment};
 use std::ops::{Range, RangeInclusive};
 
 /// Whether a token joins two operands, including a pipe or an `as` target.
@@ -70,6 +70,18 @@ impl<'s> Source<'s> {
         ranges: &[Range<usize>],
         lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
     ) -> Result<Expression<'s>, Error> {
+        self.sequence_in(ranges, |_| None, lookup)
+    }
+
+    /// Like [Self::sequence_with], checking known functions from an enclosing
+    /// scope. `enclosing` maps a local name without `@` to its static arity
+    /// from [Expression::declarations]. Dynamic values return `None`.
+    pub fn sequence_in(
+        &self,
+        ranges: &[Range<usize>],
+        enclosing: impl Fn(&str) -> Option<usize>,
+        lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
+    ) -> Result<Expression<'s>, Error> {
         let syntax = |at| Error {
             kind: Kind::Syntax,
             span: at..at,
@@ -78,6 +90,7 @@ impl<'s> Source<'s> {
             return Err(syntax(0));
         }
         let mut reader = Reader::new(self, Some(&lookup), None);
+        reader.enclosing = Some(&enclosing);
         let mut segments = Vec::with_capacity(ranges.len());
         let mut previous = 0;
         for (i, range) in ranges.iter().enumerate() {
@@ -143,11 +156,24 @@ impl<'s> Source<'s> {
         &self,
         start: usize,
         lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
+        stop: impl FnMut(usize) -> bool,
+    ) -> Result<(Expression<'s>, usize), Error> {
+        self.prefix_in(start, |_| None, lookup, stop)
+    }
+
+    /// Like [Self::prefix_with], checking the static arities of enclosing
+    /// functions in the same way as [Self::sequence_in].
+    pub fn prefix_in(
+        &self,
+        start: usize,
+        enclosing: impl Fn(&str) -> Option<usize>,
+        lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
         mut stop: impl FnMut(usize) -> bool,
     ) -> Result<(Expression<'s>, usize), Error> {
         let i = self.index(start)?;
         let mut reader = Reader::new(self, Some(&lookup), None);
         reader.i = i;
+        reader.enclosing = Some(&enclosing);
         reader.boundary = Some(Boundary {
             next: i,
             stopped: false,
@@ -181,6 +207,33 @@ impl<'s> Source<'s> {
             });
         }
         Ok(i)
+    }
+}
+
+impl<'s> Expression<'s> {
+    /// Names introduced or replaced in a zero-based segment, paired with
+    /// their static lambda arities when known. Only the last declaration of
+    /// each name is visible. Ordinary programs have a single segment.
+    /// Unknown segment indices produce an empty iterator.
+    pub fn declarations(
+        &self,
+        index: usize,
+    ) -> impl Iterator<Item = (&'s str, Option<usize>)> + '_ {
+        let bindings = if self.segments.is_empty() && index == 0 {
+            self.bindings.as_ref()
+        } else {
+            self.segments.get(index).and_then(|s| s.bindings.as_ref())
+        };
+        bindings
+            .into_iter()
+            .flat_map(|m| m.iter())
+            .map(|(&name, binding)| {
+                let arity = match binding {
+                    Binding::Lambda(_, arity) => Some(*arity),
+                    _ => None,
+                };
+                (name, arity)
+            })
     }
 }
 

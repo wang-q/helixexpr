@@ -73,6 +73,7 @@ pub(super) fn read_syntax(source: &str) -> Result<ast::Expr, Error> {
     tree.finish(code.result.is_some())
 }
 
+type Enclosing<'a> = dyn Fn(&str) -> Option<usize> + 'a;
 type Registry<'a> = dyn Fn(&str) -> Option<RangeInclusive<usize>> + 'a;
 
 #[derive(Clone, Copy)]
@@ -300,6 +301,7 @@ impl Operator {
 struct Reader<'s, 'f> {
     tree: Option<&'f mut ast::Builder>,
     registry: Option<&'f Registry<'f>>,
+    enclosing: Option<&'f Enclosing<'f>>,
     tokens: &'f [Token<'s>],
     pairs: &'f [usize],
     boundary: Option<embed::Boundary<'f>>,
@@ -317,6 +319,7 @@ impl<'s, 'f> Reader<'s, 'f> {
     ) -> Self {
         Self {
             registry,
+            enclosing: None,
             tree,
             tokens: &input.tokens,
             pairs: &input.pairs,
@@ -574,6 +577,17 @@ impl<'s, 'f> Reader<'s, 'f> {
         Ok(())
     }
 
+    fn function_arity(&self, id: Id) -> Option<usize> {
+        match self.code[id].node {
+            Node::Lambda(lambda) => Some(lambda.arity),
+            Node::Input(i) => match &self.code.inputs[i].1 {
+                Input::Name(name) if !name.starts_with("__") => self.enclosing?(name),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     fn apply_node(
         &self,
         id: Id,
@@ -582,8 +596,8 @@ impl<'s, 'f> Reader<'s, 'f> {
         implicit_pipe: bool,
     ) -> Result<Node, Error> {
         if self.registry.is_some()
-            && let Node::Lambda(lambda) = self.code[id].node
-            && lambda.arity != args.len()
+            && let Some(arity) = self.function_arity(id)
+            && arity != args.len()
         {
             return Err(Error {
                 kind: Kind::Arity,
@@ -640,9 +654,8 @@ impl<'s, 'f> Reader<'s, 'f> {
             Resolved::Array(operation) => {
                 let signature = operation.signature();
                 // Check known callbacks before short-circuiting or null propagation.
-                if let Node::Lambda(lambda) =
-                    self.code[args[signature.callback_index]].node
-                    && lambda.arity != signature.callback_arity
+                if let Some(arity) = self.function_arity(args[signature.callback_index])
+                    && arity != signature.callback_arity
                 {
                     return Err(Error {
                         kind: Kind::Arity,
@@ -773,7 +786,7 @@ impl<'s, 'f> Reader<'s, 'f> {
             });
         }
         match binding {
-            Binding::Lambda(id) => Ok(id),
+            Binding::Lambda(id, _) => Ok(id),
             Binding::Parameter(slot) | Binding::Slot(slot) => {
                 self.emit(Node::Slot(slot), span)
             }
@@ -1149,9 +1162,9 @@ impl<'s, 'f> Reader<'s, 'f> {
         self.compose(1, &at, |tree| tree.bind(ast::Pattern::Name(name.into())))?;
         if self.registry.is_some()
             && !name.starts_with("__")
-            && matches!(self.code[left].node, Node::Lambda(..))
+            && let Some(arity) = self.function_arity(left)
         {
-            self.scope.push((name, Binding::Lambda(left)));
+            self.scope.push((name, Binding::Lambda(left, arity)));
             Ok(left)
         } else {
             let id = self.emit(Node::Bind(self.code.locals, left), at)?;

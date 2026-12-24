@@ -370,7 +370,7 @@ impl Program<'_> {
             for (&name, &binding) in visible.iter() {
                 let value = match binding {
                     Binding::Slot(i) => slots[i].clone(),
-                    Binding::Lambda(id) => match functions.entry(id) {
+                    Binding::Lambda(id, _) => match functions.entry(id) {
                         Entry::Occupied(entry) => entry.get().clone(),
                         Entry::Vacant(entry) => entry
                             .insert(evaluate(&self.code, id, slots, state, host)?)
