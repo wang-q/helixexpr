@@ -11,6 +11,15 @@ use crate::{
 };
 use std::collections::{BTreeMap, btree_map::Entry};
 
+// A host can observe a binding before a later statement shadows it.
+// Bound that extra work independently, then replay only the cost of
+// captures still visible at the ordinary end of the program.
+#[derive(Default)]
+struct Exports {
+    functions: BTreeMap<Id, Cached>,
+    intermediate: bool,
+}
+
 impl Cached {
     // On a tight budget or near the depth limit, visit the original nodes
     // to report the same first failure and leave the same work remaining.
@@ -300,7 +309,7 @@ impl Program<'_> {
                 &mut slots,
                 state,
                 host,
-                &mut BTreeMap::new(),
+                &mut Exports::default(),
             )
         })
     }
@@ -311,42 +320,104 @@ impl Program<'_> {
     /// final range can produce a result. An ordinary program has one range.
     ///
     /// A failure stops execution. Already reported ranges and host calls
-    /// are not rolled back. Reading a visible lambda can charge its capture
-    /// once even when a later binding shadows it.
+    /// are not rolled back. All intermediate function observations share
+    /// one additional work limit. Final visible functions are charged in
+    /// the same order and at the same point as in [Self::eval_bindings].
     pub fn eval_segments_with(
         &self,
         inputs: &[Value],
         host: &mut Host<'_>,
         mut visit: impl FnMut(Evaluation),
     ) -> Result<(), DetailedError> {
-        if self.segments.is_empty() {
+        if self.segments.len() <= 1 {
             visit(self.eval_bindings_with(inputs, host)?);
             return Ok(());
         }
         EvalState::detailed(&self.code, |state| {
             let mut slots = self.load_inputs(inputs, state)?;
-            let mut functions = BTreeMap::new();
+            let mut exports = Exports::default();
+            let mut observation = LIMIT;
             let mut start = 0;
             for (i, segment) in self.segments.iter().enumerate() {
                 let items = &self.code.statements[start..segment.end];
                 run_sequence(&self.code, items, false, &mut slots, state, host, 0)?;
                 start = segment.end;
-                let result = if i + 1 == self.segments.len() {
-                    self.eval_result(&mut slots, state, host)?
+                exports.intermediate = i + 1 < self.segments.len();
+                if exports.intermediate {
+                    std::mem::swap(&mut observation, &mut state.remaining);
+                    let changes = self.collect_bindings(
+                        &segment.bindings,
+                        None,
+                        &mut slots,
+                        state,
+                        host,
+                        &mut exports,
+                    )?;
+                    std::mem::swap(&mut observation, &mut state.remaining);
+                    visit(changes);
                 } else {
-                    None
-                };
-                visit(self.collect_bindings(
-                    &segment.bindings,
-                    result,
-                    &mut slots,
-                    state,
-                    host,
-                    &mut functions,
-                )?);
+                    let result = match self.code.result {
+                        Some(id) if exports.functions.contains_key(&id) => Some(
+                            self.export(id, &mut slots, state, host, &mut exports)?,
+                        ),
+                        _ => self.eval_result(&mut slots, state, host)?,
+                    };
+                    let mut output = self.collect_bindings(
+                        &self.bindings,
+                        result,
+                        &mut slots,
+                        state,
+                        host,
+                        &mut exports,
+                    )?;
+                    output.bindings.retain(|name, _| {
+                        segment
+                            .bindings
+                            .as_ref()
+                            .is_some_and(|m| m.contains_key(name.as_str()))
+                    });
+                    visit(output);
+                }
             }
             Ok(())
         })
+    }
+
+    fn export(
+        &self,
+        id: Id,
+        slots: &mut [Value],
+        state: &mut EvalState,
+        host: &mut Host<'_>,
+        exports: &mut Exports,
+    ) -> Result<Value, Error> {
+        match exports.functions.entry(id) {
+            Entry::Occupied(mut entry) => {
+                let captured = entry.get_mut();
+                if !exports.intermediate && captured.cost != 0 {
+                    if captured.replay(&self.code[id], 0, state).is_none() {
+                        // A tight budget must fail at the original capture node.
+                        return evaluate(&self.code, id, slots, state, host);
+                    }
+                    captured.cost = 0;
+                }
+                Ok(captured.value.clone())
+            }
+            Entry::Vacant(entry) => {
+                let before = state.remaining;
+                let value = evaluate(&self.code, id, slots, state, host)?;
+                let cost = if exports.intermediate {
+                    before - state.remaining
+                } else {
+                    0
+                };
+                entry.insert(Cached {
+                    value: value.clone(),
+                    cost,
+                });
+                Ok(value)
+            }
+        }
     }
 
     fn collect_bindings(
@@ -356,7 +427,7 @@ impl Program<'_> {
         slots: &mut [Value],
         state: &mut EvalState,
         host: &mut Host<'_>,
-        functions: &mut BTreeMap<Id, Value>,
+        exports: &mut Exports,
     ) -> Result<Evaluation, Error> {
         let mut bindings = BTreeMap::new();
         if let Some(visible) = visible {
@@ -365,17 +436,20 @@ impl Program<'_> {
             if let (Some(id), Some(value @ Value::Lambda(_))) =
                 (self.code.result, &result)
             {
-                functions.insert(id, value.clone());
+                exports.functions.insert(
+                    id,
+                    Cached {
+                        value: value.clone(),
+                        cost: 0,
+                    },
+                );
             }
             for (&name, &binding) in visible.iter() {
                 let value = match binding {
                     Binding::Slot(i) => slots[i].clone(),
-                    Binding::Lambda(id, _) => match functions.entry(id) {
-                        Entry::Occupied(entry) => entry.get().clone(),
-                        Entry::Vacant(entry) => entry
-                            .insert(evaluate(&self.code, id, slots, state, host)?)
-                            .clone(),
-                    },
+                    Binding::Lambda(id, _) => {
+                        self.export(id, slots, state, host, exports)?
+                    }
                     Binding::Parameter(_) => {
                         unreachable!("parameter outside a function")
                     }

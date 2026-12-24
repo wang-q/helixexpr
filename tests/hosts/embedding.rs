@@ -447,3 +447,58 @@ fn an_enclosing_function_is_checked_before_short_circuiting() {
     let p = expr.bind_scoped(None, &[], &["f"]).unwrap();
     assert_eq!(p.eval(&[f]), Ok(Some(Int(3))));
 }
+
+#[test]
+fn observations_aliases_and_the_final_result_share_one_capture() {
+    let text = "(x => @x + 1) as @f; # @f as @g; # @f";
+    let p = Source::new(text)
+        .sequence_with(&parts(text), |_| None)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut steps = Vec::new();
+        program
+            .eval_segments_with(&[], &mut |_, _| unreachable!(), |e| steps.push(e))
+            .unwrap();
+        assert_eq!(steps.len(), 3);
+        let f = &steps[0].bindings["f"];
+        assert!(matches!(f, Lambda(_)));
+        assert_eq!(&steps[1].bindings["g"], f);
+        assert_eq!(steps[2].result.as_ref(), Some(f));
+        assert!(steps[2].bindings.is_empty());
+    }
+}
+
+#[test]
+fn observing_an_intermediate_function_preserves_the_programs_last_unit_of_work() {
+    for tail in [
+        r#"len(fmt("%(:999974)中中",0)) as @f;"#,
+        r#"len(fmt("%(:999974)中中",0));"#,
+    ] {
+        let text = format!("(n => @n) as @f; # {tail}");
+        let p = Source::new(&text)
+            .sequence_with(&parts(&text), |_| None)
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+        for program in [&p, &p.optimized()] {
+            let mut outputs = vec![];
+            let result =
+                program.eval_segments_with(&[], &mut |_, _| unreachable!(), |e| {
+                    outputs.push(e)
+                });
+            let Lambda(f) = &outputs[0].bindings["f"] else {
+                panic!()
+            };
+            assert_eq!(f.call(vec![Int(3)]), Ok(Int(3)));
+            match program.eval_bindings(&[]) {
+                Ok(expected) => {
+                    result.unwrap();
+                    assert_eq!(outputs[1], expected);
+                }
+                Err(expected) => assert_eq!(result.unwrap_err(), expected),
+            }
+        }
+    }
+}

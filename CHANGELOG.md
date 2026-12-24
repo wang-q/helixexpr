@@ -10,6 +10,8 @@
   columns and extra host values, including quoted stream columns.
 - `Source::sequence_with` and `Program::eval_segments_with` share lexical
   scope, inputs and work across source ranges separated by host statements.
+  Intermediate function captures share a separate limit and preserve the
+  program's final capture order and budget.
 - `Expression::declarations`, `Source::prefix_in` and `Source::sequence_in`
   preserve static function arities in nested host scopes.
 
