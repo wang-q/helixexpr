@@ -5,10 +5,10 @@ use crate::{
     diagnostic::MAX_DEPTH,
     format,
     plan::ArrayInput,
-    program::{Call, Code, Id, Input, Lambda, ListParam, Node, Persistent},
+    program::{Binding, Call, Code, Id, Input, Lambda, ListParam, Node, Persistent},
 };
 use chumsky::prelude::*;
-use scope::{Binding, Scope};
+use scope::Scope;
 use std::{
     collections::BTreeSet,
     ops::{Range, RangeInclusive},
@@ -43,8 +43,8 @@ pub fn parse_with_registry(
     source: &str,
     lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
 ) -> Result<Expression<'_>, Error> {
-    let code = read_program(source, Some(&lookup), None)?;
-    Ok(Expression::new(source, code))
+    let (code, scope) = read_program(source, Some(&lookup), None)?;
+    Ok(Expression::new(source, code, scope.finish()))
 }
 
 /// Resolve calls as in [parse_with_registry] and collect the syntax of the
@@ -62,14 +62,14 @@ pub fn parse_with_result_ast(
     lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
 ) -> Result<(Expression<'_>, Option<ast::Expr>), Error> {
     let mut tree = ast::Builder::result_only();
-    let code = read_program(source, Some(&lookup), Some(&mut tree))?;
+    let (code, scope) = read_program(source, Some(&lookup), Some(&mut tree))?;
     let tree = code.result.map(|_| tree.finish(true)).transpose()?;
-    Ok((Expression::new(source, code), tree))
+    Ok((Expression::new(source, code, scope.finish()), tree))
 }
 
 pub(super) fn read_syntax(source: &str) -> Result<ast::Expr, Error> {
     let mut tree = ast::Builder::default();
-    let code = read_program(source, None, Some(&mut tree))?;
+    let (code, _) = read_program(source, None, Some(&mut tree))?;
     tree.finish(code.result.is_some())
 }
 
@@ -101,11 +101,11 @@ impl<'s> FromIterator<Token<'s>> for Tokens<'s> {
     }
 }
 
-fn read_program(
-    source: &str,
+fn read_program<'s>(
+    source: &'s str,
     lookup: Option<&Registry<'_>>,
     tree: Option<&mut ast::Builder>,
-) -> Result<Code, Error> {
+) -> Result<(Code, Scope<'s>), Error> {
     let digits = one_of('0'..='9').repeated().at_least(1);
     let decimal = digits
         .clone()
@@ -308,9 +308,9 @@ struct Reader<'s, 'f> {
     code: Code,
 }
 impl<'s> Reader<'s, '_> {
-    fn program(mut self) -> Result<Code, Error> {
+    fn program(mut self) -> Result<(Code, Scope<'s>), Error> {
         (self.code.statements, self.code.result) = self.sequence("", 0)?;
-        Ok(self.code)
+        Ok((self.code, self.scope))
     }
 
     // Both a script and a braced program require a first expression.

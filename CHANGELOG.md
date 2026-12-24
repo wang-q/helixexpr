@@ -2,6 +2,12 @@
 
 ## Unreleased - ReleaseDate
 
+### Rust library
+
+- `Program::eval_bindings` and `Program::eval_bindings_with` return the optional
+  result and final visible `as` bindings from a single evaluation. Hosts can
+  pass values and closures to later programs even after a trailing semicolon.
+
 ## 0.1.1 - 2026-12-23
 
 ### Release fixes

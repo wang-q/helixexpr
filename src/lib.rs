@@ -9,6 +9,7 @@
 //! A nonempty [block](ast::Expr::Compound) such as `{ @x+1 as @y; @y*@y }`
 //! introduces a lexical scope. Without a result expression, a block yields
 //! [Value::Null] and a top-level program yields `None`.
+//! Use [Program::eval_bindings] to read the final visible locals as well.
 //!
 //! ```
 //! use helixexpr::{parse, Value::Int};
@@ -42,7 +43,7 @@ pub use diagnostic::{
     CallFrame, Callback, DetailedError, Error, EvaluationError, EvaluationReason,
     FormatError, Kind, LimitReason, MAX_DEPTH, NumericError, NumericTarget,
 };
-pub use eval::{Host, eval_row};
+pub use eval::{Evaluation, Host, eval_row};
 pub use function::{Closure, Function};
 pub use inspect::{DateWarning, FormatWarning, Reference, ReferenceKind};
 pub use parser::{

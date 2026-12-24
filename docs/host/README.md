@@ -54,7 +54,7 @@ fn main() {
 
 ## 判断程序有没有返回值
 
-`Program` 和 `Session` 的求值入口以及独立的 `eval_row` 都把成功的结果放在 `Option<Value>` 中。
+`Program::eval`、`Session::eval` 和独立的 `eval_row` 都把成功的结果放在 `Option<Value>` 中。
 `Ok(Some(Value::Null))` 是返回空值，`Ok(None)` 是程序执行成功、没有返回值。失败仍由 `Err` 报告。
 
 ```rust
@@ -72,6 +72,38 @@ fn main() {
 
 需要值的宿主可以在调用前检查 `Expression::returns_value()` 或 `Program::returns_value()`，避免先执行脚本再发现缺少结果。
 这项检查依据解析后有没有[结果表达式](../spec/syntax.md#多步计算和注释)。文本和注释中的分号不影响判断，执行时仍可能出错。
+
+## 读取程序结束时的绑定
+
+宿主需要把一段程序里的名字传给下一段时，调用 `Program::eval_bindings`。它只执行一次，返回的 `Evaluation` 同时保存 `result` 和 `bindings`。
+`result` 与 `eval` 的返回值含义相同。末尾的分号丢弃结果，仍能从 `bindings` 取出绑定。
+
+```rust
+use helixexpr::{parse, Value::Int};
+
+fn main() {
+    let setup = parse("[@width - 2, 3] as [@x, @y]; (n => @n + @y) as @shift;").unwrap();
+    let program = setup.bind(&["width"]).unwrap();
+    let output = program.eval_bindings(&[Int(20)]).unwrap();
+    assert_eq!(output.result, None);
+    assert_eq!(output.bindings.len(), 3);
+    assert_eq!(output.bindings["x"], Int(18));
+    assert!(!output.bindings.contains_key("width"));
+
+    let next = parse("@shift(4) as @y; @y * 2").unwrap().bind(&["shift"]).unwrap();
+    let result = next.eval_bindings(&[output.bindings["shift"].clone()]).unwrap();
+    assert_eq!(result.bindings["y"], Int(7));
+    assert_eq!(result.result, Some(Int(14)));
+}
+```
+
+`bindings` 是 `BTreeMap<String, Value>`，键不带 `@`。它只包含程序末尾仍可见的局部名字，包括结果表达式引入的名字。
+同名时取最后一次绑定。输入、函数形参和已退出的[局部作用域](../spec/evaluation.md#引入绑定)中的名字不在表中。
+每次求值从新的局部作用域开始。上例第二段只接收 `shift`，函数仍能读到定义时的 `y`。
+
+使用宿主函数时，调用 `eval_bindings_with(&inputs, &mut host)`。两个入口失败时都返回 `DetailedError`，不交付部分绑定。已经执行的宿主调用不会重放或撤销。
+读取现有值无需额外构造数组。把原本可跳过的函数定义保存为闭包会使用本次求值的[工作额度](../spec/diagnostics.md#工作量和容量)。
+只需要结果时用 `eval` 或 `eval_with`。跨行保留会话变量见 [Session](rows.md#连续求值环境)。
 
 ## 在绑定前查看引用
 
@@ -387,9 +419,9 @@ fn main() {
 
 ## 嵌入 HXS
 
-HXS 以兼容 HelixExpr 表达式为设计目标。以下是两种语法交接时的约定，现有 HXS 实现的对照结果按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。
+HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。绘图宿主可用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。
 
-1. **从表达式位置读完整的表达式。** 坐标、属性和 `let` 的表达式可包含调用、数组、Lambda、管道、`as` 和块。先识别文本、注释和配对符号，再判断分隔符归属。例如 `let v={ [["x",2]] as @r; @r:x };` 的第一个分号结束块内语句，第二个结束绘图语句，右侧表达式的值为整数 2。`q(a,b)` 中的逗号属于文本。
+1. **从表达式位置读完整的表达式。** 坐标、属性和绑定中的表达式可包含调用、数组、Lambda、管道、`as` 和块。先识别文本、注释和配对符号，再判断分隔符归属。例如 `{ [["x",2]] as @r; @r:x } as @v;` 的第一个分号结束块内语句，第二个结束整条语句。后续图稿能读到 `@v` 的整数值 2，块内的 `@r` 已退出作用域。`q(a,b)` 中的逗号属于文本。
 2. **由语法位置区分绘图符号。** 坐标修饰可以用方括号，绘图组可以用花括号。表达式位置的 `[x,y] => @x*@y` 是[数组形参](../spec/functions.md#数组形参)，`{ 1; 2 }` 是[复合语句](../spec/evaluation.md#复合语句)。`!`、`++`、`--` 和 `..` 可供绘图语法使用，表达式用 `not` 表示逻辑非，`!=` 是一个比较运算符。
 3. **先保留语义，再转换宿主值。** 用同一输入、函数环境和资源条件，比较独立求值与嵌入求值的[分组、结果和首次错误](../spec/README.md#如何判定一致)。位置量纲和精度由宿主判断。例如公共 `sin` 用弧度，要按度计算可用 [`sin_deg`](../functions/numbers.md#三角函数)。
 4. **按源码片段转换诊断位置。** 将相对于表达式的 [UTF-8 字节范围](../spec/diagnostics.md#位置)平移到宿主源码。表达式起始字节为 12 时，`"中文" + 1` 的错误 `9..10` 对应宿主源码的 `21..22`。跨片段调用用[源码标识](functions.md#定位回调和定义源码)区分各层范围。

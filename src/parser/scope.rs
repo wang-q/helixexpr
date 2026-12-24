@@ -1,12 +1,5 @@
-use crate::program::Id;
-use std::collections::HashMap;
-
-#[derive(Clone, Copy)]
-pub(super) enum Binding {
-    Parameter(usize),
-    Slot(usize),
-    Lambda(Id),
-}
+use crate::program::{Binding, Bindings};
+use std::collections::{BTreeMap, HashMap};
 
 // Most scripts only have a few local bindings. Even a large scope can stay
 // cheap when references mostly hit recently added names.
@@ -45,6 +38,17 @@ impl<'s> Index<'s> {
 }
 
 impl<'s> Scope<'s> {
+    pub fn finish(self) -> Bindings<'s> {
+        if self.stack.is_empty() {
+            return None;
+        }
+        let mut visible = BTreeMap::new();
+        for (name, binding) in self.stack {
+            visible.insert(name, binding);
+        }
+        Some(visible.into())
+    }
+
     pub fn len(&self) -> usize {
         self.stack.len()
     }

@@ -10,6 +10,7 @@ use crate::{
     plan::{ArrayInput, BuiltinCall},
 };
 use std::{
+    collections::BTreeMap,
     fmt,
     ops::Range,
     sync::{Arc, OnceLock},
@@ -19,6 +20,16 @@ mod columns;
 use columns::{Columns, MIN_INDEXED_COLUMNS};
 
 pub(super) type Id = usize;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Binding {
+    Parameter(usize),
+    Slot(usize),
+    Lambda(Id),
+}
+
+// Keep borrowed names out of Code: an escaping function can outlive the source.
+pub(super) type Bindings<'s> = Option<Arc<BTreeMap<&'s str, Binding>>>;
 
 #[derive(Clone, Copy)]
 pub(super) enum Call {
@@ -261,6 +272,7 @@ impl Term {
 #[derive(Clone, Debug)]
 pub struct Expression<'s> {
     pub(super) terms: Arc<Code>,
+    pub(super) bindings: Bindings<'s>,
     pub(super) source_id: Option<Arc<str>>,
     pub(super) source: &'s str,
 }
@@ -270,6 +282,7 @@ pub struct Expression<'s> {
 #[derive(Clone, Debug)]
 pub struct Program<'s> {
     pub(super) code: BoundCode,
+    pub(super) bindings: Bindings<'s>,
     pub(super) source: &'s str,
     pub(super) row_width: Option<usize>,
 }
@@ -309,9 +322,10 @@ impl Code {
 }
 
 impl<'s> Expression<'s> {
-    pub(super) fn new(source: &'s str, code: Code) -> Self {
+    pub(super) fn new(source: &'s str, code: Code, bindings: Bindings<'s>) -> Self {
         Self {
             source,
+            bindings,
             terms: Arc::new(code),
             source_id: None,
         }
@@ -376,6 +390,7 @@ impl<'s> Expression<'s> {
                 .resolve(self.source_span(), headers, width, extra, session)?;
         Ok(Program {
             source: self.source,
+            bindings: self.bindings.clone(),
             code: BoundCode {
                 layout,
                 source_id: self.source_id.clone(),

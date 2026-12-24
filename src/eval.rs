@@ -6,9 +6,10 @@ use crate::{
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
     plan::{BuiltinCall, Fold, Members, Plan},
-    program::{BoundCode, Cached, Call, Code, Id, Node, Term},
+    program::{Binding, BoundCode, Cached, Call, Code, Id, Node, Term},
     transform, value,
 };
+use std::collections::{BTreeMap, btree_map::Entry};
 
 impl Cached {
     // On a tight budget or near the depth limit, visit the original nodes
@@ -101,6 +102,15 @@ impl Term {
 /// Implements registered calls, including calls made by incoming [Function]
 /// values. The evaluator supplies the call site for errors returned here.
 pub type Host<'a> = dyn FnMut(&str, &[Value]) -> Result<Value, Kind> + 'a;
+
+/// The result and visible local bindings of one [Program::eval_bindings] call.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Evaluation {
+    /// A trailing semicolon gives `None`. An explicit `null` gives `Some(Value::Null)`.
+    pub result: Option<Value>,
+    /// Final local values keyed by name without `@`. Inputs are not included.
+    pub bindings: BTreeMap<String, Value>,
+}
 
 pub(super) fn no_host(_: &str, _: &[Value]) -> Result<Value, Kind> {
     Err(Kind::UnknownName)
@@ -255,6 +265,65 @@ impl Program<'_> {
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, DetailedError> {
         EvalState::detailed(&self.code, |state| self.eval_in(inputs, host, state))
+    }
+
+    /// Run once and retain the last visible `as` binding for each name, including
+    /// bindings in the result expression. Block, branch and function locals stay
+    /// private. Like [Self::eval], this starts with fresh locals on each call.
+    ///
+    /// ```
+    /// use helixexpr::{parse, Value::Int};
+    /// let program = parse("[@width, 2] as [@w, @h];").unwrap().bind(&["width"]).unwrap();
+    /// let output = program.eval_bindings(&[Int(6)]).unwrap();
+    /// assert_eq!(output.result, None);
+    /// assert_eq!(output.bindings["w"], Int(6));
+    /// assert_eq!(output.bindings["h"], Int(2));
+    /// ```
+    pub fn eval_bindings(&self, inputs: &[Value]) -> Result<Evaluation, DetailedError> {
+        self.eval_bindings_with(inputs, &mut no_host)
+    }
+
+    /// Like [Self::eval_bindings], with host calls. No calls are replayed.
+    /// Capturing a visible function that would otherwise be discarded uses
+    /// the same work budget as the program. Errors return no partial bindings.
+    pub fn eval_bindings_with(
+        &self,
+        inputs: &[Value],
+        host: &mut Host<'_>,
+    ) -> Result<Evaluation, DetailedError> {
+        EvalState::detailed(&self.code, |state| {
+            let mut slots = self.eval_statements(inputs, host, state)?;
+            let result = self.eval_result(&mut slots, state, host)?;
+            let mut bindings = BTreeMap::new();
+            if let Some(visible) = &self.bindings {
+                // Named lambdas can be inlined without a slot. Share a single
+                // capture among aliases and a directly returned function.
+                let mut functions = BTreeMap::new();
+                if let (Some(id), Some(value @ Value::Lambda(_))) =
+                    (self.code.result, &result)
+                {
+                    functions.insert(id, value.clone());
+                }
+                for (&name, &binding) in visible.iter() {
+                    let value = match binding {
+                        Binding::Slot(i) => slots[i].clone(),
+                        Binding::Lambda(id) => match functions.entry(id) {
+                            Entry::Occupied(entry) => entry.get().clone(),
+                            Entry::Vacant(entry) => entry
+                                .insert(evaluate(
+                                    &self.code, id, &mut slots, state, host,
+                                )?)
+                                .clone(),
+                        },
+                        Binding::Parameter(_) => {
+                            unreachable!("parameter outside a function")
+                        }
+                    };
+                    bindings.insert(name.to_owned(), value);
+                }
+            }
+            Ok(Evaluation { result, bindings })
+        })
     }
 
     pub(super) fn eval_in(

@@ -125,6 +125,10 @@ assert_eq!(
 );
 ```
 
+On the development branch, [`Program::eval_bindings`](docs/host/README.md#读取程序结束时的绑定)
+returns the optional result and all visible `as` bindings in one run. Use
+`eval_bindings_with` when the program calls host functions.
+
 See the [Rust host guide](docs/host/README.md) for reusable programs,
 row sessions, custom functions, diagnostics and shared values.
 If you match `ast::Expr` exhaustively, handle `Expr::Compound(body)`
