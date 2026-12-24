@@ -365,7 +365,7 @@ impl<'s> Expression<'s> {
 
     /// Resolve all input names, including references in unselected branches.
     pub fn bind(&self, names: &[&str]) -> Result<Program<'s>, Error> {
-        self.resolve(None, 0, names, false)
+        self.bind_scoped(None, names, &[])
     }
 
     /// Evaluate with the original row at slot zero, followed by the columns
@@ -375,7 +375,23 @@ impl<'s> Expression<'s> {
         headers: &[&str],
         extra: &[&str],
     ) -> Result<Program<'s>, Error> {
-        self.resolve(Some(headers), headers.len(), extra, false)
+        self.bind_scoped(Some(headers), extra, &[])
+    }
+
+    /// Bind an embedded expression in an enclosing lexical scope. If headers
+    /// are present, supply the original row and its columns first, as for
+    /// [Self::bind_row]. Append the extra inputs and then the locals.
+    ///
+    /// A local shadows a header or extra input. Numbered columns always use
+    /// the row. A quoted stream name such as `@"__x"` reads the physical column
+    /// or, without a row, the original named input. It never reads a local.
+    pub fn bind_scoped(
+        &self,
+        headers: Option<&[&str]>,
+        extra: &[&str],
+        locals: &[&str],
+    ) -> Result<Program<'s>, Error> {
+        self.resolve(headers, headers.map_or(0, <[_]>::len), extra, locals, false)
     }
 
     pub(super) fn resolve(
@@ -383,11 +399,17 @@ impl<'s> Expression<'s> {
         headers: Option<&[&str]>,
         width: usize,
         extra: &[impl AsRef<str>],
+        locals: &[&str],
         session: bool,
     ) -> Result<Program<'s>, Error> {
-        let layout =
-            self.terms
-                .resolve(self.source_span(), headers, width, extra, session)?;
+        let layout = self.terms.resolve(
+            self.source_span(),
+            headers,
+            width,
+            extra,
+            locals,
+            session,
+        )?;
         Ok(Program {
             source: self.source,
             bindings: self.bindings.clone(),
@@ -396,7 +418,9 @@ impl<'s> Expression<'s> {
                 source_id: self.source_id.clone(),
                 optimized: false,
             },
-            row_width: headers.filter(|_| extra.is_empty()).map(|_| width),
+            row_width: headers
+                .filter(|_| extra.is_empty() && locals.is_empty())
+                .map(|_| width),
         })
     }
 }
@@ -408,6 +432,7 @@ impl Code {
         headers: Option<&[&str]>,
         width: usize,
         extra: &[impl AsRef<str>],
+        locals: &[&str],
         session: bool,
     ) -> Result<Arc<Layout>, Error> {
         let offset = usize::from(headers.is_some());
@@ -420,7 +445,7 @@ impl Code {
         // Keep the physical layout addressable as a slice, even though
         // binding no longer allocates one flag for every input.
         let arity = width
-            .checked_add(offset + extra.len())
+            .checked_add(offset + extra.len() + locals.len())
             .filter(|&count| count <= isize::MAX as usize)
             .ok_or_else(limit)?;
         self.locals.checked_add(arity).ok_or_else(limit)?;
@@ -429,12 +454,12 @@ impl Code {
         // physical layout. Do not allocate a bitmap as wide as the input.
         let mut input_slots =
             if columns.len() < MIN_INDEXED_COLUMNS || self.inputs.len() < 2 {
-                self.physical_inputs(offset, width, extra, session, |name| {
+                self.physical_inputs(offset, width, extra, locals, session, |name| {
                     columns.iter().position(|&header| header == name)
                 })?
             } else {
                 let mut columns = Columns::new(columns);
-                self.physical_inputs(offset, width, extra, session, |name| {
+                self.physical_inputs(offset, width, extra, locals, session, |name| {
                     columns.find(name, &self.inputs, session)
                 })?
             };
@@ -458,6 +483,7 @@ impl Code {
         offset: usize,
         width: usize,
         extra: &[impl AsRef<str>],
+        locals: &[&str],
         session: bool,
         mut find_column: impl FnMut(&'a str) -> Option<usize>,
     ) -> Result<Vec<usize>, Error> {
@@ -474,10 +500,14 @@ impl Code {
                     offset + width + find_extra(name).ok_or_else(unknown)?
                 }
                 Input::Name(name) => {
-                    offset
-                        + find_column(name)
-                            .or_else(|| find_extra(name).map(|i| width + i))
-                            .ok_or_else(unknown)?
+                    if let Some(i) = locals.iter().position(|&local| local == name) {
+                        offset + width + extra.len() + i
+                    } else {
+                        offset
+                            + find_column(name)
+                                .or_else(|| find_extra(name).map(|i| width + i))
+                                .ok_or_else(unknown)?
+                    }
                 }
                 Input::Column(i) if offset != 0 && *i <= width => *i,
                 Input::Column(_) => return Err(self[*id].error(Kind::Bounds)),
@@ -501,6 +531,7 @@ impl Program<'_> {
             Some(headers),
             width,
             names,
+            &[],
             true,
         )?;
         Ok(())

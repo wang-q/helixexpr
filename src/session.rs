@@ -158,7 +158,7 @@ impl<'s> Session<'s> {
             names.push(name.to_owned());
             state.push(value);
         }
-        let program = source.resolve(Some(headers), width, &names, true)?;
+        let program = source.resolve(Some(headers), width, &names, &[], true)?;
         Ok(Self {
             program,
             names,

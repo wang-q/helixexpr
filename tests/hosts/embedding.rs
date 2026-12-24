@@ -129,3 +129,42 @@ fn malformed_boundaries_and_partial_tokens_are_errors() {
             .is_err()
     );
 }
+
+#[test]
+fn scoped_layout_keeps_locals_columns_and_extra_inputs_distinct() {
+    let text = r#"字 [@x, @"x", @1, @2, @__数, @"__数", @0, @extra, @y]"#;
+    let (expr, _) = Source::new(text).prefix("字 ".len()).unwrap();
+    let headers = ["x", "x", "__数", "y"];
+    let p = expr
+        .bind_scoped(Some(&headers), &["extra", "x", "y"], &["x", "__数"])
+        .unwrap();
+    let inputs = (0..10).map(Int).collect::<Vec<_>>();
+    let expected = List([8, 8, 1, 2, 9, 3, 0, 5, 4].map(Int).into());
+    for program in [&p, &p.optimized()] {
+        assert_eq!(program.eval(&inputs), Ok(Some(expected.clone())));
+        assert_eq!(program.input_indices(), [0, 1, 2, 3, 4, 5, 8, 9]);
+    }
+}
+
+#[test]
+fn scoped_layout_without_a_row_retains_the_original_named_input() {
+    let expr = parse(r#"@__x + @"__x" + @y"#).unwrap();
+    let p = expr.bind_scoped(None, &["__x", "y"], &["__x"]).unwrap();
+    assert_eq!(p.eval(&[Int(1), Int(10), Int(100)]), Ok(Some(Int(111))));
+    let p = expr.bind_scoped(None, &["__x", "y"], &[]).unwrap();
+    assert_eq!(p.eval(&[Int(1), Int(10)]), Ok(Some(Int(12))));
+}
+
+#[test]
+fn a_quoted_stream_column_cannot_fall_back_to_a_local() {
+    let text = r#"段 if(true,@__数,@"__数")"#;
+    let (expr, _) = Source::new(text).prefix("段 ".len()).unwrap();
+    for err in [
+        expr.bind_scoped(None, &[], &["__数"]).unwrap_err(),
+        expr.bind_scoped(Some(&["other"]), &["__数"], &["__数"])
+            .unwrap_err(),
+    ] {
+        assert_eq!(err.kind, Kind::UnknownName);
+        assert_eq!(err.span, text.find("@\"").unwrap()..text.len() - 1);
+    }
+}

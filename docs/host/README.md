@@ -460,6 +460,23 @@ fn main() {
 `1+,2` 在逗号处缺少右操作数，报错时不能退回到 `1`。调用方还要检查留下的词是否符合外层文法。
 整份输入就是公共程序时继续使用 `parse` 或 `parse_with_registry`，它们要求读完所有词。
 
+宿主的外层作用域已有局部名字时，用 `Expression::bind_scoped(headers, extra, locals)` 绑定。
+传入 `Some(headers)` 时，求值的输入从原行、各列开始，接着放额外输入和局部值。
+传入 `None` 时，输入只含后两组。每组按绑定时给出的名字顺序排列。
+普通名字先查局部，再查表头，最后查额外输入。列号只按原行的列序读取。
+带引号的 `@"__x"` 只查同名列，无表头布局时只查同名额外输入。
+
+```rust
+use helixexpr::{parse, Value::*};
+
+fn main() {
+    let expr = parse(r#"[@__x, @"__x", @1]"#).unwrap();
+    let bound = expr.bind_scoped(Some(&["__x"]), &[], &["__x"]).unwrap();
+    let row = [Null, Int(2), Int(9)];
+    assert_eq!(bound.eval(&row), Ok(Some(List([Int(9), Int(2), Int(2)].into()))));
+}
+```
+
 ## 嵌入 HXS
 
 HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。HelixLang 0.4.0 开发版用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。`helixlang::expr` 重新导出 HelixExpr，两个入口可以直接传递同一类型的值和闭包。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。

@@ -141,6 +141,8 @@ returns the optional result and all visible `as` bindings in one run. Use
 
 The development version also provides [`embed::Source`](docs/host/README.md#从宿主文档读取表达式)
 for reading individual expressions at byte offsets in a host document.
+`Expression::bind_scoped` keeps the host's lexical bindings separate from
+the original input row.
 
 See the [Rust host guide](docs/host/README.md) for reusable programs,
 row sessions, custom functions, diagnostics and shared values.

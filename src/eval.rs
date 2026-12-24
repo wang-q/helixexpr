@@ -806,7 +806,7 @@ pub fn eval_row(
     let expr = parse(source)?;
     let program = match headers {
         Some(names) => expr.bind_row(names, &[])?,
-        None => expr.resolve(Some(&[]), fields.len(), &[] as &[&str], false)?,
+        None => expr.resolve(Some(&[]), fields.len(), &[] as &[&str], &[], false)?,
     };
     program.eval_row(fields)
 }
