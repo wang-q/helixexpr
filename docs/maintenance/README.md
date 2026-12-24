@@ -150,18 +150,35 @@ python3 tools/regressions.py
 
 ## 发布前核对
 
-核心库和 hxe 共用一个 Git 标签 `vX.Y.Z`，两个包都保留 `publish = false`。
-在根目录和 `cli/` 的清单中分别保留版本字段，方便 HelixLang 去掉根清单的工作区配置后独立同步核心库。
-`release.toml` 让 cargo-release 同步版本，只在根目录更新 README 和 CHANGELOG。执行发布时默认推送发布提交和标签，不上传到 crates.io。
+核心库和 hxe 共用一个 Git 标签 `vX.Y.Z`。两个清单分别记录版本，`release.toml` 让 cargo-release 同步版本，只在根目录更新 README 和 CHANGELOG。
+根包 `helixexpr` 的发布目标限定为 crates.io。`cli/Cargo.toml` 和 `release.toml` 保留 `publish = false`。执行 GitHub 发版时默认推送发布提交和标签，库包上传另行操作。
+
+### 本地核对库包
+
+在干净的工作区运行下列命令。`cargo package` 生成并验证本地归档，随后用解包后的清单执行库测试和文档示例。`build.yml` 的质量检查也执行这两步。
+
+```sh
+cargo package --locked -p helixexpr
+version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
+cargo test --locked --manifest-path "target/package/helixexpr-$version/Cargo.toml"
+```
+
+用 `cargo package --locked -p helixexpr --list` 复核文件清单。保留源码、示例、测试、手册和小样本。检查测试依赖的[函数索引](../functions/README.md)、[核验表](../spec/cases.md)和[宿主示例](../host/README.md)。命令行包、站点工具和两份大型 TSV 样本留在仓库中。
+
+### GitHub 标签与命令行
 
 1. 在根目录的 `CHANGELOG.md` 中整理未发布的变更，核对旧脚本的改写说明。提交相关改动后，在干净的 main 分支执行[复核命令](#复核命令)。
 2. 用 `cargo release minor --workspace --no-publish -v` 预演次版本发布。修订版用 `patch`。核对两个包的目标版本、README、变更日期和唯一的标签名。
 3. 获得发布和推送授权后才加 `--execute`。如只获准在本地发布，另加 `--no-push`。核对发布提交中的两个清单、根锁文件和文档，复跑测试，确认 `hxe --version` 与标签一致。
 4. 推送后用 `git ls-remote` 核对远端分支和标签指向的提交。下游可直接引用标签。推送标签也会触发下面的 GitHub Release 工作流。
 
-下游项目可以在 `[dependencies]` 中按标签引用。写法见[Rust 接入指南](../host/README.md#通过-git-标签引入)。
+下游项目可以[按标签引用](../host/README.md#通过-git-标签引入)。在下游运行 `cargo check` 并核对锁文件中的提交。
 
-在下游运行 `cargo check` 并核对锁文件中的提交。使用源码快照的宿主按标签对应的提交同步，保留宿主自己的工作区和锁文件。
+### 单独上传核心库
+
+选择包含本次改动的新版本，确认标签、当前提交和库包清单一致，复跑[本地核对](#本地核对库包)。已发布的 `v0.1.1` 标签不含新增的绑定接口。
+仅在明确获准上传该版本时，从对应的干净检出运行 `cargo publish --locked -p helixexpr --registry crates-io`。
+上传后，用[版本依赖](../host/README.md#通过-cratesio-引入)在独立项目验证。核对锁文件中的来源和版本，复跑宿主测试，再替换宿主原有的源码快照。
 
 ### 自动检查与发布产物
 

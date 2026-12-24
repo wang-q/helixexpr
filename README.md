@@ -9,9 +9,9 @@ HelixExpr is a small Rust expression engine for transforming structured data.
 It provides a reusable parser, binder, evaluator and diagnostic system, plus
 `hxe`, a command-line tool for applying expressions to TSV records.
 
-The project is distributed from GitHub tags. The crates are intentionally not
-published to crates.io. Pin a dependency to a tag when another project needs a
-stable source revision.
+GitHub releases provide the source and prebuilt `hxe` binaries. The
+`helixexpr` library is packaged separately for crates.io. For the new
+host API, use a [local checkout](#embed-in-rust) until its first release.
 
 ## What it does
 
@@ -102,13 +102,16 @@ describes input selection, headers, output modes and protected output paths.
 
 ## Embed in Rust
 
-Add the Git repository and pin a release tag in the consuming project's
-`Cargo.toml`:
+For the development version, check out `helixexpr` next to your application
+and add it to the application's `Cargo.toml`.
 
 ```toml
 [dependencies]
-helixexpr = { git = "https://github.com/wang-q/helixexpr.git", tag = "vX.Y.Z" }
+helixexpr = { path = "../helixexpr" }
 ```
+
+You can also [pin a Git tag](docs/host/README.md#通过-git-标签引入) for a
+released revision. The `v0.1.1` tag predates `Program::eval_bindings`.
 
 Parse and bind once, then reuse the program for multiple inputs:
 
@@ -157,6 +160,7 @@ cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked
 cargo check --workspace --locked --examples
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps
+cargo package --locked -p helixexpr
 ```
 
 To rebuild and preview the playground, install Python 3, Node.js 24 and the
@@ -176,9 +180,9 @@ checks, host compatibility, release preparation and GitHub tag workflows.
 
 Current release: 0.1.1
 
-HelixExpr is an active development project. The current branch is prepared for
-GitHub-tagged releases. GitHub Actions tests the workspace and builds the
-browser playground. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+GitHub Actions tests the workspace and the packaged library and builds the
+browser playground. Publishing the library to crates.io is a separate
+release step. See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 

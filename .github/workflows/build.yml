@@ -35,3 +35,8 @@ jobs:
       - run: cargo doc --workspace --locked --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
+      - name: Test the packaged library
+        run: |
+          cargo package --locked -p helixexpr
+          version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
+          cargo test --locked --manifest-path "target/package/helixexpr-$version/Cargo.toml"

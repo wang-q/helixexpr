@@ -8,6 +8,7 @@
 ## 从本地源码引入
 
 HelixExpr 的 Cargo 包名和 Rust 引用名都是 `helixexpr`。下面通过本地路径引入，也可[按已发布的 Git 标签引入](#通过-git-标签引入)。
+`v0.1.1` 标签尚无[读取程序结束时的绑定](#读取程序结束时的绑定)的接口。需要这一接口时，先用包含它的本地源码。
 假设应用和 `helixexpr` 目录同级。还没有应用时，在这两个目录的父目录中运行 `cargo new --bin offsets`，然后进入 `offsets`。
 在应用的 `Cargo.toml` 中加入下列依赖。已有 `[dependencies]` 时只添加第二行。
 
@@ -23,6 +24,11 @@ helixexpr = { path = "../helixexpr" }
 ```toml
 helixexpr = { git = "https://github.com/wang-q/helixexpr.git", tag = "vX.Y.Z" }
 ```
+
+### 通过 crates.io 引入
+
+等所需版本上传到 crates.io 后，应用可在 `[dependencies]` 中写 `helixexpr = "X.Y.Z"`，将 `X.Y.Z` 换成已上传的版本号。
+库包包含表达式引擎和宿主接口。命令行 `hxe` 仍从 [GitHub Release](https://github.com/wang-q/helixexpr/releases) 或[源码](../../README.md#run-hxe)安装。
 
 ## 核心与宿主的职责
 

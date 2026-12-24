@@ -3,7 +3,20 @@ name = "helixexpr"
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.97.1"
-publish = false
+description = "An embeddable expression language with arrays, closures and host functions for structured data"
+license = "MIT"
+repository = "https://github.com/wang-q/helixexpr"
+documentation = "https://docs.rs/helixexpr"
+readme = "README.md"
+keywords = ["expressions", "scripting", "arrays", "parser", "wasm"]
+categories = ["parser-implementations", "text-processing"]
+publish = ["crates-io"]
+# Keep the runnable handbook and tests, including their small input fixtures.
+include = [
+    "/src/", "/examples/", "/tests/", "/docs/",
+    "!/docs/data/diamonds.tsv", "!/docs/data/nyc-flights-2013-01.tsv",
+    "/LICENSE", "/README.md", "/CHANGELOG.md",
+]
 
 [dependencies]
 chumsky = "0.14.2"

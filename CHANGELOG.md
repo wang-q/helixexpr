@@ -7,6 +7,9 @@
 - `Program::eval_bindings` and `Program::eval_bindings_with` return the optional
   result and final visible `as` bindings from a single evaluation. Hosts can
   pass values and closures to later programs even after a trailing semicolon.
+- The `helixexpr` package is ready for separate publication to crates.io.
+  CI builds and tests the packaged library. The `hxe` command continues to
+  ship through GitHub Releases.
 
 ## 0.1.1 - 2026-12-23
 
