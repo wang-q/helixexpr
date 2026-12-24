@@ -89,6 +89,7 @@ fn host_boundaries_apply_only_after_an_outer_operand() {
 #[test_case("if(true,1,abs())", "abs", Kind::Arity; "unselected branch")]
 #[test_case("@", "@", Kind::Syntax; "bare at")]
 #[test_case("'bad", "'", Kind::Syntax; "unterminated literal")]
+#[test_case("q(1+(2))", "(", Kind::Syntax; "unescaped raw delimiter")]
 fn incomplete_input_does_not_fall_back_to_a_shorter_value(
     expr: &str,
     token: &str,
@@ -166,5 +167,67 @@ fn a_quoted_stream_column_cannot_fall_back_to_a_local() {
     ] {
         assert_eq!(err.kind, Kind::UnknownName);
         assert_eq!(err.span, text.find("@\"").unwrap()..text.len() - 1);
+    }
+}
+
+#[test]
+fn a_whole_program_can_use_the_same_tokens_as_the_host() {
+    let text = "2 as @n; twice(@n)";
+    let doc = Source::new(text);
+    let p = doc
+        .program_with_registry(|name| (name == "twice").then_some(1..=1))
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    assert_eq!(p.eval_with(&[], &mut |_, _| Ok(Int(4))), Ok(Some(Int(4))));
+    assert_eq!(doc.prefix(0).unwrap().1, text.find(';').unwrap());
+    for sample in ["1 #", "1 + @", "q(bad(", "@'x", "1..2", "2;", "1++2"] {
+        let doc = Source::new(sample);
+        assert_eq!(
+            doc.program_with_registry(|_| None).is_ok(),
+            parse(sample).is_ok()
+        );
+    }
+}
+
+#[test]
+fn embedded_binding_targets_use_the_program_grammar_and_byte_offsets() {
+    use helixexpr::ast::Pattern;
+    for (target, pattern) in [
+        ("@项", Pattern::Name("项".into())),
+        (
+            "[ @项, // a\n @__数 ]",
+            Pattern::List(vec!["项".into(), "__数".into()]),
+        ),
+    ] {
+        let text = format!("项 as {target} {{ }}");
+        let doc = Source::new(&text);
+        let (got, end) = doc.binding_target("项 as".len()).unwrap();
+        assert_eq!(got, pattern);
+        assert_eq!(&text[end..], " { }");
+    }
+    for target in [
+        "[]",
+        "[a,b]",
+        "[@a,]",
+        "[@数,@数]",
+        "@2",
+        "@'x'",
+        "[@x,[@y]]",
+    ] {
+        let text = format!("1 as {target}");
+        let doc = Source::new(&text);
+        let error = doc.binding_target(4).unwrap_err();
+        assert_eq!(error, parse(&text).unwrap_err(), "{text}");
+    }
+}
+
+#[test]
+fn infix_operators_include_pipes_and_bindings_but_exclude_postfix_calls() {
+    for word in ["**", "<=", "and", "eq", "|", "as"] {
+        assert!(helixexpr::embed::is_infix(word));
+    }
+    for word in ["(", ":", "=>", "++", "not", "let", "#"] {
+        assert!(!helixexpr::embed::is_infix(word));
     }
 }

@@ -85,6 +85,8 @@ fn code(cell: &str) -> String {
 fn check(index: usize) {
     let case = &CASES[index];
     check_source(case, &case.source, 0);
+    let parsed = Source::new(&case.source).program_with_registry(|_| None);
+    check_expression(case, &case.source, 0, parsed);
 }
 
 // Wrapping a program only shifts source locations and turns a missing

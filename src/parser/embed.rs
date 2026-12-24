@@ -1,8 +1,19 @@
 //! Parse expressions inside a larger host document using the program reader.
 //! All offsets, including errors and free references, address the original UTF-8 text.
 
-use super::{Error, Expression, Kind, Precedence, Reader, Token, tokenize};
+use super::{
+    Error, Expression, Kind, Operator, Precedence, Reader, Token, ast::Pattern, tokenize,
+};
 use std::ops::RangeInclusive;
+
+/// Whether a token joins two operands, including a pipe or an `as` target.
+/// Calls and field selectors are postfix operators.
+pub fn is_infix(word: &str) -> bool {
+    matches!(
+        Operator::from_symbol(word),
+        Some(Operator::Binary(_) | Operator::Pipe | Operator::Bind)
+    )
+}
 
 /// Tokenize a document once, then read expressions at arbitrary token boundaries.
 /// Host punctuation is preserved. Malformed expressions fail when read.
@@ -33,6 +44,32 @@ impl<'s> Source<'s> {
     /// with the reserved opener `q(`.
     pub fn tokens(&self) -> impl ExactSizeIterator<Item = (usize, &'s str)> + '_ {
         self.tokens.iter().map(|t| (t.start, t.word))
+    }
+
+    /// Read the entire document as one program. A host can try this before
+    /// interpreting its own statements. Unlike [crate::parse_with_registry],
+    /// unknown host characters are rejected when reached by the reader.
+    pub fn program_with_registry(
+        &self,
+        lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
+    ) -> Result<Expression<'s>, Error> {
+        let (code, scope) = Reader::new(self, Some(&lookup), None).program()?;
+        Ok(Expression::new(self.source, code, scope.finish()))
+    }
+
+    /// Read one binding target following `as` and return its exclusive end.
+    /// The same name, list and duplicate checks apply as in a program.
+    pub fn binding_target(&self, start: usize) -> Result<(Pattern, usize), Error> {
+        let mut reader = Reader::new(self, None, None);
+        reader.i = self.index(start)?;
+        let pattern = if reader.word() == "[" {
+            let mut targets = Vec::new();
+            reader.binding_list(&mut targets)?;
+            Pattern::List(targets.into_iter().map(|(n, _)| n.to_owned()).collect())
+        } else {
+            Pattern::Name(reader.binding_name()?.to_owned())
+        };
+        Ok((pattern, self.tokens[reader.i - 1].span().end))
     }
 
     /// Parse one expression with the built-in functions. Return the byte just

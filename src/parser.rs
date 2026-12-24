@@ -44,8 +44,7 @@ pub fn parse_with_registry(
     source: &str,
     lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
 ) -> Result<Expression<'_>, Error> {
-    let (code, scope) = read_program(source, Some(&lookup), None)?;
-    Ok(Expression::new(source, code, scope.finish()))
+    tokenize(source, false)?.program_with_registry(lookup)
 }
 
 /// Resolve calls as in [parse_with_registry] and collect the syntax of the
@@ -889,7 +888,18 @@ impl<'s, 'f> Reader<'s, 'f> {
     fn primary(&mut self, depth: usize) -> Result<Id, Error> {
         let word = self.word();
         let span = self.span();
-        if matches!(word, "" | "@" | "'" | "\"" | "q(") {
+        // Only the tolerant document lexer leaves an incomplete raw opener.
+        // Recover the lexer diagnostic at the offending delimiter or EOF.
+        if word == "q(" {
+            if let Err(error) = tokenize(&self.source[span.start..], false) {
+                return Err(Error {
+                    kind: error.kind,
+                    span: span.start + error.span.start..span.start + error.span.end,
+                });
+            }
+            return Err(self.err(Kind::Syntax));
+        }
+        if matches!(word, "" | "@" | "'" | "\"") {
             return Err(self.err(Kind::Syntax));
         }
         // Check the arrow after the matching delimiter, before interpreting
@@ -1098,22 +1108,29 @@ impl<'s, 'f> Reader<'s, 'f> {
         self.scope.push((name, Binding::Slot(slot)));
     }
 
+    fn binding_list(
+        &mut self,
+        targets: &mut Vec<(&'s str, Range<usize>)>,
+    ) -> Result<Range<usize>, Error> {
+        let mut seen = BTreeSet::new();
+        self.list_pattern(|r| {
+            let span = r.span();
+            let name = r.binding_name()?;
+            if !seen.insert(name) {
+                return Err(Error {
+                    kind: Kind::Duplicate,
+                    span,
+                });
+            }
+            targets.push((name, span));
+            Ok(())
+        })
+    }
+
     fn bind(&mut self, left: Id, at: Range<usize>) -> Result<Id, Error> {
         if self.word() == "[" {
             let mut targets = Vec::new();
-            let mut seen = BTreeSet::new();
-            let span = self.list_pattern(|r| {
-                let span = r.span();
-                let name = r.binding_name()?;
-                if !seen.insert(name) {
-                    return Err(Error {
-                        kind: Kind::Duplicate,
-                        span,
-                    });
-                }
-                targets.push((name, span));
-                Ok(())
-            })?;
+            let span = self.binding_list(&mut targets)?;
             self.compose(1, &span, |tree| {
                 tree.bind(ast::Pattern::List(
                     targets.iter().map(|(n, _)| n.to_string()).collect(),

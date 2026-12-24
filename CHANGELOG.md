@@ -4,8 +4,8 @@
 
 ### Rust library
 
-- `embed::Source` tokenizes a host document once and reads expression
-  prefixes with the standard parser, retaining the original byte offsets.
+- `embed::Source` tokenizes a host document once and reads whole programs,
+  expression prefixes and binding targets at the original byte offsets.
 - `Expression::bind_scoped` separates enclosing locals from physical input
   columns and extra host values, including quoted stream columns.
 
