@@ -1,0 +1,126 @@
+//! Parse expressions inside a larger host document using the program reader.
+//! All offsets, including errors and free references, address the original UTF-8 text.
+
+use super::{Error, Expression, Kind, Precedence, Reader, Token, tokenize};
+use std::ops::RangeInclusive;
+
+/// Tokenize a document once, then read expressions at arbitrary token boundaries.
+/// Host punctuation is preserved. Malformed expressions fail when read.
+///
+///     use helixexpr::{embed::Source, Value::Int};
+///     let doc = Source::new("pos(max(1,2),3)");
+///     let (x, end) = doc.prefix(4).unwrap();
+///     assert_eq!(end, 12);
+///     assert_eq!(x.bind(&[]).unwrap().eval(&[]), Ok(Some(Int(2))));
+///     let (y, end) = doc.prefix(end + 1).unwrap();
+///     assert_eq!(end, 14);
+///     assert_eq!(y.bind(&[]).unwrap().eval(&[]), Ok(Some(Int(3))));
+pub struct Source<'s> {
+    pub(super) source: &'s str,
+    pub(super) tokens: Vec<Token<'s>>,
+    pub(super) pairs: Vec<usize>,
+}
+
+impl<'s> Source<'s> {
+    /// Recognize public tokens and preserve unrecognized host characters.
+    /// Constructing a source does not check syntax or resolve function calls.
+    pub fn new(text: &'s str) -> Self {
+        tokenize(text, true).expect("host tokenization accepts every character")
+    }
+
+    /// Original byte positions and spellings, excluding whitespace and comments.
+    /// An unknown character occupies one token. An incomplete raw literal starts
+    /// with the reserved opener `q(`.
+    pub fn tokens(&self) -> impl ExactSizeIterator<Item = (usize, &'s str)> + '_ {
+        self.tokens.iter().map(|t| (t.start, t.word))
+    }
+
+    /// Parse one expression with the built-in functions. Return the byte just
+    /// past the last consumed token. A delimiter, including a statement's
+    /// semicolon, stays with the caller. Skip leading whitespace and comments.
+    pub fn prefix(&self, start: usize) -> Result<(Expression<'s>, usize), Error> {
+        self.prefix_with(start, |_| None, |_| false)
+    }
+
+    /// As [Self::prefix], with the registry of [crate::parse_with_registry] and
+    /// a host decision at ambiguous punctuation. The predicate receives the byte
+    /// of a possible continuation after a complete outer operand. Return true to
+    /// leave that token to the host. It cannot cut a nested argument, grouping,
+    /// array or block, or discard an incomplete right operand.
+    ///
+    ///     use helixexpr::embed::Source;
+    ///     let input = "@angle:20";
+    ///     let (_, end) = Source::new(input)
+    ///         .prefix_with(0, |_| None, |at| input[at..].starts_with(':'))
+    ///         .unwrap();
+    ///     assert_eq!(&input[..end], "@angle");
+    pub fn prefix_with(
+        &self,
+        start: usize,
+        lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
+        mut stop: impl FnMut(usize) -> bool,
+    ) -> Result<(Expression<'s>, usize), Error> {
+        let i = self.index(start)?;
+        let mut reader = Reader::new(self, Some(&lookup), None);
+        reader.i = i;
+        reader.boundary = Some(Boundary {
+            next: i,
+            stopped: false,
+            stop: &mut stop,
+        });
+        reader.code.result = Some(reader.read(Precedence::End, 0)?);
+        if matches!(reader.word(), "." | "++" | "--") && !reader.at_boundary() {
+            return Err(reader.err(Kind::Syntax));
+        }
+        let end = self.tokens[reader.i - 1].span().end;
+        let expression =
+            Expression::new(self.source, reader.code, reader.scope.finish());
+        Ok((expression, end))
+    }
+
+    fn index(&self, start: usize) -> Result<usize, Error> {
+        if !self.source.is_char_boundary(start) {
+            let at = self
+                .source
+                .floor_char_boundary(start.min(self.source.len()));
+            return Err(Error {
+                kind: Kind::Syntax,
+                span: at..at,
+            });
+        }
+        let i = self.tokens.partition_point(|t| t.start < start);
+        if i > 0 && self.tokens[i - 1].span().end > start {
+            return Err(Error {
+                kind: Kind::Syntax,
+                span: self.tokens[i - 1].span(),
+            });
+        }
+        Ok(i)
+    }
+}
+
+// Follow the outer tokens once, skipping each complete pair in one step.
+// A recursive right operand and its caller may both see the same operator.
+pub(super) struct Boundary<'a> {
+    next: usize,
+    stopped: bool,
+    stop: &'a mut dyn FnMut(usize) -> bool,
+}
+
+impl Reader<'_, '_> {
+    pub(super) fn at_boundary(&mut self) -> bool {
+        let Some(b) = &mut self.boundary else {
+            return false;
+        };
+        if b.stopped {
+            return true;
+        }
+        while b.next <= self.i {
+            if b.next == self.i {
+                b.stopped = (b.stop)(self.tokens[self.i].start);
+            }
+            b.next = self.pairs.get(b.next).copied().unwrap_or(0).max(b.next) + 1;
+        }
+        b.stopped
+    }
+}

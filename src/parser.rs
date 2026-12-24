@@ -14,6 +14,7 @@ use std::{
     ops::{Range, RangeInclusive},
 };
 
+pub mod embed;
 mod scope;
 
 /// Parse and check static calls using only built-ins. To enable the standard
@@ -106,6 +107,11 @@ fn read_program<'s>(
     lookup: Option<&Registry<'_>>,
     tree: Option<&mut ast::Builder>,
 ) -> Result<(Code, Scope<'s>), Error> {
+    let tokens = tokenize(source, false)?;
+    Reader::new(&tokens, lookup, tree).program()
+}
+
+fn tokenize(source: &str, embedded: bool) -> Result<embed::Source<'_>, Error> {
     let digits = one_of('0'..='9').repeated().at_least(1);
     let decimal = digits
         .clone()
@@ -168,6 +174,9 @@ fn read_program<'s>(
             ))
             .to_slice(),
             one_of("!().%+-*/<>=;,[]{}|:").to_slice(),
+            // Leave host punctuation and malformed literals in the stream.
+            // The reader rejects them if an operand is required here.
+            just("q(").or(any().to_slice()).filter(move |_| embedded),
         ))
         .map_with(
             |word,
@@ -204,7 +213,7 @@ fn read_program<'s>(
         match token.word {
             // Recognize a stray dot as a whole token so a failed fractional
             // part points to the dot, not the character after it.
-            "." => {
+            "." if !embedded => {
                 return Err(Error {
                     kind: Kind::Syntax,
                     span: token.span(),
@@ -229,18 +238,11 @@ fn read_program<'s>(
             _ => {}
         }
     }
-    Reader {
-        registry: lookup,
-        tree,
+    Ok(embed::Source {
+        source,
         tokens,
         pairs,
-        i: 0,
-        pipe: Pipe::Outside,
-        scope: Scope::default(),
-        source,
-        code: Code::default(),
-    }
-    .program()
+    })
 }
 
 pub(super) fn ident(s: &str) -> bool {
@@ -299,15 +301,35 @@ impl Operator {
 struct Reader<'s, 'f> {
     tree: Option<&'f mut ast::Builder>,
     registry: Option<&'f Registry<'f>>,
-    tokens: Vec<Token<'s>>,
-    pairs: Vec<usize>,
+    tokens: &'f [Token<'s>],
+    pairs: &'f [usize],
+    boundary: Option<embed::Boundary<'f>>,
     i: usize,
     pipe: Pipe,
     scope: Scope<'s>,
     source: &'s str,
     code: Code,
 }
-impl<'s> Reader<'s, '_> {
+impl<'s, 'f> Reader<'s, 'f> {
+    fn new(
+        input: &'f embed::Source<'s>,
+        registry: Option<&'f Registry<'f>>,
+        tree: Option<&'f mut ast::Builder>,
+    ) -> Self {
+        Self {
+            registry,
+            tree,
+            tokens: &input.tokens,
+            pairs: &input.pairs,
+            boundary: None,
+            i: 0,
+            pipe: Pipe::Outside,
+            scope: Scope::default(),
+            source: input.source,
+            code: Code::default(),
+        }
+    }
+
     fn program(mut self) -> Result<(Code, Scope<'s>), Error> {
         (self.code.statements, self.code.result) = self.sequence("", 0)?;
         Ok((self.code, self.scope))
@@ -376,7 +398,7 @@ impl<'s> Reader<'s, '_> {
     }
     fn field_name(&self) -> Result<&'s str, Error> {
         let key = self.word();
-        if key.starts_with(['\'', '"']) {
+        if key.len() >= 2 && key.starts_with(['\'', '"']) {
             Ok(&key[1..key.len() - 1])
         } else if ident(key) {
             Ok(key)
@@ -867,7 +889,7 @@ impl<'s> Reader<'s, '_> {
     fn primary(&mut self, depth: usize) -> Result<Id, Error> {
         let word = self.word();
         let span = self.span();
-        if word.is_empty() {
+        if matches!(word, "" | "@" | "'" | "\"" | "q(") {
             return Err(self.err(Kind::Syntax));
         }
         // Check the arrow after the matching delimiter, before interpreting
@@ -977,7 +999,7 @@ impl<'s> Reader<'s, '_> {
                 };
                 self.literal(v, span)?
             }
-            _ if word.starts_with('@') && self.word() == "(" => {
+            _ if word.starts_with('@') && self.word() == "(" && !self.at_boundary() => {
                 self.call(word, span, None, depth)?
             }
             _ if word.starts_with('@') => {
@@ -1004,7 +1026,7 @@ impl<'s> Reader<'s, '_> {
         let mut bound = false;
         while let Some(op) = Operator::from_symbol(self.word()) {
             let level = op.precedence();
-            if level < min {
+            if level < min || self.at_boundary() {
                 break;
             }
             if previous.requires_group_before(level)
@@ -1043,7 +1065,7 @@ impl<'s> Reader<'s, '_> {
                 Operator::Pipe => {
                     let name = self.word();
                     let loc = self.span();
-                    if !(ident(name) || name.starts_with('@')) {
+                    if !(ident(name) || (name.len() > 1 && name.starts_with('@'))) {
                         return Err(self.err(Kind::Syntax));
                     }
                     self.i += 1;

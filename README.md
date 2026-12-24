@@ -139,6 +139,9 @@ Since 0.1.2, [`Program::eval_bindings`](docs/host/README.md#读取程序结束�
 returns the optional result and all visible `as` bindings in one run. Use
 `eval_bindings_with` when the program calls host functions.
 
+The development version also provides [`embed::Source`](docs/host/README.md#从宿主文档读取表达式)
+for reading individual expressions at byte offsets in a host document.
+
 See the [Rust host guide](docs/host/README.md) for reusable programs,
 row sessions, custom functions, diagnostics and shared values.
 If you match `ast::Expr` exhaustively, handle `Expr::Compound(body)`

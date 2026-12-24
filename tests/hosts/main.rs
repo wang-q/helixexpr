@@ -4,6 +4,7 @@ mod discovery;
 mod bindings;
 mod blocks;
 mod diagnostics;
+mod embedding;
 mod inputs;
 mod inspection;
 mod reuse;

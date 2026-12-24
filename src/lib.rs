@@ -47,7 +47,8 @@ pub use eval::{Evaluation, Host, eval_row};
 pub use function::{Closure, Function};
 pub use inspect::{DateWarning, FormatWarning, Reference, ReferenceKind};
 pub use parser::{
-    ParseCache, parse, parse_with_functions, parse_with_registry, parse_with_result_ast,
+    ParseCache, embed, parse, parse_with_functions, parse_with_registry,
+    parse_with_result_ast,
 };
 pub use program::{Expression, Program};
 pub use session::{Session, TextRow};

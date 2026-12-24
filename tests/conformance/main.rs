@@ -1,6 +1,6 @@
 //! The four columns in each example give independent expectations for the
 //! public APIs. Never derive a result from hxe output or an optimized program.
-use helixexpr::{Error, Value, ast, parse};
+use helixexpr::{Error, Expression, Value, ast, embed::Source, parse};
 use std::sync::LazyLock;
 use test_case::test_case;
 
@@ -98,7 +98,40 @@ fn wrapped_programs(prefix: &str, suffix: &str) {
     }
 }
 
+#[test]
+fn embedded_blocks_leave_the_host_delimiter_and_keep_original_spans() {
+    let prefix = "点 #abc ({";
+    for case in CASES.iter().filter(|case| case.stage != "语法") {
+        let source = format!("{prefix}{}\n}}, 0)", case.source);
+        let parsed = Source::new(&source).prefix(prefix.len() - 1);
+        let expression = parsed.map(|(expr, end)| {
+            assert_eq!(&source[end..], ", 0)", "{source}");
+            expr
+        });
+        check_expression(case, &source, prefix.len(), expression);
+    }
+}
+
 fn check_source(case: &Case, source: &str, offset: usize) {
+    let syntax = ast::parse(source);
+    let parsed = parse(source);
+    if case.stage == "语法" {
+        assert_eq!(
+            &syntax.expect_err(source),
+            parsed.as_ref().expect_err(source)
+        );
+    } else {
+        syntax.expect(source);
+    }
+    check_expression(case, source, offset, parsed);
+}
+
+fn check_expression(
+    case: &Case,
+    source: &str,
+    offset: usize,
+    parsed: Result<Expression<'_>, Error>,
+) {
     let (stage, kind, expected) = (case.stage, case.kind, case.expected.as_str());
     let error = |actual: Error| {
         assert_eq!(format!("{:?}", actual.kind), kind, "{source}");
@@ -107,17 +140,11 @@ fn check_source(case: &Case, source: &str, offset: usize) {
         assert_eq!(format!("{span:?}"), expected, "{source}");
         assert!(source.get(actual.span).is_some(), "{source}");
     };
-    if stage == "语法" {
-        error(ast::parse(source).expect_err(source));
-        error(parse(source).expect_err(source));
+    if matches!(stage, "语法" | "检查") {
+        error(parsed.expect_err(source));
         return;
     }
-    ast::parse(source).expect(source);
-    if stage == "检查" {
-        error(parse(source).expect_err(source));
-        return;
-    }
-    let expression = parse(source).expect(source);
+    let expression = parsed.expect(source);
     if stage == "绑定" {
         error(expression.bind(&[]).expect_err(source));
         return;

@@ -2,6 +2,11 @@
 
 ## Unreleased - ReleaseDate
 
+### Rust library
+
+- `embed::Source` tokenizes a host document once and reads expression
+  prefixes with the standard parser, retaining the original byte offsets.
+
 ## 0.1.2 - 2026-12-24
 
 ### Rust library

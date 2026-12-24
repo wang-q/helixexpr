@@ -428,6 +428,38 @@ fn main() {
 要让刚才的 `shift` 真正参与计算，继续[注册自己的函数](functions.md#宿主调用)。需要按表头读取位置时，见[表格输入](rows.md#表格输入)。
 要查完整的类型和方法签名，在 HelixExpr 仓库根目录运行 `cargo doc --locked -p helixexpr --no-deps --open`。
 
+## 从宿主文档读取表达式
+
+开发版的 `embed::Source` 可以从同一份文档的不同位置各读一个表达式。使用[本地源码](#从本地源码引入)
+运行下面的例子。文档中有一对坐标，`max` 的两个实参和两个坐标分量都用逗号分隔。
+
+```rust
+use helixexpr::{embed::Source, Value::Int};
+
+fn main() {
+    let text = "点(max(1,2), 3) #abcdef";
+    let input = Source::new(text);
+    let (x, comma) = input.prefix("点(".len()).unwrap();
+    let (y, close) = input.prefix(comma + 1).unwrap();
+    assert_eq!(&text[comma..close], ", 3");
+    assert_eq!(&text[close..], ") #abcdef");
+    assert_eq!(x.bind(&[]).unwrap().eval(&[]), Ok(Some(Int(2))));
+    assert_eq!(y.bind(&[]).unwrap().eval(&[]), Ok(Some(Int(3))));
+}
+```
+
+`Source::new` 只分词。用 `tokens()` 依次取得每个词的起始字节和原文，空白与注释不在其中。
+不属于公共文法的宿主字符也保留各自的位置。`prefix` 从给定的字节位置开始，跳过空白和注释，
+返回检查过的 `Expression` 和最后一个词的末尾。引用、错误范围和返回的位置都相对于整份文档。
+起点在词中间、在一个字符中间或超出源码时返回 `Syntax`。
+
+需要注册函数时调用 `prefix_with(start, lookup, stop)`。`lookup` 的签名查找规则与
+[`parse_with_registry`](functions.md) 相同。遇到可能接在最外层操作数后面的运算符时，
+解析器把它的起始字节传给 `stop`。返回 `true` 表示将这个词留给宿主。例如 `@a:20` 中，
+宿主在冒号处结束角度表达式。括号、数组或块里的冒号仍由公共文法解释。
+`1+,2` 在逗号处缺少右操作数，报错时不能退回到 `1`。调用方还要检查留下的词是否符合外层文法。
+整份输入就是公共程序时继续使用 `parse` 或 `parse_with_registry`，它们要求读完所有词。
+
 ## 嵌入 HXS
 
 HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。HelixLang 0.4.0 开发版用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。`helixlang::expr` 重新导出 HelixExpr，两个入口可以直接传递同一类型的值和闭包。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。
