@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.2 - 2026-12-24
+
 ### Rust library
 
 - `Program::eval_bindings` and `Program::eval_bindings_with` return the optional
