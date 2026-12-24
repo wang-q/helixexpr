@@ -128,5 +128,5 @@ python3 tools/pages.py
 - 审核和实验结束后，将仍有用的结论并入现有文档，可复跑的脚本放进 `tools/`。大批合成数据按需生成。独立回归所需的小样本放进对应测试目录。手册、测试和基准共用的实际样本可放在 `docs/data/`，记录数据出处和导出条件，见[航班样本](docs/maintenance/test-sources.md#航班样本)。`target/` 可随时清理。
 - 文本用 LF。示例 TSV 的行尾制表符和空记录可能是数据。测试 CRLF、无效 UTF-8 或压缩输入时，可直接构造字节或使用 `.bin`、`.gz` 样本，避免 Git 换行转换。改忽略规则和文件属性时用 `git check-ignore -v`、`git check-attr` 和 `git ls-files --eol` 核实。
 - 收尾检查 `git status`、暂存文件清单和 `git diff --cached --check`。一个主题一次提交，英文标题和正文之间留空行，写成消息文件后用 `git commit -F` 提交。保留用户的未提交修改，不重写历史。
-- `helixexpr` 同时包含库和 `hxe`，上传目标限定为 crates.io。`release.toml` 保留 `publish = false`，GitHub 发版不会上传到 crates.io。`main` 上的 Pages 工作流会部署站点。未经用户授权不推送、不打标签、不发布。
+- `helixexpr` 同时包含库和 `hxe`，上传目标限定为 crates.io。`cargo release` 默认预演，加 `--execute` 后会上传包并推送发布提交和标签。只发 GitHub 时加 `--no-publish`。`main` 上的 Pages 工作流会部署站点。未经用户授权不推送、不打标签、不发布。
 - 只要求推送时，确认推送成功，并核对远端分支指向预期提交后立即汇报。把 CI 和部署留给 GitHub，无需轮询、等待或重跑。只问 CI 状态时，查询一次并汇报当时的结果。仅在用户要求跟到结束，或 CI 结果是当前交付的必要条件时，才继续等待。旧任务的跟进要求不沿用到后续推送。

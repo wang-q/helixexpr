@@ -153,7 +153,7 @@ python3 tools/regressions.py
 ## 发布前核对
 
 库和 `hxe` 同属 Cargo 包 `helixexpr`，版本只在根目录的 `Cargo.toml` 中声明。默认特性 `cli` 启用命令行及其依赖。网页演示、WASI 回归和[只用库的宿主](../host/README.md#从本地源码引入)关闭默认特性。
-`Cargo.toml` 将上传目标限定为 crates.io。`release.toml` 保留 `publish = false`，执行 GitHub 发版时默认推送发布提交和标签，上传到 crates.io 需要另行操作。
+`Cargo.toml` 将上传目标限定为 crates.io。用 `cargo release config` 核对生效的配置。完整发布时 `publish`、`tag` 和 `push` 均为 `true`。上传包由本地 cargo-release 执行，推送标签后 GitHub Actions 构建各平台的 `hxe`。
 
 ### 本地打包与安装
 
@@ -171,20 +171,18 @@ test "$("$prefix/bin/hxe" --version)" = "hxe $version"
 
 用 `cargo package --locked -p helixexpr --list` 复核文件清单。保留库和命令行的源码、示例、测试、手册和样本。命令行测试读取[航班样本](test-sources.md#航班样本)，手册测试会运行[筛选完整钻石表](../cli/README.md#筛选完整的钻石表)的命令，两份 TSV 都要随包分发。站点工具留在仓库中。
 
-### GitHub 标签与命令行
+### 发布 Cargo 包与 GitHub 标签
 
-1. 在根目录的 `CHANGELOG.md` 中整理未发布的变更，核对旧脚本的改写说明。提交相关改动后，在干净的 main 分支执行[复核命令](#复核命令)。
-2. 用 `cargo release minor --no-publish -v` 预演次版本发布。修订版用 `patch`。核对目标版本、README、变更日期和标签名 `vX.Y.Z`。
-3. 获得发布和推送授权后才加 `--execute`。如只获准在本地发布，另加 `--no-push`。核对发布提交中的 `Cargo.toml`、`Cargo.lock` 和文档，复跑测试，确认 `hxe --version` 与标签一致。
-4. 推送后用 `git ls-remote` 核对远端分支和标签指向的提交。下游可直接引用标签。推送标签也会触发下面的 GitHub Release 工作流。
+1. 在根目录的 `CHANGELOG.md` 中整理未发布的变更，核对旧脚本的改写说明。提交相关改动后，在干净的 main 分支执行[复核命令](#复核命令)和[本地打包与安装](#本地打包与安装)。
+2. 用 `cargo release minor -v` 预演次版本发布。修订版用 `patch`。核对目标版本、README、变更日期和标签名 `vX.Y.Z`。已发布的 `v0.1.1` 标签早于包合并和新增的绑定接口，首次上传要用新版本。
+3. 完整发布需要获得上传到 crates.io、打标签和推送的授权。只发布 GitHub 版本时加 `--no-publish`。只在本地生成发布提交和标签时，同时加 `--no-publish --no-push`。核对授权范围和预演结果后，保留预演时的选项并加 `--execute` 执行。单用 `--no-push` 仍会上传包。
+4. 推送后用 `git ls-remote` 核对远端分支和标签指向的提交。核对发布提交中的 `Cargo.toml`、`Cargo.lock` 和文档，确认 `hxe --version` 与标签一致。
 
 下游项目可以[按标签引用](../host/README.md#通过-git-标签引入)。在下游运行 `cargo check` 并核对锁文件中的提交。
 
-### 上传到 crates.io
+### 核对 crates.io 上的包
 
-选择包含本次改动的新版本，确认标签、当前提交和包清单一致，复跑[本地打包与安装](#本地打包与安装)。已发布的 `v0.1.1` 标签早于包合并和新增的绑定接口。
-仅在明确获准上传该版本时，从对应的干净检出运行 `cargo publish --locked -p helixexpr --registry crates-io`。
-上传后，用 `cargo install --locked helixexpr --version X.Y.Z` 检查 `hxe` 的安装，再用[版本依赖](../host/README.md#通过-cratesio-引入)在独立项目验证。核对锁文件中的来源和版本，复跑宿主测试，再替换宿主原有的源码快照。
+完整发布后，用 `cargo install --locked helixexpr --version X.Y.Z` 检查 `hxe` 的安装，再用[版本依赖](../host/README.md#通过-cratesio-引入)在独立项目验证。核对锁文件中的来源和版本，复跑宿主测试，再替换宿主原有的源码快照。
 
 ### 自动检查与发布产物
 

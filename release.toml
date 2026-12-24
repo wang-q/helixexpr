@@ -1,4 +1,3 @@
-publish = false
 pre-release-commit-message = "Release HelixExpr {{version}}"
 tag-message = "Release HelixExpr {{version}}"
 tag-name = "v{{version}}"

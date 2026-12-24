@@ -186,8 +186,9 @@ checks, host compatibility, release preparation and GitHub tag workflows.
 Current release: 0.1.1
 
 GitHub Actions tests the source and the unpacked crate, installs `hxe`
-from the crate and builds the browser playground. Uploading `helixexpr`
-to crates.io is a separate step from creating a GitHub release.
+from the crate and builds the browser playground. A full release uses
+`cargo release` to publish `helixexpr` to crates.io and push the version
+tag. GitHub Actions then builds the `hxe` binaries for that tag.
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License

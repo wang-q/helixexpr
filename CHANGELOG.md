@@ -16,6 +16,8 @@
   `default-features = false` to omit the CLI dependencies.
 - CI tests the unpacked crate and installs `hxe` from it. GitHub Releases
   continue to provide prebuilt binaries.
+- Executing a release with `cargo release` now publishes `helixexpr` to
+  crates.io by default. Use `--no-publish` for a GitHub-only release.
 
 ## 0.1.1 - 2026-12-23
 
