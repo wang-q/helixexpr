@@ -39,11 +39,15 @@ impl<'s> Index<'s> {
 
 impl<'s> Scope<'s> {
     pub fn finish(self) -> Bindings<'s> {
-        if self.stack.is_empty() {
+        self.changes(0)
+    }
+
+    pub fn changes(&self, start: usize) -> Bindings<'s> {
+        if start == self.stack.len() {
             return None;
         }
         let mut visible = BTreeMap::new();
-        for (name, binding) in self.stack {
+        for &(name, binding) in &self.stack[start..] {
             visible.insert(name, binding);
         }
         Some(visible.into())

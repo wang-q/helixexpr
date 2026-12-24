@@ -482,6 +482,35 @@ fn main() {
 }
 ```
 
+### 在公共语句间插入宿主语句
+
+`Source::sequence_with(ranges, lookup)` 将同一层的几段计算解析为一个程序。
+每个范围按原文字节计，包含起点，不含终点。各段按书写次序排列，不能重叠、截断记号或拆开一条表达式。
+每段至少有一条表达式，只有最后一段可以省略末尾的分号。宿主负责检查和处理范围之间的文字。
+
+```rust
+use helixexpr::{embed::Source, Value::Int};
+
+fn main() {
+    let text = "7 as @x; draw; 9 as @x; @x * 2";
+    let ranges = [0..text.find("draw").unwrap(), text.find("9 as").unwrap()..text.len()];
+    let expr = Source::new(text).sequence_with(&ranges, |_| None).unwrap();
+    let p = expr.bind(&[]).unwrap();
+    let mut parts = Vec::new();
+    p.eval_segments_with(&[], &mut |_, _| unreachable!(), |part| parts.push(part)).unwrap();
+    assert_eq!(parts[0].bindings["x"], Int(7));
+    assert_eq!(parts[0].result, None);
+    assert_eq!(parts[1].bindings["x"], Int(9));
+    assert_eq!(parts[1].result, Some(Int(18)));
+}
+```
+
+`Program::eval_segments_with` 每执行完一段就把这段新增或替换的绑定交给宿主，上例的
+`draw` 可以读到 7。同名绑定在这一段内多次出现时只交出最后一个。普通程序只报告一次。
+各段共用词法作用域、输入和工作量。输入绑定覆盖所有段，后段的未定义名字会在前段执行前报错。
+运行中出错时，已经交出的值和已经执行过的宿主调用保留。读取原本会丢弃的局部函数时，
+捕获其环境也消耗工作量。同一个函数有多个别名时共用一次捕获。
+
 ## 嵌入 HXS
 
 HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。HelixLang 0.4.0 开发版用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。`helixlang::expr` 重新导出 HelixExpr，两个入口可以直接传递同一类型的值和闭包。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。

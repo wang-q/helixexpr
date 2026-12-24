@@ -231,3 +231,163 @@ fn infix_operators_include_pipes_and_bindings_but_exclude_postfix_calls() {
         assert!(!helixexpr::embed::is_infix(word));
     }
 }
+
+fn parts(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut start = 0;
+    text.split(" # ")
+        .map(|part| {
+            let range = start..start + part.len();
+            start = range.end + 3;
+            range
+        })
+        .collect()
+}
+
+#[test]
+fn segments_share_lexical_slots_and_report_changes_in_order() {
+    let text =
+        "tap(@输入) as @数; (x => @数 + @x) as @f; # 4 as @数; # [@f(2), @数] as @pair";
+    let expr = Source::new(text)
+        .sequence_with(&parts(text), |n| (n == "tap").then_some(1..=1))
+        .unwrap();
+    let refs = expr.references();
+    assert_eq!(refs.len(), 2);
+    assert_eq!(refs[0].spelling, "tap");
+    assert_eq!(refs[1].spelling, "@输入");
+    let p = expr.bind(&["输入"]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let mut steps = Vec::new();
+        program
+            .eval_segments_with(
+                &[Int(7)],
+                &mut |_, args| {
+                    calls += 1;
+                    Ok(args[0].clone())
+                },
+                |e| steps.push(e),
+            )
+            .unwrap();
+        assert_eq!(calls, 1);
+        assert_eq!(steps.len(), 3);
+        assert_eq!(steps[0].result, None);
+        assert_eq!(steps[0].bindings["数"], Int(7));
+        let Lambda(f) = &steps[0].bindings["f"] else {
+            panic!()
+        };
+        assert_eq!(f.call(vec![Int(3)]), Ok(Int(10)));
+        assert_eq!(steps[1].bindings.len(), 1);
+        assert_eq!(steps[1].bindings["数"], Int(4));
+        assert_eq!(steps[2].bindings.len(), 1);
+        assert_eq!(steps[2].result, Some(List([Int(9), Int(4)].into())));
+        assert_eq!(
+            steps[2].bindings["pair"],
+            *steps[2].result.as_ref().unwrap()
+        );
+    }
+}
+
+#[test_case("(n=>@n) as @f; # if(true,1,@f())", "@f", Kind::Arity; "direct arity")]
+#[test_case("((x,y)=>@y) as @f; # if(true,0,map([], @f))", "map", Kind::Arity; "callback arity")]
+#[test_case("item([],0); # @missing", "@missing", Kind::UnknownName; "binding before execution")]
+#[test_case("count(range(520000)); # count(range(520000))", "range", Kind::Limit; "one budget")]
+fn segment_errors_use_the_original_span_and_stage(text: &str, word: &str, kind: Kind) {
+    let err = Source::new(text)
+        .sequence_with(&parts(text), |_| None)
+        .and_then(|expr| expr.bind(&[]))
+        .and_then(|p| {
+            p.eval_segments_with(&[], &mut |_, _| unreachable!(), |_| {})
+                .map_err(|e| e.error)
+        })
+        .unwrap_err();
+    assert_eq!(err.kind, kind);
+    let start = text.rfind(word).unwrap();
+    assert_eq!(err.span, start..start + word.len());
+}
+
+#[test]
+fn completed_segments_are_observable_before_the_first_execution_error() {
+    let text = "1 as @x; # item([],0); # 3";
+    let p = Source::new(text)
+        .sequence_with(&parts(text), |_| None)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let mut outputs = Vec::new();
+    let err = p
+        .eval_segments_with(&[], &mut |_, _| unreachable!(), |e| outputs.push(e))
+        .unwrap_err();
+    assert_eq!(outputs.len(), 1);
+    assert_eq!(outputs[0].bindings["x"], Int(1));
+    assert_eq!(err.error.kind, Kind::Bounds);
+}
+
+#[test]
+fn segment_boundaries_never_join_operands_or_cut_tokens() {
+    let text = "12; () 3; 4";
+    let source = Source::new(text);
+    let check = |ranges: &[std::ops::Range<usize>]| {
+        let err = source.sequence_with(ranges, |_| None).unwrap_err();
+        assert_eq!(err.kind, Kind::Syntax, "{ranges:?}");
+        assert!(text.get(err.span).is_some());
+    };
+    check(&[]);
+    for range in [0..0, 0..1, 1..3, 4..5, 0..usize::MAX] {
+        check(std::slice::from_ref(&range));
+    }
+    check(&[0..2, 7..9]);
+    check(&[0..3, 2..9]);
+    check(&[7..9, 0..3]);
+    check(&[0..3, 7..8, 10..11]);
+    for (text, at) in [
+        ("1 + # 2", 3),
+        ("(1 # )", 2),
+        ("f( # )", 2),
+        ("@x | # abs()", 4),
+    ] {
+        let err = Source::new(text)
+            .sequence_with(&parts(text), |_| None)
+            .unwrap_err();
+        assert_eq!(err.span, at..at, "{text}");
+    }
+}
+
+#[test]
+fn segment_boundaries_keep_the_same_work_for_shared_inputs_and_references() {
+    let text = "len(@x) as @n; # @n + len(@x)";
+    let p = Source::new(text)
+        .sequence_with(&parts(text), |_| None)
+        .unwrap()
+        .bind(&["x"])
+        .unwrap();
+    let inputs = [Text("a".repeat(600000).into())];
+    let mut final_result = None;
+    p.eval_segments_with(&inputs, &mut |_, _| unreachable!(), |e| {
+        final_result = e.result
+    })
+    .unwrap();
+    assert_eq!(final_result, Some(Int(1200000)));
+    assert_eq!(p.eval(&inputs), Ok(final_result));
+}
+
+#[test]
+fn slicing_through_shared_tokens_keeps_valid_utf8_diagnostics() {
+    for text in [
+        "表 (((3 as @x))) + (@x+1)",
+        "0; [@a] | map(([项] => @项))",
+        "1 as @x; q(1+(2))",
+        "{ [1] as [@a]; [(x=>@x)] }",
+    ] {
+        let doc = Source::new(text);
+        for start in 0..text.len() {
+            for end in start..=text.len() {
+                let range = start..end;
+                if let Err(err) =
+                    doc.sequence_with(std::slice::from_ref(&range), |_| None)
+                {
+                    assert!(text.get(err.span).is_some());
+                }
+            }
+        }
+    }
+}

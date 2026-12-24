@@ -4,7 +4,8 @@
 use super::{
     Error, Expression, Kind, Operator, Precedence, Reader, Token, ast::Pattern, tokenize,
 };
-use std::ops::RangeInclusive;
+use crate::program::Segment;
+use std::ops::{Range, RangeInclusive};
 
 /// Whether a token joins two operands, including a pipe or an `as` target.
 /// Calls and field selectors are postfix operators.
@@ -55,6 +56,53 @@ impl<'s> Source<'s> {
     ) -> Result<Expression<'s>, Error> {
         let (code, scope) = Reader::new(self, Some(&lookup), None).program()?;
         Ok(Expression::new(self.source, code, scope.finish()))
+    }
+
+    /// Read disjoint ranges as one lexical program, preserving byte offsets.
+    /// All but the last range must end in a semicolon. No range may be empty
+    /// or contain only whitespace and comments. Each range must contain
+    /// complete expressions. Host text between them is never executed.
+    ///
+    /// Use [crate::Program::eval_segments_with] to observe bindings after
+    /// each range. Ordinary evaluation returns just the final result.
+    pub fn sequence_with(
+        &self,
+        ranges: &[Range<usize>],
+        lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
+    ) -> Result<Expression<'s>, Error> {
+        let syntax = |at| Error {
+            kind: Kind::Syntax,
+            span: at..at,
+        };
+        if ranges.is_empty() {
+            return Err(syntax(0));
+        }
+        let mut reader = Reader::new(self, Some(&lookup), None);
+        let mut segments = Vec::with_capacity(ranges.len());
+        let mut previous = 0;
+        for (i, range) in ranges.iter().enumerate() {
+            if range.start < previous || range.end < range.start {
+                return Err(syntax(previous));
+            }
+            reader.i = self.index(range.start)?;
+            reader.tokens = &self.tokens[..self.index(range.end)?];
+            reader.source = &self.source[..range.end];
+            let before = reader.scope.len();
+            let (items, result) = reader.sequence("", 0)?;
+            if result.is_some() && i + 1 != ranges.len() {
+                return Err(syntax(range.end));
+            }
+            reader.code.statements.extend(items);
+            reader.code.result = result;
+            segments.push(Segment {
+                end: reader.code.statements.len(),
+                bindings: reader.scope.changes(before),
+            });
+            previous = range.end;
+        }
+        let mut expr = Expression::new(self.source, reader.code, reader.scope.finish());
+        expr.segments = segments.into();
+        Ok(expr)
     }
 
     /// Read one binding target following `as` and return its exclusive end.

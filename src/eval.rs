@@ -6,7 +6,7 @@ use crate::{
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
     plan::{BuiltinCall, Fold, Members, Plan},
-    program::{Binding, BoundCode, Cached, Call, Code, Id, Node, Term},
+    program::{Binding, Bindings, BoundCode, Cached, Call, Code, Id, Node, Term},
     transform, value,
 };
 use std::collections::{BTreeMap, btree_map::Entry};
@@ -294,36 +294,96 @@ impl Program<'_> {
         EvalState::detailed(&self.code, |state| {
             let mut slots = self.eval_statements(inputs, host, state)?;
             let result = self.eval_result(&mut slots, state, host)?;
-            let mut bindings = BTreeMap::new();
-            if let Some(visible) = &self.bindings {
-                // Named lambdas can be inlined without a slot. Share a single
-                // capture among aliases and a directly returned function.
-                let mut functions = BTreeMap::new();
-                if let (Some(id), Some(value @ Value::Lambda(_))) =
-                    (self.code.result, &result)
-                {
-                    functions.insert(id, value.clone());
-                }
-                for (&name, &binding) in visible.iter() {
-                    let value = match binding {
-                        Binding::Slot(i) => slots[i].clone(),
-                        Binding::Lambda(id) => match functions.entry(id) {
-                            Entry::Occupied(entry) => entry.get().clone(),
-                            Entry::Vacant(entry) => entry
-                                .insert(evaluate(
-                                    &self.code, id, &mut slots, state, host,
-                                )?)
-                                .clone(),
-                        },
-                        Binding::Parameter(_) => {
-                            unreachable!("parameter outside a function")
-                        }
-                    };
-                    bindings.insert(name.to_owned(), value);
-                }
-            }
-            Ok(Evaluation { result, bindings })
+            self.collect_bindings(
+                &self.bindings,
+                result,
+                &mut slots,
+                state,
+                host,
+                &mut BTreeMap::new(),
+            )
         })
+    }
+
+    /// Run the ranges from [crate::embed::Source::sequence_with] in order,
+    /// using one set of inputs, locals and work budget. After each complete
+    /// range, report only the bindings it introduced or replaced. Only the
+    /// final range can produce a result. An ordinary program has one range.
+    ///
+    /// A failure stops execution. Already reported ranges and host calls
+    /// are not rolled back. Reading a visible lambda can charge its capture
+    /// once even when a later binding shadows it.
+    pub fn eval_segments_with(
+        &self,
+        inputs: &[Value],
+        host: &mut Host<'_>,
+        mut visit: impl FnMut(Evaluation),
+    ) -> Result<(), DetailedError> {
+        if self.segments.is_empty() {
+            visit(self.eval_bindings_with(inputs, host)?);
+            return Ok(());
+        }
+        EvalState::detailed(&self.code, |state| {
+            let mut slots = self.load_inputs(inputs, state)?;
+            let mut functions = BTreeMap::new();
+            let mut start = 0;
+            for (i, segment) in self.segments.iter().enumerate() {
+                let items = &self.code.statements[start..segment.end];
+                run_sequence(&self.code, items, false, &mut slots, state, host, 0)?;
+                start = segment.end;
+                let result = if i + 1 == self.segments.len() {
+                    self.eval_result(&mut slots, state, host)?
+                } else {
+                    None
+                };
+                visit(self.collect_bindings(
+                    &segment.bindings,
+                    result,
+                    &mut slots,
+                    state,
+                    host,
+                    &mut functions,
+                )?);
+            }
+            Ok(())
+        })
+    }
+
+    fn collect_bindings(
+        &self,
+        visible: &Bindings<'_>,
+        result: Option<Value>,
+        slots: &mut [Value],
+        state: &mut EvalState,
+        host: &mut Host<'_>,
+        functions: &mut BTreeMap<Id, Value>,
+    ) -> Result<Evaluation, Error> {
+        let mut bindings = BTreeMap::new();
+        if let Some(visible) = visible {
+            // Named lambdas can be inlined without a slot. Share a single
+            // capture among aliases and a directly returned function.
+            if let (Some(id), Some(value @ Value::Lambda(_))) =
+                (self.code.result, &result)
+            {
+                functions.insert(id, value.clone());
+            }
+            for (&name, &binding) in visible.iter() {
+                let value = match binding {
+                    Binding::Slot(i) => slots[i].clone(),
+                    Binding::Lambda(id) => match functions.entry(id) {
+                        Entry::Occupied(entry) => entry.get().clone(),
+                        Entry::Vacant(entry) => entry
+                            .insert(evaluate(&self.code, id, slots, state, host)?)
+                            .clone(),
+                    },
+                    Binding::Parameter(_) => {
+                        unreachable!("parameter outside a function")
+                    }
+                };
+                bindings.insert(name.to_owned(), value);
+            }
+        }
+        Ok(Evaluation { result, bindings })
     }
 
     pub(super) fn eval_in(
@@ -355,17 +415,26 @@ impl Program<'_> {
         host: &mut Host<'_>,
         budget: &mut EvalState,
     ) -> Result<Vec<Value>, Error> {
+        let mut slots = self.load_inputs(inputs, budget)?;
+        self.run_statements(&mut slots, host, budget)?;
+        Ok(slots)
+    }
+
+    fn load_inputs(
+        &self,
+        inputs: &[Value],
+        budget: &mut EvalState,
+    ) -> Result<Vec<Value>, Error> {
         if inputs.len() != self.code.layout.arity {
             return Err(Error {
                 kind: Kind::Arity,
                 span: 0..self.source.len(),
             });
         }
-        self.eval_statements_from(
+        self.load_inputs_from(
             Vec::new(),
             self.code.layout.arity,
             |i, _| Ok(inputs[i].clone()),
-            host,
             budget,
         )
     }
@@ -373,10 +442,22 @@ impl Program<'_> {
     // Initialize input slots and keep each statement's bindings for later use.
     pub(super) fn eval_statements_from(
         &self,
+        slots: Vec<Value>,
+        external_slots: usize,
+        input: impl FnMut(usize, &mut EvalState) -> Result<Value, Kind>,
+        host: &mut Host<'_>,
+        budget: &mut EvalState,
+    ) -> Result<Vec<Value>, Error> {
+        let mut slots = self.load_inputs_from(slots, external_slots, input, budget)?;
+        self.run_statements(&mut slots, host, budget)?;
+        Ok(slots)
+    }
+
+    fn load_inputs_from(
+        &self,
         mut slots: Vec<Value>,
         external_slots: usize,
         mut input: impl FnMut(usize, &mut EvalState) -> Result<Value, Kind>,
-        host: &mut Host<'_>,
         budget: &mut EvalState,
     ) -> Result<Vec<Value>, Error> {
         let e = &self.code;
@@ -402,10 +483,20 @@ impl Program<'_> {
             .map_err(|kind| e.last_term().error(kind))?;
         }
 
-        if !e.statements.is_empty() {
-            run_sequence(e, &e.statements, false, &mut slots, budget, host, 0)?;
-        }
         Ok(slots)
+    }
+
+    fn run_statements(
+        &self,
+        slots: &mut [Value],
+        host: &mut Host<'_>,
+        budget: &mut EvalState,
+    ) -> Result<(), Error> {
+        let e = &self.code;
+        if !e.statements.is_empty() {
+            run_sequence(e, &e.statements, false, slots, budget, host, 0)?;
+        }
+        Ok(())
     }
 }
 

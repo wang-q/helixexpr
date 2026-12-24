@@ -266,6 +266,13 @@ impl Term {
     }
 }
 
+/// End of a host-provided run of statements and the locals it changed.
+#[derive(Clone, Debug)]
+pub(super) struct Segment<'s> {
+    pub end: usize,
+    pub bindings: Bindings<'s>,
+}
+
 /// A nonempty program of statements and an optional result expression.
 /// Static calls have been checked. Bind it to an input layout with
 /// [Self::bind] or [Self::bind_row], or start a [crate::Session] for ordered rows.
@@ -273,6 +280,7 @@ impl Term {
 pub struct Expression<'s> {
     pub(super) terms: Arc<Code>,
     pub(super) bindings: Bindings<'s>,
+    pub(super) segments: Arc<[Segment<'s>]>,
     pub(super) source_id: Option<Arc<str>>,
     pub(super) source: &'s str,
 }
@@ -283,6 +291,7 @@ pub struct Expression<'s> {
 pub struct Program<'s> {
     pub(super) code: BoundCode,
     pub(super) bindings: Bindings<'s>,
+    pub(super) segments: Arc<[Segment<'s>]>,
     pub(super) source: &'s str,
     pub(super) row_width: Option<usize>,
 }
@@ -326,6 +335,7 @@ impl<'s> Expression<'s> {
         Self {
             source,
             bindings,
+            segments: Arc::default(),
             terms: Arc::new(code),
             source_id: None,
         }
@@ -413,6 +423,7 @@ impl<'s> Expression<'s> {
         Ok(Program {
             source: self.source,
             bindings: self.bindings.clone(),
+            segments: self.segments.clone(),
             code: BoundCode {
                 layout,
                 source_id: self.source_id.clone(),

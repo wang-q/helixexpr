@@ -8,6 +8,8 @@
   expression prefixes and binding targets at the original byte offsets.
 - `Expression::bind_scoped` separates enclosing locals from physical input
   columns and extra host values, including quoted stream columns.
+- `Source::sequence_with` and `Program::eval_segments_with` share lexical
+  scope, inputs and work across source ranges separated by host statements.
 
 ## 0.1.2 - 2026-12-24
 
