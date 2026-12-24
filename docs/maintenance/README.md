@@ -183,7 +183,7 @@ test "$("$prefix/bin/hxe" --version)" = "hxe $version"
 ### 核对 crates.io 上的包
 
 完整发布后，将 `X.Y.Z` 换成发布版本，用 `cargo install --locked helixexpr --version X.Y.Z` 安装命令，核对 `hxe --version`。
-在独立项目用[版本依赖](../host/README.md#通过-cratesio-引入)复跑宿主示例。HelixLang 更新依赖后，核对原生与 WASM 锁文件里的版本、来源和校验和，再运行 `cargo test --locked -p expr-check`。
+在独立项目用[版本依赖](../host/README.md#通过-cratesio-引入)复跑宿主示例。HelixLang 更新依赖后，核对原生与 WASM 锁文件里的版本、来源和校验和。在 HelixLang 根目录运行 `cargo test --locked --test expr_host`，对照独立求值与图稿中的结果。
 
 ### 自动检查与发布产物
 
