@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.3 - 2026-12-24
+
 ### Rust library
 
 - `embed::Source` tokenizes a host document once and reads whole programs,
