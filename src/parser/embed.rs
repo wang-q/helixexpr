@@ -16,6 +16,19 @@ pub fn is_infix(word: &str) -> bool {
     )
 }
 
+/// Read one token from [Source::tokens] as a fixed field key after `:`.
+/// Quoted keys lose only their surrounding quotes. A host that also uses
+/// `:` can reserve its own separators without duplicating the keyword list.
+pub fn field_key(word: &str) -> Option<&str> {
+    if super::ident(word) {
+        Some(word)
+    } else if let Some(rest) = word.strip_prefix('\'') {
+        rest.strip_suffix('\'')
+    } else {
+        word.strip_prefix('"')?.strip_suffix('"')
+    }
+}
+
 /// Tokenize a document once, then read expressions at arbitrary token boundaries.
 /// Host punctuation is preserved. Malformed expressions fail when read.
 ///

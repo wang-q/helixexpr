@@ -14,6 +14,7 @@
   program's final capture order and budget.
 - `Expression::declarations`, `Source::prefix_in` and `Source::sequence_in`
   preserve static function arities in nested host scopes.
+- `embed::field_key` reads a token using the selector's field-name rules.
 
 ## 0.1.2 - 2026-12-24
 

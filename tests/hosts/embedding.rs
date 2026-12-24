@@ -223,6 +223,30 @@ fn embedded_binding_targets_use_the_program_grammar_and_byte_offsets() {
 }
 
 #[test]
+fn an_embedded_field_key_uses_the_same_token_rules_as_a_selector() {
+    for (word, expected) in [
+        ("计数", Some("计数")),
+        ("q", Some("q")),
+        ("q(键)", None),
+        ("'unit price'", Some("unit price")),
+        (r#""null""#, Some("null")),
+        (r#""a\t""#, Some(r"a\t")),
+        ("''", Some("")),
+        ("null", None),
+        ("as", None),
+        ("@angle", None),
+        ("-", None),
+        ("45", None),
+        ("'", None),
+        ("", None),
+    ] {
+        let source = format!("@r:{word}");
+        assert_eq!(helixexpr::embed::field_key(word), expected);
+        assert_eq!(parse(&source).is_ok(), expected.is_some(), "{source}");
+    }
+}
+
+#[test]
 fn infix_operators_include_pipes_and_bindings_but_exclude_postfix_calls() {
     for word in ["**", "<=", "and", "eq", "|", "as"] {
         assert!(helixexpr::embed::is_infix(word));

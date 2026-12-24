@@ -398,16 +398,6 @@ impl<'s, 'f> Reader<'s, 'f> {
     fn word(&self) -> &'s str {
         self.tokens.get(self.i).map_or("", |token| token.word)
     }
-    fn field_name(&self) -> Result<&'s str, Error> {
-        let key = self.word();
-        if key.len() >= 2 && key.starts_with(['\'', '"']) {
-            Ok(&key[1..key.len() - 1])
-        } else if ident(key) {
-            Ok(key)
-        } else {
-            Err(self.err(Kind::Syntax))
-        }
-    }
     fn span(&self) -> Range<usize> {
         let end = self.source.len();
         self.tokens.get(self.i).map_or(end..end, Token::span)
@@ -1079,7 +1069,8 @@ impl<'s, 'f> Reader<'s, 'f> {
                     self.emit(node, at)?
                 }
                 Operator::Field => {
-                    let key = self.field_name()?;
+                    let key = embed::field_key(self.word())
+                        .ok_or_else(|| self.err(Kind::Syntax))?;
                     self.compose(1, &self.span(), |tree| tree.field(key))?;
                     let id = self.emit(Node::Field(left, key.into()), self.span())?;
                     self.i += 1;
