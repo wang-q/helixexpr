@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.4 - 2026-12-25
+
 ### Rust library
 
 - **Breaking change:** Exhaustive matches on `ast::Expr` must handle
