@@ -18,7 +18,7 @@ jobs:
           components: llvm-tools-preview
       - run: cargo install cargo-llvm-cov --version 0.8.7 --locked
       - run: cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: target/lcov.info
