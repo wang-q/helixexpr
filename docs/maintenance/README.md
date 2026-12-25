@@ -106,6 +106,7 @@ hxe 默认按执行路径求值。Rust 宿主主动调用 `optimized()` 时，�
 | 改动 | 先查哪组测试 | 重点核对 |
 | --- | --- | --- |
 | 语法和求值 | [语法树和分组](../../tests/syntax/main.rs)、[语言语义](../../tests/language/main.rs)、[按用例组查专项测试](conformance.md#逐章审核) | 失败阶段、错误范围、普通程序与优化程序的值和类型 |
+| 静态导入 | [虚拟源码与宿主](../../tests/hosts/imports.rs)、[hxe 文件入口](../../cli/tests/command/imports.rs) | 对照[规范](../spec/libraries.md)复核首次加载链、共享依赖、来源身份、额度、跨文件重绑和输出保护 |
 | 输入、会话和宿主函数 | [宿主接口](../../tests/hosts/main.rs)、[宿主一致性](../../tests/conformance/hosts.rs) | 绑定与重绑、回调顺序、错误发生后保存的状态 |
 | 函数和格式 | [函数测试](../../tests/functions/main.rs)、[签名测试](../../src/handbook.rs) | 签名与注册表、调用方式、实参数量、边界值和返回类型 |
 | 命令行 | [进程测试](../../cli/tests/command/main.rs)、[手册中的命令](handbook.md#终端命令) | 退出码、标准输出和标准错误、输入文件和结果文件的字节 |
@@ -123,11 +124,18 @@ cargo test --locked --test functions sequences::
 cargo test --locked --test functions dispatch::
 cargo test --locked --test functions range_missing_end
 cargo test --locked --test hosts session_fields::
+cargo test --locked --test hosts --test command imports::
 cargo test --locked --test command files::
 cargo test --locked --test tva_cli cli_expr_headers::
 ```
 
 上面的 `range_missing_end` 只检查 `range()` 缺少参数的情形。筛选条件没有命中时，Cargo 也会成功退出。核对输出中的测试数，或在命令末尾加 `-- --list` 查看完整名称。按来源复跑 TVA、Perl 和 JSONata 用例见[测试来源](test-sources.md)。
+
+### 静态导入的跨宿主验证
+
+本仓库用虚拟源码模拟 HXS 分段入口，在原生和 WASI 中验证图元回调、跨文件中文位置和共享工作量。库与入口各消耗约六十万单位时，入口应在实际超限处报 `LimitReason::Work`。hxe 另测单次求值和按行计费，检查模式和没有记录的输入都不应触发库输出。
+
+HelixLang 的实际接入仍需在姊妹项目验证。库可以返回图元值，库内的 `draw`、`page`、`each` 等语句和入口空循环中的非法指令应在初始化前拒绝。一次编译的库、入口分段和绘图表达式共用额度。文件入口须保护所有依赖，整份图稿成功后才替换输出文件。
 
 ## 复核命令
 

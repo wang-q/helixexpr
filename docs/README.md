@@ -14,7 +14,7 @@
 
 | 要查什么 | 常用入口 |
 | --- | --- |
-| [语言规范](spec/README.md) | [读懂一条管道](spec/README.md#读懂一条管道)、[单行速查](spec/quick.md)、[语法](spec/syntax.md)、[类型与转换](spec/values.md)、[运算符和短路](spec/operators.md)、[变量与求值顺序](spec/evaluation.md)、[管道与闭包](spec/functions.md)、[列与跨行状态](spec/rows.md)、[错误与限制](spec/diagnostics.md) |
+| [语言规范](spec/README.md) | [读懂一条管道](spec/README.md#读懂一条管道)、[单行速查](spec/quick.md)、[语法](spec/syntax.md)、[类型与转换](spec/values.md)、[运算符和短路](spec/operators.md)、[变量与求值顺序](spec/evaluation.md)、[管道与闭包](spec/functions.md)、[程序库与静态导入](spec/libraries.md)、[列与跨行状态](spec/rows.md)、[错误与限制](spec/diagnostics.md) |
 | [函数库](functions/README.md) | [按用途选函数](functions/README.md#按用途查函数)，按名字查[内置函数](functions/README.md#内置函数)和[标准环境](functions/README.md#标准环境)的签名与示例 |
 | [hxe 命令行](cli/options.md) | [脚本来源](cli/options.md#源码和路径)、[五种模式](cli/options.md#输出模式)、[表头和分隔符](cli/input.md#表头和分隔符)、[结果文件和退出码](cli/output.md#结果文件和退出码) |
 
@@ -25,6 +25,6 @@
 
 ## 设计与验证
 
-- [设计原则](design/README.md)解释绑定、终止性与数值精度。[程序库与静态导入](design/libraries.md)讨论跨程序复用和静态导入原型。[语言对照](design/comparison.md)比较各语言处理同一张表和同一道编程题的写法。宿主边界见[Rust 接入指南](host/README.md#核心与宿主的职责)。
+- [设计原则](design/README.md)解释绑定、终止性与数值精度。[为什么用函数值组织程序库](design/libraries.md)讨论跨程序复用和静态导入的取舍。[语言对照](design/comparison.md)比较各语言处理同一张表和同一道编程题的写法。宿主边界见[Rust 接入指南](host/README.md#核心与宿主的职责)。
 - 核对一个实现时，先看[一致性判据](spec/README.md#如何判定一致)，再用[核验用例](spec/cases.md)逐条检查行为。
 - 参与开发时，见[本地构建](../README.md#local-development)、[编写手册](maintenance/handbook.md)和[维护与验证](maintenance/README.md)。
