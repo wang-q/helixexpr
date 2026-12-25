@@ -139,7 +139,10 @@ Since 0.1.2, [`Program::eval_bindings`](docs/host/README.md#读取程序结束�
 returns the optional result and all visible `as` bindings in one run. Use
 `eval_bindings_with` when the program calls host functions.
 
-The development version also provides [`embed::Source`](docs/host/README.md#从宿主文档读取表达式)
+The development version lets hosts share a [`WorkBudget`](docs/host/README.md#跨程序共享工作量)
+across programs with `eval_detailed_in`, `eval_bindings_in` and `eval_segments_in`.
+
+It also provides [`embed::Source`](docs/host/README.md#从宿主文档读取表达式)
 for reading individual expressions at byte offsets in a host document.
 `Expression::bind_scoped` keeps the host's lexical bindings separate from
 the original input row. Use `Source::sequence_with` and

@@ -232,11 +232,22 @@ impl EvalState {
         code: &BoundCode,
         run: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, DetailedError> {
+        let mut remaining = LIMIT;
+        Self::detailed_in(code, &mut remaining, run)
+    }
+
+    pub fn detailed_in<T>(
+        code: &BoundCode,
+        remaining: &mut usize,
+        run: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, DetailedError> {
         let mut state = Self {
             diagnostics: Diagnostics::Trace(Trace::default()),
-            ..Self::new(LIMIT)
+            ..Self::new(*remaining)
         };
-        run(&mut state).map_err(|error| {
+        let result = run(&mut state);
+        *remaining = state.remaining;
+        result.map_err(|error| {
             let Diagnostics::Trace(trace) = state.diagnostics else {
                 unreachable!();
             };

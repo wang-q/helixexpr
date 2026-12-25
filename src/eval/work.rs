@@ -588,3 +588,24 @@ fn traversal_releases_the_input_pattern(source: &str, fails: bool) {
         crate::transform::LoopPattern::Inactive
     ));
 }
+
+#[test]
+fn observation_failure_preserves_the_execution_allowance() {
+    let text = "(n => @n) as @f;1";
+    let end = text.len() - 1;
+    let program = crate::embed::Source::new(text)
+        .sequence_with(&[0..end, end..text.len()], |_| None)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let mut work = WorkBudget {
+        remaining: LIMIT,
+        observation: 0,
+    };
+    let err = program
+        .eval_segments_in(&[], &mut no_host, &mut work, |_| panic!())
+        .unwrap_err();
+    assert_eq!(err.limit_reason, Some(LimitReason::Work));
+    assert_eq!(work.observation, 0);
+    assert!(work.remaining > LIMIT / 2);
+}

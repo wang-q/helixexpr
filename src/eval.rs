@@ -11,6 +11,24 @@ use crate::{
 };
 use std::collections::{BTreeMap, btree_map::Entry};
 
+/// Work shared across program evaluations. Create one with `WorkBudget::default()`
+/// per host operation. Completed work remains charged on error. Locals and
+/// diagnostic frames belong to each call. Intermediate segment observations
+/// share a separate allowance across the same calls.
+pub struct WorkBudget {
+    remaining: usize,
+    observation: usize,
+}
+
+impl Default for WorkBudget {
+    fn default() -> Self {
+        Self {
+            remaining: LIMIT,
+            observation: LIMIT,
+        }
+    }
+}
+
 // A host can observe a binding before a later statement shadows it.
 // Bound that extra work independently, then replay only the cost of
 // captures still visible at the ordinary end of the program.
@@ -273,7 +291,19 @@ impl Program<'_> {
         inputs: &[Value],
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, DetailedError> {
-        EvalState::detailed(&self.code, |state| self.eval_in(inputs, host, state))
+        self.eval_detailed_in(inputs, host, &mut WorkBudget::default())
+    }
+
+    /// Like [Self::eval_detailed_with], charging the supplied [WorkBudget].
+    pub fn eval_detailed_in(
+        &self,
+        inputs: &[Value],
+        host: &mut Host<'_>,
+        work: &mut WorkBudget,
+    ) -> Result<Option<Value>, DetailedError> {
+        EvalState::detailed_in(&self.code, &mut work.remaining, |state| {
+            self.eval_in(inputs, host, state)
+        })
     }
 
     /// Run once and retain the last visible `as` binding for each name, including
@@ -300,7 +330,17 @@ impl Program<'_> {
         inputs: &[Value],
         host: &mut Host<'_>,
     ) -> Result<Evaluation, DetailedError> {
-        EvalState::detailed(&self.code, |state| {
+        self.eval_bindings_in(inputs, host, &mut WorkBudget::default())
+    }
+
+    /// Like [Self::eval_bindings_with], charging the supplied [WorkBudget].
+    pub fn eval_bindings_in(
+        &self,
+        inputs: &[Value],
+        host: &mut Host<'_>,
+        work: &mut WorkBudget,
+    ) -> Result<Evaluation, DetailedError> {
+        EvalState::detailed_in(&self.code, &mut work.remaining, |state| {
             let mut slots = self.eval_statements(inputs, host, state)?;
             let result = self.eval_result(&mut slots, state, host)?;
             self.collect_bindings(
@@ -327,16 +367,26 @@ impl Program<'_> {
         &self,
         inputs: &[Value],
         host: &mut Host<'_>,
+        visit: impl FnMut(Evaluation),
+    ) -> Result<(), DetailedError> {
+        self.eval_segments_in(inputs, host, &mut WorkBudget::default(), visit)
+    }
+
+    /// Like [Self::eval_segments_with], charging the supplied [WorkBudget].
+    pub fn eval_segments_in(
+        &self,
+        inputs: &[Value],
+        host: &mut Host<'_>,
+        work: &mut WorkBudget,
         mut visit: impl FnMut(Evaluation),
     ) -> Result<(), DetailedError> {
         if self.segments.len() <= 1 {
-            visit(self.eval_bindings_with(inputs, host)?);
+            visit(self.eval_bindings_in(inputs, host, work)?);
             return Ok(());
         }
-        EvalState::detailed(&self.code, |state| {
+        EvalState::detailed_in(&self.code, &mut work.remaining, |state| {
             let mut slots = self.load_inputs(inputs, state)?;
             let mut exports = Exports::default();
-            let mut observation = LIMIT;
             let mut start = 0;
             for (i, segment) in self.segments.iter().enumerate() {
                 let items = &self.code.statements[start..segment.end];
@@ -344,7 +394,7 @@ impl Program<'_> {
                 start = segment.end;
                 exports.intermediate = i + 1 < self.segments.len();
                 if exports.intermediate {
-                    std::mem::swap(&mut observation, &mut state.remaining);
+                    std::mem::swap(&mut work.observation, &mut state.remaining);
                     let changes = self.collect_bindings(
                         &segment.bindings,
                         None,
@@ -352,9 +402,9 @@ impl Program<'_> {
                         state,
                         host,
                         &mut exports,
-                    )?;
-                    std::mem::swap(&mut observation, &mut state.remaining);
-                    visit(changes);
+                    );
+                    std::mem::swap(&mut work.observation, &mut state.remaining);
+                    visit(changes?);
                 } else {
                     let result = match self.code.result {
                         Some(id) if exports.functions.contains_key(&id) => Some(

@@ -63,6 +63,29 @@ fn main() {
 
 如果输入已经是字段，见[传入表格或整行数据](rows.md#选择输入方式)。如果规则要读取时钟、打印或调用应用的代码，解析时还要[注册函数](functions.md)。
 
+## 跨程序共享工作量
+
+开发版提供 `WorkBudget`，可用[本地源码](#从本地源码引入)试用。宿主在一次操作开始时创建一份额度，依次传给各个程序。下例先生成 600000 个数，再在另一个程序中生成同样多的数。第二次调用超过[工作量上限](../spec/diagnostics.md#工作量和容量)。
+
+```rust
+use helixexpr::{LimitReason, WorkBudget, parse};
+
+fn main() {
+    let mut work = WorkBudget::default();
+    let a = parse("len(range(600000))").unwrap().bind(&[]).unwrap();
+    let b = parse("range(600000)").unwrap().bind(&[]).unwrap();
+    a.eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work).unwrap();
+    let err = b.eval_bindings_in(&[], &mut |_, _| unreachable!(), &mut work).unwrap_err();
+    assert_eq!(err.limit_reason, Some(LimitReason::Work));
+    assert!(b.eval(&[]).is_ok());
+}
+```
+
+`eval_detailed_in` 取结果，`eval_bindings_in` 同时取可见绑定，`eval_segments_in` 在额度参数后还接收每段的回调。
+三者都保留失败前已扣除的工作量。各次调用有独立的局部绑定、源码位置和调用栈。
+分段执行时，导出中间函数的额外额度也在同一个 `WorkBudget` 内跨程序累计，单独计量。
+普通求值入口仍各自创建额度，下一次独立操作也可用 `WorkBudget::default()` 重新开始。
+
 ## 判断程序有没有返回值
 
 `Program::eval`、`Session::eval` 和独立的 `eval_row` 都把成功的结果放在 `Option<Value>` 中。
