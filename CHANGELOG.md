@@ -26,6 +26,14 @@
 
 ## 0.1.5 - 2026-12-25
 
+This release retries the interrupted 0.1.4 release with no code changes.
+It includes named arguments for host functions, `step` for `window`, and
+`sep` and `end` for `print` and `eprint`.
+
+**Breaking change for Rust hosts upgrading from 0.1.3:** Exhaustive matches
+on `ast::Expr` must handle `Expr::NamedArgument { name, value }`. See the
+0.1.4 notes below for the full API and migration details.
+
 ## 0.1.4 - 2026-12-25
 
 ### Rust library
