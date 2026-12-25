@@ -51,6 +51,7 @@ transcript_pages!(
     "cli/output",
     "design/README",
     "design/comparison",
+    "design/libraries",
 );
 
 #[test]

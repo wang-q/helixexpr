@@ -1,6 +1,6 @@
 //! Column positions and binding width for one input source.
 use crate::diagnostic::plain;
-use helixexpr::{Expression, Kind, Session, Value, ast::ColumnRef};
+use helixexpr::{Kind, Session, Value, ast::ColumnRef};
 use std::collections::{BTreeSet, HashMap};
 
 pub struct Layout {
@@ -62,7 +62,7 @@ impl Layout {
     pub fn bind<'a, 's>(
         &mut self,
         width: usize,
-        expr: &Expression<'s>,
+        script: &crate::Script<'s>,
         session: &'a mut Option<Session<'s>>,
     ) -> Result<&'a mut Session<'s>, String> {
         if self.bound_width != Some(width) {
@@ -74,9 +74,28 @@ impl Layout {
             if let Some(s) = session {
                 s.rebind_with_width(&names, width).map_err(plain)?;
             } else {
-                *session = Some(
-                    Session::new_with_width(expr, &names, width, &[]).map_err(plain)?,
-                );
+                *session = Some(if let Some(plan) = &script.imports {
+                    if let Some(&i) = self.text.last()
+                        && i > width
+                    {
+                        plan.check_session(&script.expr, &names, width)
+                            .map_err(|e| e.to_string())?;
+                        return Err(format!("Missing text column @{i}"));
+                    }
+                    let mut env =
+                        helixexpr::standard::Environment::native(crate::VERSION);
+                    plan.session(
+                        &script.expr,
+                        &names,
+                        width,
+                        &mut |n, a| env.call_with_options(n, a),
+                        &mut helixexpr::WorkBudget::default(),
+                    )
+                    .map_err(|e| e.to_string())?
+                } else {
+                    Session::new_with_width(&script.expr, &names, width, &[])
+                        .map_err(plain)?
+                });
             }
             if let Some(&i) = self.text.last()
                 && i > width

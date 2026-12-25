@@ -63,6 +63,10 @@ impl<'a> Output<'a> {
         Ok(self.writer.as_mut().unwrap())
     }
 
+    pub fn protect(&mut self, path: &'a Path) {
+        self.sources.push(path);
+    }
+
     pub fn check_sources(&mut self) -> io::Result<()> {
         let Some(path) = self.path else { return Ok(()) };
         if self.sources.contains(&path) {

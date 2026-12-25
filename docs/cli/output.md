@@ -212,6 +212,8 @@ hxe -n price,qty -r 12,3 -E 'print("price",@price); @price * @qty' -o total.tsv
 
 ## 结果文件和退出码
 
+启用 [静态导入](options.md#试用静态导入)时，所有直接和间接依赖都受输入保护。即使未使用导入值，`-o` 也不能通过原路径、符号链接或硬链接覆盖库文件。
+
 `-o` 不能指向脚本、具名输入或实际读取的 `stdin`。文件即使尚未处理，或通过符号链接、硬链接和输入重定向指向同一文件，也要避开。已有的脚本和数据文件即使因 `-E` 或 `-r` 而未读入，仍受保护。
 
 例如 `hxe -E '@1' stdin -o data.tsv < data.tsv` 返回 2，原文件保持不变。不要写成 `hxe -E '@1' data.tsv > data.tsv`，Shell 会在 hxe 启动前截断文件。

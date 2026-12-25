@@ -8,7 +8,7 @@
 
 - **在浏览器里做题**。从 [主题示例索引](examples/README.md#按主题选示例)挑一道题。可以把[连续整数压缩成区间](examples/sequences-and-matrices.md#range-extraction)，再[展开区间](examples/sequences-and-matrices.md#range-expansion)核对原数组。想看递推怎样一步步更新，试试[杨辉三角](examples/stepwise-algorithms.md#pascals-triangle)。
 - **手里有一张表**。先用 [hxe 处理第一张表](cli/README.md)，再试试[清理字段](examples/fields.md)、[按条件累计](examples/totals.md#只累计达标行)或[筛出一整月的延误航班](examples/flights.md#筛出延误的航班)。
-- **在 Rust 中接入**。从[一次绑定，多次求值](host/README.md#一次绑定多次求值)开始，按需学习[复用程序](host/README.md#语法树和解析缓存)、[逐行求值](host/rows.md)或[注册函数](host/functions.md)。
+- **在 Rust 中接入**。从[一次绑定，多次求值](host/README.md#一次绑定多次求值)开始，按需学习[复用程序](host/README.md#语法树和解析缓存)、[组合独立程序](host/libraries.md)、[逐行求值](host/rows.md)或[注册函数](host/functions.md)。
 
 ## 查写法和规则
 
@@ -25,6 +25,6 @@
 
 ## 设计与验证
 
-- [设计原则](design/README.md)解释绑定、终止性与数值精度。[语言对照](design/comparison.md)比较各语言处理同一张表和同一道编程题的写法。宿主边界见[Rust 接入指南](host/README.md#核心与宿主的职责)。
+- [设计原则](design/README.md)解释绑定、终止性与数值精度。[程序库与静态导入](design/libraries.md)讨论跨程序复用和静态导入原型。[语言对照](design/comparison.md)比较各语言处理同一张表和同一道编程题的写法。宿主边界见[Rust 接入指南](host/README.md#核心与宿主的职责)。
 - 核对一个实现时，先看[一致性判据](spec/README.md#如何判定一致)，再用[核验用例](spec/cases.md)逐条检查行为。
 - 参与开发时，见[本地构建](../README.md#local-development)、[编写手册](maintenance/handbook.md)和[维护与验证](maintenance/README.md)。

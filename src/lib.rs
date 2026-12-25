@@ -29,6 +29,7 @@ mod eval;
 mod format;
 mod function;
 mod higher_order;
+pub mod imports;
 mod inspect;
 mod parser;
 mod plan;
@@ -42,6 +43,7 @@ pub use builtin::builtin_arity;
 pub use diagnostic::{
     CallFrame, Callback, DetailedError, Error, EvaluationError, EvaluationReason,
     FormatError, Kind, LimitReason, MAX_DEPTH, NumericError, NumericTarget,
+    SessionFailure,
 };
 pub use eval::{Evaluation, Host, WorkBudget, eval_row};
 pub use function::{Closure, Function};
@@ -74,4 +76,7 @@ mod guide {
 
     #[doc = include_str!("../docs/host/functions.md")]
     struct Functions;
+
+    #[doc = include_str!("../docs/host/libraries.md")]
+    struct Libraries;
 }

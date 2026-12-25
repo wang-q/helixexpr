@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, btree_map::Entry};
 /// diagnostic frames belong to each call. Intermediate segment observations
 /// share a separate allowance across the same calls.
 pub struct WorkBudget {
-    remaining: usize,
+    pub(crate) remaining: usize,
     observation: usize,
 }
 

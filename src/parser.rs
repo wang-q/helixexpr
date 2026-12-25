@@ -241,6 +241,32 @@ fn tokenize(source: &str, embedded: bool) -> Result<embed::Source<'_>, Error> {
     })
 }
 
+fn decode_text(word: &str) -> String {
+    let raw = word.starts_with("q(");
+    let mut chars = word[1 + usize::from(raw)..word.len() - 1].chars();
+    let mut s = String::new();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            s.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('\\') => s.push('\\'),
+            Some(c @ ('(' | ')')) if raw => s.push(c),
+            Some('n') if !raw => s.push('\n'),
+            Some('t') if !raw => s.push('\t'),
+            Some('r') if !raw => s.push('\r'),
+            Some(c @ ('"' | '\'')) if !raw => s.push(c),
+            Some(c) => {
+                s.push('\\');
+                s.push(c)
+            }
+            None => s.push('\\'),
+        }
+    }
+    s
+}
+
 pub(super) fn ident(s: &str) -> bool {
     !s.starts_with("q(")
         && !matches!(
@@ -310,6 +336,7 @@ impl Operator {
 struct Reader<'s, 'f> {
     tree: Option<&'f mut ast::Builder>,
     registry: Option<&'f Registry<'f>>,
+    static_imports: bool,
     enclosing: Option<&'f Enclosing<'f>>,
     named_arguments: embed::NamedArguments,
     tokens: &'f [Token<'s>],
@@ -329,6 +356,7 @@ impl<'s, 'f> Reader<'s, 'f> {
     ) -> Self {
         Self {
             registry,
+            static_imports: false,
             enclosing: None,
             named_arguments: input.named_arguments,
             tree,
@@ -466,6 +494,12 @@ impl<'s, 'f> Reader<'s, 'f> {
         pipe_input: Option<Id>,
         depth: usize,
     ) -> Result<Id, Error> {
+        if self.static_imports && name == "import" {
+            return Err(Error {
+                kind: Kind::Syntax,
+                span,
+            });
+        }
         // Arguments may shadow the callee for subsequent expressions.
         let scope = self.scope.len();
         let value = if name.starts_with('@') {
@@ -1076,29 +1110,7 @@ impl<'s, 'f> Reader<'s, 'f> {
             "true" | "false" => self.literal(Value::Bool(word == "true"), span)?,
             "null" => self.literal(Value::Null, span)?,
             _ if word.starts_with(['"', '\'']) || word.starts_with("q(") => {
-                let raw = word.starts_with("q(");
-                let mut chars = word[1 + usize::from(raw)..word.len() - 1].chars();
-                let mut s = String::new();
-                while let Some(c) = chars.next() {
-                    if c != '\\' {
-                        s.push(c);
-                        continue;
-                    }
-                    match chars.next() {
-                        Some('\\') => s.push('\\'),
-                        Some(c @ ('(' | ')')) if raw => s.push(c),
-                        Some('n') if !raw => s.push('\n'),
-                        Some('t') if !raw => s.push('\t'),
-                        Some('r') if !raw => s.push('\r'),
-                        Some(c @ ('"' | '\'')) if !raw => s.push(c),
-                        Some(c) => {
-                            s.push('\\');
-                            s.push(c)
-                        }
-                        None => s.push('\\'),
-                    }
-                }
-                self.literal(Value::Text(s.into()), span)?
+                self.literal(Value::Text(decode_text(word).into()), span)?
             }
             "_" if !matches!(self.pipe, Pipe::Outside) => {
                 let (slot, single) = match self.pipe {

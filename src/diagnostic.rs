@@ -184,10 +184,18 @@ pub struct DetailedError {
 
 #[derive(Default)]
 struct Trace {
+    reason: Option<EvaluationReason>,
     source_id: Option<Arc<str>>,
     frames: Vec<CallFrame>,
     truncated: bool,
     limit_reason: Option<LimitReason>,
+}
+
+/// A session failure with both a domain-specific cause and source locations.
+#[derive(Debug)]
+pub struct SessionFailure {
+    pub detail: DetailedError,
+    pub reason: Option<EvaluationReason>,
 }
 
 enum Diagnostics {
@@ -241,6 +249,14 @@ impl EvalState {
         remaining: &mut usize,
         run: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, DetailedError> {
+        Self::session_report(code, remaining, run).map_err(|report| report.detail)
+    }
+
+    pub fn session_report<T>(
+        code: &BoundCode,
+        remaining: &mut usize,
+        run: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Box<SessionFailure>> {
         let mut state = Self {
             diagnostics: Diagnostics::Trace(Trace::default()),
             ..Self::new(*remaining)
@@ -251,17 +267,20 @@ impl EvalState {
             let Diagnostics::Trace(trace) = state.diagnostics else {
                 unreachable!();
             };
-            DetailedError {
-                error,
-                source_id: if trace.frames.is_empty() {
-                    code.source_id.clone()
-                } else {
-                    trace.source_id
+            Box::new(SessionFailure {
+                reason: trace.reason,
+                detail: DetailedError {
+                    error,
+                    source_id: if trace.frames.is_empty() {
+                        code.source_id.clone()
+                    } else {
+                        trace.source_id
+                    },
+                    frames: trace.frames,
+                    truncated: trace.truncated,
+                    limit_reason: trace.limit_reason,
                 },
-                frames: trace.frames,
-                truncated: trace.truncated,
-                limit_reason: trace.limit_reason,
-            }
+            })
         })
     }
 
@@ -311,8 +330,10 @@ impl EvalState {
 
     #[cold]
     pub fn failure(&mut self, kind: Kind, reason: EvaluationReason) -> Kind {
-        if let Diagnostics::Reason(slot) = &mut self.diagnostics {
-            *slot = Some(reason);
+        match &mut self.diagnostics {
+            Diagnostics::Reason(slot) => *slot = Some(reason),
+            Diagnostics::Trace(trace) => trace.reason = Some(reason),
+            Diagnostics::None => {}
         }
         kind
     }

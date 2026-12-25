@@ -323,3 +323,72 @@ impl Reader<'_, '_> {
         b.stopped
     }
 }
+
+impl<'s> Source<'s> {
+    /// Read only the leading static import declarations. The remaining body
+    /// may contain arbitrary host statements. All ranges refer to the full source.
+    pub fn imports(&self) -> Result<crate::imports::Header, Error> {
+        use crate::imports::{Declaration, Header};
+        let mut reader = Reader::new(self, None, None);
+        let mut seen = std::collections::BTreeSet::new();
+        let mut declarations = Vec::new();
+        while reader.word() == "import"
+            && self.tokens.get(reader.i + 1).is_some_and(|t| t.word == "(")
+        {
+            reader.i += 2;
+            let word = reader.word();
+            if !((word.starts_with(['"', '\'']) && word.len() >= 2)
+                || (word.starts_with("q(") && word.len() >= 3))
+            {
+                return Err(reader.err(Kind::Syntax));
+            }
+            let path = super::decode_text(word);
+            let path_span = reader.span();
+            reader.i += 1;
+            reader.expect(")")?;
+            reader.expect("as")?;
+            let alias_span = reader.span();
+            let alias = reader.binding_name()?;
+            if alias.starts_with("__") || !seen.insert(alias) {
+                return Err(Error {
+                    kind: if alias.starts_with("__") {
+                        Kind::Syntax
+                    } else {
+                        Kind::Duplicate
+                    },
+                    span: alias_span,
+                });
+            }
+            reader.expect(";")?;
+            declarations.push(Declaration {
+                path,
+                path_span,
+                alias: alias.into(),
+                alias_span,
+            });
+        }
+        Ok(Header {
+            declarations,
+            body: reader.span().start..self.source.len(),
+        })
+    }
+
+    pub(crate) fn import_body(
+        &self,
+        start: usize,
+        lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
+        syntax: bool,
+    ) -> Result<(Expression<'s>, Option<ast::Expr>), Error> {
+        let mut tree = ast::Builder::result_only();
+        let mut reader = Reader::new(self, Some(&lookup), syntax.then_some(&mut tree));
+        reader.static_imports = true;
+        reader.i = self.index(start)?;
+        let (code, scope) = reader.program()?;
+        let tree = if syntax && code.result.is_some() {
+            Some(tree.finish(true)?)
+        } else {
+            None
+        };
+        Ok((Expression::new(self.source, code, scope.finish()), tree))
+    }
+}

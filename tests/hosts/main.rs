@@ -5,6 +5,7 @@ mod bindings;
 mod blocks;
 mod diagnostics;
 mod embedding;
+mod imports;
 mod inputs;
 mod inspection;
 mod named_arguments;

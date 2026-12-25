@@ -7,6 +7,7 @@ mod diagnostics;
 mod files;
 mod flights;
 mod headers;
+mod imports;
 mod input;
 mod inspect;
 mod mutate;

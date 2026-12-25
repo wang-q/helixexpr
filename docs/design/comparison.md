@@ -1,6 +1,6 @@
 # HelixExpr 与其他语言
 
-[设计原则](README.md) · [语言规范与示例](../spec/README.md) · [hxe 命令行](../cli/README.md) · [宿主接入](../host/README.md)
+[设计原则](README.md) · [语言规范与示例](../spec/README.md) · [hxe 命令行](../cli/README.md) · [宿主接入](../host/README.md) · [库与导入对照](libraries.md#其他语言怎样组织库)
 
 要筛出价格至少为 2500 的商品，表格工具可以逐行写出结果，JSON 接口可能要求始终返回一个数组，结算页面则只需要知道当前商品是否达标。
 选择语言时，先看数据放在哪里，谁负责遍历和保存状态，以及下游需要什么结果。

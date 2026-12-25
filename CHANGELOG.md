@@ -2,6 +2,24 @@
 
 ## Unreleased - ReleaseDate
 
+### Rust library
+
+- Hosts can share a `WorkBudget` across independent programs with
+  `Program::eval_detailed_in`, `Program::eval_bindings_in` and
+  `Program::eval_segments_in`. Work already done stays charged on failure.
+  Intermediate closure exports share a separate allowance. Each evaluation
+  keeps its own bindings and diagnostics.
+
+- Opt into static library declarations with `embed::Source::imports` and
+  `imports::Graph`. Hosts supply source identities and contents. Libraries
+  initialize once per plan execution and can export closures.
+- Use `Session::eval_once_with_budget` to share work with initialization.
+
+### hxe
+
+- Add experimental `--imports DIR` for static imports. Check dependencies
+  without executing them and protect their files from output writes.
+
 ## 0.1.5 - 2026-12-25
 
 ## 0.1.4 - 2026-12-25

@@ -609,3 +609,50 @@ fn observation_failure_preserves_the_execution_allowance() {
     assert_eq!(work.observation, 0);
     assert!(work.remaining > LIMIT / 2);
 }
+
+#[test]
+fn intermediate_exports_share_observation_work_across_programs() {
+    fn segmented(text: &str) -> Program<'_> {
+        let split = text.find(';').unwrap() + 1;
+        crate::embed::Source::new(text)
+            .sequence_with(&[0..split, split..text.len()], |_| None)
+            .unwrap()
+            .bind(&[])
+            .unwrap()
+    }
+
+    let first = segmented("(n => @n) as @f;1");
+    let second = segmented("(x => @x) as @g;2");
+    // One lambda evaluation and one visit to its body.
+    let mut work = WorkBudget {
+        observation: 2,
+        ..WorkBudget::default()
+    };
+    first
+        .eval_segments_in(&[], &mut no_host, &mut work, |_| {})
+        .unwrap();
+    assert_eq!(work.observation, 0);
+    let err = second
+        .eval_segments_in(&[], &mut no_host, &mut work, |_| panic!())
+        .unwrap_err();
+    assert_eq!(err.error.kind, Kind::Limit);
+    assert_eq!(err.limit_reason, Some(LimitReason::Work));
+    assert_eq!(err.error.span, 1..2); // The lambda starts at x.
+
+    let plain = parse("1 + 2").unwrap().bind(&[]).unwrap();
+    assert_eq!(
+        plain
+            .eval_detailed_in(&[], &mut no_host, &mut work)
+            .unwrap(),
+        Some(Int(3))
+    );
+    let mut parts = Vec::new();
+    second
+        .eval_segments_in(&[], &mut no_host, &mut WorkBudget::default(), |part| {
+            parts.push(part)
+        })
+        .unwrap();
+    assert_eq!(parts.len(), 2);
+    assert!(matches!(parts[0].bindings.get("g"), Some(Lambda(_))));
+    assert_eq!(parts[1].result, Some(Int(2)));
+}

@@ -104,15 +104,26 @@ impl Stream<'_> {
         dest: &mut Output,
     ) -> Result<(), String> {
         const FILE: &str = "<inline>";
-        let labels = names
+        let labels: Vec<String> = names
             .map(|s| inline_names(s).map(str::to_owned).collect())
             .unwrap_or_default();
+        self.check_aliases(&labels)?;
         let mut layout =
             Layout::new(labels, selectors, None).map_err(|e| format!("{FILE}: {e}"))?;
         for (i, text) in rows.iter().enumerate() {
             let fields: Vec<_> = text.split(',').map(|s| s.trim().as_bytes()).collect();
             self.record(FILE, &mut layout, Fields::Split(&fields), dest)
                 .map_err(|e| format!("{FILE}:{}: {e}", i + 1))?;
+        }
+        Ok(())
+    }
+
+    fn check_aliases(&self, names: &[String]) -> Result<(), String> {
+        if let Some(plan) = &self.script.imports {
+            let headers = names.iter().map(String::as_str).collect::<Vec<_>>();
+            plan.graph()
+                .check_inputs(&headers)
+                .map_err(|e| e.to_string())?;
         }
         Ok(())
     }
@@ -124,10 +135,11 @@ impl Stream<'_> {
         selectors: &[ColumnRef],
         dest: &mut Output,
     ) -> Result<Layout, String> {
-        let names = bytes
+        let names: Vec<String> = bytes
             .split(|b| *b == delimiter)
             .map(|field| String::from_utf8_lossy(field).into_owned())
             .collect();
+        self.check_aliases(&names)?;
         let mode = self.script.mode;
         let order = self.first_header.as_deref().filter(|_| mode.keeps_input());
         let mut layout = Layout::new(names, selectors, order)?;
@@ -209,20 +221,31 @@ impl Stream<'_> {
         {
             layout.resolve_target(name)?;
         }
-        let session =
-            layout.bind(fields.width(), &self.script.expr, &mut self.session)?;
+        let session = layout.bind(fields.width(), &self.script, &mut self.session)?;
         self.index += 1;
 
         let mut env = Environment::native(VERSION);
-        let value = session
-            .eval_text_with_reason(
-                &fields,
-                self.index,
-                file,
-                |i, field| layout.parse_field(i, field),
-                &mut |name, args| env.call_with_options(name, args),
-            )
-            .map_err(evaluation)?;
+        let value = if self.script.imports.is_some() {
+            session
+                .eval_text_detailed(
+                    &fields,
+                    self.index,
+                    file,
+                    |i, field| layout.parse_field(i, field),
+                    &mut |name, args| env.call_with_options(name, args),
+                )
+                .map_err(|e| crate::diagnostic::session(*e))?
+        } else {
+            session
+                .eval_text_with_reason(
+                    &fields,
+                    self.index,
+                    file,
+                    |i, field| layout.parse_field(i, field),
+                    &mut |name, args| env.call_with_options(name, args),
+                )
+                .map_err(evaluation)?
+        };
         let row = Record {
             fields: &fields,
             layout,

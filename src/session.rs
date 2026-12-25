@@ -1,9 +1,10 @@
 //! Optional ordered evaluation with transactional top-level bindings.
 use crate::{
     DetailedError, Error, EvaluationError, EvaluationReason, Expression, Host, Kind,
-    Program, Value,
+    Program, Value, WorkBudget,
     diagnostic::{EvalState, LIMIT, retain},
     eval::no_host,
+    imports::Declaration,
 };
 use std::{borrow::Cow, collections::BTreeMap};
 
@@ -45,6 +46,8 @@ pub struct Session<'s> {
     program: Program<'s>,
     names: Vec<String>,
     initial: Vec<Value>,
+    imports: Vec<Value>,
+    alias_spans: Vec<std::ops::Range<usize>>,
     state: Vec<Value>,
     exports: Vec<(usize, usize)>,
     export_budget: usize,
@@ -100,6 +103,16 @@ impl<'s> Session<'s> {
         headers: &[&str],
         width: usize,
         initial: &[(&str, Value)],
+    ) -> Result<Self, Error> {
+        Self::bind_imports(source, headers, width, initial, &[])
+    }
+
+    pub(crate) fn bind_imports(
+        source: &Expression<'s>,
+        headers: &[&str],
+        width: usize,
+        initial: &[(&str, Value)],
+        imports: &[Declaration],
     ) -> Result<Self, Error> {
         let mut values = BTreeMap::new();
         let mut budget = LIMIT;
@@ -158,10 +171,14 @@ impl<'s> Session<'s> {
             names.push(name.to_owned());
             state.push(value);
         }
+        // Imports follow session slots and never participate in commits.
+        names.extend(imports.iter().map(|d| d.alias.clone()));
         let program = source.resolve(Some(headers), width, &names, &[], true)?;
         Ok(Self {
             program,
             names,
+            imports: Vec::new(),
+            alias_spans: imports.iter().map(|d| d.alias_span.clone()).collect(),
             initial: state.clone(),
             state,
             exports,
@@ -188,7 +205,44 @@ impl<'s> Session<'s> {
         headers: &[&str],
         width: usize,
     ) -> Result<(), Error> {
+        for (alias, span) in self.names[2 + self.state.len()..]
+            .iter()
+            .zip(&self.alias_spans)
+        {
+            if headers.contains(&alias.as_str()) {
+                return Err(Error {
+                    kind: Kind::Duplicate,
+                    span: span.clone(),
+                });
+            }
+        }
         self.program.rebind_session(headers, width, &self.names)
+    }
+
+    pub(crate) fn install_imports(&mut self, values: Vec<Value>) {
+        debug_assert_eq!(values.len(), self.alias_spans.len());
+        self.imports = values;
+    }
+
+    /// Evaluate a zero-width session once, sharing work with library initialization.
+    /// The row is empty, stream identifiers are null and no updates are committed.
+    pub fn eval_once_with_budget(
+        &self,
+        host: &mut Host<'_>,
+        work: &mut WorkBudget,
+    ) -> Result<Option<Value>, Box<crate::SessionFailure>> {
+        EvalState::session_report(&self.program.code, &mut work.remaining, |state| {
+            if self.program.code.layout.arity != 1 + self.names.len() {
+                return Err(Error {
+                    kind: Kind::Arity,
+                    span: 0..self.program.source.len(),
+                });
+            }
+            let mut inputs = vec![Value::Text("".into()), Value::Null, Value::Null];
+            inputs.extend_from_slice(&self.state);
+            inputs.extend_from_slice(&self.imports);
+            self.program.eval_in(&inputs, host, state)
+        })
     }
 
     /// Restore the initial values and keep the current input layout.
@@ -198,7 +252,7 @@ impl<'s> Session<'s> {
 
     /// Inspect a committed value by name without the @ prefix.
     pub fn get(&self, name: &str) -> Option<&Value> {
-        self.names[2..]
+        self.names[2..2 + self.state.len()]
             .iter()
             .position(|n| n == name)
             .map(|i| &self.state[i])
@@ -282,6 +336,22 @@ impl<'s> Session<'s> {
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, EvaluationError> {
         EvalState::with_reason(|state| {
+            self.eval_fields_in(fields, index, file, parse_field, host, state)
+        })
+    }
+
+    /// Evaluate a row with both the failure reason and cross-program call frames.
+    pub fn eval_text_detailed(
+        &mut self,
+        fields: &(impl TextRow + ?Sized),
+        index: i64,
+        file: &str,
+        parse_field: impl FnMut(usize, &str) -> Result<Value, Kind>,
+        host: &mut Host<'_>,
+    ) -> Result<Option<Value>, Box<crate::SessionFailure>> {
+        let code = self.program.code.clone();
+        let mut remaining = LIMIT;
+        EvalState::session_report(&code, &mut remaining, |state| {
             self.eval_fields_in(fields, index, file, parse_field, host, state)
         })
     }
@@ -439,7 +509,10 @@ impl<'s> Session<'s> {
                 i if i < base => field(i, state),
                 i if i == base => Ok(Value::Int(index)),
                 i if i == base + 1 => Ok(Value::Text(file.into())),
-                _ => Ok(self.state[i - external_slots].clone()),
+                _ if i < external_slots + self.state.len() => {
+                    Ok(self.state[i - external_slots].clone())
+                }
+                _ => Ok(self.imports[i - external_slots - self.state.len()].clone()),
             },
             host,
             budget,

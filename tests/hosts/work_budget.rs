@@ -74,3 +74,46 @@ fn failed_calls_still_charge_work_and_segments_stop_at_first_error() {
     assert_eq!(err.limit_reason, Some(LimitReason::Work));
     assert_eq!(&text[err.error.span], "range");
 }
+
+#[test]
+fn library_work_limits_the_entry_after_its_first_segment() {
+    let library = parse(r#"len(fmt("%(:600000)",0))"#)
+        .unwrap()
+        .with_source_id("library")
+        .bind(&[])
+        .unwrap();
+    let text = "@a as @宽;\n// host statement\nlen(fmt(\"%(:600000)\",0))";
+    let split = text.find(';').unwrap() + 1;
+    let resume = text.find("len").unwrap();
+    let at = text.find("fmt").unwrap();
+    let entry = Source::new(text)
+        .sequence_with(&[0..split, resume..text.len()], |_| None)
+        .unwrap()
+        .with_source_id("entry")
+        .bind(&["a"])
+        .unwrap();
+    for (library, entry) in [
+        (&library, &entry),
+        (&library.optimized(), &entry.optimized()),
+    ] {
+        let mut work = WorkBudget::default();
+        let mut host = |_: &str, _: &[Value]| unreachable!();
+        let value = library
+            .eval_detailed_in(&[], &mut host, &mut work)
+            .unwrap()
+            .unwrap();
+        assert_eq!(value, Value::Int(600000));
+        let mut parts = Vec::new();
+        let err = entry
+            .eval_segments_in(&[value], &mut host, &mut work, |part| parts.push(part))
+            .unwrap_err();
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].result, None);
+        assert_eq!(parts[0].bindings.get("宽"), Some(&Value::Int(600000)));
+        assert_eq!(err.error.kind, Kind::Limit);
+        assert_eq!(err.limit_reason, Some(LimitReason::Work));
+        assert_eq!(err.source_id.as_deref(), Some("entry"));
+        assert_eq!(err.error.span, at..at + 3);
+        assert!(err.frames.is_empty());
+    }
+}

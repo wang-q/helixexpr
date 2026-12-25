@@ -22,6 +22,7 @@ pub enum Action {
 
 pub struct Options {
     pub source: Source,
+    pub imports: Option<PathBuf>,
     pub action: Action,
     pub mode: Mode,
     dest: Option<PathBuf>,
@@ -282,6 +283,7 @@ pub fn parse() -> Result<Option<Options>, (u8, String)> {
         return Err((2, "Use stdout for standard output".into()));
     }
     Ok(Some(Options {
+        imports: m.remove_one("imports"),
         source,
         action,
         mode: output_mode(&m),
@@ -393,6 +395,8 @@ fn command() -> Command {
             flag("version").long("version").short('V').conflicts_with("check").help("Print version"),
             Arg::new("expr").short('E').long("expr").allow_hyphen_values(true)
                 .help("Evaluate an expression"),
+            Arg::new("imports").long("imports").value_name("DIR").value_parser(clap::value_parser!(PathBuf))
+                .help("Enable static imports under DIR (also the base for -E)"),
             Arg::new("script").short('F').long("expr-file")
                 .value_parser(clap::value_parser!(PathBuf)).help("Read a UTF-8 script"),
             flag("syntax").long("help-expr").exclusive(true)

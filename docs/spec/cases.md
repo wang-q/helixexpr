@@ -4,6 +4,7 @@
 
 每一行都是独立的程序。运行时只提供内置函数，不给命名输入、表格、会话或标准环境。
 例如在这里检查 `version()` 会报 `UnknownName`，[hxe](../functions/environment.md) 已经注册了它，运行同一条表达式会得到版本号。
+静态导入需要宿主提供多份源码。相关用例见 `tests/hosts/imports.rs` 和 `cli/tests/command/imports.rs`。
 
 - **结果**行列出 `type` 返回的类型名和预期值。文本用双引号标明内容，浮点数区分正负零。
   程序没有返回值时用“无返回值”和 `—` 标记，此时没有可供 `type` 检查的值。

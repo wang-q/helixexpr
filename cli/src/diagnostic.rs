@@ -145,3 +145,21 @@ fn explain(kind: Kind, reason: EvaluationReason) -> Option<String> {
         _ => return None,
     })
 }
+
+pub(super) fn session(report: helixexpr::SessionFailure) -> String {
+    let helixexpr::SessionFailure { detail, reason } = report;
+    let mut message = describe(detail.error, reason);
+    if let Some(source) = detail.source_id {
+        message = format!("{source}: {message}");
+    }
+    for frame in detail.frames {
+        write!(
+            message,
+            "\n  called from {} at bytes {:?}",
+            frame.source_id.as_deref().unwrap_or("<unknown>"),
+            frame.span
+        )
+        .unwrap();
+    }
+    message
+}

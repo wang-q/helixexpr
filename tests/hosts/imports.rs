@@ -1,0 +1,515 @@
+use helixexpr::{
+    Error, Kind, Value,
+    Value::Int,
+    WorkBudget,
+    embed::Source,
+    imports::{Failure, Graph, Limits},
+};
+use test_case::test_case;
+
+#[test]
+fn declarations_keep_original_offsets_and_opaque_host_body() {
+    let text = "// import('skip') as @x;\nimport('中\\t') as @中文; import(q(a\\)b)) as @_; import('c') as @import; draw @中文;";
+    let header = Source::new(text).imports().unwrap();
+    assert_eq!(&text[header.body], "draw @中文;");
+    let imports = header.declarations;
+    assert_eq!(imports.len(), 3);
+    assert_eq!(imports[0].path, "中\t");
+    assert_eq!(&text[imports[0].path_span.clone()], "'中\\t'");
+    assert_eq!(&text[imports[0].alias_span.clone()], "@中文");
+    assert_eq!(imports[1].path, "a)b");
+    assert_eq!(imports[1].alias, "_");
+    assert_eq!(imports[2].alias, "import");
+    let text = "import('a') as @a; // only";
+    assert_eq!(
+        Source::new(text).imports().unwrap().body,
+        text.len()..text.len()
+    );
+}
+
+#[test_case("import('中') as @1;", "@1", Kind::Syntax; "numeric")]
+#[test_case("import('a') as @'a b';", "@'a b'", Kind::Syntax; "quoted")]
+#[test_case("import('a') as [@x,@y];", "[", Kind::Syntax; "pattern")]
+#[test_case("import('a') as @__index;", "@__index", Kind::Syntax; "reserved")]
+#[test_case("import('a') as @中; import('a') as @中;", "@中", Kind::Duplicate; "duplicate")]
+#[test_case("import(@p) as @x;", "@p", Kind::Syntax; "dynamic")]
+#[test_case("import('a' + 'b') as @x;", "+", Kind::Syntax; "computed")]
+fn malformed_declarations(text: &str, token: &str, kind: Kind) {
+    let start = text.rfind(token).unwrap();
+    assert_eq!(
+        Source::new(text).imports().unwrap_err(),
+        Error {
+            kind,
+            span: start..start + token.len()
+        }
+    );
+}
+
+fn graph(entry: &str, files: &[(&str, &str)], limits: Limits) -> Result<Graph, Failure> {
+    Graph::load(
+        "main",
+        entry,
+        limits,
+        |_, path| Ok(path.trim_start_matches("./").to_owned()),
+        |id| {
+            files
+                .iter()
+                .find(|(name, _)| *name == id)
+                .map(|(_, s)| s.to_string())
+                .ok_or_else(|| "missing".into())
+        },
+    )
+}
+const MAIN: &str = "import('a') as @a; import('b') as @b; [@a(4),@b(4)]";
+const A: &str = "import('c') as @c; x => @c(3,@x)";
+const B: &str = "import('./c') as @c; x => @c(6,@x)";
+
+#[test]
+fn diamond_initializes_once_and_calls_twice() {
+    let mut reads = vec![];
+    let g = Graph::load(
+        "main",
+        MAIN,
+        Limits::default(),
+        |_, p| Ok(p.trim_start_matches("./").into()),
+        |id| {
+            reads.push(id.to_owned());
+            Ok(match id {
+                "a" => A,
+                "b" => B,
+                "c" => "observe(0); (r,x)=>observe(@r*@x)",
+                _ => panic!(),
+            }
+            .into())
+        },
+    )
+    .unwrap();
+    assert_eq!(reads, ["a", "c", "b"]);
+    assert_eq!(g.parent("c").unwrap().0, "a");
+    assert_eq!(g.edges().count(), 4);
+    assert_eq!(g.order().collect::<Vec<_>>(), ["c", "a", "b", "main"]);
+    let plan = g
+        .check(|n| (n == "observe").then_some(1..=1), |_| None)
+        .unwrap();
+    let (entry, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let p = entry.bind(&g.aliases()).unwrap();
+    for p in [&p, &p.optimized()] {
+        let mut events = vec![];
+        let mut host = |_: &str, v: &[Value]| {
+            events.push(v[0].clone());
+            Ok(v[0].clone())
+        };
+        let mut work = WorkBudget::default();
+        let values = plan.initialize(&mut host, &mut work).unwrap();
+        assert_eq!(
+            p.eval_detailed_in(&values, &mut host, &mut work).unwrap(),
+            Some(Value::List([Int(12), Int(24)].into()))
+        );
+        assert_eq!(events, [Int(0), Int(12), Int(24)]);
+    }
+}
+
+#[test_case(MAIN,"a"; "first A")]
+#[test_case("import('b') as @b; import('a') as @a; 1","b"; "first B")]
+fn first_path_survives_cache_hits(entry: &str, first: &str) {
+    let g = graph(
+        entry,
+        &[("a", A), ("b", B), ("c", "'中';int('bad')")],
+        Limits::default(),
+    )
+    .unwrap();
+    let err = g
+        .check(|_| None, |_| None)
+        .unwrap()
+        .initialize(&mut |_, _| panic!(), &mut WorkBudget::default())
+        .unwrap_err();
+    assert_eq!(err.chain, ["main", first, "c"]);
+    assert_eq!(
+        err.error,
+        Error {
+            kind: Kind::Type,
+            span: 6..9
+        }
+    );
+}
+
+#[test]
+fn cycle_reports_closing_edge() {
+    let err = graph(
+        MAIN,
+        &[("a", A), ("c", "import('a') as @a;0")],
+        Limits::default(),
+    )
+    .unwrap_err();
+    assert_eq!(err.chain, ["main", "a", "c", "a"]);
+    assert_eq!(err.error.span, 7..10);
+}
+
+#[test_case("if(false,import('x'),0)";"branch")]
+#[test_case("1; import('x') as @x; @x";"late")]
+#[test_case("'a' | import()";"pipe")]
+fn reject_body_import(text: &str) {
+    let g = graph(text, &[], Limits::default()).unwrap();
+    let start = text.find("import").unwrap();
+    assert_eq!(
+        g.entry_program(|_| None, |_| None).unwrap_err().error,
+        Error {
+            kind: Kind::Syntax,
+            span: start..start + 6
+        }
+    );
+}
+
+#[test]
+fn ordinary_registry_is_unchanged() {
+    let text = "import('a') as @a; @a";
+    let registry = |n: &str| (n == "import").then_some(1..=1);
+    assert_eq!(helixexpr::parse(text).unwrap_err().kind, Kind::UnknownName);
+    let ordinary = helixexpr::parse_with_registry(text, registry)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    assert_eq!(
+        ordinary
+            .eval_with(&[], &mut |_, a| Ok(a[0].clone()))
+            .unwrap(),
+        Some(Value::Text("a".into()))
+    );
+    let g = graph("1", &[], Limits::default()).unwrap();
+    assert_eq!(
+        g.check(registry, |_| None).unwrap_err().error.kind,
+        Kind::Duplicate
+    );
+}
+
+#[test]
+fn limits_include_reused_subtrees_and_count_each_cached_result() {
+    let f = "import('c') as @c; @c";
+    let files = [("a", f), ("b", f), ("c", "[1,2]")];
+    let exact = Limits {
+        files: 4,
+        edges: 4,
+        bytes: MAIN.len() + 2 * f.len() + 5,
+        depth: 2,
+        retained: 9,
+    };
+    let init = |limits| {
+        graph(MAIN, &files, limits)?
+            .check(|_| None, |_| None)?
+            .initialize(&mut |_, _| panic!(), &mut WorkBudget::default())
+    };
+    assert_eq!(init(exact).unwrap().len(), 2);
+    for limits in [
+        Limits { files: 3, ..exact },
+        Limits { edges: 3, ..exact },
+        Limits {
+            bytes: exact.bytes - 1,
+            ..exact
+        },
+        Limits { depth: 1, ..exact },
+        Limits {
+            retained: 8,
+            ..exact
+        },
+    ] {
+        let err = init(limits).unwrap_err();
+        assert_eq!(err.error.kind, Kind::Limit);
+        if limits.retained == 8 {
+            assert_eq!(err.source, "b");
+            assert_eq!(&f[err.error.span], "@c");
+        }
+    }
+    let files = [("a", f), ("b", "import('a') as @a; @a"), ("c", "1")];
+    let depth = |depth| {
+        graph(
+            MAIN,
+            &files,
+            Limits {
+                depth,
+                ..Limits::default()
+            },
+        )
+    };
+    assert!(depth(3).is_ok());
+    let err = depth(2).unwrap_err();
+    assert_eq!(err.source, "b");
+    assert_eq!(err.error.span, 7..10);
+}
+
+#[test]
+fn discovery_precedes_body_checks_and_initialization() {
+    let err = graph(MAIN, &[("a", "(")], Limits::default()).unwrap_err();
+    assert_eq!(err.error.kind, Kind::Io);
+    let g = graph(MAIN, &[("a", "("), ("b", "0")], Limits::default()).unwrap();
+    assert_eq!(g.check(|_| None, |_| None).unwrap_err().source, "a");
+    let g = graph(
+        MAIN,
+        &[("a", "tap(1)"), ("b", "int('bad')")],
+        Limits::default(),
+    )
+    .unwrap();
+    let plan = g
+        .check(|n| (n == "tap").then_some(1..=1), |_| None)
+        .unwrap();
+    let mut events = vec![];
+    let err = plan
+        .initialize(
+            &mut |_, a| {
+                events.push(a[0].clone());
+                Ok(a[0].clone())
+            },
+            &mut WorkBudget::default(),
+        )
+        .unwrap_err();
+    assert_eq!(events, [Int(1)]);
+    assert_eq!(err.error.kind, Kind::Type);
+}
+
+#[test_case("1;",Kind::Syntax,2..2;"no return")]
+#[test_case("//空",Kind::Syntax,5..5;"empty")]
+#[test_case("x => @x * @r",Kind::UnknownName,10..12;"private input")]
+fn library_scope(body: &str, kind: Kind, span: std::ops::Range<usize>) {
+    let g = graph(
+        "import('a') as @a; 3 as @r; @a",
+        &[("a", body)],
+        Limits::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        g.check(|_| None, |_| None).unwrap_err().error,
+        Error { kind, span }
+    );
+}
+
+#[test]
+fn aliases_are_lexical_and_null_is_a_result() {
+    let text = "import('a') as @_; import('a') as @v; (x=>@v) as @f; 3 as @v; [@_,@f(1),@v,@\"v\"]";
+    let g = graph(
+        text,
+        &[("a", "null")],
+        Limits {
+            retained: 1,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    let (expr, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let p = expr.bind_scoped(None, &[], &g.aliases()).unwrap();
+    let values = g
+        .check(|_| None, |_| None)
+        .unwrap()
+        .initialize(&mut |_, _| panic!(), &mut WorkBudget::default())
+        .unwrap();
+    assert_eq!(
+        p.eval(&values).unwrap(),
+        Some(Value::List(
+            [Value::Null, Value::Null, Int(3), Int(3)].into()
+        ))
+    );
+}
+
+#[test]
+fn forwarded_closure_keeps_definition_and_caller() {
+    let entry = "import('a') as @a; @a('bad')";
+    let g = graph(
+        entry,
+        &[("a", "import('c') as @c; @c"), ("c", "数=>int(@数)")],
+        Limits::default(),
+    )
+    .unwrap();
+    let mut work = WorkBudget::default();
+    let values = g
+        .check(|_| None, |_| None)
+        .unwrap()
+        .initialize(&mut |_, _| panic!(), &mut work)
+        .unwrap();
+    let (expr, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let err = expr
+        .bind(&g.aliases())
+        .unwrap()
+        .eval_detailed_in(&values, &mut |_, _| panic!(), &mut work)
+        .unwrap_err();
+    assert_eq!(err.source_id.as_deref(), Some("c"));
+    assert_eq!(
+        err.error,
+        Error {
+            kind: Kind::Type,
+            span: 5..8
+        }
+    );
+    assert_eq!(err.frames.len(), 1);
+    assert_eq!(err.frames[0].source_id.as_deref(), Some("main"));
+    assert_eq!(&entry[err.frames[0].span.clone()], "@a");
+}
+
+#[test]
+fn virtual_drawing_entry_shares_work_and_keeps_utf8_ranges() {
+    let text = "import('units') as @a; @a as @宽; draw circle([0,0],1); len(fmt('%(:600000)',0))";
+    let g = graph(
+        text,
+        &[("units", "len(fmt('%(:600000)',0))")],
+        Limits::default(),
+    )
+    .unwrap();
+    let ranges = [
+        g.entry().body.start..text.find("draw").unwrap(),
+        text.find("len").unwrap()..text.len(),
+    ];
+    let entry = Source::new(text)
+        .sequence_with(&ranges, |_| None)
+        .unwrap()
+        .with_source_id("drawing")
+        .bind_scoped(None, &[], &g.aliases())
+        .unwrap();
+    let mut work = WorkBudget::default();
+    let inputs = g
+        .check(|_| None, |_| None)
+        .unwrap()
+        .initialize(&mut |_, _| panic!(), &mut work)
+        .unwrap();
+    let mut parts = vec![];
+    let err = entry
+        .eval_segments_in(&inputs, &mut |_, _| panic!(), &mut work, |v| parts.push(v))
+        .unwrap_err();
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].bindings.get("宽"), Some(&Int(600000)));
+    assert_eq!(err.source_id.as_deref(), Some("drawing"));
+    assert_eq!(err.error.kind, Kind::Limit);
+    assert_eq!(err.limit_reason, Some(helixexpr::LimitReason::Work));
+    assert_eq!(&text[err.error.span], "fmt");
+}
+
+#[test]
+fn host_shapes_are_values_but_library_statements_are_rejected() {
+    let g = graph(
+        "import('a') as @shape; draw @shape(3);",
+        &[("a", "r=>circle(@r)")],
+        Limits::default(),
+    )
+    .unwrap();
+    let plan = g
+        .check(|name| (name == "circle").then_some(1..=1), |_| None)
+        .unwrap();
+    let values = plan
+        .initialize(&mut |_, _| panic!(), &mut WorkBudget::default())
+        .unwrap();
+    let mut calls = 0;
+    let v = helixexpr::parse("@shape(3)")
+        .unwrap()
+        .bind(&g.aliases())
+        .unwrap()
+        .eval_with(&values, &mut |name, args| {
+            calls += 1;
+            assert_eq!(name, "circle");
+            Ok(args[0].clone())
+        })
+        .unwrap();
+    assert_eq!(v, Some(Int(3)));
+    assert_eq!(calls, 1);
+    let g = graph(
+        "import('a') as @shape; 0",
+        &[("a", "each [] as @row { draw @row; }")],
+        Limits::default(),
+    )
+    .unwrap();
+    let err = g.check(|_| None, |_| None).unwrap_err();
+    assert_eq!(
+        err.error,
+        Error {
+            kind: Kind::Syntax,
+            span: 0..4
+        }
+    );
+}
+
+#[test]
+fn session_keeps_imports_out_of_columns_and_updates() {
+    let g = graph(
+        "import('lib') as @f; [@0,@1,@\"__index\",@f(@__index)]",
+        &[("lib", "x=>@x+1")],
+        Limits::default(),
+    )
+    .unwrap();
+    let (expr, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let plan = g.check(|_| None, |_| None).unwrap();
+    let mut s = plan
+        .session(
+            &expr,
+            &["__index"],
+            1,
+            &mut |_, _| panic!(),
+            &mut WorkBudget::default(),
+        )
+        .unwrap();
+    assert!(s.get("f").is_none());
+    let err = s.rebind(&["f"]).unwrap_err();
+    assert_eq!(
+        err,
+        Error {
+            kind: Kind::Duplicate,
+            span: 17..19
+        }
+    );
+    s.reset();
+    assert_eq!(
+        s.eval("7", &[Int(7)], 1, "file").unwrap(),
+        Some(Value::List(
+            [Value::Text("7".into()), Int(7), Int(7), Int(2)].into()
+        ))
+    );
+    s.rebind(&["x", "__index"]).unwrap();
+    assert_eq!(
+        s.eval("8\t9", &[Int(8), Int(9)], 2, "file").unwrap(),
+        Some(Value::List(
+            [Value::Text("8\t9".into()), Int(8), Int(9), Int(3)].into()
+        ))
+    );
+}
+
+#[test_case("(import => @import)(3)", 3; "parameter")]
+#[test_case("1 as @import; @import", 1; "local")]
+fn import_is_still_a_binding_name(text: &str, expected: i64) {
+    let g = graph(text, &[], Limits::default()).unwrap();
+    let (entry, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let ordinary =
+        helixexpr::parse_with_registry(text, |n| (n == "import").then_some(1..=1))
+            .unwrap();
+    for expr in [helixexpr::parse(text).unwrap(), ordinary, entry] {
+        assert_eq!(
+            expr.bind(&[]).unwrap().eval(&[]).unwrap(),
+            Some(Int(expected))
+        );
+    }
+}
+
+#[test_case("if(false, import('missing'), 1)", 10..16, Int(1), 0; "short circuit")]
+#[test_case("'a' | import()", 6..12, Value::Text("a".into()), 1; "pipeline")]
+fn ordinary_import_calls(
+    text: &str,
+    span: std::ops::Range<usize>,
+    expected: Value,
+    calls: usize,
+) {
+    assert_eq!(
+        helixexpr::parse(text).unwrap_err(),
+        Error {
+            kind: Kind::UnknownName,
+            span
+        }
+    );
+    let expr =
+        helixexpr::parse_with_registry(text, |n| (n == "import").then_some(1..=1))
+            .unwrap();
+    let p = expr.bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut count = 0;
+        let result = program
+            .eval_with(&[], &mut |_, args| {
+                count += 1;
+                Ok(args[0].clone())
+            })
+            .unwrap();
+        assert_eq!(result.as_ref(), Some(&expected));
+        assert_eq!(count, calls);
+    }
+}

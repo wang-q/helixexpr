@@ -17,6 +17,7 @@ prebuilt binaries.
 ## What it does
 
 - Parse expressions with variables, arrays, records, closures, pipelines and short-circuit conditions.
+- Load static libraries explicitly with `imports::Graph` or [`hxe --imports DIR`](docs/cli/options.md#试用静态导入). Ordinary parsing never reads files.
 - Unpack fixed-length arrays in bindings and function parameters.
 - Use [blocks](https://wang-q.github.io/helixexpr/#block-price) to keep intermediate bindings local to a calculation.
 - Bind one expression to many input layouts and evaluate it repeatedly.
