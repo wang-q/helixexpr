@@ -4,6 +4,8 @@ tag-name = "v{{version}}"
 
 pre-release-replacements = [
   {file="README.md", search="Current release: [a-z0-9.-]+", replace="Current release: {{version}}", exactly=1},
+  {file="README.md", search='helixexpr = \{ version = "[a-z0-9.-]+"', replace='helixexpr = { version = "{{version}}"', exactly=1},
+  {file="docs/host/README.md", search='helixexpr = \{ version = "[a-z0-9.-]+"', replace='helixexpr = { version = "{{version}}"', exactly=1},
   {file="CHANGELOG.md", search="Unreleased", replace="{{version}}", exactly=1},
   {file="CHANGELOG.md", search="ReleaseDate", replace="{{date}}", exactly=1},
   {file="CHANGELOG.md", search="Change Log", replace="Change Log\n\n## Unreleased - ReleaseDate", exactly=1}

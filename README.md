@@ -148,12 +148,12 @@ under a single work budget.
 
 Hosts can register [named arguments](docs/host/functions.md#宿主的命名参数)
 on `embed::Source`. Only the selected host functions accept `key=expression`.
-Syntax tree visitors can inspect these arguments as `Expr::NamedArgument`.
+Use `Source::program_with_result_ast` to inspect the result expression.
 
 See the [Rust host guide](docs/host/README.md) for reusable programs,
 row sessions, custom functions, diagnostics and shared values.
 If you match `ast::Expr` exhaustively, handle `Expr::Compound(body)`
-for braced programs. The body retains all its statements.
+for braced programs and `Expr::NamedArgument { name, value }` for named arguments.
 
 ## Documentation
 

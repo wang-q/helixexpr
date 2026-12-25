@@ -2,6 +2,19 @@
 
 ## Unreleased - ReleaseDate
 
+### Rust library
+
+- **Breaking change:** Exhaustive matches on `ast::Expr` must handle
+  `Expr::NamedArgument { name, value }`. Visitors should traverse `value`
+  to inspect the expression on the right of `=`.
+- `embed::Source::with_named_arguments` lets hosts declare which functions
+  accept trailing `key=expression` arguments. The registered arity still
+  counts only positional arguments. Opted-in callbacks receive one extra
+  list of `[key, value]` pairs in source order, empty when no names are given.
+  Ordinary `parse` calls and `hxe` keep their positional syntax.
+- `embed::Source::program_with_result_ast` returns the parsed expression
+  and an optional syntax tree for the result, preserving named arguments.
+
 ## 0.1.3 - 2026-12-24
 
 ### Rust library
