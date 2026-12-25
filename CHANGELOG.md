@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.6 - 2026-12-25
+
 ### Rust library
 
 - Hosts can share a `WorkBudget` across independent programs with

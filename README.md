@@ -113,7 +113,7 @@ Add `helixexpr` to your application's `Cargo.toml`. Disable the default
 
 ```toml
 [dependencies]
-helixexpr = { version = "0.1.5", default-features = false }
+helixexpr = { version = "0.1.6", default-features = false }
 ```
 
 For development, you can also use a [local checkout](docs/host/README.md#从本地源码引入)
@@ -210,7 +210,7 @@ checks, host compatibility, release preparation and GitHub tag workflows.
 
 ## Project status
 
-Current release: 0.1.5
+Current release: 0.1.6
 
 GitHub Actions tests the source and the unpacked crate, installs `hxe`
 from the crate and builds the browser playground. A full release uses
