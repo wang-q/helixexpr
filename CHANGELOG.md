@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.5 - 2026-12-25
+
 ## 0.1.4 - 2026-12-25
 
 ### Rust library

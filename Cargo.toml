@@ -1,6 +1,6 @@
 [package]
 name = "helixexpr"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.97.1"
 description = "An embeddable expression language for structured data and the hxe command for TSV files"
