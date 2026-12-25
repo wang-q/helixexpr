@@ -8,9 +8,12 @@ use crate::{Error, Value, diagnostic::MAX_DEPTH};
 use std::borrow::Cow;
 
 /// Inspect the source before lowering bindings and pipes to slots and calls.
-/// For calls with named arguments, use [crate::embed::Source::program_with_result_ast]
-/// with the host's registry.
-/// This uses the built-in `if` branch scopes. To find external inputs when a
+///
+/// This parser preserves `step=...` in built-in `window` calls as
+/// [Expr::NamedArgument]. To inspect named arguments declared by a host,
+/// use [crate::embed::Source::program_with_result_ast] with its registry.
+///
+/// This parser uses the built-in `if` branch scopes. To find external inputs when a
 /// host overrides `if`, use [crate::Expression::references] on the expression
 /// parsed with that registry.
 pub fn parse(source: &str) -> Result<Expr, Error> {

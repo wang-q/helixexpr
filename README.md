@@ -146,9 +146,18 @@ the original input row. Use `Source::sequence_with` and
 `Program::eval_segments_with` to observe bindings across host statements
 under a single work budget.
 
+Both `parse` and `ast::parse` accept the built-in
+[`window`](docs/functions/collections.md#window) call
+`window([1, 2, 3, 4], 2, step=2)` without a host registry.
+
 Hosts can register [named arguments](docs/host/functions.md#宿主的命名参数)
-on `embed::Source`. Only the selected host functions accept `key=expression`.
-Use `Source::program_with_result_ast` to inspect the result expression.
+for individual functions on `embed::Source`. Use `Source::program_with_result_ast`
+to inspect the result expression with those declarations.
+
+In `hxe` and the playground, `print` and `eprint` accept `sep` and `end`.
+For example, `print("a", 42, sep="\t", end="")` writes two tab-separated
+fields without a trailing newline and returns `42`. To enable these options
+in Rust, pair `standard::source` with `Environment::call_with_options`.
 
 See the [Rust host guide](docs/host/README.md) for reusable programs,
 row sessions, custom functions, diagnostics and shared values.
