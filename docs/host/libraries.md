@@ -203,4 +203,8 @@ assert_eq!(result, Some(Value::Int(12)));
 
 `check` 只检查库。宿主应先检查入口的所有分段和输入冲突，再调用 `initialize`。每次调用都会重新初始化，返回值按入口声明排列。库和入口使用同一套回调权限，不能同时注册名为 `import` 的函数。加载或初始化失败时用 `Failure::source` 和 `error.span` 定位，`chain` 记录首次到达路径。跨文件调用还可查看 `detail` 中的调用帧。
 
+入口和每个库各有一份来源标识。同一张图反复调用 `check` 或 `entry_program` 时复用这份标识。宿主自行解析入口分段时，可把 `graph.source_id(graph.entry_id()).unwrap().clone()` 传给 `Expression::with_source_id`。
+
+外部函数可能与库同名。对错误或调用帧中的标识 `id`，先用 `graph.source_id(id)` 查找，再用 `Arc::ptr_eq` 确认两者指向同一份标识。确认后才能按该文件的源码解释字节范围。缺少标识或身份不符时，只报告能够核对的调用位置。重新加载同名文件会生成新的标识。
+
 逐行处理时先用 `Plan::check_session` 检查输入。首行用 `Plan::session` 建立会话，后续重绑保留导入值。无数据源时可用零列会话和 `Session::eval_once_with_budget`，将初始化用过的额度继续传给入口。库结果的保留量由 `Limits::retained` 单独限制，同一身份的多个别名只计一次。

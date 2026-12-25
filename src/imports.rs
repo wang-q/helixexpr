@@ -8,6 +8,7 @@ use crate::{
 use std::{
     collections::BTreeMap,
     ops::{Range, RangeInclusive},
+    sync::Arc,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +84,7 @@ impl std::error::Error for Failure {}
 
 #[derive(Debug)]
 struct File {
-    id: String,
+    id: Arc<str>,
     text: String,
     header: Header,
     // Targets are aligned with declarations, including repeated edges.
@@ -235,7 +236,7 @@ impl Graph {
                 )
             })?;
         self.files.push(File {
-            id,
+            id: id.into(),
             text,
             parent,
             header,
@@ -245,9 +246,9 @@ impl Graph {
         Ok(())
     }
     fn chain(&self, mut i: usize) -> Vec<String> {
-        let mut chain = vec![self.files[i].id.clone()];
+        let mut chain = vec![self.files[i].id.to_string()];
         while let Some((parent, _)) = self.files[i].parent {
-            chain.push(self.files[parent].id.clone());
+            chain.push(self.files[parent].id.to_string());
             i = parent;
         }
         chain.reverse();
@@ -255,7 +256,7 @@ impl Graph {
     }
     fn failure(&self, i: usize, error: Error, msg: &str) -> Failure {
         Failure {
-            source: self.files[i].id.clone(),
+            source: self.files[i].id.to_string(),
             error,
             chain: self.chain(i),
             message: match self.files[i].parent {
@@ -273,13 +274,19 @@ impl Graph {
     }
     /// Dependency-first order including the entry last.
     pub fn order(&self) -> impl Iterator<Item = &str> {
-        self.order.iter().map(|&i| self.files[i].id.as_str())
+        self.order.iter().map(|&i| self.files[i].id.as_ref())
+    }
+    fn file(&self, id: &str) -> Option<&File> {
+        self.files.iter().find(|f| f.id.as_ref() == id)
     }
     pub fn source(&self, id: &str) -> Option<&str> {
-        self.files
-            .iter()
-            .find(|f| f.id == id)
-            .map(|f| f.text.as_str())
+        self.file(id).map(|f| f.text.as_str())
+    }
+    /// The source identity shared by all programs compiled for this file
+    /// in this graph, including the entry. Compare with [Arc::ptr_eq] before
+    /// using a diagnostic span from a potentially external function.
+    pub fn source_id(&self, id: &str) -> Option<&Arc<str>> {
+        self.file(id).map(|f| &f.id)
     }
     pub fn entry_text(&self) -> &str {
         &self.files[0].text
@@ -305,13 +312,13 @@ impl Graph {
                 .iter()
                 .zip(&file.targets)
                 .map(|(d, &target)| {
-                    (file.id.as_str(), d, self.files[target].id.as_str())
+                    (file.id.as_ref(), d, self.files[target].id.as_ref())
                 })
         })
     }
     /// The declaration first used to reach this file.
     pub fn parent(&self, id: &str) -> Option<(&str, &Declaration)> {
-        let (i, n) = self.files.iter().find(|f| f.id == id)?.parent?;
+        let (i, n) = self.file(id)?.parent?;
         let parent = &self.files[i];
         Some((&parent.id, &parent.header.declarations[n]))
     }
@@ -365,7 +372,7 @@ impl Graph {
             .with_named_arguments(options)
             .import_body(file.header.body.start, lookup, tree)
             .map_err(|e| self.failure(i, e, "program"))?;
-        Ok((expr.with_source_id(file.id.as_str()), ast))
+        Ok((expr.with_source_id(Arc::clone(&file.id)), ast))
     }
     /// Check and bind libraries only. Check the host entry before initializing.
     pub fn check(

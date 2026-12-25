@@ -513,3 +513,47 @@ fn ordinary_import_calls(
         assert_eq!(count, calls);
     }
 }
+
+#[test]
+fn source_identity_distinguishes_same_named_external_functions() {
+    use std::sync::Arc;
+    let g = graph(
+        "import('lib') as @f; @f(0)",
+        &[("lib", "x => int('bad')")],
+        Limits::default(),
+    )
+    .unwrap();
+    let entry = g
+        .entry_program(|_| None, |_| None)
+        .unwrap()
+        .0
+        .bind(&g.aliases())
+        .unwrap();
+    let evaluate = || {
+        g.check(|_| None, |_| None)
+            .unwrap()
+            .initialize(&mut |_, _| unreachable!(), &mut WorkBudget::default())
+            .unwrap()
+    };
+    let err = entry.eval_detailed(&evaluate()).unwrap_err();
+    let again = entry.eval_detailed(&evaluate()).unwrap_err();
+    let origin = g.source_id("lib").unwrap();
+    assert!(g.source_id("missing").is_none());
+    assert!(Arc::ptr_eq(origin, err.source_id.as_ref().unwrap()));
+    assert!(Arc::ptr_eq(
+        g.source_id("main").unwrap(),
+        err.frames[0].source_id.as_ref().unwrap()
+    ));
+    assert!(Arc::ptr_eq(origin, again.source_id.as_ref().unwrap()));
+    let external = helixexpr::parse("x => int('xyz')")
+        .unwrap()
+        .with_source_id("lib")
+        .bind(&[])
+        .unwrap()
+        .eval(&[])
+        .unwrap()
+        .unwrap();
+    let foreign = entry.eval_detailed(&[external]).unwrap_err();
+    assert_eq!(err, foreign);
+    assert!(!Arc::ptr_eq(origin, foreign.source_id.as_ref().unwrap()));
+}

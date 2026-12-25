@@ -13,6 +13,8 @@
 - Opt into static library declarations with `embed::Source::imports` and
   `imports::Graph`. Hosts supply source identities and contents. Libraries
   initialize once per plan execution and can export closures.
+- Compare `Graph::source_id` with diagnostic source IDs using `Arc::ptr_eq`
+  to distinguish imported functions from same-named external functions.
 - Use `Session::eval_once_with_budget` to share work with initialization.
 
 ### hxe
