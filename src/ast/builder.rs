@@ -117,6 +117,13 @@ impl Builder {
         Expr::binary(op, self.pop(), right)
     }
 
+    pub fn named_argument(&mut self, name: &str) -> Expr {
+        Expr::NamedArgument {
+            name: name.into(),
+            value: Box::new(self.pop()),
+        }
+    }
+
     pub fn field(&mut self, key: &str) -> Expr {
         Expr::Field(Box::new(self.pop()), key.into())
     }

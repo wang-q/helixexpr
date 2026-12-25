@@ -61,15 +61,13 @@ pub fn parse_with_result_ast(
     source: &str,
     lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
 ) -> Result<(Expression<'_>, Option<ast::Expr>), Error> {
-    let mut tree = ast::Builder::result_only();
-    let (code, scope) = read_program(source, Some(&lookup), Some(&mut tree))?;
-    let tree = code.result.map(|_| tree.finish(true)).transpose()?;
-    Ok((Expression::new(source, code, scope.finish()), tree))
+    tokenize(source, false)?.program_with_result_ast(lookup)
 }
 
 pub(super) fn read_syntax(source: &str) -> Result<ast::Expr, Error> {
     let mut tree = ast::Builder::default();
-    let (code, _) = read_program(source, None, Some(&mut tree))?;
+    let tokens = tokenize(source, false)?;
+    let (code, _) = Reader::new(&tokens, None, Some(&mut tree)).program()?;
     tree.finish(code.result.is_some())
 }
 
@@ -100,15 +98,6 @@ impl<'s> FromIterator<Token<'s>> for Tokens<'s> {
                 .collect(),
         )
     }
-}
-
-fn read_program<'s>(
-    source: &'s str,
-    lookup: Option<&Registry<'_>>,
-    tree: Option<&mut ast::Builder>,
-) -> Result<(Code, Scope<'s>), Error> {
-    let tokens = tokenize(source, false)?;
-    Reader::new(&tokens, lookup, tree).program()
 }
 
 fn tokenize(source: &str, embedded: bool) -> Result<embed::Source<'_>, Error> {
@@ -242,6 +231,7 @@ fn tokenize(source: &str, embedded: bool) -> Result<embed::Source<'_>, Error> {
         source,
         tokens,
         pairs,
+        named_arguments: |_| None,
     })
 }
 
@@ -264,9 +254,14 @@ enum Pipe {
 enum Callee<'s> {
     Value(Id),
     List,
-    // Resolve before parsing the arguments, but check arity after them.
-    If(Option<RangeInclusive<usize>>),
     Named(&'s str),
+    // Branch scopes and named arguments require an early lookup.
+    Builtin(&'s str),
+    Host {
+        name: &'s str,
+        arity: RangeInclusive<usize>,
+        names: Option<&'static [&'static str]>,
+    },
 }
 
 // The infix and postfix operators that can follow a complete operand.
@@ -302,6 +297,7 @@ struct Reader<'s, 'f> {
     tree: Option<&'f mut ast::Builder>,
     registry: Option<&'f Registry<'f>>,
     enclosing: Option<&'f Enclosing<'f>>,
+    named_arguments: embed::NamedArguments,
     tokens: &'f [Token<'s>],
     pairs: &'f [usize],
     boundary: Option<embed::Boundary<'f>>,
@@ -320,6 +316,7 @@ impl<'s, 'f> Reader<'s, 'f> {
         Self {
             registry,
             enclosing: None,
+            named_arguments: input.named_arguments,
             tree,
             tokens: &input.tokens,
             pairs: &input.pairs,
@@ -466,12 +463,24 @@ impl<'s, 'f> Reader<'s, 'f> {
             (Callee::List, "]")
         } else {
             self.expect("(")?;
-            let callee = match value {
-                Some(id) => Callee::Value(id),
-                None if name == Special::If.name() => Callee::If(self.host_arity(name)),
-                None => Callee::Named(name),
+            let callee = if let Some(id) = value {
+                Callee::Value(id)
+            } else {
+                let names = (self.named_arguments)(name);
+                if name == Special::If.name() || names.is_some() {
+                    match self.host_arity(name) {
+                        Some(arity) => Callee::Host { name, arity, names },
+                        None => Callee::Builtin(name),
+                    }
+                } else {
+                    Callee::Named(name)
+                }
             };
             (callee, ")")
+        };
+        let names = match &callee {
+            Callee::Host { names, .. } => *names,
+            _ => None,
         };
         let outer = self.pipe;
         let mut args = Vec::new();
@@ -479,7 +488,8 @@ impl<'s, 'f> Reader<'s, 'f> {
             args.push(left);
             self.pipe = Pipe::Implicit;
         }
-        let conditional = matches!(callee, Callee::If(None));
+        let conditional =
+            matches!(callee, Callee::Builtin(n) if n == Special::If.name());
         // In a piped if, two written arguments are branches. With three, the
         // first is the condition even when the placeholder occurs later.
         let written_condition = conditional && pipe_input.is_some() && {
@@ -496,17 +506,18 @@ impl<'s, 'f> Reader<'s, 'f> {
             }
             commas == 2
         };
-        self.arguments(
+        let count = self.arguments(
             &mut args,
             close,
             depth,
             conditional.then_some(1 + usize::from(written_condition)),
+            names,
         )?;
         let pipe = pipe_input.map(|_| std::mem::replace(&mut self.pipe, outer));
-        self.compose(args.len(), &span, |tree| {
+        self.compose(count, &span, |tree| {
             tree.call(
                 name,
-                args.len(),
+                count,
                 pipe.map(|p| matches!(p, Pipe::Explicit { .. })),
             )
         })?;
@@ -543,17 +554,48 @@ impl<'s, 'f> Reader<'s, 'f> {
         self.emit(node, span)
     }
 
+    // Return the number of syntax operands. Executable host calls instead
+    // receive all of their named arguments in one trailing association list.
     fn arguments(
         &mut self,
         args: &mut Vec<Id>,
         close: &str,
         depth: usize,
         branches: Option<usize>,
-    ) -> Result<(), Error> {
+        names: Option<&[&str]>,
+    ) -> Result<usize, Error> {
+        let mut seen = BTreeSet::new();
+        let mut pairs = Vec::new();
         if self.word() != close {
             loop {
                 let before = self.scope.len();
-                args.push(self.read(Precedence::End, depth + 1)?);
+                let word = self.word();
+                if let Some(names) = names
+                    && ident(word)
+                    && word != "_"
+                    && self.tokens.get(self.i + 1).is_some_and(|t| t.word == "=")
+                {
+                    if !names.contains(&word) {
+                        return Err(self.err(Kind::UnknownName));
+                    }
+                    if !seen.insert(word) {
+                        return Err(self.err(Kind::Duplicate));
+                    }
+                    let span = self.span();
+                    self.i += 2;
+                    let value = self.read(Precedence::End, depth + 1)?;
+                    self.compose(1, &span, |tree| tree.named_argument(word))?;
+                    let key = self
+                        .emit(Node::Literal(Value::Text(word.into())), span.clone())?;
+                    pairs.push(
+                        self.emit(Node::Call(Call::List, vec![key, value]), span)?,
+                    );
+                } else {
+                    if !seen.is_empty() {
+                        return Err(self.err(Kind::Syntax));
+                    }
+                    args.push(self.read(Precedence::End, depth + 1)?);
+                }
                 if branches.is_some_and(|n| args.len() > n) {
                     self.scope.truncate(before);
                 }
@@ -563,8 +605,13 @@ impl<'s, 'f> Reader<'s, 'f> {
                 self.i += 1;
             }
         }
+        let end = self.span();
         self.expect(close)?;
-        Ok(())
+        let count = args.len() + pairs.len();
+        if names.is_some() {
+            args.push(self.emit(Node::Call(Call::List, pairs), end)?);
+        }
+        Ok(count)
     }
 
     fn function_arity(&self, id: Id) -> Option<usize> {
@@ -611,14 +658,17 @@ impl<'s, 'f> Reader<'s, 'f> {
         scope: usize,
         implicit_pipe: bool,
     ) -> Result<Node, Error> {
-        let (name, host_arity) = match callee {
+        let (name, host_arity, count) = match callee {
             Callee::Value(id) => return self.apply_node(id, span, args, implicit_pipe),
             Callee::List => return Ok(Node::Call(Call::List, args)),
-            Callee::If(arity) => (Special::If.name(), arity),
-            Callee::Named(name) => (name, self.host_arity(name)),
+            Callee::Named(name) => (name, self.host_arity(name), args.len()),
+            Callee::Builtin(name) => (name, None, args.len()),
+            Callee::Host { name, arity, names } => {
+                (name, Some(arity), args.len() - usize::from(names.is_some()))
+            }
         };
         if let Some(arity) = host_arity {
-            if !arity.contains(&args.len()) {
+            if !arity.contains(&count) {
                 return Err(Error {
                     kind: Kind::Arity,
                     span: span.clone(),
@@ -1063,7 +1113,7 @@ impl<'s, 'f> Reader<'s, 'f> {
                 }
                 Operator::Apply => {
                     let mut args = vec![];
-                    self.arguments(&mut args, ")", depth, None)?;
+                    self.arguments(&mut args, ")", depth, None, None)?;
                     self.compose(1 + args.len(), &at, |tree| tree.apply(args.len()))?;
                     let node = self.apply_node(left, &at, args, false)?;
                     self.emit(node, at)?

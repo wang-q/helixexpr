@@ -135,6 +135,11 @@ impl Printer {
                 }
                 self.delimited('(', args, ')');
             }
+            Expr::NamedArgument { name, value } => {
+                self.name(name);
+                self.text.push('=');
+                self.expr(value, End, End);
+            }
             Expr::Call { name, args } => self.call(name, args),
             Expr::Pipe { left, right } => {
                 let (PipeRight::Call { name, args }

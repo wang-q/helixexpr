@@ -7,6 +7,7 @@ mod diagnostics;
 mod embedding;
 mod inputs;
 mod inspection;
+mod named_arguments;
 mod reuse;
 mod session;
 mod session_fields;

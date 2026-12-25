@@ -8,6 +8,8 @@ use crate::{Error, Value, diagnostic::MAX_DEPTH};
 use std::borrow::Cow;
 
 /// Inspect the source before lowering bindings and pipes to slots and calls.
+/// For calls with named arguments, use [crate::embed::Source::program_with_result_ast]
+/// with the host's registry.
 /// This uses the built-in `if` branch scopes. To find external inputs when a
 /// host overrides `if`, use [crate::Expression::references] on the expression
 /// parsed with that registry.
@@ -105,6 +107,11 @@ pub enum Expr {
         op: BinaryOp,
         left: Box<Expr>,
         right: Box<Expr>,
+    },
+    /// A trailing named argument in a host call, such as `size=2`.
+    NamedArgument {
+        name: String,
+        value: Box<Expr>,
     },
     /// Function call: func(arg1, arg2)
     Call {

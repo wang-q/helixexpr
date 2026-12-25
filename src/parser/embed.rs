@@ -4,7 +4,10 @@
 use super::{
     Error, Expression, Kind, Operator, Precedence, Reader, Token, ast::Pattern, tokenize,
 };
-use crate::program::{Binding, Segment};
+use crate::{
+    ast,
+    program::{Binding, Segment},
+};
 use std::ops::{Range, RangeInclusive};
 
 /// Whether a token joins two operands, including a pipe or an `as` target.
@@ -29,6 +32,10 @@ pub fn field_key(word: &str) -> Option<&str> {
     }
 }
 
+/// Return the exact names accepted by a registered host function, or `None`
+/// for a positional-only call. See [Source::with_named_arguments].
+pub type NamedArguments = fn(&str) -> Option<&'static [&'static str]>;
+
 /// Tokenize a document once, then read expressions at arbitrary token boundaries.
 /// Host punctuation is preserved. Malformed expressions fail when read.
 ///
@@ -44,6 +51,7 @@ pub struct Source<'s> {
     pub(super) source: &'s str,
     pub(super) tokens: Vec<Token<'s>>,
     pub(super) pairs: Vec<usize>,
+    pub(super) named_arguments: NamedArguments,
 }
 
 impl<'s> Source<'s> {
@@ -51,6 +59,32 @@ impl<'s> Source<'s> {
     /// Constructing a source does not check syntax or resolve function calls.
     pub fn new(text: &'s str) -> Self {
         tokenize(text, true).expect("host tokenization accepts every character")
+    }
+
+    /// Accept `key=expression` after the positional arguments of selected host
+    /// functions. The registry still declares the positional arity. Names are
+    /// unique, case-sensitive and checked even in an unselected branch.
+    ///
+    /// These hosts receive one additional argument, an ordered association
+    /// list of `[key,value]` pairs, empty if no names were supplied. Built-ins,
+    /// function values and other hosts keep their ordinary calling convention.
+    ///
+    /// ```
+    /// use helixexpr::{embed::Source, Value::{Int, List, Text}};
+    /// let doc = Source::new("10 | shift(offset=3)")
+    ///     .with_named_arguments(|n| match n { "shift" => Some(&["offset"]), _ => None });
+    /// let expr = doc.program_with_registry(|n| (n == "shift").then_some(1..=1)).unwrap();
+    /// let p = expr.bind(&[]).unwrap();
+    /// let result = p.eval_with(&[], &mut |_, args| {
+    ///     assert_eq!(args[0], Int(10));
+    ///     Ok(args[1].clone())
+    /// });
+    /// let pair = List([Text("offset".into()), Int(3)].into());
+    /// assert_eq!(result, Ok(Some(List([pair].into()))));
+    /// ```
+    pub fn with_named_arguments(mut self, names: NamedArguments) -> Self {
+        self.named_arguments = names;
+        self
     }
 
     /// Original byte positions and spellings, excluding whitespace and comments.
@@ -69,6 +103,20 @@ impl<'s> Source<'s> {
     ) -> Result<Expression<'s>, Error> {
         let (code, scope) = Reader::new(self, Some(&lookup), None).program()?;
         Ok(Expression::new(self.source, code, scope.finish()))
+    }
+
+    /// Like [Self::program_with_registry], also collecting the result syntax
+    /// as in [crate::parse_with_result_ast]. Written [ast::Expr::NamedArgument]
+    /// operands retain their order, even when the program uses a pipe.
+    pub fn program_with_result_ast(
+        &self,
+        lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
+    ) -> Result<(Expression<'s>, Option<ast::Expr>), Error> {
+        let mut tree = ast::Builder::result_only();
+        let (code, scope) =
+            Reader::new(self, Some(&lookup), Some(&mut tree)).program()?;
+        let tree = code.result.map(|_| tree.finish(true)).transpose()?;
+        Ok((Expression::new(self.source, code, scope.finish()), tree))
     }
 
     /// Read disjoint ranges as one lexical program, preserving byte offsets.

@@ -146,6 +146,10 @@ the original input row. Use `Source::sequence_with` and
 `Program::eval_segments_with` to observe bindings across host statements
 under a single work budget.
 
+Hosts can register [named arguments](docs/host/functions.md#宿主的命名参数)
+on `embed::Source`. Only the selected host functions accept `key=expression`.
+Syntax tree visitors can inspect these arguments as `Expr::NamedArgument`.
+
 See the [Rust host guide](docs/host/README.md) for reusable programs,
 row sessions, custom functions, diagnostics and shared values.
 If you match `ast::Expr` exhaustively, handle `Expr::Compound(body)`

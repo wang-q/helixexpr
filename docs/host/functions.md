@@ -1,6 +1,6 @@
 # 在 Rust 中扩展函数环境
 
-[接入指南](README.md) · [注册自己的函数](#宿主调用) · [可选参数](#让宿主函数接受不同数量的参数) · [调用函数值](#调用函数值) · [详细诊断](#定位回调和定义源码) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
+[接入指南](README.md) · [注册自己的函数](#宿主调用) · [可选参数](#让宿主函数接受不同数量的参数) · [命名参数](#宿主的命名参数) · [调用函数值](#调用函数值) · [详细诊断](#定位回调和定义源码) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
 
 只需要内置函数时使用 `parse`。要让表达式调用 Rust 代码，注册函数名并提供回调。
 反过来，Rust 拿到表达式返回的匿名函数后也能继续调用它。
@@ -69,6 +69,46 @@ fn main() {
 对其他名字，`registry` 返回 `None`，求值器会继续查内置函数。要避免意外覆盖原有函数，应用可以先用 `builtin_arity(name)` 查看内置签名。
 每处调用只查询一次签名，示例中的两个 `shift` 会分别查询。`if` 的答复还影响[实参中绑定的可见范围](README.md#在绑定前查看引用)。
 需要开放标准环境中的部分函数时，见[只启用输出函数](#只启用输出函数)。
+
+### 宿主的命名参数
+
+`embed::Source::with_named_arguments` 给指定的宿主函数登记可用的参数名。
+下面的 `shift` 接受一个位置参数和可选的 `offset`。回调收到 `10` 和 `[["offset",3]]`。
+写 `shift(10)` 时，回调收到 `10` 和 `[]`。
+
+```rust
+use helixexpr::{embed::Source, Kind, Value::{Int, List}};
+
+fn main() {
+    let source = Source::new("10 | shift(offset=1+2)")
+        .with_named_arguments(|name| match name {
+            "shift" => Some(&["offset"]),
+            _ => None,
+        });
+    let tree = source.program_with_registry(|name| (name == "shift").then_some(1..=1)).unwrap();
+    let program = tree.bind(&[]).unwrap();
+    let answer = program.eval_with(&[], &mut |_, args| {
+        let [Int(n), List(options)] = args else { return Err(Kind::Type) };
+        let offset = match options.as_slice() {
+            [] => 0,
+            [List(pair)] => pair[1].as_int().ok_or(Kind::Type)?,
+            _ => return Err(Kind::Type),
+        };
+        n.checked_add(offset).map(Int).ok_or(Kind::Overflow)
+    });
+    assert_eq!(answer, Ok(Some(Int(13))));
+}
+```
+
+`program_with_registry`、`prefix_with` 和 `sequence_with` 等入口共用这份登记。
+注册表中的数量只计算位置参数。命名参数须在位置参数之后，逐字匹配登记的名字。
+重复参数在第二个名字处报 `Duplicate`，未登记的名字报 `UnknownName`，位置参数跟在命名参数后面报 `Syntax`。
+这些检查也覆盖未执行的分支。参数值按书写顺序求出，回调收到的最后一项保留这一顺序。
+
+`3 | shift(10,offset=_)` 与 `shift(10,offset=3)` 等价。有 `_` 时，左值只在占位处使用。
+`offset=` 不会创建同名绑定。参数中的 `as @n` 和后面对 `@n` 的引用沿用[调用的作用域](../spec/functions.md#调用约定)。
+普通 `parse`、内置函数、函数值和 hxe 不启用命名参数。
+要同时取得结果的语法树，用 `Source::program_with_result_ast`。`Expr::NamedArgument` 保留名字和右侧表达式。
 
 ## 调用函数值
 

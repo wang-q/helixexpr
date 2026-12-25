@@ -173,6 +173,10 @@ Param      = Identifier | "[" Identifier { "," Identifier } "]" ;
 Placeholder = "_" ;
 ```
 
+[嵌入式宿主](../host/functions.md#宿主的命名参数)可以单独扩展裸名字调用的 `Arguments`，
+在所有位置参数之后接受逗号分隔的 `Identifier "=" Expression`。参数名不能为 `_`，同次调用中不能重复。
+`Source::program_with_result_ast` 在结果树中保留这些参数。`ast::parse` 和普通程序的可执行解析沿用上面的文法。
+
 每条语句都必须有表达式。`;1`、`1;;` 和 `1;;2` 均报 `Syntax`。
 花括号把一段非空程序组成一个表达式，称为[复合语句](evaluation.md#复合语句)，简称**块**。`{ 1 }`、`{ 1; }` 和 `{ 1; 2 }` 都有效。
 `{}`、只含空白或注释的块、`{ ; }`、`{ 1;; 2 }` 和 `{ 1 } { 2 }` 都报 `Syntax`。换行不能代替分号。
