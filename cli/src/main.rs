@@ -9,7 +9,7 @@ mod table;
 use args::{Action, Source};
 use diagnostic::{evaluation, plain as diagnostic};
 use helixexpr::{
-    Expression, Session, ast, parse_with_registry, parse_with_result_ast,
+    Expression, Session, ast,
     standard::{self, Environment},
 };
 use mode::Mode;
@@ -30,11 +30,14 @@ struct Script<'s> {
 
 impl<'s> Script<'s> {
     fn parse(source: &'s str, mode: Mode, named_header: bool) -> Result<Self, String> {
+        let doc = standard::source(source).map_err(diagnostic)?;
         let (expr, tree) = if named_header || mode == Mode::Mutate {
-            parse_with_result_ast(source, standard::arity).map_err(diagnostic)?
+            doc.program_with_result_ast(standard::arity)
+                .map_err(diagnostic)?
         } else {
             (
-                parse_with_registry(source, standard::arity).map_err(diagnostic)?,
+                doc.program_with_registry(standard::arity)
+                    .map_err(diagnostic)?,
                 None,
             )
         };
@@ -71,7 +74,7 @@ fn execute(
     } else {
         let mut env = Environment::native(VERSION);
         let value = Session::eval_once_with_reason(&script.expr, &mut |name, args| {
-            env.call(name, args)
+            env.call_with_options(name, args)
         })
         .map_err(evaluation)?;
         mode.write_result(value.as_ref(), None, &mut Vec::new(), output)?;

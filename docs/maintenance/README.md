@@ -14,6 +14,8 @@
 
 可脱离文件和记录独立使用的运算可以放进核心。由用户脚本定义的逐行处理交给 hxe，专用表格算法由 TVA 维护。涉及绘图符号时同时核对[宿主语法](../host/README.md#嵌入-hxs)和[固定版本的对照](test-sources.md#hxs-语法对照)。
 
+一轮已完成试用的记录见[命名选项试用计划](named-options-plan.md)，现行规则和结论并入[设计原则](../design/README.md#宿主调用中的命名参数)。
+
 ## 核心实现
 
 `ast::parse`、`parse` 和 `parse_with_result_ast` 共用[解析器](../../src/parser.rs)。

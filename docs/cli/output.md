@@ -208,7 +208,7 @@ hxe -n price,qty -r 12,3 -E 'print("price",@price); @price * @qty' -o total.tsv
 表达式诊断包含类别和源码的 UTF-8 字节范围，处理记录时还带输入源和物理行号。已知原因附在同一行末尾，不回显字段值或动态模板文本。见[定位和排错示例](../spec/troubleshooting.md#读懂错误位置)。
 
 每条记录开始时，hxe 都会重置 `print` 和 `eprint` 的[共享输出额度](../spec/diagnostics.md#工作量和容量)。结果行不消耗这份额度，整条命令没有累计输出上限。
-两种输出函数怎样拼接参数、返回什么值，见[标准环境](../functions/environment.md#输出和返回值)。
+`print` 和 `eprint` 在 hxe 中还接受 `sep` 和 `end` 命名参数；选项类型错误或额度不足时本次调用不写出任何字节。两种输出函数怎样拼接参数、返回什么值，见[标准环境](../functions/environment.md#输出和返回值)。
 
 ## 结果文件和退出码
 

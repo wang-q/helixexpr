@@ -107,7 +107,8 @@ fn main() {
 
 `3 | shift(10,offset=_)` 与 `shift(10,offset=3)` 等价。有 `_` 时，左值只在占位处使用。
 `offset=` 不会创建同名绑定。参数中的 `as @n` 和后面对 `@n` 的引用沿用[调用的作用域](../spec/functions.md#调用约定)。
-普通 `parse`、内置函数、函数值和 hxe 不启用命名参数。
+普通 `parse`、内置函数（除 `window` 的 `step` 外）和函数值调用不启用宿主命名参数。hxe 和在线演示用 [`standard::source`](#注册标准环境) 启用 `print` 和 `eprint` 的 `sep`、`end`。
+内置 `window` 的裸名字调用另按[窗口规则](../functions/collections.md#window)接受 `step`，它不属于宿主登记的名字；同名宿主覆盖和函数值调用不受影响。
 要同时取得结果的语法树，用 `Source::program_with_result_ast`。`Expr::NamedArgument` 保留名字和右侧表达式。
 
 ## 调用函数值
@@ -256,7 +257,7 @@ fn main() {
 ### 只启用输出函数
 
 假设应用想收集脚本输出，同时让时钟和进程信息保持不可用。解析时只注册 `print` 和 `eprint`，
-求值时用 `Environment::new` 把消息交给应用。回调按顺序收到输出通道和完整的一行文本，包括行尾换行符。
+求值时用 `Environment::new` 把消息交给应用。回调按顺序收到输出通道和完整消息，包括分隔文本和结束文本（默认以 LF 结束）。
 
 ```rust
 use helixexpr::{parse_with_registry, standard, Kind, Value::Int};
@@ -286,6 +287,34 @@ fn main() {
 
 `print(21)` 返回整数 21，后面仍可乘以 2。已经交给回调的输出会保留，即使后续计算失败。
 写出回调返回 I/O 错误时，求值器在对应函数名处报告 `Io`。
+
+`Environment::call` 始终按位置解释全部实参，适合 `parse_with_registry`。要接受 `sep` 和 `end`，
+用 `standard::source` 准备文档，再用 `Environment::call_with_options` 求值：
+
+```rust
+use helixexpr::{standard, Value::Int};
+
+fn main() {
+    let tree = standard::source(r#"print("a", 42, sep="|", end="!")"#)
+        .unwrap()
+        .program_with_registry(standard::arity)
+        .unwrap();
+    let program = tree.bind(&[]).unwrap();
+    let mut messages = Vec::new();
+    let mut env = standard::Environment::new("demo", |channel, line| {
+        messages.push((channel, line.to_owned()));
+        Ok(())
+    });
+    let result = program.eval_with(&[], &mut |name, args| env.call_with_options(name, args));
+    drop(env);
+    assert_eq!(result, Ok(Some(Int(42))));
+    assert_eq!(messages, [(standard::Channel::Stdout, "a|42!".to_owned())]);
+}
+```
+
+`standard::source(text)` 先按普通脚本的规则分词，返回一个 `Source`，再用 `with_named_arguments(standard::named_arguments)` 登记选项名；需要结果语法树时对它调用 `program_with_result_ast(standard::arity)`。
+`call_with_options` 只把 `print` 和 `eprint` 的最后一项当作解析器附带的选项列表，其他函数交给 `call`。
+两个约定都不根据末参形状猜测：`print([["sep", ","]])` 和 `print([])` 在两边都返回原数组。解析器不写命名选项时附带的空列表不增加求值深度或工作量，回调仍按约定收到空列表。
 
 ## 控制调用开销
 

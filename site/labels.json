@@ -85,6 +85,7 @@
     "row-baseline": "Row baseline",
     "environment": "Environment",
     "output-channels": "Output channels",
+    "output-options": "Output separators and endings",
     "trace-values": "Trace a calculation",
     "distance-rows": "One position per row"
   }

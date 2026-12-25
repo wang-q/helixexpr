@@ -77,7 +77,7 @@ impl Expression<'_> {
                     Input::Name(name) => ReferenceKind::Name(name),
                     Input::QuotedColumn(name) => ReferenceKind::QuotedColumn(name),
                 },
-                Node::Host(name, _) => ReferenceKind::HostCall(name),
+                Node::Host(name, _, _) => ReferenceKind::HostCall(name),
                 _ => continue,
             };
             add(kind, &term.span);

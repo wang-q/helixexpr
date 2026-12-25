@@ -32,6 +32,23 @@ fn full_window(source: &str, expected: Vec<Value>) {
     check(source, List(expected.into()));
 }
 
+#[test_case("window([1,2,3,4,5], 3, 2)"; "positional step")]
+#[test_case("window([1,2,3,4,5], 3, step=2)"; "named step")]
+#[test_case("[1,2,3,4,5] | window(3, step=2)"; "piped named step")]
+#[test_case("2 | window([1,2,3,4,5], 3, step=_)"; "explicit named placeholder")]
+fn window_step_spellings(source: &str) {
+    check(
+        source,
+        List(
+            [
+                List([Int(1), Int(2), Int(3)].into()),
+                List([Int(3), Int(4), Int(5)].into()),
+            ]
+            .into(),
+        ),
+    );
+}
+
 #[test_case("frequency([])", List([].into()); "empty array")]
 #[test_case("frequency(null)", Null; "missing input")]
 #[test_case("frequency([null,1,null])", List([List([Null,Int(2)].into()),List([Int(1),Int(1)].into())].into()); "null is counted")]
@@ -274,6 +291,14 @@ fn array_positions_and_sizes_reject_fractions(expr: &str, token: &str) {
 #[test_case("window(@xs,1,Inf)", Domain, "window"; "window infinite step")]
 #[test_case("window(@xs,1,NaN)", Domain, "window"; "window nan step")]
 #[test_case("window(@xs,1,1e30)", Overflow, "window"; "window overflowing step")]
+#[test_case("window(@xs,1,step=null)", Type, "window"; "named window null step")]
+#[test_case("window(@xs,1,step='2')", Type, "window"; "named window text step")]
+#[test_case("window(@xs,1,step=0)", Domain, "window"; "named window zero step")]
+#[test_case("window(@xs,1,step=-1)", Domain, "window"; "named window negative step")]
+#[test_case("window(@xs,1,step=1.5)", Domain, "window"; "named window fractional step")]
+#[test_case("window(@xs,1,step=Inf)", Domain, "window"; "named window infinite step")]
+#[test_case("window(@xs,1,step=NaN)", Domain, "window"; "named window nan step")]
+#[test_case("window(@xs,1,step=1e30)", Overflow, "window"; "named window overflowing step")]
 #[test_case("window(@xs,0,'bad')", Domain, "window"; "width checked before step")]
 #[test_case("@xs | join(_,1)", Type, "join"; "piped join numeric separator")]
 #[test_case("join(@xs,null)", Type, "join"; "join null separator")]
@@ -301,9 +326,32 @@ fn validates_array_parameters_when_input_is_missing_or_empty(
 #[test_case("grouped(@xs,1.0)"; "grouped")]
 #[test_case("window(@xs,1.0)"; "window")]
 #[test_case("window(@xs,1.0,2)"; "window with a step")]
+#[test_case("window(@xs,1.0,step=2)"; "window with a named step")]
 #[test_case("join(@xs,',')"; "join")]
 fn propagates_missing_array_with_valid_parameters(expr: &str) {
     check_array_sources(expr, "null", Null, |_| Ok(Null));
+}
+
+#[test_case("window(@xs, 3, 2, step=1)", Duplicate, "step"; "positional step conflicts with named step")]
+#[test_case("window(@xs, 3, step=2, step=1)", Duplicate, "step"; "duplicate named step")]
+#[test_case("window(@xs, 3, size=2)", UnknownName, "size"; "unknown option")]
+#[test_case("window(@xs, 3, step=2, 1)", Syntax, "1"; "positional after named option")]
+#[test_case("if(false, window([1], 1, size=2), 0)", UnknownName, "size"; "skipped branch option check")]
+#[test_case("'中'; window([1], 1, 尺=2)", UnknownName, "尺"; "multibyte option name")]
+fn invalid_window_options_point_at_the_offending_token(
+    source: &str,
+    kind: Kind,
+    token: &str,
+) {
+    let at = source.rfind(token).unwrap();
+    fails_at(source, Grammar, kind, at..at + token.len());
+}
+
+#[test]
+fn window_named_step_still_requires_the_size_argument() {
+    for source in ["window(@xs, step=2)", "window(step=2)"] {
+        fails_at(source, Check, Arity, 0..6);
+    }
 }
 
 #[test_case("item(@xs,-1.0)", Int(30); "item negative integer valued float")]
@@ -488,4 +536,12 @@ fn sort_once_per_row_and_borrow_columns() {
         assert_eq!(calls, n);
         assert_eq!(sorted.as_ref(), Some(&args[1]));
     }
+}
+
+#[test_case("window([1],1,2,step=bad())"; "before unknown call")]
+#[test_case("window([1],1,2,step=3,step=4)"; "before second option")]
+#[test_case("[1] | window(1,2,step=3,step=4)"; "after implicit receiver")]
+fn first_conflicting_step_wins(source: &str) {
+    let start = source.find("step").unwrap();
+    fails_at(source, Grammar, Duplicate, start..start + 4);
 }

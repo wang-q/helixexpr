@@ -302,6 +302,13 @@
 | `"中"; window([],1,-1)` | 求值 | Domain | `7..13` |
 | `window([1],1,1.5)` | 求值 | Domain | `0..6` |
 | `window([1],1,null)` | 求值 | Type | `0..6` |
+| `window([1,2,3,4,5],3,step=2)==[[1,2,3],[3,4,5]]` | 结果 | bool | `true` |
+| `([1,2,3,4,5] \| window(3,step=2))==[[1,2,3],[3,4,5]]` | 结果 | bool | `true` |
+| `window([1,2,3],1,step=0)` | 求值 | Domain | `0..6` |
+| `window([1,2,3],1,step=null)` | 求值 | Type | `0..6` |
+| `window([1,2],1,1,step=2)` | 语法 | Duplicate | `17..21` |
+| `window([1,2],1,size=2)` | 语法 | UnknownName | `15..19` |
+| `window([1,2],step=2)` | 检查 | Arity | `0..6` |
 | `frequency(["b","a","b"])==[["b",2],["a",1]]` | 结果 | bool | `true` |
 | `frequency([1.0,1,true,null,null])==[[1.0,2],[true,1],[null,2]]` | 结果 | bool | `true` |
 | `is_float(first(first(frequency([1.0,1]))))` | 结果 | bool | `true` |

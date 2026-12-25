@@ -297,6 +297,15 @@ fn series_calls_respect_host_overrides(
     }
 }
 
+#[test]
+fn window_step_option_requires_the_bare_builtin_call() {
+    let error = parse_with_functions("window([1,2,3], 2, step=1)", &[("window", 3)])
+        .unwrap_err();
+    assert_eq!(error.kind, Syntax);
+    let error = parse("(x=>@x) as @window; @window([1], step=1)").unwrap_err();
+    assert_eq!(error.kind, Syntax);
+}
+
 #[test_case("", &[]; "empty")]
 #[test_case("AAABBA", &[3,2,1]; "a key reappears")]
 #[test_case("AAAABB", &[4,2]; "same totals different boundaries")]

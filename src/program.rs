@@ -119,7 +119,8 @@ pub(super) enum Node {
     Call(Call, Vec<Id>),
     Builtin(BuiltinCall),
     ArrayCall(higher_order::Operation, ArrayInput, Vec<Id>),
-    Host(String, Vec<Id>),
+    // The last flag appends an empty options list without an extra term.
+    Host(String, Vec<Id>, bool),
     // The first `explicit` terms supply the template and positional arguments.
     // All remaining terms are references captured from the caller's scope.
     Format {
@@ -138,7 +139,7 @@ impl Node {
             | Self::Call(_, args)
             | Self::Builtin(BuiltinCall { args, .. })
             | Self::ArrayCall(_, _, args)
-            | Self::Host(_, args)
+            | Self::Host(_, args, _)
             | Self::Format { args, .. } => Some(args),
             Self::Bind(_, child)
             | Self::Unpack(_, child)

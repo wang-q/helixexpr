@@ -15,6 +15,7 @@
   "row-baseline": [0,20,-15],
   "environment": ["datetime","string",true,true,true],
   "output-channels": ["out","err"],
+  "output-options": 7,
   "trace-values": 12,
   "sort-rows": ["002","001","003"],
   "sum-of-squares": 14,

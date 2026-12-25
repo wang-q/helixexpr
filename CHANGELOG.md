@@ -11,9 +11,25 @@
   accept trailing `key=expression` arguments. The registered arity still
   counts only positional arguments. Opted-in callbacks receive one extra
   list of `[key, value]` pairs in source order, empty when no names are given.
-  Ordinary `parse` calls and `hxe` keep their positional syntax.
 - `embed::Source::program_with_result_ast` returns the parsed expression
   and an optional syntax tree for the result, preserving named arguments.
+- Pair `standard::source` with `Environment::call_with_options` to enable
+  named output options. Existing hosts using `parse_with_registry` and
+  `Environment::call` keep the positional output API.
+
+### Expressions
+
+- `window(xs, size, step=2)` accepts the same stride as `window(xs, size, 2)`.
+  Supplying both forms reports `Duplicate` at the conflicting `step`.
+
+### hxe and playground
+
+- `print` and `eprint` accept `sep` and `end` to control the separator and
+  ending text. Both still return the last positional value. For example,
+  `print("a", 42, sep="\t", end="")` writes two tab-separated fields
+  without a newline and returns `42`.
+- Native `print` flushes partial lines so that redirected output stays in
+  call order with `eprint` and flush failures surface at the call site.
 
 ## 0.1.3 - 2026-12-24
 

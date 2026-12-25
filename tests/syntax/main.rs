@@ -71,6 +71,26 @@ fn syntax_precedes_function_lookup_and_preserves_named_bindings() {
 }
 
 #[test]
+fn window_step_option_preserves_named_form_in_format_and_headers() {
+    for (source, formatted) in [
+        (
+            "window([1,2,3,4], 2, step=1)",
+            "window([1, 2, 3, 4], 2, step=1)",
+        ),
+        (
+            "[1,2,3,4] | window(2, step=1)",
+            "[1, 2, 3, 4] | window(2, step=1)",
+        ),
+    ] {
+        let tree = parse(source).unwrap();
+        assert_eq!(tree.format(), formatted, "{source}");
+        assert_eq!(parse(formatted).unwrap(), tree, "{source}");
+        assert_eq!(tree.header_name(&[]), formatted, "{source}");
+        assert_eq!(tree.header_names(&[]), [formatted], "{source}");
+    }
+}
+
+#[test]
 fn lambda_arity_is_independent_of_higher_order_calls() {
     for (src, want) in [
         ("(()=>42) as @f; @f()", 42),

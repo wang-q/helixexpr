@@ -220,7 +220,7 @@ impl Stream<'_> {
                 self.index,
                 file,
                 |i, field| layout.parse_field(i, field),
-                &mut |name, args| env.call(name, args),
+                &mut |name, args| env.call_with_options(name, args),
             )
             .map_err(evaluation)?;
         let row = Record {

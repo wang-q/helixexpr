@@ -804,8 +804,11 @@ fn run_composite(
             }
             .eval(*input, args, slots, budget, host);
         }
-        Node::Host(name, args) => {
-            let values = eval_args(args, child)?;
+        Node::Host(name, args, empty_options) => {
+            let mut values = eval_args(args, child)?;
+            if *empty_options {
+                values.push(List([].into()));
+            }
             let result = host(name, &values).map_err(|kind| t.error(kind))?;
             budget.charge(&result).map_err(|kind| t.error(kind))?;
             return Ok(result);

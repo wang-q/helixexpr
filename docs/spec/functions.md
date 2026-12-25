@@ -27,6 +27,8 @@ hello
 
 注册了[命名参数](../host/functions.md#宿主的命名参数)的宿主函数只把位置参数计入签名的数量范围。
 `shift(10,offset=3)` 中的 `offset` 只在这次调用中指明实参。其值与位置参数按书写顺序求出。
+内置 `window` 的裸名字调用也接受 `step=...`，求值时按已有的第三个位置参数处理，见 [window](../functions/collections.md#window)。宿主覆盖 `window` 后按宿主签名处理，`@window` 等函数值调用不接受命名参数。
+标准输出函数的 `sep` 和 `end` 由宿主命名参数机制提供，只在启用它们的宿主中接受，见[输出和返回值](../functions/environment.md#输出和返回值)。
 
 | 调用目标 | 何时检查 |
 | --- | --- |

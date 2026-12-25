@@ -100,6 +100,9 @@ use test_case::test_case;
 #[test_case("all([1,0,2],first([x=>emit(@x)]))", Bool(false),vec![1,0]; "dynamic all stops after the first false")]
 #[test_case("any([emit(1),emit(2)],last([emit(3),x=>emit(@x+3)]))", Bool(true),vec![1,2,3,4]; "any evaluates all arguments before the first callback")]
 #[test_case("all(null,emit(1))", Null,vec![1]; "all with null input evaluates callback argument")]
+#[test_case("window([emit(5),emit(6),emit(7)],emit(1),step=emit(2)) | map(w=>emit(first(@w)))", List([Int(5),Int(7)].into()), vec![5,6,7,1,2,5,7]; "named step evaluated once after input and width")]
+#[test_case("window(null,emit(1),step=emit(2)) | map(emit(3))", Null, vec![1,2,3]; "missing input evaluates named step before callback")]
+#[test_case("emit(2) | window([1,2,3,4,5], 3, step=_)", List([List([Int(1),Int(2),Int(3)].into()),List([Int(3),Int(4),Int(5)].into())].into()), vec![2]; "named step placeholder reuses the pipe input once")]
 fn events(source: &str, expected: Value, order: Vec<i64>) {
     check_events(source, Ok(Some(expected)), &order);
 }

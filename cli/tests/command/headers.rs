@@ -650,6 +650,22 @@ fn automatic_header_ignores_the_written_depth_of_a_preceding_statement() {
 }
 
 #[test]
+fn automatic_headers_keep_the_named_window_step_spelling() {
+    let out = piped(&["-HE", "window([1,2,3,4], 2, step=2)"], b"x\n1\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"window([1, 2, 3, 4], 2, step=2)\n[1,2]\t[3,4]\n"
+    );
+    let out = piped(&["-HE", "[1,2,3,4] | window(2, step=2)"], b"x\n1\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"[1, 2, 3, 4] | window(2, step=2)\n[1,2]\t[3,4]\n"
+    );
+}
+
+#[test]
 fn a_preceding_statement_over_the_written_depth_limit_still_runs() {
     let sum = "eprint(1)".to_owned() + &"+1".repeat(95);
     let source = format!("{{ {sum} }}; 7");

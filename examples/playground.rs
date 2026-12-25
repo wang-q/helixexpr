@@ -1,8 +1,6 @@
 //! A program on stdin, with a typed value, NoResult or an error range on stdout.
 #![forbid(unsafe_code)]
-use helixexpr::{
-    Error, Kind, Value, parse_with_registry, standard, standard::Environment,
-};
+use helixexpr::{Error, Kind, Value, standard, standard::Environment};
 use std::{
     fmt::{self, Write},
     io::{self, Read},
@@ -54,7 +52,7 @@ fn evaluate(
     source: &str,
     env: &mut Environment<'_>,
 ) -> Result<Option<(&'static str, String)>, Error> {
-    let tree = parse_with_registry(source, standard::arity)?;
+    let tree = standard::source(source)?.program_with_registry(standard::arity)?;
     let mut out = DisplayBuffer::default();
     let too_large = |_| Error {
         kind: Kind::Limit,
@@ -62,7 +60,10 @@ fn evaluate(
     };
     let first = source.lines().next().unwrap_or_default();
     let Some(rows) = first.strip_prefix("// rows:") else {
-        let Some(v) = tree.bind(&[])?.eval_with(&[], &mut |n, a| env.call(n, a))? else {
+        let Some(v) = tree
+            .bind(&[])?
+            .eval_with(&[], &mut |n, a| env.call_with_options(n, a))?
+        else {
             return Ok(None);
         };
         let kind = match v {
@@ -93,7 +94,7 @@ fn evaluate(
             &[field.as_bytes()],
             i as i64 + 1,
             "demo",
-            &mut |n, a| env.call(n, a),
+            &mut |n, a| env.call_with_options(n, a),
         )? {
             display = display.and_then(|()| out.item(i, &value));
         }

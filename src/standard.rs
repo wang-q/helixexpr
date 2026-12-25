@@ -1,9 +1,9 @@
 //! Opt-in environment functions for trusted expressions. Plain parse does not register them.
 use crate::{
-    Kind, Value,
+    Error, Kind, Value,
     Value::*,
     diagnostic::{EvalState, LIMIT},
-    value,
+    embed, value,
 };
 use std::io::{self, Write};
 
@@ -29,6 +29,24 @@ environment_arities! {
     "now" | "version" | "cwd" | "platform" => 0..=0,
 }
 
+/// Named options accepted by `print` and `eprint`, for
+/// [`embed::Source::with_named_arguments`]. Other standard functions take
+/// positional arguments only.
+pub fn named_arguments(name: &str) -> Option<&'static [&'static str]> {
+    match name {
+        "print" | "eprint" => Some(&["sep", "end"]),
+        _ => None,
+    }
+}
+
+/// Tokenize a script with the standard output options enabled. Pass the
+/// returned source to `program_with_registry(standard::arity)` or
+/// `program_with_result_ast(standard::arity)`.
+pub fn source(text: &str) -> Result<embed::Source<'_>, Error> {
+    crate::parser::document(text)
+        .map(|source| source.with_named_arguments(named_arguments))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel {
     Stdout,
@@ -38,7 +56,7 @@ pub enum Channel {
 type Sink<'a> = dyn FnMut(Channel, &str) -> io::Result<()> + 'a;
 
 /// Optional standard functions. Each instance gives `print` and `eprint`
-/// a shared 1,000,000-byte budget, including separators and trailing newlines.
+/// a shared 1,000,000-byte budget, including separators and ending text.
 /// Reuse it across rows for a cumulative limit or create one per row.
 pub struct Environment<'a> {
     version: &'a str,
@@ -47,7 +65,8 @@ pub struct Environment<'a> {
 }
 
 impl<'a> Environment<'a> {
-    /// The sink receives one complete message, including its final newline.
+    /// The sink receives one complete message, including separators and
+    /// ending text. Both may be empty.
     pub fn new(
         version: &'a str,
         write: impl FnMut(Channel, &str) -> io::Result<()> + 'a,
@@ -61,7 +80,15 @@ impl<'a> Environment<'a> {
 
     pub fn native(version: &'a str) -> Self {
         Self::new(version, |channel, line| match channel {
-            Channel::Stdout => io::stdout().lock().write_all(line.as_bytes()),
+            Channel::Stdout => {
+                let mut out = io::stdout().lock();
+                out.write_all(line.as_bytes())?;
+                // Line buffering may retain a partial message past the next eprint.
+                if !line.ends_with('\n') {
+                    out.flush()?;
+                }
+                Ok(())
+            }
             Channel::Stderr => io::stderr().lock().write_all(line.as_bytes()),
         })
     }
@@ -110,28 +137,86 @@ impl<'a> Environment<'a> {
                         .unwrap_or(Null))
                 }
             }
-            "print" | "eprint" => {
-                let channel = if name == "print" {
-                    Channel::Stdout
-                } else {
-                    Channel::Stderr
-                };
-                // Count one separator per argument, including the final newline.
-                let mut budget = EvalState::new(self.remaining);
-                budget.spend(args.len())?;
-                let mut line = String::new();
-                for (i, v) in args.iter().enumerate() {
-                    if i > 0 {
-                        line.push(' ');
-                    }
-                    line.push_str(&value::stringify(v, &mut budget)?);
-                }
-                line.push('\n');
-                (self.write)(channel, &line).map_err(|_| Kind::Io)?;
-                self.remaining = budget.remaining;
-                Ok(args.last().unwrap().clone())
-            }
+            "print" | "eprint" => self.output(name, args, " ", "\n"),
             _ => Err(Kind::UnknownName),
         }
     }
+
+    /// Use with documents parsed from [`source`] and Program::eval_with.
+    /// Only `print` and `eprint` split the parser's trailing options list;
+    /// [`Self::call`] keeps every argument positional.
+    pub fn call_with_options(
+        &mut self,
+        name: &str,
+        args: &[Value],
+    ) -> Result<Value, Kind> {
+        if matches!(name, "print" | "eprint") {
+            let (options, positional) = args.split_last().ok_or(Kind::Arity)?;
+            if !arity(name)
+                .expect("output function")
+                .contains(&positional.len())
+            {
+                return Err(Kind::Arity);
+            }
+            let (sep, end) = output_options(options)?;
+            return self.output(name, positional, sep, end);
+        }
+        self.call(name, args)
+    }
+
+    fn output(
+        &mut self,
+        name: &str,
+        args: &[Value],
+        sep: &str,
+        end: &str,
+    ) -> Result<Value, Kind> {
+        debug_assert!(!args.is_empty());
+        let channel = if name == "print" {
+            Channel::Stdout
+        } else {
+            Channel::Stderr
+        };
+        // Charge all separators and the ending text before displaying values.
+        let gaps = sep
+            .len()
+            .checked_mul(args.len() - 1)
+            .and_then(|n| n.checked_add(end.len()))
+            .ok_or(Kind::Limit)?;
+        let mut budget = EvalState::new(self.remaining);
+        budget.spend(gaps)?;
+        let mut line = String::new();
+        for (i, v) in args.iter().enumerate() {
+            if i > 0 {
+                line.push_str(sep);
+            }
+            line.push_str(&value::stringify(v, &mut budget)?);
+        }
+        line.push_str(end);
+        (self.write)(channel, &line).map_err(|_| Kind::Io)?;
+        self.remaining = budget.remaining;
+        Ok(args.last().unwrap().clone())
+    }
+}
+
+fn output_options(options: &Value) -> Result<(&str, &str), Kind> {
+    let Value::List(pairs) = options else {
+        return Err(Kind::Type);
+    };
+    let mut sep = " ";
+    let mut end = "\n";
+    for pair in pairs.as_slice() {
+        let Value::List(pair) = pair else {
+            return Err(Kind::Type);
+        };
+        let [Value::Text(key), Value::Text(value)] = pair.as_slice() else {
+            return Err(Kind::Type);
+        };
+        match key.as_str() {
+            "sep" => sep = value.as_str(),
+            "end" => end = value.as_str(),
+            _ => return Err(Kind::UnknownName),
+        }
+    }
+    Ok((sep, end))
 }

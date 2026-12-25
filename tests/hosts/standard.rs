@@ -1,5 +1,5 @@
 use helixexpr::{
-    Kind,
+    Error, Kind, Value,
     Value::*,
     parse_with_registry,
     standard::{self, Channel::*, Environment},
@@ -265,5 +265,280 @@ fn first_error_stops_argument_evaluation() {
         let start = src.find(",int(").unwrap() + 1;
         assert_eq!((error.kind, error.span), (Kind::Type, start..start + 3));
         assert_eq!(seen, [Text("中".into())]);
+    }
+}
+
+fn options(sep: &str, end: &str) -> Value {
+    let pair =
+        |key: &str, value: &str| List([Text(key.into()), Text(value.into())].into());
+    List([pair("sep", sep), pair("end", end)].into())
+}
+
+#[test]
+fn named_output_options_control_separator_and_ending() {
+    for (source, channel, line, value) in [
+        (r#"print("a", 42)"#, Stdout, "a 42\n", Int(42)),
+        (r#"print("a", 42, sep="\t")"#, Stdout, "a\t42\n", Int(42)),
+        (r#"eprint("a", end="")"#, Stderr, "a", Text("a".into())),
+        (
+            r#"42 | print("值", _, end="!", sep="=")"#,
+            Stdout,
+            "值=42!",
+            Int(42),
+        ),
+    ] {
+        let p = standard::source(source)
+            .unwrap()
+            .program_with_registry(standard::arity)
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+        for q in [&p, &p.optimized()] {
+            let mut events = vec![];
+            let mut env = Environment::new("test", |channel, line| {
+                events.push((channel, line.to_owned()));
+                Ok(())
+            });
+            assert_eq!(
+                q.eval_with(&[], &mut |name, args| env.call_with_options(name, args)),
+                Ok(Some(value.clone())),
+                "{source}"
+            );
+            drop(env);
+            assert_eq!(events, [(channel, line.to_owned())], "{source}");
+        }
+    }
+}
+
+#[test]
+fn positional_and_option_callbacks_never_guess_from_the_last_value() {
+    for (source, expected, line) in [
+        (
+            r#"print([["sep", ","]])"#,
+            List([List([Text("sep".into()), Text(",".into())].into())].into()),
+            "[[\"sep\",\",\"]]\n",
+        ),
+        (r#"print([])"#, List([].into()), "[]\n"),
+    ] {
+        let plain = parse_with_registry(source, standard::arity)
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+        let enabled = standard::source(source)
+            .unwrap()
+            .program_with_registry(standard::arity)
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+        for (q, with_options) in [(&plain, false), (&enabled, true)] {
+            let mut events = vec![];
+            let mut env = Environment::new("test", |channel, line| {
+                events.push((channel, line.to_owned()));
+                Ok(())
+            });
+            let result = if with_options {
+                q.eval_with(&[], &mut |name, args| env.call_with_options(name, args))
+            } else {
+                q.eval_with(&[], &mut |name, args| env.call(name, args))
+            };
+            assert_eq!(result, Ok(Some(expected.clone())), "{source}");
+            drop(env);
+            assert_eq!(
+                events,
+                [(Stdout, line.to_owned())],
+                "{source} with_options={with_options}"
+            );
+        }
+    }
+    let p = standard::source(r#"print("a", end="")"#)
+        .unwrap()
+        .program_with_registry(standard::arity)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    assert_eq!(
+        p.eval(&[]).unwrap_err().kind,
+        Kind::UnknownName,
+        "plain eval has no output callback"
+    );
+    assert_eq!(
+        parse_with_registry(r#"print("a", end="")"#, standard::arity)
+            .unwrap_err()
+            .kind,
+        Kind::Syntax,
+        "standard::arity alone does not enable options"
+    );
+    let p = standard::source("version()")
+        .unwrap()
+        .program_with_registry(standard::arity)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let mut env = Environment::new("test", |_, _| Ok(()));
+    assert_eq!(
+        p.eval_with(&[], &mut |name, args| env.call_with_options(name, args)),
+        Ok(Some(Text("test".into())))
+    );
+}
+
+#[test]
+fn output_options_charge_actual_utf8_bytes_on_the_shared_budget() {
+    let mut events = vec![];
+    let mut env = Environment::new("test", |channel, line| {
+        events.push((channel, line.to_owned()));
+        Ok(())
+    });
+    // Leave exactly nine bytes for a message with a three-byte separator
+    // and a four-byte ending.
+    env.call("print", &[Text("x".repeat(1_000_000 - 10).into())])
+        .unwrap();
+    assert_eq!(
+        env.call_with_options(
+            "eprint",
+            &[Text("a".into()), Text("b".into()), options("中", "😀")],
+        ),
+        Ok(Text("b".into()))
+    );
+    // Empty strings still write one empty message without spending bytes.
+    assert_eq!(
+        env.call_with_options("print", &[Text("".into()), options("", "")]),
+        Ok(Text("".into()))
+    );
+    // Both channels share the remaining zero bytes; the failed call writes nothing.
+    assert_eq!(
+        env.call_with_options("eprint", &[Text("x".into()), options("", "")]),
+        Err(Kind::Limit)
+    );
+    drop(env);
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0].0, Stdout);
+    assert_eq!(events[0].1, format!("{}\n", "x".repeat(1_000_000 - 10)));
+    assert_eq!(events[1], (Stderr, "a中b😀".into()));
+    assert_eq!(events[2], (Stdout, String::new()));
+}
+
+#[test]
+fn invalid_options_fail_before_any_partial_output() {
+    for source in [r#"print("a", sep=1)"#, r#"eprint("a", end=[])"#] {
+        let p = standard::source(source)
+            .unwrap()
+            .program_with_registry(standard::arity)
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+        for q in [&p, &p.optimized()] {
+            let mut events = vec![];
+            let mut env = Environment::new("test", |channel, line| {
+                events.push((channel, line.to_owned()));
+                Ok(())
+            });
+            let error = q
+                .eval_with(&[], &mut |name, args| env.call_with_options(name, args))
+                .unwrap_err();
+            assert_eq!(
+                error,
+                Error {
+                    kind: Kind::Type,
+                    span: 0..source.find('(').unwrap(),
+                },
+                "{source}"
+            );
+            drop(env);
+            assert!(events.is_empty(), "{source}");
+        }
+    }
+    let mut env = Environment::new("host", |_, _: &str| {
+        Err(std::io::ErrorKind::BrokenPipe.into())
+    });
+    let p = standard::source(r#"1 + print(2, sep="\t")"#)
+        .unwrap()
+        .program_with_registry(standard::arity)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for q in [&p, &p.optimized()] {
+        let error = q
+            .eval_with(&[], &mut |name, args| env.call_with_options(name, args))
+            .unwrap_err();
+        assert_eq!((error.kind, error.span), (Kind::Io, 4..9));
+    }
+}
+
+#[test]
+fn option_errors_follow_host_named_argument_rules() {
+    for (source, kind, token) in [
+        (r#"print("a", who=1)"#, Kind::UnknownName, "who"),
+        (r#"print("a", sep=",", sep="!")"#, Kind::Duplicate, "sep"),
+        (r#"print("a", sep=",", 1)"#, Kind::Syntax, "1"),
+        (
+            r#"if(false, print("a", who=1), 0)"#,
+            Kind::UnknownName,
+            "who",
+        ),
+        ("'中'; eprint('a', 未=1)", Kind::UnknownName, "未"),
+    ] {
+        let at = source.rfind(token).unwrap();
+        let expected = Error {
+            kind,
+            span: at..at + token.len(),
+        };
+        assert_eq!(
+            standard::source(source)
+                .unwrap()
+                .program_with_registry(standard::arity)
+                .unwrap_err(),
+            expected,
+            "{source}"
+        );
+        assert_eq!(
+            standard::source(source)
+                .unwrap()
+                .program_with_result_ast(standard::arity)
+                .unwrap_err(),
+            expected,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn consecutive_calls_without_end_text_concatenate() {
+    let source =
+        r#"eprint("a", end=""); eprint("b"); print("c", sep="", end=""); print("d");"#;
+    let p = standard::source(source)
+        .unwrap()
+        .program_with_registry(standard::arity)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for q in [&p, &p.optimized()] {
+        let mut events = vec![];
+        let mut env = Environment::new("test", |channel, line| {
+            events.push((channel, line.to_owned()));
+            Ok(())
+        });
+        assert_eq!(
+            q.eval_with(&[], &mut |name, args| env.call_with_options(name, args)),
+            Ok(None)
+        );
+        drop(env);
+        assert_eq!(
+            events,
+            [
+                (Stderr, "a".to_owned()),
+                (Stderr, "b\n".to_owned()),
+                (Stdout, "c".to_owned()),
+                (Stdout, "d\n".to_owned()),
+            ]
+        );
+        let (mut stdout, mut stderr) = (String::new(), String::new());
+        for (channel, line) in events {
+            match channel {
+                Stdout => stdout.push_str(&line),
+                Stderr => stderr.push_str(&line),
+            }
+        }
+        assert_eq!(stdout, "cd\n");
+        assert_eq!(stderr, "ab\n");
     }
 }

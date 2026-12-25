@@ -532,7 +532,7 @@ fn main() {
 
 HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。HelixLang 0.4.0 开发版用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。`helixlang::expr` 重新导出 HelixExpr，两个入口可以直接传递同一类型的值和闭包。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。
 
-绘图函数可以通过 [`Source::with_named_arguments`](functions.md#宿主的命名参数) 声明选项。
+绘图函数可以通过 [`Source::with_named_arguments`](functions.md#宿主的命名参数) 声明选项。标准环境也用同一接口登记 `print` 和 `eprint` 的 `sep`、`end`，见[注册标准环境](functions.md#注册标准环境)。
 例如 `circle([0,0],12,fill="warm")` 的两个位置参数给出圆心和半径，`fill` 由绘图宿主解释。
 等号右侧与其他参数共用一份语法和词法作用域。
 

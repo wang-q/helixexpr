@@ -8,6 +8,41 @@ fn evaluate() {
     assert!(out.stderr.is_empty());
 }
 
+#[test]
+fn output_options_concatenate_streams_and_keep_result_files_separate() {
+    let source =
+        r#"eprint("a", end=""); eprint("b"); print("c", sep="", end=""); print("d");"#;
+    let out = run(&["-E", source]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"cd\n");
+    assert_eq!(out.stderr, b"ab\n");
+
+    let path =
+        std::env::temp_dir().join(format!("hxe-output-options-{}", std::process::id()));
+    let source = r#"eprint("e", end=""); print("a", "b", sep="|", end="!"); [1,2]"#;
+    let out = run(&["-E", source, "-o", path.to_str().unwrap()]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"a|b!");
+    assert_eq!(out.stderr, b"e");
+    assert_eq!(std::fs::read(&path).unwrap(), b"1\t2\n");
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn invalid_output_options_do_not_write_a_partial_message() {
+    let out = run(&["-E", r#"print("a", sep=1)"#]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(
+        out.stderr.starts_with(b"hxe: Type at bytes 0..5"),
+        "{out:?}"
+    );
+    let out = run(&["-E", r#"eprint("a", end=[])"#]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(out.stderr.starts_with(b"hxe: Type at bytes 0..6"));
+}
+
 #[test_case::test_case("pow(2,60)", "1.152921504606847e18", "@1 == 1152921504606846976", "true"; "exact large integer")]
 #[test_case::test_case("-1e20", "-1e20", "type(@1)", "float"; "below i64 minimum")]
 #[test_case::test_case("1e20", "1e20", "type(@1)", "float"; "above i64 maximum")]
@@ -364,4 +399,29 @@ fn a_shared_text_field_still_obeys_the_byte_limit(bytes: usize) {
         assert!(out.stdout.is_empty());
         assert_eq!(out.stderr, b"hxe: Limit\n");
     }
+}
+
+#[test]
+fn partial_messages_preserve_merged_output_order() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    let status = std::process::Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(["-E", r#"print("a", end=""); eprint("b");"#])
+        .stdout(writer.try_clone().unwrap())
+        .stderr(writer)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(std::io::read_to_string(reader).unwrap(), "ab\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn partial_messages_report_stdout_flush_errors() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_hxe"))
+        .args(["-E", r#"print("abc", end="");"#, "-o", "/dev/null"])
+        .stdout(std::fs::File::create("/dev/full").unwrap())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stderr, b"hxe: Io at bytes 0..5\n");
 }

@@ -175,7 +175,9 @@ Placeholder = "_" ;
 
 [嵌入式宿主](../host/functions.md#宿主的命名参数)可以单独扩展裸名字调用的 `Arguments`，
 在所有位置参数之后接受逗号分隔的 `Identifier "=" Expression`。参数名不能为 `_`，同次调用中不能重复。
-`Source::program_with_result_ast` 在结果树中保留这些参数。`ast::parse` 和普通程序的可执行解析沿用上面的文法。
+宿主声明只在启用它们的解析入口中接受；标准环境的 `print` 和 `eprint` 在 hxe 和在线演示中额外接受 `sep`、`end`，见[输出函数](../functions/environment.md#输出和返回值)。
+内置 `window` 的裸名字调用还接受 `step=...` 作为第三个位置参数，其他内置函数、函数值调用和宿主同名覆盖按各自的调用规则处理。
+`Source::program_with_result_ast` 在结果树中保留这些参数，`window` 的 `step` 也记为 `Expr::NamedArgument`。`ast::parse` 和普通程序的可执行解析沿用上面的文法。
 
 每条语句都必须有表达式。`;1`、`1;;` 和 `1;;2` 均报 `Syntax`。
 花括号把一段非空程序组成一个表达式，称为[复合语句](evaluation.md#复合语句)，简称**块**。`{ 1 }`、`{ 1; }` 和 `{ 1; 2 }` 都有效。

@@ -120,21 +120,22 @@
 | [`unbase64(s)`](text.md#编码和摘要) | 文本 | 将 Base64 还原为 UTF-8 文本 |
 | [`unique(xs)`](collections.md#去重和查找) | 数组 | 去重，保留最先出现的一项 |
 | [`upper(s)`](text.md#trimupper-和-lower) | 文本 | 转大写 |
-| [`window(xs, size, step?)`](collections.md#window) | 数组 | 从第一项起按步长取完整窗口，默认每次向右移动一项 |
+| [`window(xs, size, step?)`](collections.md#window) | 数组 | 从第一项起按步长取完整窗口，默认每次向右移动一项，也可写 `step=` |
 | [`wordcount(s)`](text.md#wordcount) | 整数 | 按空白分词并计数 |
 | [`zip(xs, ys, ...)`](collections.md#zip) | 数组 | 按位置组成多个数组，长度取最短 |
 
 ## 标准环境
 
 以下七个函数由宿主选择注册。hxe、在线演示和原生演示都启用它们，普通 Rust `parse` 不启用。
+`print` 和 `eprint` 还接受可选的命名参数 `sep` 和 `end`；hxe 和在线演示在解析时启用它们，规则见[输出和返回值](environment.md#输出和返回值)。
 只有执行到调用处才读取环境或写出内容，未选中的分支和常量折叠都不会提前调用这些函数。
 
 | 调用 | 返回 | 说明 |
 | --- | --- | --- |
 | [`cwd()`](environment.md#时钟版本和进程信息) | 文本或空值 | 当前工作目录，读取失败返回 `null` |
 | [`env(name)`](environment.md#时钟版本和进程信息) | 文本或空值 | 读取环境变量，未设置或无法读取时返回 `null` |
-| [`eprint(value, ...)`](environment.md#输出和返回值) | 最后一个实参 | 向标准错误写一行 |
+| [`eprint(value, ...)`](environment.md#输出和返回值) | 最后一个实参 | 向标准错误写一行，可用 `sep` 和 `end` |
 | [`now()`](environment.md#时钟版本和进程信息) | 日期时间 | 当前 UTC 时间，浏览器使用用户设备的时钟 |
 | [`platform()`](environment.md#时钟版本和进程信息) | 文本 | 编译目标系统名，浏览器为 `wasm` |
-| [`print(value, ...)`](environment.md#输出和返回值) | 最后一个实参 | 向标准输出写一行 |
+| [`print(value, ...)`](environment.md#输出和返回值) | 最后一个实参 | 向标准输出写一行，可用 `sep` 和 `end` |
 | [`version()`](environment.md#时钟版本和进程信息) | 文本 | 宿主提供的程序版本 |

@@ -775,7 +775,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 220);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 221);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 function evaluateExample(id, source) {
   const result = evaluate(wasm, source);
@@ -809,6 +809,7 @@ for (const [call, value] of [
 for (const example of catalog) {
   const result = evaluateExample(example.id, example.source);
   if (example.id === "output-channels") assert.deepEqual(result.events,[["stdout","out\n"],["stderr","err\n"]]);
+  if (example.id === "output-options") assert.deepEqual(result.events,[["stdout","a=42"],["stdout","b 7\n"]]);
   if (example.expected !== undefined) {
     assert.deepEqual(result, {type:example.name, value:example.expected}, example.source);
   } else assert.deepEqual(JSON.parse(result.value), expected[example.id], example.name);
