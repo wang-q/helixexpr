@@ -15,6 +15,8 @@
   initialize once per plan execution and can export closures.
 - Compare `Graph::source_id` with diagnostic source IDs using `Arc::ptr_eq`
   to distinguish imported functions from same-named external functions.
+- Library initialization failures now report a verified in-graph call site
+  for external closures and preserve the original error in `Failure::detail`.
 - Use `Session::eval_once_with_budget` to share work with initialization.
 
 ### hxe

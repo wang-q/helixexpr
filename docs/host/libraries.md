@@ -201,7 +201,7 @@ let result = program.eval_detailed_in(&inputs, &mut host, &mut work).unwrap();
 assert_eq!(result, Some(Value::Int(12)));
 ```
 
-`check` 只检查库。宿主应先检查入口的所有分段和输入冲突，再调用 `initialize`。每次调用都会重新初始化，返回值按入口声明排列。库和入口使用同一套回调权限，不能同时注册名为 `import` 的函数。加载或初始化失败时用 `Failure::source` 和 `error.span` 定位，`chain` 记录首次到达路径。跨文件调用还可查看 `detail` 中的调用帧。
+`check` 只检查库。宿主应先检查入口的所有分段和输入冲突，再调用 `initialize`。每次调用都会重新初始化，返回值按入口声明排列。库和入口使用同一套回调权限，不能同时注册名为 `import` 的函数。加载或初始化失败时用 `Failure::source` 和 `error.span` 定位，`chain` 记录首次到达路径。初始化期间若错误来自图外闭包，主诊断指向最近能确认的图内调用处。若调用帧被截断，找不到图内位置，主诊断使用正在初始化的库末尾的空范围，消息说明调用位置不可用。`Failure` 的文本只列出核实过的图内调用帧，已作为主位置的帧不再重复显示。`detail` 保留原始错误和调用帧，其中的范围可能属于图外源码。
 
 入口和每个库各有一份来源标识。同一张图反复调用 `check` 或 `entry_program` 时复用这份标识。宿主自行解析入口分段时，可把 `graph.source_id(graph.entry_id()).unwrap().clone()` 传给 `Expression::with_source_id`。
 

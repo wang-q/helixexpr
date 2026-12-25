@@ -557,3 +557,146 @@ fn source_identity_distinguishes_same_named_external_functions() {
     assert_eq!(err, foreign);
     assert!(!Arc::ptr_eq(origin, foreign.source_id.as_ref().unwrap()));
 }
+
+#[test_case(false, 0; "unlabelled")]
+#[test_case(true, 0; "same name")]
+#[test_case(true, 2; "skip external frames")]
+#[test_case(true, 17; "truncated before library")]
+fn external_initializer_error(named: bool, depth: usize) {
+    let lib = "getfn()(1)";
+    let g = graph(
+        "import('lib') as @x; @x",
+        &[("lib", lib)],
+        Limits::default(),
+    )
+    .unwrap();
+    let plan = g
+        .check(|n| (n == "getfn").then_some(0..=0), |_| None)
+        .unwrap();
+    let mut text = "x =>                  int('bad')".to_owned();
+    for _ in 0..depth {
+        text = format!("x => ({text})(0)");
+    }
+    let expr = helixexpr::parse(&text).unwrap();
+    let expr = if named {
+        expr.with_source_id("lib")
+    } else {
+        expr
+    };
+    let f = expr.bind(&[]).unwrap().eval(&[]).unwrap().unwrap();
+    let failure = plan
+        .initialize(&mut |_, _| Ok(f.clone()), &mut WorkBudget::default())
+        .unwrap_err();
+    assert_eq!(failure.source, "lib");
+    assert_eq!(failure.chain, ["main", "lib"]);
+    assert_eq!(failure.error.kind, Kind::Type);
+    assert_eq!(
+        failure.error.span,
+        if depth >= 16 {
+            lib.len()..lib.len()
+        } else {
+            7..8
+        }
+    );
+    let rendered = failure.to_string();
+    assert!(!rendered.contains("called from"), "{rendered}");
+    let detail = failure.detail.unwrap();
+    assert_eq!(detail.frames.len(), (depth + 1).min(16));
+    assert_eq!(detail.source_id.as_deref(), named.then_some("lib"));
+    assert_eq!(&text[detail.error.span], "int");
+    assert_eq!(detail.truncated, depth >= 16);
+}
+
+#[test]
+fn source_identity_is_scoped_to_one_load() {
+    use std::sync::Arc;
+    let load = || {
+        graph(
+            "import('lib') as @x; int('bad')",
+            &[("lib", "1")],
+            Limits::default(),
+        )
+        .unwrap()
+    };
+    let g = load();
+    let other = load();
+    for name in ["main", "lib"] {
+        assert!(!Arc::ptr_eq(
+            g.source_id(name).unwrap(),
+            other.source_id(name).unwrap()
+        ));
+    }
+    for _ in 0..2 {
+        let (entry, _) = g.entry_program(|_| None, |_| None).unwrap();
+        let err = entry.bind(&[]).unwrap().eval_detailed(&[]).unwrap_err();
+        assert!(Arc::ptr_eq(
+            g.source_id("main").unwrap(),
+            err.source_id.as_ref().unwrap()
+        ));
+    }
+}
+
+#[test]
+fn initializer_preserves_verified_dependency_location() {
+    let g = graph(
+        "import('a') as @a; @a",
+        &[("a", "import('c') as @c; @c(1)"), ("c", "数 => int('bad')")],
+        Limits::default(),
+    )
+    .unwrap();
+    let failure = g
+        .check(|_| None, |_| None)
+        .unwrap()
+        .initialize(&mut |_, _| panic!(), &mut WorkBudget::default())
+        .unwrap_err();
+    assert_eq!(failure.source, "c");
+    assert_eq!(failure.chain, ["main", "a"]);
+    assert_eq!(
+        failure.error,
+        Error {
+            kind: Kind::Type,
+            span: 7..10
+        }
+    );
+    let rendered = failure.to_string();
+    assert_eq!(
+        rendered.lines().skip(1).collect::<Vec<_>>(),
+        ["  called from a at bytes 19..21"]
+    );
+    assert_eq!(failure.detail.unwrap().error, failure.error);
+}
+
+#[test]
+fn display_keeps_outer_library_caller_after_external_fallback() {
+    let g = graph(
+        "import('a') as @x; @x",
+        &[
+            ("a", "import('lib') as @f; @f(0)"),
+            ("lib", "x => getfn()(@x) + 12345"),
+        ],
+        Limits::default(),
+    )
+    .unwrap();
+    // The foreign frame fits inside the library text, but its identity differs.
+    let foreign = helixexpr::parse("x=>(y=>int('bad'))(1)")
+        .unwrap()
+        .with_source_id("lib")
+        .bind(&[])
+        .unwrap()
+        .eval(&[])
+        .unwrap()
+        .unwrap();
+    let failure = g
+        .check(|n| (n == "getfn").then_some(0..=0), |_| None)
+        .unwrap()
+        .initialize(&mut |_, _| Ok(foreign.clone()), &mut WorkBudget::default())
+        .unwrap_err();
+    assert_eq!(failure.source, "lib");
+    assert_eq!(failure.error.span, 12..13);
+    let rendered = failure.to_string();
+    assert_eq!(
+        rendered.lines().skip(1).collect::<Vec<_>>(),
+        ["  called from a at bytes 21..23"]
+    );
+    assert_eq!(failure.detail.unwrap().frames.len(), 3);
+}

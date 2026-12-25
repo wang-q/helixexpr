@@ -53,31 +53,25 @@ pub struct Failure {
     pub source: String,
     pub error: Error,
     pub chain: Vec<String>,
+    /// Summary followed by any verified caller locations.
     pub message: String,
+    /// Original evaluation error, including unverified external locations.
     pub detail: Option<Box<DetailedError>>,
 }
 impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Only the graph can verify frames. Never render the raw trace here.
+        let (summary, callers) = self
+            .message
+            .split_at(self.message.find('\n').unwrap_or(self.message.len()));
         write!(
             f,
-            "{}: {:?} at bytes {:?} ({}; {})",
+            "{}: {:?} at bytes {:?} ({summary}; {}){callers}",
             self.source,
             self.error.kind,
             self.error.span,
-            self.message,
             self.chain.join(" -> ")
-        )?;
-        if let Some(detail) = &self.detail {
-            for frame in &detail.frames {
-                write!(
-                    f,
-                    "\n  called from {} at bytes {:?}",
-                    frame.source_id.as_deref().unwrap_or("<unknown>"),
-                    frame.span
-                )?;
-            }
-        }
-        Ok(())
+        )
     }
 }
 impl std::error::Error for Failure {}
@@ -271,6 +265,58 @@ impl Graph {
             },
             detail: None,
         }
+    }
+    fn evaluation_failure(&self, i: usize, detail: DetailedError) -> Failure {
+        // A host callback may supply a closure from another graph with the
+        // same label. Only use ranges that belong to this load.
+        let location = |id: &Option<Arc<str>>, span: &Range<usize>| {
+            let id = id.as_ref()?;
+            let file = self.file(id)?;
+            if !Arc::ptr_eq(&file.id, id) {
+                return None;
+            }
+            file.text.get(span.clone())?;
+            Some((file.id.as_ref(), span.clone()))
+        };
+        let mut callers = detail
+            .frames
+            .iter()
+            .filter_map(|frame| location(&frame.source_id, &frame.span));
+        let (source, span, message) =
+            if let Some((id, span)) = location(&detail.source_id, &detail.error.span) {
+                (id, span, "library evaluation")
+            } else if let Some((id, span)) = callers.next() {
+                (
+                    id,
+                    span,
+                    "external function called during library evaluation",
+                )
+            } else {
+                // The trace may have dropped all callers in this graph.
+                let file = &self.files[i];
+                let end = file.text.len();
+                (
+                    file.id.as_ref(),
+                    end..end,
+                    "library evaluation, call site unavailable",
+                )
+            };
+        let mut failure = self.failure(
+            i,
+            Error {
+                kind: detail.error.kind,
+                span,
+            },
+            message,
+        );
+        failure.source = source.to_owned();
+        // A frame used as the primary location has already been consumed.
+        for (id, span) in callers {
+            use std::fmt::Write;
+            write!(failure.message, "\n  called from {id} at bytes {span:?}").unwrap();
+        }
+        failure.detail = Some(Box::new(detail));
+        failure
     }
     /// Dependency-first order including the entry last.
     pub fn order(&self) -> impl Iterator<Item = &str> {
@@ -494,21 +540,7 @@ impl Plan<'_> {
         for (i, program) in &self.programs {
             let value = program
                 .eval_detailed_in(&inputs(*i, &cache), host, work)
-                .map_err(|detail| {
-                    let mut failure = self.graph.failure(
-                        *i,
-                        Error {
-                            kind: detail.error.kind,
-                            span: detail.error.span.clone(),
-                        },
-                        "library evaluation",
-                    );
-                    if let Some(id) = &detail.source_id {
-                        failure.source = id.to_string();
-                    }
-                    failure.detail = Some(Box::new(detail));
-                    failure
-                })?
+                .map_err(|detail| self.graph.evaluation_failure(*i, detail))?
                 .expect("checked library result");
             retain(&value, &mut remaining).map_err(|_| {
                 self.graph.failure(
