@@ -1,6 +1,6 @@
 # 日期函数的名字空间与迁移计划
 
-[设计原则](README.md) · [时刻与 UTC](README.md#时间值表示一个确定的时刻) · [列表与字符串的名字空间](language-review.md#列表与字符串的名字空间) · [现行日期手册](../functions/datetime.md) · [注册函数的全名](../spec/functions.md#注册函数的全名) · [标准环境](../host/functions.md#注册标准环境)
+[设计原则](README.md) · [时刻与 UTC](README.md#时间值表示一个确定的时刻) · [列表与字符串的名字空间](language-review.md#列表与字符串的名字空间) · [现行日期手册](../functions/datetime.md) · [注册函数的全名](../spec/functions.md#注册函数的全名) · [标准环境](../host/functions.md#注册标准环境) · [借鉴 lubridate 的依据](#从-lubridate-取哪些经验)
 
 **第一轮已实现，基线为 `f78e613`。** 下文保留评审时的建议、拟用名字和对照预期，现行接口以[日期时间](../functions/datetime.md)和[函数索引](../functions/README.md)为准。第一轮迁入 `date:`、拆出 `date:from_rfc3339` 并启用 `date:now` 时钟；第二轮字段仍待实际脚本评估。
 
@@ -228,11 +228,11 @@ python3 tools/check_playground.py
 
 **优先考虑按 UTC 取日历字段。** [每月最后一个星期五](../examples/records-and-statistics.md#last-friday-of-each-month)为了拿到整数，先把日期格式化成文本，再转整数或做文本比较。这个例子能检验哪些函数值得增加。下表各项单独接收一个 `datetime`，返回整数，其他类型含 `null` 报 `Type`。先用现有格式化结果交叉核对，再让 Rust 直接读取字段。
 
-| 优先级 | 候选函数 | 约定与验收 |
-| --- | --- | --- |
-| 先做真实示例需要的四项 | `date:year`、`date:month`、`date:weekday`、`date:day_of_year` | 公历年、月 1 至 12、周一 1 至周日 7、年内第 1 至 366 天。`2024-02-29` 为周四、第 60 天。对应 `%Y`、`%m`、`%u`、`%j` |
-| 有拆列需求再补 | `date:day`、`date:hour`、`date:minute`、`date:second` | 月内日 1 至 31，时 0 至 23，分 0 至 59，整秒与 `%S` 一致。闰秒 `60.250` 要读出 `60`，小数部分仍可经 `%f` 输出 |
-| 有按周汇总需求再成对引入 | `date:iso_year`、`date:iso_week` | `2018-12-31` 属于 `2019-W01`，`2021-01-03` 属于 `2020-W53`。成对对照 `%G` 和 `%V`，避免把公历年和 ISO 周数组合 |
+| 优先级 | 候选函数 | lubridate 的对照写法（`t` 为 UTC 时刻） | 约定与验收 |
+| --- | --- | --- | --- |
+| 先做真实示例需要的四项 | `date:year`、`date:month`、`date:weekday`、`date:day_of_year` | `year(t)`、`month(t)`、`wday(t, week_start=1)`、`yday(t)` | 公历年、月 1 至 12、周一 1 至周日 7、年内第 1 至 366 天。`2024-02-29` 为周四、第 60 天。对应 `%Y`、`%m`、`%u`、`%j` |
+| 有拆列需求再补 | `date:day`、`date:hour`、`date:minute`、`date:second` | `day(t)`、`hour(t)`、`minute(t)`、`second(t)`。秒的[精度约定](#取字段时怎样保持签名一致)有差异 | 月内日 1 至 31，时 0 至 23，分 0 至 59，整秒与 `%S` 一致。闰秒 `60.250` 要读出 `60`，小数部分仍可经 `%f` 输出 |
+| 有按周汇总需求再成对引入 | `date:iso_year`、`date:iso_week` | `isoyear(t)`、`isoweek(t)`，注意和 [`week(t)` 的区别](#星期几和一年中的第几周) | `2018-12-31` 属于 `2019-W01`，`2021-01-03` 属于 `2020-W53`。成对对照 `%G` 和 `%V`，避免把公历年和 ISO 周数组合 |
 
 若采纳首组，可把该例改成下列写法。第一轮只改解析与输出，保留原有 `%j`、`%u` 和 `%Y-%m` 算法，便于分开验证。
 
@@ -248,17 +248,131 @@ range(1, @days + 1)
 
 逐项核对现有 12 个日期，首项 `2024-01-26`，末项 `2024-12-27`。再用两个年份的一月检查分组键，不能只按月号合并。另用航班样本验证跨日、跨月后的年份和月份。
 
+## 八、参考实现与复测
+
 ### 从 lubridate 取哪些经验
 
-对照本地 `ref/lubridate/`，`DESCRIPTION` 版本 `1.9.5.9000`，提交 `8e9f2b289ee8384d9499e2527fb1e449c97e5370`。下表源码相对其 `R/`，测试相对 `tests/testthat/`。日常构建和回归只依赖本仓库。
+**最值得借鉴的是把读取时刻、选择时区和提取字段分开。** 一班飞机可以按起飞地的周日排班，也可以计入 UTC 的下一周。先说清楚用哪个日历分组，才能决定该取哪些字段、哪些原始列要保留。
 
-| 源码与测试 | 参考项目的做法 | 对 HelixExpr 的取舍 |
+| 任务 | 从 lubridate 学到什么 | 在 HelixExpr 中怎样用 |
 | --- | --- | --- |
-| `parse.r`、`guess.r`，`test-parsers.R`、`test-guess.R` | `ymd` 默认返回日期，`ymd_hms` 默认使用 UTC。`parse_date_time` 可从一批数据猜格式，关闭训练仍可能猜测，`exact=TRUE` 可以指定确切格式 | 逐行求值时不能让其他行改变本行解释。保留显式格式和独立 RFC 3339 入口。固定输入打乱顺序后每行结果应相同 |
-| `instants.r`，`test-instants.R` | `now`、`today` 依赖时区，`make_date` 和 `make_datetime` 分别从字段构造日期与时刻 | 时钟由宿主启用。仅有年月日的输入若要落在 UTC 零点，应另审专用构造函数。先确定 `1900-02-29` 报错、`2000-02-29` 有效等边界 |
-| `accessors-day.r`、`accessors-week.r`、`accessors-year.r`、`accessors-second.r`，`test-accessors.R` | `wday` 默认周日起算，`week` 从年初每七天分段，`isoweek` 与 `isoyear` 另算，`second` 带小数 | 借鉴按字段取值，星期编号沿用现有 `%u`。区分公历年和 ISO 周年，显式说明秒的精度 |
-| `leap-years.r` | `leap_year` 遇到数字直接当年份，遇到日期则先读年 | 若将来需要判闰年，建议只收年份整数。时间值先显式取年，避免按首参类型切换含义 |
-| `time-zones.r`，`test-time-zones.R`、`test-daylight-savings.R` | `with_tz` 保持同一时刻，`force_tz` 保持钟面读数，两者在跨日和夏令时转换时结果不同 | 只保留 UTC 时刻。引入地区时区前须解决时区数据版本、重复或不存在的当地时间，以及原生与 WASI 的一致性 |
-| `round.r`、`timespans.r`、`durations.r`、`periods.r`、`intervals.r`、`ops-m+.r`，`test-round.R`、`test-rollback.R` | 区分经过的秒数、日历单位与起止区间。日期取整有边界选择，`%m+%` 在目标月份没有对应日时可退到月末 | 暂缓取整和日期加减。先决定恰好落在边界如何取整、1 月 31 日加一月如何处理、回退后再减一个月是否可逆 |
+| 逐行读表 | [从整列猜格式](#一行数据能否改变另一行的日期)时，同一行可能随样本改变含义 | 第一轮用本行的文本和指定格式确定结果。显式格式与 RFC 3339 的具体差异来自[迁移前的两个入口](#为什么保留两个读取入口) |
+| 找每月最后一个星期五 | [按字段取整数](#取字段时怎样保持签名一致)可以把筛选、分组和最后的文本输出分开 | [第二轮候选](#七第二轮候选)优先验证年、月、星期和年内日序，继续用现有示例校验 |
+| 按出发地的日期汇总航班 | [换时区时可以保持时刻，也可以保持钟面读数](#同一班飞机落在哪一周) | 原始年月日和 UTC 时刻各有用途。只保存时刻会丢失分组所需的当地信息 |
+| 从年月日构造时刻，或推算下次结算日 | [字段越界](#日期怎样变成时刻)和[跨月运算](#加一天加一个月和取整)都需要明示规则 | 留待有具体脚本时单独评审，第一轮没有增加纯日期、日历运算或地区时区 |
 
-本次审核只决定第一节的 A 至 D。字段读取、纯日期、日历运算和地区时区均不随第一轮迁入。
+`date:` 全名沿用[本项目的名字空间](language-review.md#列表与字符串的名字空间)，UTC 值、逐值调用、错误类别和[宿主时钟](#时钟怎样启用)也沿用 HelixExpr 的约定。下文源码和上游测试固定到本地 `ref/lubridate/` 对应的 [lubridate 1.9.5.9000](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/DESCRIPTION#L1-L4)，提交 `8e9f2b289ee8384d9499e2527fb1e449c97e5370`。
+
+### 一行数据能否改变另一行的日期
+
+lubridate 的 [`parse_date_time`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/parse.r#L624-L690) 接受一批文本和可能的字段顺序。默认先取样，[`.best_formats`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/guess.r#L241-L310) 从样本猜出带分隔符的格式，再按格式特征和匹配数排序。解析时[只把失败项交给下一种格式](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/parse.r#L777-L793)。一种格式先成功，后面就不会再改这条记录。
+
+固定第一项和候选顺序，只换第二项。下面两次调用都能读出两条日期。
+
+```r
+library(lubridate)
+first <- "01/02/2024 00:00"
+orders <- c("mdy HM", "dmy HM")
+parse_date_time(c(first, "12/31/2024 00:00"), orders)
+parse_date_time(c(first, "31/12/2024 00:00"), orders)
+```
+
+| 第二项 | 能同时读出两项的顺序 | 第一项的 UTC 日期 |
+| --- | --- | --- |
+| `12/31/2024 00:00` | 月、日、年 | `2024-01-02` |
+| `31/12/2024 00:00` | 日、月、年 | `2024-02-01` |
+
+`train=FALSE` 跳过训练排序，仍会调用 `guess_formats`。`exact=TRUE` 才让调用者直接给出格式，仍可给多种。上游分别测试了[样本中有缺项](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-guess.R#L82-L93)和[显式指定多种格式](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-parsers.R#L1092-L1109)。
+
+对 hxe，只要文本和格式相同，单独重跑、分批读取、调整行序都应得到相同的解析结果。对上表第一项写 `date:parse(@s,"%m/%d/%Y %R")` 得 1 月 2 日，写 `date:parse(@s,"%d/%m/%Y %R")` 得 2 月 1 日。混合来源的数据可以按来源列显式选格式。若来源未标明，两个格式都能成功，按尝试的先后也无法判定原意。
+
+即使只读一个值，也要留意[只写小时的偏移量](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-parsers.R#L829-L842)。实测 `ymd_hms("2024-03-01T01:00:00+08")` 得到 `2024-02-29 17:00:00 UTC`，同一文本交给 `date:parse(@s,"%+")` 和 `date:from_rfc3339(@s)` 都报 `Domain`。第一轮以[原有脚本的接受范围](#为什么保留两个读取入口)为准。
+
+lubridate 对解析失败的元素可返回 `NA` 并告警。HelixExpr 用 `map(@texts,date:from_rfc3339)` 时，非法文本在首次失败处报 `Domain`。若允许缺项，可写 `map(@texts,s=>if(is_null(@s),null,date:from_rfc3339(@s)))`，错误日期仍会暴露。
+
+### 日期怎样变成时刻
+
+[`ymd("2024-02-29")`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/parse.r#L70-L72) 默认得到 `Date`，[`ymd_hms("2024-02-29 00:00:00")`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/parse.r#L217-L219) 默认得到 UTC 时刻。若只给后者年月日，需要显式允许[省略末尾的时、分、秒](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/parse.r#L921-L952)，如 `ymd_hms("2024-02-29", truncated=3)`。反过来，[`today`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/instants.r#L38-L52) 先读 `now(tzone)`，再取该时区的日期。选定时区后才能回答“今天几号”。
+
+HelixExpr 只有表示时刻的 `datetime`。`date:parse("2024-02-29","%F")` 报 `Domain`。业务约定 UTC 零点时可写 `date:parse("2024-02-29 00:00","%F %R")`。只需要当前 UTC 日期标签时，启用时钟后用 `date:format(date:now(),"%F")` 即可，结果为文本。
+
+还要区分**检查日期**和**让越界字段进位**。lubridate 的 [`make_date` 和 `make_datetime`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/instants.r#L100-L136) 走两条路径。前者由 [`C_make_d`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/src/datetime.c#L160-L199) 核对月内日，后者把 `roll_month = "full"` 交给 `timechange::time_update`。上游也有[从月末进位到下月](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-instants.R#L76-L81)的测试。
+
+| 年、月、日 | `make_date` | `make_datetime` 默认 UTC 零点 | HelixExpr 显式补 `00:00` 后按 `%F %R` 解析 |
+| --- | --- | --- | --- |
+| `1900, 2, 29` | `NA` | `1900-03-01` 零点 | `Domain` |
+| `2000, 2, 29` | `2000-02-29` | `2000-02-29` 零点 | `2000-02-29` 零点 |
+
+若以后需要从列构造时刻，建议沿用现有解析器对非法日期的检查，避免把二月的坏记录记到三月。判闰年也要明确输入。[`leap_year`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/leap-years.r#L18-L25) 把数字当年份，其他值先取年。若引入同类函数，建议只收年份整数，时间值先显式取年。
+
+### 取字段时怎样保持签名一致
+
+在[每月最后一个星期五](../examples/records-and-statistics.md#last-friday-of-each-month)里，三个问题分别是“全年迭代多少天”“哪几天是星期五”“哪些记录属于同一个月”。lubridate 的 [`yday`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-day.r#L135-L142) 从 1 数起，`yday(ymd("2024-12-31"))` 直接给出 366。[`wday`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-day.r#L63-L109) 和 [`month`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-month.r#L32-L53) 既能返回编号，也能按语言环境给出标签。对筛选和分组，整数已经足够。月份键还要带上年份，最后输出才需要日期文本。
+
+**同名的字段函数可以有不同的含义。** [`year`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-year.r#L23-L35) 对时刻取公历年，对 `Period` 取年分量。`year(ymd("2024-02-29"))` 得 2024，`year(years(2))` 得 2。第二轮只考虑从单个 `datetime` 读取 UTC 字段，返回整数。遍历由 `map` 负责，文本标签交给 `date:format`。
+
+**取秒要单独核对精度。** [`second`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-second.r#L20-L32) 从 `POSIXlt` 读取带小数的秒，`23:59:59.250` 得 `59.25`。这里建议的 `date:second` 取整数秒，与 `%S` 一致。对 `2016-12-31T23:59:60.250Z`，现有 `date:format(@t,"%S %f %s")` 得 `"60 250000000 1483228799"`。用 Unix 秒数除以 60 取余只能得到 59，会丢掉[闰秒](../functions/datetime.md#从文本读出时刻)。
+
+### 星期几和一年中的第几周
+
+**星期的起点会改变筛选结果。** `wday` 默认读全局选项 `lubridate.week.start`，未设置时周日为 1。直接照搬 `wday(t) == 5` 会筛出周四，2024 年一月最后一项会从 26 日变成 25 日。与现有 `%u` 相同的是 `wday(t, week_start = 1)`。因此候选 `date:weekday` 固定周一为 1，原例的 `str:eq(date:format(@t,"%u"),"5")` 才能直接改写成 `date:weekday(@t) == 5`。
+
+**周序号还要选定哪一天算第一周。** lubridate 的 [`week`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-week.r#L26-L28) 从 1 月 1 日起每七天分一组，1 月 1 日至 7 日总是第 1 周。[`isoweek`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-week.r#L36-L51) 和 [`isoyear`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-year.r#L73-L86) 都先找到本周的星期四。该星期四的公历年决定 ISO 周年，该年的第一个星期四所在周是第 1 周。
+
+| UTC 日期 | `yday` | 默认 `wday` | 周一起算的 `wday` 与 `%u` | `week` | `isoyear` 与 `isoweek` 组成的 `%G-W%V` |
+| --- | --- | --- | --- | --- | --- |
+| 2018-12-31 | 365 | 2 | 1 | 53 | 2019-W01 |
+| 2021-01-03 | 3 | 1 | 7 | 1 | 2020-W53 |
+| 2021-01-04 | 4 | 2 | 1 | 1 | 2021-W01 |
+| 2024-02-29 | 60 | 5 | 4 | 9 | 2024-W09 |
+
+若把 `%Y` 和 `%V` 拼在一起，`2018-01-01` 和 `2018-12-31` 都会落入 `2018-W01`，两周相隔 364 天。现有脚本用 `date:format(@t,"%G-W%V")` 就能分开。若以后要取整数，应成对提供 `date:iso_year` 与 `date:iso_week`，避免用含义不明的 `date:week`。上游把[星期起点和跨年周](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-accessors.R#L79-L175)与[周年](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-accessors.R#L458-L469)分别测试。
+
+### 同一班飞机落在哪一周
+
+[一月航班样本](#用实际数据验收)中，B6 707 航班的计划出发时间是纽约当地 1 月 6 日 23:59。`time_hour` 记录计划出发时间所在的整点，值为 `2013-01-07T04:00:00Z`。把这个时刻记作 `t`，把 `"America/New_York"` 记作 `ny`。
+
+| 操作 | 看到的日期和钟点 | 对应 UTC 时刻 | 按看到的日期分周 |
+| --- | --- | --- | --- |
+| 直接读取 `t` | 1 月 7 日周一 04:00 UTC | 1 月 7 日 04:00 UTC | 2013-W02 |
+| `with_tz(t, ny)` | 1 月 6 日周日 23:00 纽约时间 | 1 月 7 日 04:00 UTC | 2013-W01 |
+| `force_tz(t, ny)` | 1 月 7 日周一 04:00 纽约时间 | 1 月 7 日 09:00 UTC | 2013-W02 |
+
+[`with_tz`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/time-zones.r#L29-L52) 保持时刻不变，让调用者读到另一地区的日历字段。[`force_tz`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/time-zones.r#L110-L131) 把原来的钟面读数当成目标地区的时间，适合修正误标的时区。对这条时区正确的记录，后者会把时刻推迟五小时。两种操作的差异见[上游时区测试](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-time-zones.R#L1-L49)。
+
+逐条核对 27,004 条航班，`with_tz` 得到的纽约日期全部符合原始 `year/month/day`。改用 UTC 后有 4,031 条换日，其中 541 条由周日跨到周一，连 ISO 周也变了。按出发地排班应保留原始日期列，按同一时间线比较航班则用 `date:from_rfc3339(@time_hour)`。UTC 的周键可直接用 `date:format(date:from_rfc3339(@time_hour),"%G-W%V")`。
+
+数字偏移量只能说明某个时刻与 UTC 的差。纽约当地 `2024-03-10 02:30` 不存在，`2024-11-03 01:30` 出现两次。lubridate 的 `force_tz` 用 `roll_dst` 分别决定[跳过和重复的钟点](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-daylight-savings.R#L1-L26)怎样处理，默认前者得 `NA`，后者取切换后的一次。给 HelixExpr 明确传入 `-04:00` 和 `-05:00`，两条 01:30 记录就能分别读成 `05:30Z`、`06:30Z`。地区时区若要进入核心，还须确定这些选择和时区数据版本，并验证原生与 WASI 一致。
+
+### 加一天、加一个月和取整
+
+lubridate 用三类值区分经过的时间和日历上的变化。下表令 `t = ymd_hms("2024-03-09 12:00:00", tz="America/New_York")`。次日凌晨纽约进入夏令时。
+
+| 要回答的问题 | lubridate 的表示 | 结果 |
+| --- | --- | --- |
+| 经过 24 小时是几点 | [`Duration`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/durations.r#L324-L330) 存秒数，`t + ddays(1)` 加 86,400 秒 | 3 月 10 日 13:00 |
+| 明天同一钟点是什么时刻 | [`Period`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/periods.r#L520-L529) 保留日历单位，`t + days(1)` 将日期前进一天 | 3 月 10 日 12:00 |
+| 从今天中午到明天中午过了多久 | [`Interval`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/intervals.r#L212-L240) 保留起点和有方向的秒数，`int_length(interval(t, t + days(1)))` 读取跨度 | 82,800 秒，即 23 小时 |
+
+上游对[两种加法](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/ops-addition.r#L16-L62)有[跨夏令时测试](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-ops-addition.R#L1-L22)。即使只用 UTC，月份长短和边界选择依然会改变结果。
+
+- **目标月没有这一天。** 令 `d = ymd("2024-01-31")`。`d + months(1)` 得 `NA`。[`d %m+% months(1)`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/ops-m+.r#L123-L151) 退到 2 月 29 日，再用 `%m-% months(1)` 回到 1 月 29 日。上游分别测试[加月时回退](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-ops-addition.R#L236-L249)和[退到月末](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-rollback.R#L1-L20)。采用回退就不能保证加减互逆。
+- **正好落在月初。** [`ceiling_date(x, "month")`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/round.r#L236-L259) 默认根据输入类型决定是否前进。输入纯日期 `2024-03-01` 得 `2024-04-01`，输入 `2024-03-01 00:00:00 UTC` 保持原时刻。[边界测试](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-round.R#L499-L555)还覆盖显式指定 `change_on_boundary` 的情况。
+
+目前按月汇总只需 `date:format(@t,"%Y-%m")` 作为分组键，不必求下个月的起点。以后有推算截止时间的需求，再分别决定单位、越界处理和恰好在边界时是否前进。
+
+### 怎样复跑日期对照
+
+[对照脚本](../../tools/probes/lubridate.R)先复现两批数据对首项的不同解释，再将每批记录连同明确的格式按原序和逆序交给 hxe。随后用 lubridate 的字段函数独立生成预期，逐行核对 hxe 的 `date:format(date:from_rfc3339(@1),"%F %j %u %G-W%V")`。这里验证的是现有格式化结果，[第二轮的字段函数](#七第二轮候选)尚未实现。
+
+| 输入 | 核对结果 |
+| --- | --- |
+| 2000 至 2399 年每天 UTC 零点 | 146,097 天全部一致。其中 687 天的公历年与 ISO 周年不同 |
+| [航班样本](../maintenance/test-sources.md#航班样本)中的 `time_hour` | 27,004 条全部一致。另用原始年月日与 UTC 日期分别计算周键，核对换日和跨周的记录数 |
+
+这项试验单独运行，常规构建和回归无需 R 或 `ref/`。本次用 R 4.4.2、上述 lubridate 提交和 timechange 0.4.0。已装好相应 R 包时，在仓库根目录执行以下命令。脚本会打印实际加载的版本。
+
+```sh
+cargo build --release --locked --bin hxe
+Rscript --vanilla tools/probes/lubridate.R target/release/hxe
+```
