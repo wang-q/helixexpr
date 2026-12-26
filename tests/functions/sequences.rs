@@ -4,30 +4,30 @@ use test_case::test_case;
 use crate::errors::{Stage, Stage::*, fails_at, fails_at_call};
 use crate::support::check;
 
-#[test_case("len(range(1,10,3))", Int(3); "exclusive upper bound")]
-#[test_case("count(range(3,3,-1))", Int(0); "equal endpoints")]
-#[test_case("is_empty(range(1,4,-2))", Bool(true); "opposite direction")]
-#[test_case("first(range(0))", Null; "first of empty")]
-#[test_case("last(range(1,4,-1))", Null; "last of empty")]
-#[test_case("first(range(9223372036854775806,9223372036854775807,2))", Int(i64::MAX-1); "overflow after first")]
-#[test_case("last(range(9223372036854775807,-9223372036854775808,-9223372036854775808))", Int(-1); "minimum step")]
-#[test_case("last(range(-9223372036854775808,9223372036854775807,9223372036854775807))", Int(i64::MAX-1); "last offset exceeds i64")]
-#[test_case("range(9007199254740992,9007199254740994,1.5) | count()", Int(1); "float reaches endpoint early")]
-#[test_case("range(-1,0.5,0.1) | last()", Float(0.4000000000000001); "float with one rounding")]
+#[test_case("len(range(1,10,step=3))", Int(3); "exclusive upper bound")]
+#[test_case("count(range(3,3,step=-1))", Int(0); "equal endpoints")]
+#[test_case("is_empty(range(1,4,step=-2))", Bool(true); "opposite direction")]
+#[test_case("first(range(0,0))", Null; "first of empty")]
+#[test_case("last(range(1,4,step=-1))", Null; "last of empty")]
+#[test_case("first(range(9223372036854775806,9223372036854775807,step=2))", Int(i64::MAX-1); "overflow after first")]
+#[test_case("last(range(9223372036854775807,-9223372036854775808,step=-9223372036854775808))", Int(-1); "minimum step")]
+#[test_case("last(range(-9223372036854775808,9223372036854775807,step=9223372036854775807))", Int(i64::MAX-1); "last offset exceeds i64")]
+#[test_case("range(9007199254740992,9007199254740994,step=1.5) | count()", Int(1); "float reaches endpoint early")]
+#[test_case("range(-1,0.5,step=0.1) | last()", Float(0.4000000000000001); "float with one rounding")]
 fn direct_range_queries(source: &str, expected: Value) {
     check(source, expected);
 }
 
-#[test_case("range(3)", List([Int(0), Int(1), Int(2)].into()); "range from zero")]
+#[test_case("range(0,3)", List([Int(0), Int(1), Int(2)].into()); "range from zero")]
 #[test_case("range(3,1)", List([].into()); "range empty ascending")]
-#[test_case("range(4,-1,-2)", List([Int(4), Int(2), Int(0)].into()); "range descending by two")]
+#[test_case("range(4,-1,step=-2)", List([Int(4), Int(2), Int(0)].into()); "range descending by two")]
 #[test_case(
-    "range(-9223372036854775808,9223372036854775807,9223372036854775807)",
+    "range(-9223372036854775808,9223372036854775807,step=9223372036854775807)",
     List([Int(i64::MIN),Int(-1),Int(i64::MAX-1)].into());
     "ascending offset exceeds i64"
 )]
 #[test_case(
-    "range(9223372036854775807,-9223372036854775808,-9223372036854775807)",
+    "range(9223372036854775807,-9223372036854775808,step=-9223372036854775807)",
     List([Int(i64::MAX),Int(0),Int(-i64::MAX)].into());
     "descending offset exceeds i64"
 )]
@@ -37,7 +37,7 @@ fn direct_range_queries(source: &str, expected: Value) {
     "concat skips missing arrays without flattening nested elements"
 )]
 #[test_case(
-    "range(9223372036854775806,9223372036854775807,2)",
+    "range(9223372036854775806,9223372036854775807,step=2)",
     List([Int(i64::MAX - 1)].into());
     "range final step beyond i64"
 )]
@@ -88,22 +88,22 @@ fn sequences_and_text(source: &str, expected: Value) {
 #[test_case("substr('abc')", Check, Arity; "substr missing start")]
 #[test_case("substr('abc',1,2,3)", Check, Arity; "substr extra argument")]
 #[test_case("substr('abc',NaN)", Eval, Domain; "substr nan start")]
-#[test_case("substr('abc',1,-Inf)", Eval, Domain; "substr infinite length")]
+#[test_case("substr('abc',1,length=-Inf)", Eval, Domain; "substr infinite length")]
 #[test_case("substr('abc',1e30)", Eval, Overflow; "substr start overflow")]
 #[test_case("substr('abc','1')", Eval, Type; "substr text start")]
-#[test_case("substr('abc',1,false)", Eval, Type; "substr boolean length")]
-#[test_case("substr('abc',1.9,1)", Eval, Domain; "substr fractional start")]
-#[test_case("substr('a中😀b',-3,-1.9)", Eval, Domain; "substr negative fractional length")]
+#[test_case("substr('abc',1,length=false)", Eval, Type; "substr boolean length")]
+#[test_case("substr('abc',1.9,length=1)", Eval, Domain; "substr fractional start")]
+#[test_case("substr('a中😀b',-3,length=-1.9)", Eval, Domain; "substr negative fractional length")]
 #[test_case("take('中文',0.5)", Eval, Domain; "take less than one scalar")]
 #[test_case("drop('中😀文',-1.9)", Eval, Domain; "drop fractional cut point")]
-#[test_case("truncate('中文本',1.9,'')", Eval, Domain; "truncate fractional length")]
+#[test_case("truncate('中文本',1.9,suffix='')", Eval, Domain; "truncate fractional length")]
 #[test_case("truncate('中',-1)", Eval, Bounds; "truncate negative width")]
 #[test_case("truncate(1,2)", Eval, Type; "truncate numeric input")]
-#[test_case("truncate('a',2,1)", Eval, Type; "truncate numeric suffix")]
+#[test_case("truncate('a',2,suffix=1)", Eval, Type; "truncate numeric suffix")]
 #[test_case("truncate('a',2,'',1)", Check, Arity; "truncate extra argument")]
 #[test_case("replace(1,2,3)", Eval, Type; "replace numeric arguments")]
 #[test_case(
-    "replace(join(range(1000),''),'',join(range(1000),''))",
+    "replace(join(range(0,1000),''),'',join(range(0,1000),''))",
     Eval, Limit;
     "replace output budget"
 )]
@@ -115,9 +115,9 @@ fn sequences_and_text(source: &str, expected: Value) {
 #[test_case("filter_index([], (x,y)=>true)", Check, Arity; "filter_index binary callback")]
 #[test_case("flat_map([],1)", Eval, Type; "flat_map scalar callback")]
 #[test_case("range(1,2,3,4)", Check, Arity; "range extra argument")]
-#[test_case("range(1,2,0)", Eval, Domain; "range zero step")]
-#[test_case("range(9223372036854775807)", Eval, Limit; "range element limit")]
-#[test_case("join(range(100000),'0123456789')", Eval, Limit; "join output budget")]
+#[test_case("range(1,2,step=0)", Eval, Domain; "range zero step")]
+#[test_case("range(0,9223372036854775807)", Eval, Limit; "range element limit")]
+#[test_case("join(range(0,100000),'0123456789')", Eval, Limit; "join output budget")]
 #[test_case("join([null,[]],',')", Eval, Type; "join nested list after null")]
 #[test_case("split(1,'')", Eval, Type; "split number on empty text")]
 #[test_case("split(1,2)", Eval, Type; "split numeric arguments")]
@@ -321,24 +321,24 @@ fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
 #[test_case("ends_with('中文','中')", Bool(false); "ends_with mismatched suffix")]
 #[test_case("char_len('中😀')", Int(2); "char_len counts unicode scalars")]
 #[test_case("wordcount(' a　中  b ')", Int(3); "wordcount unicode whitespace")]
-#[test_case("substr('中',-1,1)", Text("中".into()); "substr negative unicode start")]
-#[test_case("substr('a',0,-1)", Text("".into()); "substr excludes last scalar")]
-#[test_case("substr('abc',int(1.9),int(1.9))", Text("b".into()); "substr explicit truncation")]
-#[test_case("substr('abc',-4,2)", Text("a".into()); "substr partially before start")]
-#[test_case("substr('abc',-5,2)", Text("".into()); "substr entirely before start")]
-#[test_case("substr('abc',1,0)", Text("".into()); "substr zero length")]
-#[test_case("substr('abc',2,-2)", Text("".into()); "substr end before start")]
-#[test_case("substr('abc',0,-9223372036854775808)", Text("".into()); "substr minimum length")]
-#[test_case("substr('abc',-9223372036854775808,1)", Text("".into()); "substr minimum start")]
-#[test_case("substr('abc',9223372036854775807,1)", Text("".into()); "substr maximum start")]
-#[test_case("substr('a中😀b',-3.0,-1.0)", Text("中😀".into()); "substr negative integer valued floats")]
+#[test_case("substr('中',-1,length=1)", Text("中".into()); "substr negative unicode start")]
+#[test_case("substr('a',0,length=-1)", Text("".into()); "substr excludes last scalar")]
+#[test_case("substr('abc',int(1.9),length=int(1.9))", Text("b".into()); "substr explicit truncation")]
+#[test_case("substr('abc',-4,length=2)", Text("a".into()); "substr partially before start")]
+#[test_case("substr('abc',-5,length=2)", Text("".into()); "substr entirely before start")]
+#[test_case("substr('abc',1,length=0)", Text("".into()); "substr zero length")]
+#[test_case("substr('abc',2,length=-2)", Text("".into()); "substr end before start")]
+#[test_case("substr('abc',0,length=-9223372036854775808)", Text("".into()); "substr minimum length")]
+#[test_case("substr('abc',-9223372036854775808,length=1)", Text("".into()); "substr minimum start")]
+#[test_case("substr('abc',9223372036854775807,length=1)", Text("".into()); "substr maximum start")]
+#[test_case("substr('a中😀b',-3.0,length=-1.0)", Text("中😀".into()); "substr negative integer valued floats")]
 #[test_case("substr('abcdef',-3)", Text("def".into()); "substr with omitted length")]
-#[test_case("'abcdef' | substr(_,1,-2)", Text("bcd".into()); "substr piped placeholder")]
-#[test_case("substr('a中😀b',1,2)", Text("中😀".into()); "substr unicode scalars")]
-#[test_case("substr('abc',1,9223372036854775807)", Text("bc".into()); "substr maximum length")]
-#[test_case("substr('abc',5,2)", Text("".into()); "substr past end")]
+#[test_case("'abcdef' | substr(_,1,length=-2)", Text("bcd".into()); "substr piped placeholder")]
+#[test_case("substr('a中😀b',1,length=2)", Text("中😀".into()); "substr unicode scalars")]
+#[test_case("substr('abc',1,length=9223372036854775807)", Text("bc".into()); "substr maximum length")]
+#[test_case("substr('abc',5,length=2)", Text("".into()); "substr past end")]
 #[test_case("truncate('hello world',5)", Text("he...".into()); "truncate default ellipsis")]
-#[test_case("truncate('中文😀',2,'…')", Text("中…".into()); "truncate unicode suffix")]
+#[test_case("truncate('中文😀',2,suffix='…')", Text("中…".into()); "truncate unicode suffix")]
 #[test_case("truncate('abc',2)", Text("...".into()); "truncate suffix exceeds width")]
 #[test_case("truncate('abc',3)", Text("abc".into()); "truncate exact fit")]
 #[test_case("replace('中😀','','-')", Text("-中-😀-".into()); "replace empty pattern between scalars")]
@@ -444,34 +444,34 @@ fn null_bound_as_an_input() {
 
 // The exact product of the binary64 approximation to 0.1 and 10 exceeds
 // one by 2^-54. Rounding before subtracting one would produce zero.
-#[test_case("nth(range(-1,0.5,0.1),10)", Float(5.551115123125783e-17); "one rounding ascending")]
-#[test_case("nth(range(1,-0.5,-0.1),10)", Float(-5.551115123125783e-17); "one rounding descending")]
-#[test_case("range(1.0,1,0.1)", List([].into()); "equal mixed endpoints")]
-#[test_case("range(2,3,-1.0)", List([].into()); "descending step towards larger end")]
-#[test_case("range(2,1,1.0)", List([].into()); "ascending step towards smaller end")]
-#[test_case("range(0,1.0000000000000009,1)", List([Float(0.)].into()); "four ULPs above one")]
-#[test_case("range(0,1.0000000000000011,1)", List([Float(0.),Float(1.)].into()); "five ULPs above one")]
-#[test_case("range(9007199254740992,9007199254740994,1.5)", List([Float(9007199254740992.)].into()); "rounded item reaches endpoint")]
-#[test_case("range(-9007199254740992,-9007199254740994,-1.5)", List([Float(-9007199254740992.)].into()); "rounded item reaches lower endpoint")]
-#[test_case("range(0.0,5e-324,1e308)", List([Float(0.)].into()); "positive quotient underflows to zero")]
-#[test_case("range(1e308,-1e308,-1e308)", List([Float(1e308),Float(0.)].into()); "negative distance overflows")]
+#[test_case("nth(range(-1,0.5,step=0.1),10)", Float(5.551115123125783e-17); "one rounding ascending")]
+#[test_case("nth(range(1,-0.5,step=-0.1),10)", Float(-5.551115123125783e-17); "one rounding descending")]
+#[test_case("range(1.0,1,step=0.1)", List([].into()); "equal mixed endpoints")]
+#[test_case("range(2,3,step=-1.0)", List([].into()); "descending step towards larger end")]
+#[test_case("range(2,1,step=1.0)", List([].into()); "ascending step towards smaller end")]
+#[test_case("range(0,1.0000000000000009,step=1)", List([Float(0.)].into()); "four ULPs above one")]
+#[test_case("range(0,1.0000000000000011,step=1)", List([Float(0.),Float(1.)].into()); "five ULPs above one")]
+#[test_case("range(9007199254740992,9007199254740994,step=1.5)", List([Float(9007199254740992.)].into()); "rounded item reaches endpoint")]
+#[test_case("range(-9007199254740992,-9007199254740994,step=-1.5)", List([Float(-9007199254740992.)].into()); "rounded item reaches lower endpoint")]
+#[test_case("range(0.0,5e-324,step=1e308)", List([Float(0.)].into()); "positive quotient underflows to zero")]
+#[test_case("range(1e308,-1e308,step=-1e308)", List([Float(1e308),Float(0.)].into()); "negative distance overflows")]
 fn floating_range_endpoints(source: &str, expected: Value) {
     check(source, expected);
 }
 
-#[test_case("range(1,1,-0.0)"; "negative zero on empty interval")]
-#[test_case("range(NaN,1,1)"; "nan start")]
-#[test_case("range(1,NaN,-1)"; "nan end")]
-#[test_case("range(1,1,NaN)"; "nan step on empty interval")]
-#[test_case("range(Inf,Inf,-1)"; "equal infinite endpoints")]
-#[test_case("range(1,2,-Inf)"; "infinite step even in wrong direction")]
-#[test_case("range(9007199254740991.0,9007199254740996,1)"; "ascending step stalls after advancing")]
-#[test_case("range(-9007199254740991.0,-9007199254740996,-1)"; "descending step stalls after advancing")]
+#[test_case("range(1,1,step=-0.0)"; "negative zero on empty interval")]
+#[test_case("range(NaN,1,step=1)"; "nan start")]
+#[test_case("range(1,NaN,step=-1)"; "nan end")]
+#[test_case("range(1,1,step=NaN)"; "nan step on empty interval")]
+#[test_case("range(Inf,Inf,step=-1)"; "equal infinite endpoints")]
+#[test_case("range(1,2,step=-Inf)"; "infinite step even in wrong direction")]
+#[test_case("range(9007199254740991.0,9007199254740996,step=1)"; "ascending step stalls after advancing")]
+#[test_case("range(-9007199254740991.0,-9007199254740996,step=-1)"; "descending step stalls after advancing")]
 fn floating_range_domain(source: &str) {
     fails_at_call(source, Eval, Domain);
 }
 
-#[test_case("count(list(reduce(range(96),null,(a,x)=>[@a])))", Int(1); "reuse at maximum depth")]
+#[test_case("count(list(reduce(range(0,96),null,(a,x)=>[@a])))", Int(1); "reuse at maximum depth")]
 #[test_case("list(null)", List([].into()); "missing")]
 #[test_case("list([])", List([].into()); "empty list")]
 #[test_case("list(list([null,[1]]))", List([Null,List([Int(1)].into())].into()); "preserve nested positions")]

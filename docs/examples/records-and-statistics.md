@@ -104,7 +104,7 @@ range(1, @days + 1)
       floor(@n / 2) as @mid;
       if(@n % 2 == 1,
         item(@xs, @mid),
-        mean(slice(@xs, @mid - 1, @mid + 1)))
+        mean(slice(@xs, @mid - 1, end=@mid + 1)))
     })
 ```
 
@@ -119,13 +119,13 @@ range(1, @days + 1)
 ```helixexpr
 [-2, 11, -4, 13, -5, 2] as @xs;
 count(@xs) as @n;
-reduce(range(@n), [0,0,0], (best, left) => {
+reduce(range(0,@n), [0,0,0], (best, left) => {
   reduce(range(@left, @n), [0,@best], ([sum,chosen], right) => {
     @sum + item(@xs, @right) as @total;
     [@total, if(@total > first(@chosen), [@total,@left,@right + 1], @chosen)]
   }) | last()
 }) as [@total,@left,@end];
-[@total, slice(@xs, @left, @end)]
+[@total, slice(@xs, @left, end=@end)]
 ```
 
 结果是 `[20,[11,-4,13]]`。内层归约比较同一起点的各段，外层归约把目前的最佳答案带到下一个起点。比较共进行 `n(n+1)/2` 次，只有最后一段需要用 `slice` 取出原数据。
@@ -138,13 +138,13 @@ reduce(range(@n), [0,0,0], (best, left) => {
 
 ```helixexpr
 [-2, 11, -4, 13, -5, 2] as @xs;
-reduce(zip(@xs, range(count(@xs))), [0,0,0,0,0],
+reduce(zip(@xs, range(0,count(@xs))), [0,0,0,0,0],
   ([ending,start,best,left,right],[x,i]) => {
     if(@ending >= 0, [@ending + @x,@start], [@x,@i]) as [@sum,@from];
     if(@sum > @best, [@sum,@from,@sum,@from,@i + 1],
                      [@sum,@from,@best,@left,@right])
   }) as [@ending,@start,@best,@left,@right];
-[@best, slice(@xs,@left,@right)]
+[@best, slice(@xs,@left,end=@right)]
 ```
 
 结果仍为 `[20,[11,-4,13]]`。归约遍历一次输入，始终只传递五个整数。这里的 `zip` 可以逐对读取，但传给它的 `range` 仍要先生成整列下标，最后的 `slice` 还要复制入选片段。

@@ -50,7 +50,7 @@ fn regex_capture_group_is_checked_for_each_row() {
     let out = piped(
         &[
             "-HE",
-            "'前'; regex_extract(@text,'(中)(😀)',@group) as @part",
+            "'前'; regex_extract(@text,'(中)(😀)',group=@group) as @part",
         ],
         "text\tgroup\n中😀\t1.0\n中😀\t1.7\n中😀\t2\n".as_bytes(),
     );

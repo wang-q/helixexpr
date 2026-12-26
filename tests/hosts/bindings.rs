@@ -181,7 +181,7 @@ fn failures_preserve_the_first_diagnostic_and_do_not_replay_calls() {
 }
 
 #[test_case(r#"len(fmt("%(:999974)中中",0))"#; "last unit of work")]
-#[test_case("reduce(range(96),null,(a,x)=>[@a])"; "maximum array depth")]
+#[test_case("reduce(range(0,96),null,(a,x)=>[@a])"; "maximum array depth")]
 fn exporting_a_slot_does_not_wrap_or_reevaluate_its_value(source: &str) {
     let expected = parse(source)
         .unwrap()

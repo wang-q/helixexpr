@@ -70,7 +70,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("max(1, 5, 3)", Ok(Int(5))),
             ("min(1, 5, 3)", Ok(Int(1))),
             ("lower(\"WORLD\")", Ok(Text("world".into()))),
-            ("substr(\"hello\", 0, 3)", Ok(Text("hel".into()))),
+            ("substr(\"hello\", 0, length=3)", Ok(Text("hel".into()))),
             ("default(null, \"fallback\")", Ok(Text("fallback".into()))),
             ("default(\"value\", \"fallback\")", Ok(Text("value".into()))),
             ("[1, 2, 3] | join(_, \",\")", Ok(Text("1,2,3".into()))),
@@ -100,12 +100,12 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
                 Ok(List([Int(1), Int(2), Int(3)].into())),
             ),
             (
-                "range(5)",
+                "range(0,5)",
                 Ok(List([Int(0), Int(1), Int(2), Int(3), Int(4)].into())),
             ),
             ("range(2, 5)", Ok(List([Int(2), Int(3), Int(4)].into()))),
             (
-                "range(0, 10, 3)",
+                "range(0, 10, step=3)",
                 Ok(List([Int(0), Int(3), Int(6), Int(9)].into())),
             ),
             (
@@ -121,7 +121,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
                 Ok(List([Int(1), Int(99), Int(3)].into())),
             ),
             (
-                "slice([1, 2, 3, 4, 5], 1, 4)",
+                "slice([1, 2, 3, 4, 5], 1, end=4)",
                 Ok(List([Int(2), Int(3), Int(4)].into())),
             ),
             ("contains(\"hello world\", \"world\")", Ok(Bool(true))),
@@ -237,7 +237,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("\"hello\\tworld\"", Ok(Text("hello\tworld".into()))),
             ("\"hello\" | upper()", Ok(Text("HELLO".into()))),
             (
-                "\"hello world\" | substr(_, 0, 5)",
+                "\"hello world\" | substr(_, 0, length=5)",
                 Ok(Text("hello".into())),
             ),
             ("reduce([1,2,3], 0, (acc, x) => @acc + @x)", Ok(Int(6))),
@@ -673,17 +673,20 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
     group(
         &["desc"],
         &[Text("abcdef".into()), Text("abcdef".into())],
-        &[("@desc | substr(_, 0, 50)", Ok(Text("abcdef".into())))],
+        &[("@desc | substr(_, 0, length=50)", Ok(Text("abcdef".into())))],
     );
     group(
         &["name"],
         &[Text("  Alice  ".into()), Text("  Alice  ".into())],
         &[
             ("trim(@name)", Ok(Text("Alice".into()))),
-            ("substr(@name, 0, 5)", Ok(Text("  Ali".into()))),
+            ("substr(@name, 0, length=5)", Ok(Text("  Ali".into()))),
             ("@name.upper()", Err((Syntax, 5..6))),
             ("\"hello\".concat(@name)", Err((Syntax, 7..8))),
-            ("substr(@name, 1 + 2, 3 * 4)", Ok(Text("lice  ".into()))),
+            (
+                "substr(@name, 1 + 2, length=3 * 4)",
+                Ok(Text("lice  ".into())),
+            ),
             ("@name.trim().upper()", Err((Syntax, 5..6))),
             ("@name.trim()", Err((Syntax, 5..6))),
             ("@name.substr(0, 5)", Err((Syntax, 5..6))),
@@ -857,7 +860,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("concat(\"hello\",@name)", Ok(Text("hello  Alice  ".into()))),
             ("@name | trim() | upper()", Ok(Text("ALICE".into()))),
             ("@name | trim()", Ok(Text("Alice".into()))),
-            ("@name | substr(0, 5)", Ok(Text("  Ali".into()))),
+            ("@name | substr(0, length=5)", Ok(Text("  Ali".into()))),
         ],
     );
     group(

@@ -141,7 +141,7 @@ fn test_syntax_method(old: &str, span: &str, source: &str) {
 
 // Pipe syntax
 #[test_case("\"hello\" | upper()", "HELLO" ; "pipe_single")]
-#[test_case("\"hello world\" | substr(_, 0, 5)", "hello" ; "pipe_placeholder")]
+#[test_case("\"hello world\" | substr(_, 0, length=5)", "hello" ; "pipe_placeholder")]
 fn test_syntax_pipe(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(

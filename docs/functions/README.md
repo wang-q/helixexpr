@@ -22,8 +22,8 @@
 
 ## 内置函数
 
-核心提供以下 96 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
-例如 `substr(s, start, length?)` 接受两个或三个参数，`zip(xs, ys, ...)` 至少需要两个。
+核心提供以下 96 个函数。位置参数必须传入，`...` 允许追加位置实参。`名字=默认值` 标记只能按名字传入的选项，`=…` 表示省略时取到末尾。
+例如 `substr("abc",1,length=1)` 取一个字符，省略 `length` 时取到末尾。`zip(xs, ys, ...)` 至少需要两个。
 两张签名表和各项链接中的函数规则都是[语言规范](../spec/README.md#适用范围)的一部分。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
 | 调用 | 返回 | 说明 |
@@ -86,9 +86,9 @@
 | [`nth(xs, index)`](collections.md#itemnth-和-replace_nth) | 值 | 取一项，越界返回 `null` |
 | [`partition(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 按是否返回布尔值 `true` 分为两组 |
 | [`pow(x, y)`](numbers.md#幂和对数) | 浮点 | 计算 `x` 的 `y` 次方 |
-| [`range(start_or_end, end?, step?)`](collections.md#范围生成) | 数组 | 单参为终点，双参为起点和终点，第三参为步长 |
+| [`range(start, end, step=1)`](collections.md#范围生成) | 数组 | 从起点按步长生成，终点不包含在内 |
 | [`reduce(xs, initial, f)`](higher-order.md#reduce) | 值 | 从左向右归约，每次传入累计值和当前项 |
-| [`regex_extract(s, pattern, group?)`](regex.md#捕获组和空结果) | 文本或空值 | 首次匹配的全文或指定捕获组 |
+| [`regex_extract(s, pattern, group=0)`](regex.md#捕获组和空结果) | 文本或空值 | 首次匹配的全文或指定捕获组 |
 | [`regex_match(s, pattern)`](regex.md#正则表达式) | 布尔 | 字符串中是否有匹配 |
 | [`regex_replace(s, pattern, replacement)`](regex.md#替换模板) | 文本 | 替换全部匹配，替换文本可引用捕获组 |
 | [`replace(s, from, to)`](text.md#starts_withends_with-和-replace) | 文本 | 替换全部不重叠的匹配 |
@@ -100,7 +100,7 @@
 | [`sin(x)`](numbers.md#三角函数) | 浮点 | 正弦，输入弧度 |
 | [`sin_deg(x)`](numbers.md#三角函数) | 浮点 | 正弦，输入度数 |
 | [`sin_rad(x)`](numbers.md#三角函数) | 浮点 | 与 `sin` 相同 |
-| [`slice(xs, start, end?)`](sequences.md#slice) | 数组 | 从起点取到终点之前 |
+| [`slice(xs, start, end=…)`](sequences.md#slice) | 数组 | 从起点取到终点之前 |
 | [`sort(xs)`](higher-order.md#稳定排序) | 数组 | 按元素值稳定排序 |
 | [`sort_by(xs, key)`](higher-order.md#稳定排序) | 数组 | 按计算出的键稳定排序 |
 | [`split(s, separator)`](sequences.md#split) | 数组 | 按字面分隔符拆分 |
@@ -109,19 +109,19 @@
 | [`str(x)`](../spec/values.md#文本表示) | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
 | [`strftime(time, format)`](datetime.md#按指定格式输出) | 文本 | 将时间或 RFC 3339 文本格式化为 UTC 文本 |
 | [`strptime(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按格式解析时间，换算到 UTC |
-| [`substr(s, start, length?)`](sequences.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
+| [`substr(s, start, length=…)`](sequences.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
 | [`sum(xs)`](numbers.md#sum-和-mean) | 数值 | 数组求和，空数组得整数 0 |
 | [`take(x, n)`](sequences.md#take-和-drop) | 文本、数组或空值 | 取切分点以前的部分，负数从末尾倒数 |
 | [`take_until(xs, predicate)`](higher-order.md#take_until) | 数组 | 取开头到第一个满足停止条件的项，保留该项 |
 | [`take_while(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 取开头到第一个不满足保留条件的项之前 |
 | [`tan(x)`](numbers.md#三角函数) | 浮点 | 正切，输入弧度 |
 | [`trim(s)`](text.md#trimupper-和-lower) | 文本 | 去掉两端空白 |
-| [`truncate(s, length, suffix?)`](sequences.md#truncate) | 文本 | 超长时截短，默认后缀 `...` |
+| [`truncate(s, length, suffix="...")`](sequences.md#truncate) | 文本 | 超长时截短，默认后缀 `...` |
 | [`type(x)`](../spec/values.md#类型判断) | 文本 | 返回类型名 |
 | [`unbase64(s)`](text.md#编码和摘要) | 文本 | 将 Base64 还原为 UTF-8 文本 |
 | [`unique(xs)`](collections.md#去重和查找) | 数组 | 去重，保留最先出现的一项 |
 | [`upper(s)`](text.md#trimupper-和-lower) | 文本 | 转大写 |
-| [`window(xs, size, step?)`](collections.md#window) | 数组 | 从第一项起按步长取完整窗口，默认每次向右移动一项，也可写 `step=` |
+| [`window(xs, size, step=1)`](collections.md#window) | 数组 | 从第一项起按步长取完整窗口，默认每次向右移动一项 |
 | [`wordcount(s)`](text.md#wordcount) | 整数 | 按空白分词并计数 |
 | [`zip(xs, ys, ...)`](collections.md#zip) | 数组 | 按位置组成多个数组，长度取最短 |
 
@@ -135,8 +135,8 @@
 | --- | --- | --- |
 | [`cwd()`](environment.md#时钟版本和进程信息) | 文本或空值 | 当前工作目录，读取失败返回 `null` |
 | [`env(name)`](environment.md#时钟版本和进程信息) | 文本或空值 | 读取环境变量，未设置或无法读取时返回 `null` |
-| [`eprint(value, ...)`](environment.md#输出和返回值) | 最后一个实参 | 向标准错误写一行，可用 `sep` 和 `end` |
+| [`eprint(value, ..., sep=" ", end="\n")`](environment.md#输出和返回值) | 最后一个实参 | 向标准错误写一行，可用 `sep` 和 `end` |
 | [`now()`](environment.md#时钟版本和进程信息) | 日期时间 | 当前 UTC 时间，浏览器使用用户设备的时钟 |
 | [`platform()`](environment.md#时钟版本和进程信息) | 文本 | 编译目标系统名，浏览器为 `wasm` |
-| [`print(value, ...)`](environment.md#输出和返回值) | 最后一个实参 | 向标准输出写一行，可用 `sep` 和 `end` |
+| [`print(value, ..., sep=" ", end="\n")`](environment.md#输出和返回值) | 最后一个实参 | 向标准输出写一行，可用 `sep` 和 `end` |
 | [`version()`](environment.md#时钟版本和进程信息) | 文本 | 宿主提供的程序版本 |

@@ -198,7 +198,7 @@ mod concurrent {
 
     #[test]
     fn cached_patterns_keep_matches_and_errors_local_to_each_evaluation() {
-        let src = "probe(@id) as @v; [regex_extract(@s,'^([0-9]+):',1),\
+        let src = "probe(@id) as @v; [regex_extract(@s,'^([0-9]+):',group=1),\
                    if(@fail,regex_match(@s,'('),true),@v]";
         let at = src.find("regex_match").unwrap();
         for optimize in [false, true] {

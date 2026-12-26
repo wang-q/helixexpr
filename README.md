@@ -154,9 +154,17 @@ the original input row. Use `Source::sequence_with` and
 `Program::eval_segments_with` to observe bindings across host statements
 under a single work budget.
 
-Both `parse` and `ast::parse` accept the built-in
-[`window`](docs/functions/collections.md#window) call
-`window([1, 2, 3, 4], 2, step=2)` without a host registry.
+Built-ins and lambdas can take [named options](docs/spec/functions.md#声明命名选项).
+For example, `((x, factor=2) => @x * @factor) as @scale; 3 | @scale(factor=4)`
+returns `12`. The same function works as a unary callback in `map([1,2], @scale)`.
+`Function::arity()` counts positional parameters. Both `Function` and `Closure`
+expose `option_names()`, `call_with_options` and `call_detailed_with_options`.
+
+When [upgrading scripts](docs/maintenance/migration.md#固定位置参数和命名选项),
+use `range(0,n)` to count from zero. Pass the former third argument by name
+in `range` and `window` (`step`), `slice` (`end`), `substr` (`length`),
+`truncate` (`suffix`) and `regex_extract` (`group`). Inspect these signatures
+with `builtin_arity` and `builtin_named_arguments`.
 
 Hosts can register [named arguments](docs/host/functions.md#宿主的命名参数)
 for individual functions on `embed::Source`. Use `Source::program_with_result_ast`
@@ -171,6 +179,8 @@ See the [Rust host guide](docs/host/README.md) for reusable programs,
 row sessions, custom functions, diagnostics and shared values.
 If you match `ast::Expr` exhaustively, handle `Expr::Compound(body)`
 for braced programs and `Expr::NamedArgument { name, value }` for named arguments.
+`Expr::Lambda` now has an `options` field with ordered name and default expression
+pairs. Use `options: vec![]` when constructing a positional-only lambda.
 
 In the development version you can [pipe into a function stored in a field](docs/spec/functions.md#调用字段中的函数),
 as in `[["inc", x => @x+1]] as @ops; 2 | @ops:inc()`. This returns `3`.

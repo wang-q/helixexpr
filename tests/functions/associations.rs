@@ -293,7 +293,7 @@ fn selected_values_share_their_storage(expr: &str) {
 #[test_case("assoc(@r,'x')", "assoc")]
 fn repeated_checks_of_long_rows_share_the_evaluation_budget(expr: &str, token: &str) {
     let inputs = [List(vec![pair("x", Int(1)); 2000].into())];
-    let source = format!("map(range(1000),i=>{expr})");
+    let source = format!("map(range(0,1000),i=>{expr})");
     let p = parse(&source).unwrap().bind(&["r"]).unwrap();
     let at = source.find(token).unwrap();
     for program in [&p, &p.optimized()] {

@@ -60,8 +60,8 @@ def matrix_group(group, *, historical=False):
         yield table("output", "[@cut,@color,@clarity,@price,@price/@carat]")
         yield table("members", 'contains(["Ideal","Premium","Fair"],@cut)', ("-H", "-fE"))
         yield table("fields", "@price/@carat")
-        yield rows("callback", 5100, "len(map(range(100),x=>@x+1))")
-        yield rows("saved", 3400, "if(@1,x=>@x+1,x=>@x) as @f; len(map(range(100),@f))")
+        yield rows("callback", 5100, "len(map(range(0,100),x=>@x+1))")
+        yield rows("saved", 3400, "if(@1,x=>@x+1,x=>@x) as @f; len(map(range(0,100),@f))")
         yield rows("state", 82_000, "default(@__s,0)+1 as @__s; @__s")
         yield rows("short", 160_000, "@1>0", "42\tabc\n", ("-fE",))
         yield rows("regex", 520, "len(filter(split(@1,','),x=>regex_match(@x,@2)))",
@@ -71,29 +71,29 @@ def matrix_group(group, *, historical=False):
     elif group == "aggregate":
         for op in ["sum", "mean", "min", "max"]:
             for n, steps in [(62_000, 4), (2600, 1000), (16, 240_000)]:
-                yield rows(f"{op}-{steps}", n, f"{op}(range({steps}))")
-        yield rows("float", 3000, "sum(range(1,1000,1.5))")
-        yield rows("descending", 5700, "mean(range(@2,@1,-3))", "32\t1500\n")
-        yield rows("bound", 4200, "range(500) as @x; mean(@x)")
-        yield rows("max-two", 3500, "max(range(400),30)")
+                yield rows(f"{op}-{steps}", n, f"{op}(range(0,{steps}))")
+        yield rows("float", 3000, "sum(range(1,1000,step=1.5))")
+        yield rows("descending", 5700, "mean(range(@2,@1,step=-3))", "32\t1500\n")
+        yield rows("bound", 4200, "range(0,500) as @x; mean(@x)")
+        yield rows("max-two", 3500, "max(range(0,400),30)")
         yield rows("plain-array", 75_000, "sum([1,null,20.0])")
         if not historical:
-            yield rows("mapped-int", 48, "sum(map(range(32768),i=>@i))")
-            yield rows("mapped-float", 48, "mean(map(range(32768),i=>@i+0.5))")
-            yield rows("mapped-float-tail", 48, "sum(map(range(32768),i=>if(@i<32760,@i,@i+0.5)))")
-            yield rows("mapped-product", 48, "zip(range(32768),range(32768,0,-1)) | map([a,b]=>@a*@b) | sum()")
-        yield table("diamonds", "sum(range(0,@price,100))")
+            yield rows("mapped-int", 48, "sum(map(range(0,32768),i=>@i))")
+            yield rows("mapped-float", 48, "mean(map(range(0,32768),i=>@i+0.5))")
+            yield rows("mapped-float-tail", 48, "sum(map(range(0,32768),i=>if(@i<32760,@i,@i+0.5)))")
+            yield rows("mapped-product", 48, "zip(range(0,32768),range(32768,0,step=-1)) | map([a,b]=>@a*@b) | sum()")
+        yield table("diamonds", "sum(range(0,@price,step=100)) as @total")
     elif group == "expand":
         for name, n, source in [
             ("small", 30_000, "concat([1,2],[3,4])"),
-            ("two", 3500, "len(concat(range(128),range(128)))"),
-            ("last", 1600, "len(concat(range(512),[4]))"),
-            ("shared", 3700, "map(range(64),x=>@2) as @a;len(concat(@a,@a,@a))"),
-            ("flat-new", 3200, "len(flat_map(range(100),x=>[@x,@x+1]))"),
-            ("flat-stored", 2300, "map(range(40),i=>@2) as @a; len(flat_map(range(8),i=>@a))"),
-            ("reduce-int", 520, "len(reduce(range(100),[],(a,i)=>concat(@a,[@i])))"),
-            ("reduce-text", 270, "len(reduce(range(80),[],(a,i)=>concat(@a,[@2])))"),
-            ("scan", 490, "len(scan(range(90),[],(a,i)=>concat(@a,[@i])))"),
+            ("two", 3500, "len(concat(range(0,128),range(0,128)))"),
+            ("last", 1600, "len(concat(range(0,512),[4]))"),
+            ("shared", 3700, "map(range(0,64),x=>@2) as @a;len(concat(@a,@a,@a))"),
+            ("flat-new", 3200, "len(flat_map(range(0,100),x=>[@x,@x+1]))"),
+            ("flat-stored", 2300, "map(range(0,40),i=>@2) as @a; len(flat_map(range(0,8),i=>@a))"),
+            ("reduce-int", 520, "len(reduce(range(0,100),[],(a,i)=>concat(@a,[@i])))"),
+            ("reduce-text", 270, "len(reduce(range(0,80),[],(a,i)=>concat(@a,[@2])))"),
+            ("scan", 490, "len(scan(range(0,90),[],(a,i)=>concat(@a,[@i])))"),
         ]:
             yield rows(name, n, source)
     elif group == "split":
@@ -115,7 +115,7 @@ def matrix_group(group, *, historical=False):
             ("esc", 'abc"' + r"\ABC"), ("c1", "µ\u0081à"), ("quotes", '"\\' * 3000),
         ]:
             yield rows(name, 320 if len(value) > 80 else 48_000, "len(str([@1]))", value + "\n")
-        yield rows("many-small", 2300, "len(str(map(range(60),i=>@1)))")
+        yield rows("many-small", 2300, "len(str(map(range(0,60),i=>@1)))")
         yield rows("nested", 15_000, "[@1,[@1,@2],@1]")
         yield table("diamonds", "[[@cut,@color,@clarity],@price]")
     elif group == "pattern":
@@ -137,38 +137,38 @@ def matrix_group(group, *, historical=False):
         yield single("live-mixed", "[" + ",".join(matches * 18) + "]")
     elif group == "query":
         for name, n, source in [
-            ("map", 3800, "len(map(range(128),x=>@x+1))"),
-            ("map-identity", 1500, "count(map(range(1000),x=>@x))"),
-            ("map-const", 3100, "len(map(range(300),x=>@1))"),
-            ("map-first", 3900, "first(map(range(128),x=>@x-1))"),
-            ("map-last", 2300, "last(map(range(160),x=>@1))"),
-            ("map-stored", 2400, "if(@1,x=>@x+1,x=>@x-1) as @f; len(map(range(128),@f))"),
-            ("filter-0", 3300, "len(filter(range(150),x=>@x<0))"),
-            ("filter-half", 2700, "count(filter(range(128),x=>@x%2==0))"),
-            ("filter-100", 3100, "len(filter(range(150),x=>@x>=0))"),
-            ("filter-all", 3000, "last(filter(range(200),x=>true))"),
-            ("filter-empty", 3200, "is_empty(filter(range(128),x=>@x>1))"),
-            ("take", 70_000, "first(take_while(range(12),x=>@x<1))"),
+            ("map", 3800, "len(map(range(0,128),x=>@x+1))"),
+            ("map-identity", 1500, "count(map(range(0,1000),x=>@x))"),
+            ("map-const", 3100, "len(map(range(0,300),x=>@1))"),
+            ("map-first", 3900, "first(map(range(0,128),x=>@x-1))"),
+            ("map-last", 2300, "last(map(range(0,160),x=>@1))"),
+            ("map-stored", 2400, "if(@1,x=>@x+1,x=>@x-1) as @f; len(map(range(0,128),@f))"),
+            ("filter-0", 3300, "len(filter(range(0,150),x=>@x<0))"),
+            ("filter-half", 2700, "count(filter(range(0,128),x=>@x%2==0))"),
+            ("filter-100", 3100, "len(filter(range(0,150),x=>@x>=0))"),
+            ("filter-all", 3000, "last(filter(range(0,200),x=>true))"),
+            ("filter-empty", 3200, "is_empty(filter(range(0,128),x=>@x>1))"),
+            ("take", 70_000, "first(take_while(range(0,12),x=>@x<1))"),
             ("short", 75_000, "last(filter([1,2,3],i=>@i>1))"),
-            ("bound", 2600, "map(range(144),x=>@x+1) as @v; len(@v)"),
-            ("full", 1200, "map(range(144),x=>@x+1)"),
-            ("full-filter", 1200, "filter(range(144),x=>@x>0)"),
+            ("bound", 2600, "map(range(0,144),x=>@x+1) as @v; len(@v)"),
+            ("full", 1200, "map(range(0,144),x=>@x+1)"),
+            ("full-filter", 1200, "filter(range(0,144),x=>@x>0)"),
             ("calc", 5000, "100 as @limit; range(2,@limit+1) as @xs; "
              "filter(@xs,p=>@p*@p<=@limit) | count()"),
             ("gcd", 9000, "48 as @a;18 as @b;range(1,min(@a,@b)+1) | "
              "filter(d=>@a%@d==0 and @b%@d==0) | last()"),
-            ("large", 3, "len(map(range(150000),x=>@x+1))"),
+            ("large", 3, "len(map(range(0,150000),x=>@x+1))"),
         ]:
             yield rows(name, n, source)
     elif group == "cut":
         for name, value in [("asc", "ACGT" * 4000), ("uni", "中😄Ωa" * 2000), ("tiny", "alpha1234")]:
             for op, source in [
-                ("subleft", "substr(@1,2,3)"), ("subright", "substr(@1,-5,3)"),
+                ("subleft", "substr(@1,2,length=3)"), ("subright", "substr(@1,-5,length=3)"),
                 ("end", "drop(@1,-5)"), ("take", "len(take(@1,-6))"),
                 ("full", "len(substr(@1,0))"), ("truncate", "truncate(@1,7)"),
             ]:
                 yield rows(f"{name}-{op}", 70_000 if name == "tiny" else 280, source, value + "\n")
-        yield rows("middle", 480, "len(substr(@1,1000,4700))", "中😄Ωa" * 2000 + "\n")
+        yield rows("middle", 480, "len(substr(@1,1000,length=4700))", "中😄Ωa" * 2000 + "\n")
         yield table("diamonds", "[substr(@cut,-2),take(@clarity,1),drop(@clarity,1)]")
     elif group == "text":
         yield table("one", "@cut")
@@ -186,7 +186,7 @@ def matrix_group(group, *, historical=False):
         row = ",".join(["abc"] * 100) + "\n"
         yield rows("segments", 2200, "split(@1,',')", row)
         yield rows("split-count", 2200, "len(split(@1,','))", row)
-        yield rows("array", 1900, "len(map(range(200),i=>@i+1))")
+        yield rows("array", 1900, "len(map(range(0,200),i=>@i+1))")
         row = "AA,B,AB,X,BB,C," * 12 + "\n"
         yield rows("sort", 2300, "len(sort(split(@1,',')))", row)
         yield rows("by", 2400, "len(group_by(split(@1,','),x=>@x))", row)
@@ -212,22 +212,22 @@ def matrix_group(group, *, historical=False):
             yield rows(f"once-{n}", repeats, prefix + "@r:k001")
             yield rows(f"two-{n}", repeats, prefix + "[@r:k000,@r:k001]")
             for name, source in [
-                ("last", f"sum(map(range(100),x=>@r:{end}))"),
-                ("pair", f"sum(map(range(100),x=>@r:k000+@r:{end}))"),
-                ("var", "sum(map(range(100),x=>lookup(@r,if(@x%2,'k000','k001'))))"),
-                ("miss", "len(map(range(100),x=>@r:k997))"),
+                ("last", f"sum(map(range(0,100),x=>@r:{end}))"),
+                ("pair", f"sum(map(range(0,100),x=>@r:k000+@r:{end}))"),
+                ("var", "sum(map(range(0,100),x=>lookup(@r,if(@x%2,'k000','k001'))))"),
+                ("miss", "len(map(range(0,100),x=>@r:k997))"),
             ]:
                 yield rows(f"{name}-{n}", max(90, repeats // 10), prefix + source)
         yield rows("orders", 28_000, "[[['price',100],['qty',2]],[['price',50],['qty',3]]] as @orders; "
                    "map(@orders,r=>@r:price * @r:qty) as @amounts; [@amounts,sum(@amounts)]")
-        yield rows("renew", 180, "sum(map(range(500),x=>concat([['x',@x]],map(range(32),i=>['x',1])):x))")
+        yield rows("renew", 180, "sum(map(range(0,500),x=>concat([['x',@x]],map(range(0,32),i=>['x',1])):x))")
     elif group == "numbers":
         slots = ",".join(["%(1)"] * 20)
         for name, n, source in [
             ("short", 75_000, "concat('a',@1,@2)"),
             ("mixed", 48_000, "join([@1,true,null,@2],'~')"),
-            ("ints", 1600, "len(join(range(500),','))"),
-            ("float", 1300, "len(join(map(range(100),i=>@i/3.0),','))"),
+            ("ints", 1600, "len(join(range(0,500),','))"),
+            ("float", 1300, "len(join(map(range(0,100),i=>@i/3.0),','))"),
             ("20fields", 24_000, f"fmt('{slots}',@1)"),
             ("20words", 32_000, f"fmt('{slots}',@3)"),
             ("plain", 70_000, "concat(@3,@3,@3,@3)"),
@@ -262,7 +262,7 @@ def route_cases():
     columns = [",".join(r[k] for r in week) for k in ("origin", "dest", "distance")]
     data = ("\t".join(columns) + "\n").encode()
     prefix = ("split(@1,',') as @origins; "
-              "zip(@origins,split(@2,','),split(@3,','),range(count(@origins)))")
+              "zip(@origins,split(@2,','),split(@3,','),range(0,count(@origins)))")
     for name, operation in [
         ("text", "group_by(r=>str(take(@r,2))) "
          "| map(g=>[take(first(last(@g)),2),map(last(@g),r=>int(item(@r,2))) | sum(),"
@@ -288,7 +288,7 @@ def farthest_flight_cases():
     expected = f"{miles.index(farthest)}\t{farthest}\n".encode()
     data = (",".join(map(str, miles)) + "\n").encode()
     prefix = "split(@1,',') | map(x=>int(@x)) as @miles; "
-    pairs = "zip(range(count(@miles)),@miles)"
+    pairs = "zip(range(0,count(@miles)),@miles)"
     for name, operation in [
         ("sort", pairs + " | sort_by(r=>-last(@r)) | first()"),
         ("sort-pattern", pairs + " | sort_by([i,d]=>-@d) | first()"),
@@ -315,8 +315,8 @@ def heap_cases():
                expected=b"120001\n", stdin=True)
     yield Case("split/scalars", "last(split(@1,''))", group=("Aé" * 70_000 + "\n").encode("utf-8"),
                expected="é\n".encode("utf-8"), stdin=True)
-    yield Case("concat/reduce", "len(reduce(range(900),[],(a,i)=>concat(@a,[@i])))", expected=b"900\n")
-    yield Case("concat/scan", "len(scan(range(650),[],(a,i)=>concat(@a,[@i])))", expected=b"650\n")
+    yield Case("concat/reduce", "len(reduce(range(0,900),[],(a,i)=>concat(@a,[@i])))", expected=b"900\n")
+    yield Case("concat/scan", "len(scan(range(0,650),[],(a,i)=>concat(@a,[@i])))", expected=b"650\n")
     yield from route_cases()
     yield from farthest_flight_cases()
     # Descending keys make first-seen order observable even with equal counts.
@@ -333,28 +333,28 @@ def heap_cases():
                        group=data, expected=expected)
     for name, pairs in [("zip", "zip(@xs,drop(@xs,1))"), ("window", "window(@xs,2)")]:
         for suffix, callback in [("", "p=>last(@p)-first(@p)"), ("-pattern", "[x,y]=>@y-@x")]:
-            source = f"range(8192) as @xs; {pairs} | map({callback})"
+            source = f"range(0,8192) as @xs; {pairs} | map({callback})"
             yield Case(f"delta/{name}{suffix}", source, expected=b"1\t" * 8190 + b"1\n")
     # Each version multiplies the same disjoint pairs (0, 1), (2, 3), ...
     for count in (8192, 32768):
         end = count * 2
-        zipped = f"zip(range(0,{end},2),range(1,{end},2))"
+        zipped = f"zip(range(0,{end},step=2),range(1,{end},step=2))"
         total = sum(i * (i + 1) for i in range(0, end, 2))
         for name, pairs in [
             ("zip", zipped),
             ("saved", f"{zipped} as @pairs; @pairs"),
-            ("window", f"window(range({end}),2,2)"),
+            ("window", f"window(range(0,{end}),2,step=2)"),
         ]:
             source = f"{pairs} | map(p=>first(@p)*last(@p)) | sum()"
             yield Case(f"dot/{name}-{count}", source, expected=f"{total}\n".encode())
     # Keep both vectors live for the length check used in the Rosetta example.
     count = 32768
-    bindings = f"range({count}) as @a; range({count},0,-1) as @b;"
+    bindings = f"range(0,{count}) as @a; range({count},0,step=-1) as @b;"
     total = sum(i * (count - i) for i in range(count))
     for name, products in [
         ("bound", "zip(@a,@b) | map(pair=>first(@pair)*last(@pair))"),
         ("pattern", "zip(@a,@b) | map([x,y]=>@x*@y)"),
-        ("index", "range(count(@a)) | map(i=>item(@a,@i)*item(@b,@i))"),
+        ("index", "range(0,count(@a)) | map(i=>item(@a,@i)*item(@b,@i))"),
     ]:
         source = f"{bindings} if(count(@a)==count(@b), {products} | sum(), null)"
         yield Case(f"dot/{name}-{count}", source, expected=f"{total}\n".encode())
@@ -362,22 +362,22 @@ def heap_cases():
         ("all-floats", "i=>@i+0.5", "536870912"),
         ("floating-tail", "i=>if(@i<32760,@i,@i+0.5)", "536854532"),
     ]:
-        source = f"range(32768) | map({callback}) | sum()"
+        source = f"range(0,32768) | map({callback}) | sum()"
         yield Case(f"mapped/{name}", source, expected=f"{result}\n".encode())
-    yield Case("zip/last", "last(zip(range(32768),range(1,32769)))", expected=b"32767\t32768\n")
-    yield Case("zip/any", "zip(range(32768),range(1,32769)) | any(p=>last(@p)==1)", expected=b"true\n")
+    yield Case("zip/last", "last(zip(range(0,32768),range(1,32769)))", expected=b"32767\t32768\n")
+    yield Case("zip/any", "zip(range(0,32768),range(1,32769)) | any(p=>last(@p)==1)", expected=b"true\n")
     # The unused tail should be released before the callback allocates its own array.
-    yield Case("zip/short", "zip(range(200000),[1]) | map(p=>count(reverse(range(200000))))",
+    yield Case("zip/short", "zip(range(0,200000),[1]) | map(p=>count(reverse(range(0,200000))))",
                expected=b"200000\n")
     for width in (3, 49):
         count = 8192 - width + 1
         expected = ("\t".join(str(i + width // 2) for i in range(count)) + "\n").encode()
         for name, operation in [
-            ("slice", f"range({count}) | map(i=>mean(slice(@xs,@i,@i+{width})))"),
+            ("slice", f"range(0,{count}) | map(i=>mean(slice(@xs,@i,end=@i+{width})))"),
             ("saved", f"window(@xs,{width}) as @ws; @ws | map(w=>mean(@w))"),
             ("window", f"window(@xs,{width}) | map(w=>mean(@w))"),
         ]:
-            yield Case(f"moving-mean/{name}-{width}", f"range(8192) as @xs; {operation}", expected=expected)
+            yield Case(f"moving-mean/{name}-{width}", f"range(0,8192) as @xs; {operation}", expected=expected)
     yield Case("frame/arithmetic", "@1+2", group=b"3\n", repeats=4000, expected=b"5\n")
     yield Case("frame/column", "@1", group=b"3\n", repeats=4000, expected=b"3\n")
     for name, source, data, expected in [

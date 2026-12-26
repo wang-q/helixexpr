@@ -63,7 +63,7 @@ fn numeric_errors(source: &str, stage: Stage, kind: Kind, token: &str) {
 #[test_case("mean(map([],x=>@x))", Null; "empty mean")]
 #[test_case("mean(map([null,1e308,1e308],x=>@x))", Float(1e308); "scaled mean divides by nonnull count")]
 #[test_case("mean(map([null,9223372036854775807,1],x=>@x))", Float(4611686018427387904.0); "mean accepts a wide integer sum")]
-#[test_case("zip(range(3),range(3,0,-1)) | map([a,b]=>@a*@b) | sum()", Int(4); "zip rows with a destructured product")]
+#[test_case("zip(range(0,3),range(3,0,step=-1)) | map([a,b]=>@a*@b) | sum()", Int(4); "zip rows with a destructured product")]
 fn aggregating_mapped_numbers(source: &str, expected: Value) {
     check(source, expected);
 }
@@ -72,7 +72,7 @@ fn aggregating_mapped_numbers(source: &str, expected: Value) {
 #[test_case("mean(map([1],x=>true))", Type, "mean"; "booleans are not aggregate numbers")]
 #[test_case("sum(map([9223372036854775807,1],x=>@x))", Overflow, "sum"; "integer total overflow")]
 #[test_case("'中'; sum(map([1,2],x=>if(@x==1,'bad',int('甲'))))", Type, "int"; "a later callback fails before aggregation")]
-#[test_case("sum(map([1], x=>reduce(range(96),null,(a,i)=>[@a])))", Limit, "map"; "discarding a result must keep the map output depth check")]
+#[test_case("sum(map([1], x=>reduce(range(0,96),null,(a,i)=>[@a])))", Limit, "map"; "discarding a result must keep the map output depth check")]
 fn mapped_aggregate_errors(source: &str, kind: Kind, token: &str) {
     fails_on(source, Eval, kind, token);
 }
@@ -209,9 +209,9 @@ fn aggregate_element_errors(source: &str, token: &str) {
 #[test_case("replace(123,'2','x')"; "replace input")]
 #[test_case("replace('123',2,'x')"; "replace pattern")]
 #[test_case("replace('123','2',3)"; "replacement")]
-#[test_case("substr(123,1,1)"; "substring input")]
+#[test_case("substr(123,1,length=1)"; "substring input")]
 #[test_case("truncate(123,2)"; "truncate input")]
-#[test_case("truncate('abcd',2,3)"; "truncate suffix")]
+#[test_case("truncate('abcd',2,suffix=3)"; "truncate suffix")]
 #[test_case("char_len(123)"; "character count")]
 #[test_case("wordcount(null)"; "word count")]
 fn requires_text(source: &str) {
@@ -227,7 +227,7 @@ fn requires_text(source: &str) {
 #[test_case("base64('中文')", "5Lit5paH"; "base64 unicode")]
 #[test_case("unbase64('5Lit5paH')", "中文"; "unbase64 unicode")]
 #[test_case("regex_extract('中文123','[0-9]+')", "123"; "regex_extract entire match")]
-#[test_case("regex_extract('r12','r([0-9]+)',1)", "12"; "regex_extract capture")]
+#[test_case("regex_extract('r12','r([0-9]+)',group=1)", "12"; "regex_extract capture")]
 #[test_case(
     "regex_replace('x12y34','([0-9]+)','<$1>')",
     "x<12>y<34>";
@@ -244,8 +244,8 @@ fn text_codecs_and_patterns(source: &str, expected: &str) {
 
 #[test_case("regex_match('中文','^中')", Bool(true); "regex_match unicode prefix")]
 #[test_case("regex_extract('a','b')", Null; "regex_extract no match")]
-#[test_case("regex_extract('a','(b)?a',1)", Null; "regex_extract unmatched optional capture")]
-#[test_case("regex_extract('a','a',4)", Null; "regex_extract missing capture")]
+#[test_case("regex_extract('a','(b)?a',group=1)", Null; "regex_extract unmatched optional capture")]
+#[test_case("regex_extract('a','a',group=4)", Null; "regex_extract missing capture")]
 #[test_case(r"regex_extract('a12','\d+')", Text("12".into()); "regex_extract escaped digits")]
 #[test_case("if(false,regex_match('a','['),true)", Bool(true); "unused invalid regex")]
 #[test_case(
@@ -265,27 +265,27 @@ fn regex_results(source: &str, expected: Value) {
 #[test_case("regex_match('a','[')", Domain, "regex_match"; "regex_match invalid pattern")]
 #[test_case("regex_match(1,2)", Type, "regex_match"; "regex_match numbers")]
 #[test_case(
-    "regex_extract('x','.',-1)",
+    "regex_extract('x','.',group=-1)",
     Bounds, "regex_extract";
     "regex_extract negative capture"
 )]
 #[test_case(
-    "regex_extract('x','.',-0.5)",
+    "regex_extract('x','.',group=-0.5)",
     Domain, "regex_extract";
     "regex_extract negative fractional capture"
 )]
 #[test_case(
-    "regex_extract('z','(a)',0.5)",
+    "regex_extract('z','(a)',group=0.5)",
     Domain, "regex_extract";
     "regex_extract checks capture even on no match"
 )]
 #[test_case(
-    "regex_extract('x','.',1e30)",
+    "regex_extract('x','.',group=1e30)",
     Overflow, "regex_extract";
     "regex_extract capture overflow"
 )]
 #[test_case(
-    "regex_replace(join(range(2000),''),'',join(range(2000),''))",
+    "regex_replace(join(range(0,2000),''),'',join(range(0,2000),''))",
     Limit,
     "regex_replace";
     "regex_replace output budget"
@@ -294,7 +294,7 @@ fn regex_results(source: &str, expected: Value) {
 #[test_case("unbase64('/w==')", Domain, "unbase64"; "unbase64 invalid utf8")]
 #[test_case("md5(1)", Type, "md5"; "md5 number")]
 #[test_case("base64(null)", Type, "base64"; "base64 null")]
-#[test_case("regex_extract('x','[',-1)", Domain, "regex_extract"; "invalid pattern precedes negative group")]
+#[test_case("regex_extract('x','[',group=-1)", Domain, "regex_extract"; "invalid pattern precedes negative group")]
 #[test_case("regex_replace('x','[',7)", Domain, "regex_replace"; "invalid pattern precedes template type")]
 #[test_case("regex_replace('x','x',7)", Type, "regex_replace"; "nontext template after valid pattern")]
 fn codec_and_pattern_errors(source: &str, kind: Kind, token: &str) {
@@ -320,9 +320,9 @@ fn codec_and_pattern_errors(source: &str, kind: Kind, token: &str) {
 #[test_case(Null, Err(Type); "null")]
 fn regex_capture_group_from_column(group: Value, expected: Result<Value, Kind>) {
     for source in [
-        "'前'; regex_extract('中😀','(中)(😀)',@g)",
-        "'前'; @g | regex_extract('中😀','(中)(😀)',_)",
-        "'前'; '中😀' | regex_extract('(中)(😀)',@g)",
+        "'前'; regex_extract('中😀','(中)(😀)',group=@g)",
+        "'前'; @g | regex_extract('中😀','(中)(😀)',group=_)",
+        "'前'; '中😀' | regex_extract('(中)(😀)',group=@g)",
     ] {
         let start = source.find("regex_extract").unwrap();
         let expected = expected.clone().map(Some).map_err(|kind| Error {

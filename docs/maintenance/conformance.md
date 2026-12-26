@@ -38,6 +38,7 @@
 | [11 定长数组解构](../spec/evaluation.md#定长数组解构) | [语法扩展](tva.md#定长数组解构) | [语法树](../../tests/syntax/destructuring.rs)、[求值](../../tests/language/destructuring.rs)、[顺序](../../tests/conformance/evaluation.rs) | 实参数量、行宽、重名、闭包捕获、短路和错误范围 |
 | [12 复合语句](../spec/evaluation.md#复合语句) | [语法扩展](tva.md#复合语句) | [语法树与显示](../../tests/syntax/blocks.rs)、[词法作用域与额度](../../tests/language/blocks.rs)、[闭包与会话](../../tests/hosts/blocks.rs)、[执行顺序](../../tests/conformance/evaluation.rs) | 内外分号、局部遮蔽、短路、管道占位、静态检查、跨行保存和首次错误 |
 | [13 字段函数管道](../spec/functions.md#调用字段中的函数) | [语法扩展](tva.md#字段函数管道) | [分组和显示](../../tests/syntax/field_pipe.rs)、[调用顺序](../../tests/conformance/evaluation.rs)、[库调用](../../tests/hosts/imports.rs)、[宿主边界](../../tests/hosts/embedding.rs) | 路径和实参的归属、占位符、字段与调用的错误位置、跨文件调用栈 |
+| [14 命名选项](../spec/functions.md#声明命名选项) | [位置数量和选项名](tva.md#命名选项) | [语法树](../../tests/syntax/options.rs)、[内置签名](../../tests/functions/options.rs)、[默认表达式](../../tests/language/options.rs)、[宿主调用](../../tests/hosts/named_arguments.rs) | 默认值作用域、显式空值、回调与管道、静态与动态诊断 |
 
 ## 反查实现
 

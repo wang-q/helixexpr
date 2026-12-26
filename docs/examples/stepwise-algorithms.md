@@ -33,12 +33,12 @@ $ hxe -E 'range(1,6) | scan(1,(p,n) => @p * @n) | concat([1],_) | join(", ")'
 用相邻两项组成状态，每一步向前移动一项。取从第 0 项开始的 20 项。
 
 ```helixexpr
-range(20)
+range(0,20)
   | scan([1, 0], ([a,b], i) => [@b, @a + @b])
   | map(pair => first(@pair))
 ```
 
-回调用[数组形参](../spec/functions.md#数组形参)拆开上一步的状态 `[a,b]`，返回 `[b,a+b]`。`range(20)` 控制步数。第二个形参 `i` 接收当前步的序号，递推式用不到它。`scan` 从第一次更新开始记录，所以把初值设为 `[1,0]`。前三步依次得到 `[0,1]`、`[1,1]`、`[1,2]`，取各对的第一项就得到 0、1、1。做 20 次更新，得到 `[0,1,1,2,3,5,8,13,21,34,55,89,144,233,377,610,987,1597,2584,4181]`。
+回调用[数组形参](../spec/functions.md#数组形参)拆开上一步的状态 `[a,b]`，返回 `[b,a+b]`。`range(0,20)` 控制步数。第二个形参 `i` 接收当前步的序号，递推式用不到它。`scan` 从第一次更新开始记录，所以把初值设为 `[1,0]`。前三步依次得到 `[0,1]`、`[1,1]`、`[1,2]`，取各对的第一项就得到 0、1、1。做 20 次更新，得到 `[0,1,1,2,3,5,8,13,21,34,55,89,144,233,377,610,987,1597,2584,4181]`。
 
 只求第 n 项时，可以用 `reduce` 取得终态。若对第 0 至 19 项分别做一次归约，共需步进 190 次。用一次 `scan` 计算整段只需步进 20 次，再从每个状态读出一项。
 
@@ -47,7 +47,7 @@ range(20)
 杨辉三角中，下一行的每个数都是上一行相邻两数之和。[Python 示例](https://rosettacode.org/wiki/Pascal%27s_triangle#Python)将上一行错开一位再相加。这里给上一行两端补零，再取相邻两项。
 
 ```helixexpr
-range(5)
+range(0,5)
   | scan([1], (row, i) =>
       concat([0], @row, [0])
         | window(2)
@@ -69,7 +69,7 @@ range(5)
 [0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0] as @seed;
 [["111",0],["110",0],["101",0],["100",1],
  ["011",1],["010",1],["001",1],["000",0]] as @rule;
-range(12)
+range(0,12)
   | scan(@seed, (row, step) =>
       concat([0], @row, [0])
         | window(3)
@@ -81,7 +81,7 @@ concat([@seed], @rows)
   | join("\n")
 ```
 
-规则表把三个相邻细胞组成的三位文本映射到下一行的中央细胞。每行两端以 0 作为边界，因此显示宽度保持为 21。scan 保存每一代，concat 再补回初始行。把 range(12) 改成 range(3)，就能只看最初几代。
+规则表把三个相邻细胞组成的三位文本映射到下一行的中央细胞。每行两端以 0 作为边界，因此显示宽度保持为 21。scan 保存每一代，concat 再补回初始行。把 range(0,12) 改成 range(0,3)，就能只看最初几代。
 
 ### [Balanced brackets](https://wang-q.github.io/helixexpr/#balanced-brackets)
 
@@ -127,7 +127,7 @@ true	true	false	false
 把 `kitten` 改成 `sitting`，每次可以插入、删除或替换一个字符，最少需要几步？参考 [Haskell 的第一种解法](https://rosettacode.org/wiki/Levenshtein_distance#Haskell)，用一行距离算出下一行。外层 `reduce` 只留下最后一行，内层 `scan` 保留这一行的每一格。
 
 ```helixexpr
-((xs, ys) => reduce(@xs, range(count(@ys) + 1), (prev, x) =>
+((xs, ys) => reduce(@xs, range(0,count(@ys) + 1), (prev, x) =>
     zip(@ys, @prev, drop(@prev, 1))
       | scan(first(@prev) + 1 as @start, (left, [y,diag,up]) =>
           min(@left + 1, @up + 1, @diag + if(@x eq @y, 0, 1)))
@@ -189,7 +189,7 @@ true	false	false	false
 ```helixexpr
 27 as @start;
 if(@start == 1, [@start],
-  range(256)
+  range(0,256)
     | scan(@start, (n, step) => if(@n % 2 == 0, floor(@n / 2), 3 * @n + 1))
     | take_until(n => @n == 1)
     | concat([@start], _))
@@ -197,7 +197,7 @@ if(@start == 1, [@start],
 
 27 在第 111 步到达 1，连同起点共有 112 项，最大值是 9232。达到 1 后就停止步进。`scan` 只产生更新后的值，所以最后用 `concat` 加回起点。起点本身就是 1 时，直接返回 `[1]`。
 
-把起点改成 129，仍能到达 1，用了 121 步。把 `range(256)` 换成 `range(2)`，从 27 得到 `[27,82,41]`。末项还没有到 1，表示到达给定的步数上限时只算出了前缀。
+把起点改成 129，仍能到达 1，用了 121 步。把 `range(0,256)` 换成 `range(0,2)`，从 27 得到 `[27,82,41]`。末项还没有到 1，表示到达给定的步数上限时只算出了前缀。
 
 示例面向中间值可精确转成浮点数的小整数。`/` 返回浮点数，超过 `2**53` 后用它折半可能丢失低位，参见[整数除法的精度对照](../spec/operators.md#算术)。奇数步也要遵守 64 位整数范围。
 
@@ -245,7 +245,7 @@ if(is_empty(@best), null, @best)
 生成前 20 个只含质因数 2、3、5 的数。[Rosetta Code 题目](https://rosettacode.org/wiki/Hamming_numbers)还要求更大的项。序列从 1 开始，每个候选分别是已有数乘以 2、3、5；每次取最小候选，并推进所有产生该值的下标。
 
 ```helixexpr
-reduce(range(19), [[1],0,0,0], ([values,i2,i3,i5],step) => {
+reduce(range(0,19), [[1],0,0,0], ([values,i2,i3,i5],step) => {
   2 * item(@values,@i2) as @n2;
   3 * item(@values,@i3) as @n3;
   5 * item(@values,@i5) as @n5;
@@ -279,7 +279,7 @@ reduce(range(2,42), 0, (survivor,n) => (@survivor + 3) % @n)
 [[0,7,9,null,null,14],[7,0,10,15,null,null],
  [9,10,0,11,null,2],[null,15,11,0,6,null],
  [null,null,null,6,0,9],[14,null,2,null,9,0]] as @graph;
-range(count(@graph)) as @vertices;
+range(0,count(@graph)) as @vertices;
 map(@vertices, v => if(@v == 0, 0, null)) as @initial;
 reduce(@vertices, [@initial, map(@vertices, v => false)], ([dist,visited], step) => {
   reduce(@vertices, null, (best, v) => {

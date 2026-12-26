@@ -429,7 +429,7 @@ fn placeholder_in_a_list_marks_the_enclosing_pipe_call() {
 
 #[test]
 fn test_parse_pipe_with_placeholder() {
-    let expr = parse("@desc | substr(_, 0, 50)").unwrap();
+    let expr = parse("@desc | substr(_, 0, length=50)").unwrap();
     match expr {
         Expr::Pipe { right, .. } => match *right {
             PipeRight::CallWithPlaceholder { name, .. } => {
@@ -482,6 +482,7 @@ fn quoted_parameter_is_still_a_lambda_parameter() {
     assert_eq!(
         parse(r#"x=>@"x""#).unwrap(),
         Expr::Lambda {
+            options: vec![],
             params: vec![Pattern::Name("x".into())],
             body: Box::new(Expr::LambdaParam("x".into())),
         }
@@ -523,7 +524,7 @@ fn test_parse_function_call_no_args() {
 
 #[test]
 fn test_parse_function_call_multiple_args() {
-    let expr = parse("substr(@name, 0, 5)").unwrap();
+    let expr = parse("substr(@name, 0, length=5)").unwrap();
     match expr {
         Expr::Call { name, args } => {
             assert_eq!(name, "substr");

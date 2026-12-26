@@ -18,7 +18,7 @@ use crate::{
 use std::{cmp::Ordering, ops::RangeInclusive};
 
 macro_rules! builtins {
-    ($kind:ident, $($op:ident => $name:literal, $arity:expr;)+) => {
+    ($kind:ident, $($op:ident => $name:literal, $arity:expr $(, $option:literal)?;)+) => {
         #[derive(Clone, Copy, PartialEq, Eq)]
         pub(super) enum $kind {
             $($op,)+
@@ -41,6 +41,15 @@ macro_rules! builtins {
             fn arity(self) -> RangeInclusive<usize> {
                 match self {
                     $(Self::$op => $arity,)+
+                }
+            }
+
+            // A built-in may declare one trailing named option. Dispatch
+            // receives its value, if supplied, after the positional values.
+            fn named_arguments(name: &str) -> Option<&'static [&'static str]> {
+                match name {
+                    $($( $name => Some(&[$option]), )?)+
+                    _ => None,
                 }
             }
 
@@ -96,7 +105,7 @@ builtins! {
     Mean => "mean", 1..=1;
     Min => "min", 1..=usize::MAX;
     Max => "max", 1..=usize::MAX;
-    Range => "range", 1..=3;
+    Range => "range", 2..=2, "step";
 
     // Arrays and shared operations on sequences.
     Count => "count", 1..=1;
@@ -109,8 +118,8 @@ builtins! {
     Lookup => "lookup", 2..=2;
     Assoc => "assoc", 2..=2;
     Grouped => "grouped", 2..=2;
-    Window => "window", 2..=3;
-    Slice => "slice", 2..=3;
+    Window => "window", 2..=2, "step";
+    Slice => "slice", 2..=2, "end";
     Take => "take", 2..=2;
     Drop => "drop", 2..=2;
     Unique => "unique", 1..=1;
@@ -133,8 +142,8 @@ builtins! {
     Join => "join", 2..=2;
     StartsWith => "starts_with", 2..=2;
     EndsWith => "ends_with", 2..=2;
-    Substr => "substr", 2..=3;
-    Truncate => "truncate", 2..=3;
+    Substr => "substr", 2..=2, "length";
+    Truncate => "truncate", 2..=2, "suffix";
     Replace => "replace", 3..=3;
     Strptime => "strptime", 2..=2;
     Strftime => "strftime", 2..=2;
@@ -147,7 +156,7 @@ builtins! {
 builtins! {
     RegexOp,
     Match => "regex_match", 2..=2;
-    Extract => "regex_extract", 2..=3;
+    Extract => "regex_extract", 2..=2, "group";
     Replace => "regex_replace", 3..=3;
 }
 
@@ -200,7 +209,15 @@ impl Resolved {
     }
 }
 
-/// Accepted argument counts for a built-in, before host overrides.
+/// Named options accepted by a built-in, before host overrides. Each option
+/// is independent of the required positional count in [builtin_arity].
+pub fn builtin_named_arguments(name: &str) -> Option<&'static [&'static str]> {
+    Builtin::named_arguments(name)
+        .or_else(|| RegexOp::named_arguments(name))
+        .or_else(|| Special::named_arguments(name))
+}
+
+/// Accepted positional argument counts for a built-in, before host overrides.
 pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
     Resolved::lookup(name).map(|call| call.arity())
 }

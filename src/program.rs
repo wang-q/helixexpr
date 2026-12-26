@@ -39,8 +39,6 @@ pub(super) enum Call {
     Binary(BinaryOp),
     List,
     Pipe { array_first: bool },
-    Apply,
-    PipeApply,
 }
 
 impl fmt::Debug for Call {
@@ -52,8 +50,6 @@ impl fmt::Debug for Call {
             Self::Binary(op) => op.symbol(),
             Self::List => "list",
             Self::Pipe { .. } => "pipe",
-            Self::Apply => "apply",
-            Self::PipeApply => "pipe_apply",
         };
         name.fmt(f)
     }
@@ -73,6 +69,63 @@ pub(super) struct Lambda {
     pub arity: usize,
     pub body: Id,
     pub index: usize,
+}
+
+#[derive(Debug)]
+pub(super) struct OptionParam {
+    pub name: String,
+    pub slot: usize,
+    pub default: Id,
+}
+
+#[derive(Debug)]
+pub(super) struct Parameters {
+    pub lists: Box<[ListParam]>,
+    pub options: Box<[OptionParam]>,
+    // Lookup by public name without reordering the defaults or copying names.
+    by_name: Box<[usize]>,
+}
+
+impl Parameters {
+    pub fn new(lists: Vec<ListParam>, options: Vec<OptionParam>) -> Self {
+        let mut by_name: Vec<_> = (0..options.len()).collect();
+        by_name.sort_unstable_by_key(|&i| &options[i].name);
+        Self {
+            lists: lists.into(),
+            options: options.into(),
+            by_name: by_name.into(),
+        }
+    }
+
+    pub fn option_index(&self, name: &str) -> Option<usize> {
+        self.by_name
+            .binary_search_by_key(&name, |&i| self.options[i].name.as_str())
+            .ok()
+            .map(|i| self.by_name[i])
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct ArgumentName {
+    pub name: String,
+    pub span: Range<usize>,
+}
+
+#[derive(Debug)]
+pub(super) enum ApplyTarget {
+    // Option indices follow the written order. No name lookup at run time.
+    Local(Box<[usize]>),
+    Dynamic {
+        names: Box<[ArgumentName]>,
+        implicit_pipe: bool,
+    },
+}
+
+#[derive(Debug)]
+pub(super) struct Application {
+    // Target, positional arguments, then option values in source order.
+    pub args: Vec<Id>,
+    pub target: ApplyTarget,
 }
 
 /// Only list parameters need a runtime check. The names have already
@@ -119,6 +172,7 @@ pub(super) enum Node {
     },
     Field(Id, String),
     Call(Call, Vec<Id>),
+    Apply(Application),
     Builtin(BuiltinCall),
     ArrayCall(higher_order::Operation, ArrayInput, Vec<Id>),
     // The last flag appends an empty options list without an extra term.
@@ -135,22 +189,34 @@ pub(super) enum Node {
 
 impl Node {
     // A call with no arguments still adds one level to the parsed tree.
-    pub fn children(&self) -> Option<&[Id]> {
-        match self {
+    pub fn children<'a>(
+        &'a self,
+        code: &'a Code,
+    ) -> Option<impl Iterator<Item = Id> + 'a> {
+        let mut options: &[OptionParam] = &[];
+        let children: &[Id] = match self {
             Self::Compound { items: args, .. }
+            | Self::Apply(Application { args, .. })
             | Self::Call(_, args)
             | Self::Builtin(BuiltinCall { args, .. })
             | Self::ArrayCall(_, _, args)
             | Self::Host(_, args, _)
-            | Self::Format { args, .. } => Some(args),
-            Self::Bind(_, child)
-            | Self::Unpack(_, child)
-            | Self::Field(child, _)
-            | Self::Lambda(Lambda { body: child, .. }) => {
-                Some(std::slice::from_ref(child))
+            | Self::Format { args, .. } => args,
+            Self::Bind(_, child) | Self::Unpack(_, child) | Self::Field(child, _) => {
+                std::slice::from_ref(child)
             }
-            Self::Literal(_) | Self::Input(_) | Self::Slot(_) => None,
-        }
+            Self::Lambda(lambda) => {
+                options = &code.parameters[lambda.index].options;
+                std::slice::from_ref(&lambda.body)
+            }
+            Self::Literal(_) | Self::Input(_) | Self::Slot(_) => return None,
+        };
+        Some(
+            children
+                .iter()
+                .copied()
+                .chain(options.iter().map(|o| o.default)),
+        )
     }
 }
 
@@ -166,7 +232,7 @@ pub(super) struct Code {
     pub locals: usize,
     // Indexed by Lambda::index, like Layout::captures. Plain parameters
     // need no extra allocation for an individual lambda.
-    pub list_params: Vec<Box<[ListParam]>>,
+    pub parameters: Vec<Parameters>,
     pub member_slots: usize,
     pub persistent: Vec<Persistent>,
 }
@@ -313,8 +379,8 @@ impl Code {
     }
 
     pub(super) fn push(&mut self, node: Node, span: Range<usize>) -> Result<Id, Error> {
-        let depth = node.children().map_or(0, |children| {
-            children.iter().map(|&id| self[id].depth).max().unwrap_or(0) + 1
+        let depth = node.children(self).map_or(0, |children| {
+            children.map(|id| self[id].depth).max().unwrap_or(0) + 1
         });
         if depth > MAX_DEPTH {
             return Err(Error {
@@ -488,7 +554,7 @@ impl Code {
         Ok(Arc::new(Layout {
             terms: self.clone(),
             input_slots,
-            captures: self.list_params.iter().map(|_| OnceLock::new()).collect(),
+            captures: self.parameters.iter().map(|_| OnceLock::new()).collect(),
             used,
             arity,
         }))

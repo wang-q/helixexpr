@@ -27,7 +27,7 @@ fn test_func_call_single_arg() {
 
 #[test]
 fn test_func_call_multiple_args() {
-    let expr = parse("substr(@name, 0, 5)").unwrap();
+    let expr = parse("substr(@name, 0, length=5)").unwrap();
     match expr {
         Expr::Call { name, args } => {
             assert_eq!(name, "substr");
@@ -66,14 +66,16 @@ fn test_func_call_with_expr_arg() {
 #[test]
 fn test_func_call_with_multiple_expr_args() {
     // Function with multiple expression arguments
-    let expr = parse("substr(@name, 1 + 2, 3 * 4)").unwrap();
+    let expr = parse("substr(@name, 1 + 2, length=3 * 4)").unwrap();
     match expr {
         Expr::Call { name, args } => {
             assert_eq!(name, "substr");
             assert_eq!(args.len(), 3);
             assert!(matches!(args[0], Expr::ColumnRef(_)));
             assert!(matches!(args[1], Expr::Binary { .. }));
-            assert!(matches!(args[2], Expr::Binary { .. }));
+            assert!(
+                matches!(&args[2], Expr::NamedArgument { name, value } if name=="length" && matches!(**value, Expr::Binary { .. }))
+            );
         }
         _ => panic!("Expected Call expression"),
     }
@@ -218,10 +220,17 @@ fn test_parse_method_call() {
 fn test_parse_method_call_with_args() {
     reject("@name.substr(0, 5)", Kind::Syntax, 5..6);
     assert_eq!(
-        parse("substr(@name, 0, 5)").unwrap(),
+        parse("substr(@name, 0, length=5)").unwrap(),
         Expr::call(
             "substr",
-            vec![Expr::col_name("name"), Expr::int(0), Expr::int(5)]
+            vec![
+                Expr::col_name("name"),
+                Expr::int(0),
+                Expr::NamedArgument {
+                    name: "length".into(),
+                    value: Box::new(Expr::int(5))
+                }
+            ]
         )
     );
 }

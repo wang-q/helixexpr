@@ -83,7 +83,7 @@ fn test_string_basic(expr: &str, expected: &str) {
 }
 
 // String manipulation functions
-#[test_case("substr(\"hello world\", 0, 5)", "hello" ; "substr")]
+#[test_case("substr(\"hello world\", 0, length=5)", "hello" ; "substr")]
 #[test_case("contains(\"hello\", \"ll\")", "true" ; "contains")]
 #[test_case("starts_with(\"hello\", \"he\")", "true" ; "starts_with")]
 #[test_case("ends_with(\"hello\", \"lo\")", "true" ; "ends_with")]
@@ -150,10 +150,10 @@ fn test_generic(expr: &str, expected: &str) {
     );
 }
 
-#[test_case("range(4) | join(_, \", \")", "0, 1, 2, 3" ; "range_single")]
+#[test_case("range(0,4) | join(_, \", \")", "0, 1, 2, 3" ; "range_single")]
 #[test_case("range(2, 5) | join(_, \", \")", "2, 3, 4" ; "range_two")]
-#[test_case("range(0, 10, 3) | join(_, \", \")", "0, 3, 6, 9" ; "range_three")]
-#[test_case("range(0, -5, -1) | join(_, \", \")", "0, -1, -2, -3, -4" ; "range_negative_step")]
+#[test_case("range(0, 10, step=3) | join(_, \", \")", "0, 3, 6, 9" ; "range_three")]
+#[test_case("range(0, -5, step=-1) | join(_, \", \")", "0, -1, -2, -3, -4" ; "range_negative_step")]
 fn test_range(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -184,7 +184,7 @@ fn test_list_basic(expr: &str, expected: &str) {
 // List transformation functions
 #[test_case("reverse([1, 2, 3]) | join(_, \", \")", "3, 2, 1" ; "reverse")]
 #[test_case("replace_nth([1, 2, 3], 1, 99) | join(_, \", \")", "1, 99, 3" ; "replace_nth")]
-#[test_case("slice([1, 2, 3, 4, 5], 1, 4) | join(_, \", \")", "2, 3, 4" ; "slice")]
+#[test_case("slice([1, 2, 3, 4, 5], 1, end=4) | join(_, \", \")", "2, 3, 4" ; "slice")]
 #[test_case("sort([3, 1, 4, 1, 5]) | join(_, \", \")", "1, 1, 3, 4, 5" ; "sort")]
 #[test_case("unique([1, 2, 2, 3, 3, 3]) | join(_, \", \")", "1, 2, 3" ; "unique")]
 fn test_list_transformation(expr: &str, expected: &str) {
@@ -259,7 +259,7 @@ fn test_higher_order(expr: &str, expected: &str) {
 }
 
 #[test_case("regex_match(\"hello\", \"h.*o\")", "true" ; "regex_match")]
-#[test_case("regex_extract(\"hello world\", \"(\\w+)\", 1)", "hello" ; "regex_extract")]
+#[test_case("regex_extract(\"hello world\", \"(\\w+)\", group=1)", "hello" ; "regex_extract")]
 #[test_case("regex_replace(\"hello 123\", \"\\d+\", \"XXX\")", "hello XXX" ; "regex_replace")]
 fn test_regex(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);

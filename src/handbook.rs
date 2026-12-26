@@ -1,7 +1,7 @@
 //! Check the published function tables against both registries.
 use crate::{
     builtin::{Builtin, RegexOp, Special},
-    builtin_arity,
+    builtin_arity, builtin_named_arguments,
     higher_order::Operation,
     standard,
 };
@@ -59,42 +59,46 @@ fn handbook_lists_every_registered_function() {
     }
 }
 
-fn argument_counts(args: &str) -> RangeInclusive<usize> {
+fn signature(args: &str) -> (RangeInclusive<usize>, Vec<&str>) {
     if args.is_empty() {
-        return 0..=0;
+        return (0..=0, Vec::new());
     }
-    let mut required = 0;
-    let mut total = 0;
+    let mut positional = 0;
+    let mut variadic = false;
+    let mut options = Vec::new();
     for arg in args.split(", ") {
         assert!(
-            !arg.is_empty() && !arg.contains(','),
+            !arg.is_empty() && !arg.contains([',', '?']),
             "Malformed parameters: {args}"
         );
-        if arg == "..." {
-            assert_eq!(total, required, "Optional parameter before ... in {args}");
-            total = usize::MAX;
+        if let Some((name, default)) = arg.split_once('=') {
+            assert!(!default.is_empty(), "Missing default in {args}");
+            options.push(name);
         } else {
-            assert_ne!(total, usize::MAX, "Parameter after ... in {args}");
-            if !arg.ends_with('?') {
-                assert_eq!(total, required, "Required parameter after ? in {args}");
-                required += 1;
+            assert!(!variadic && options.is_empty(), "Misplaced {arg} in {args}");
+            if arg == "..." {
+                variadic = true;
+            } else {
+                positional += 1;
             }
-            total += 1;
         }
     }
-    required..=total
+    let max = if variadic { usize::MAX } else { positional };
+    (positional..=max, options)
 }
 
 #[test]
 fn function_signatures_match_the_registry() {
     for heading in [BUILTINS, ENVIRONMENT] {
         for (name, args) in signatures(heading) {
-            let range = if heading == ENVIRONMENT {
-                standard::arity(name)
+            let (range, options) = signature(args);
+            let (arity, names) = if heading == ENVIRONMENT {
+                (standard::arity(name), standard::named_arguments(name))
             } else {
-                builtin_arity(name)
+                (builtin_arity(name), builtin_named_arguments(name))
             };
-            assert_eq!(Some(argument_counts(args)), range, "{name}({args})");
+            assert_eq!(Some(range), arity, "{name}({args})");
+            assert_eq!(options, names.unwrap_or_default(), "{name}({args})");
         }
     }
 }

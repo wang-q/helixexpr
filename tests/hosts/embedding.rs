@@ -314,7 +314,7 @@ fn segments_share_lexical_slots_and_report_changes_in_order() {
 #[test_case("(n=>@n) as @f; # if(true,1,@f())", "@f", Kind::Arity; "direct arity")]
 #[test_case("((x,y)=>@y) as @f; # if(true,0,map([], @f))", "map", Kind::Arity; "callback arity")]
 #[test_case("item([],0); # @missing", "@missing", Kind::UnknownName; "binding before execution")]
-#[test_case("count(range(520000)); # count(range(520000))", "range", Kind::Limit; "one budget")]
+#[test_case("count(range(0,520000)); # count(range(0,520000))", "range", Kind::Limit; "one budget")]
 fn segment_errors_use_the_original_span_and_stage(text: &str, word: &str, kind: Kind) {
     let err = Source::new(text)
         .sequence_with(&parts(text), |_| None)

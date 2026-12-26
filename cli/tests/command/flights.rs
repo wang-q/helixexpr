@@ -69,7 +69,7 @@ fn daily_counts_changes_and_seven_day_means() {
         concat([@daily==@runs], @daily, \
             window(@daily,2) | map(p=>last(@p)-first(@p)), \
             window(@daily,7) | map(w=>mean(@w)), \
-            window(@daily,7,7) | map(w=>sum(@w)))";
+            window(@daily,7,step=7) | map(w=>sum(@w)))";
     let out = super::piped(&["-E", source], input.as_bytes());
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(out.stderr.is_empty(), "{out:?}");
@@ -99,7 +99,7 @@ fn daily_counts_changes_and_seven_day_means() {
     | map(@with_key)", false; "array keys sort by airport codes")]
 #[test_case("sort_by(r=>take(@r,2)) | chunk_by(r=>take(@r,2)) \
     | sort_by(g=>last(first(@g))) | map(@with_key)", true; "reuse flight indices to restore first appearance")]
-#[test_case("zip(range(count(_)),_) | sort_by(p=>take(last(@p),2)) \
+#[test_case("zip(range(0,count(_)),_) | sort_by(p=>take(last(@p),2)) \
     | chunk_by(p=>take(last(@p),2)) | sort_by(g=>first(first(@g))) \
     | map(g=>@with_key(map(@g,p=>last(@p))))", true; "original indices restore first appearance")]
 fn first_week_route_totals(group: &str, first_seen: bool) {
@@ -130,7 +130,7 @@ fn first_week_route_totals(group: &str, first_seen: bool) {
     let source = format!(
         "(rows=>[take(first(@rows),2),@rows]) as @with_key; \
          split(@1,',') as @origins; \
-         zip(@origins,split(@2,','),split(@3,','),range(count(@origins))) | {group} \
+         zip(@origins,split(@2,','),split(@3,','),range(0,count(@origins))) | {group} \
          | map(g=>[first(@g),map(last(@g),r=>int(item(@r,2))) | sum(),map(last(@g),r=>last(@r))])"
     );
     let out = super::piped(&["-E", &source], input.as_bytes());

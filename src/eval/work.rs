@@ -121,7 +121,7 @@ fn truncate_charges_the_utf8_prefix_before_the_suffix(
     used: usize,
     succeeds: bool,
 ) {
-    let source = "truncate('中a😀aaaaaaa',5,'中')";
+    let source = "truncate('中a😀aaaaaaa',5,suffix='中')";
     let p = script(source).bind(&[]).unwrap();
     for q in [&p, &p.optimized()] {
         let result = if succeeds {
@@ -151,12 +151,13 @@ fn truncate_charges_the_utf8_prefix_before_the_suffix(
 
 #[test_case(0, 0, "any", false, false; "outer operation")]
 #[test_case(1, 1, "range", false, false; "range call")]
-#[test_case(2, 2, "3", false, false; "endpoint")]
-#[test_case(5, 3, "range", false, false; "pay for the complete range before iteration")]
-#[test_case(6, 6, "any", true, false; "first visit")]
-#[test_case(7, 7, "event", true, false; "host node")]
-#[test_case(8, 8, "true", true, false; "host argument")]
-#[test_case(9, 9, "event", true, true; "host result after effect")]
+#[test_case(2, 2, "0", false, false; "origin")]
+#[test_case(3, 3, "3", false, false; "endpoint")]
+#[test_case(6, 4, "range", false, false; "pay for the complete range before iteration")]
+#[test_case(7, 7, "any", true, false; "first visit")]
+#[test_case(8, 8, "event", true, false; "host node")]
+#[test_case(9, 9, "true", true, false; "host argument")]
+#[test_case(10, 10, "event", true, true; "host result after effect")]
 fn range_before_short_circuit(
     work: usize,
     used: usize,
@@ -164,7 +165,7 @@ fn range_before_short_circuit(
     visited: bool,
     called: bool,
 ) {
-    let source = "any(range(3),x=>event(true))";
+    let source = "any(range(0,3),x=>event(true))";
     let p = script(source).bind(&[]).unwrap();
     let start = source.find(token).unwrap();
     let expected = Observation {
@@ -195,9 +196,9 @@ fn range_before_short_circuit(
     for program in [&p, &p.optimized()] {
         assert_eq!(observe(program, &[], work), expected);
         assert_eq!(
-            observe(program, &[], 10),
+            observe(program, &[], 11),
             Observation {
-                used: 10,
+                used: 11,
                 events: vec![Bool(true)],
                 result: Ok(Some(Bool(true)))
             }
@@ -209,25 +210,25 @@ fn range_before_short_circuit(
 #[test_case("contains([],event(4))", 4+1+1+1, Bool(false), vec![Int(4)]; "empty list still evaluates the target")]
 #[test_case("4 as @x; @x+@x", 1+3, Int(8), vec![]; "two reads of one local slot")]
 #[test_case("event(4) as @x; @x>0", 3+3, Bool(true), vec![Int(4)]; "local and literal after a host call")]
-#[test_case("regex_extract('中','(中)',0)", 4+5+3+3, Text("中".into()), vec![]; "whole match")]
-#[test_case("regex_extract('中','(中)',2)", 4+5+3, Null, vec![]; "absent capture still scans")]
+#[test_case("regex_extract('中','(中)',group=0)", 4+5+3+3, Text("中".into()), vec![]; "whole match")]
+#[test_case("regex_extract('中','(中)',group=2)", 4+5+3, Null, vec![]; "absent capture still scans")]
 #[test_case("regex_replace('中a中','中','b')", 4+3+7+1+2+3, Text("bab".into()), vec![]; "literal replacement")]
 #[test_case("regex_match(event('中'),event('中'))", 5+4+4+3+3, Bool(true), vec![Text("中".into()),Text("中".into())]; "dynamic pattern")]
-#[test_case("regex_extract(event('a'),event('(a)'),event(1))", 7+2+4+1+3+1+1, Text("a".into()), vec![Text("a".into()),Text("(a)".into()),Int(1)]; "three regex arguments in order")]
+#[test_case("regex_extract(event('a'),event('(a)'),group=event(1))", 7+2+4+1+3+1+1, Text("a".into()), vec![Text("a".into()),Text("(a)".into()),Int(1)]; "three regex arguments in order")]
 #[test_case("concat(event('a'),event('b'),event('c'),event('d'))", 9+4*2+4, Text("abcd".into()), vec![Text("a".into()),Text("b".into()),Text("c".into()),Text("d".into())]; "variadic arguments in order")]
-#[test_case("len(range(event(4)))", 4+1+4, Int(4), vec![Int(4)]; "consume the range length")]
+#[test_case("len(range(0,event(4)))", 5+1+4, Int(4), vec![Int(4)]; "consume the range length")]
 #[test_case("first(window([1,2,3],2))", 7+3+2*3, List([Int(1),Int(2)].into()), vec![]; "first pays for overlapping tail")]
 #[test_case("map(window([1,2,3],2),w=>sum(@w))", 7+3+2*3+2*6, List([Int(3),Int(5)].into()), vec![]; "charge all windows before map")]
 #[test_case("any(window([1,2,3],2),w=>event(true))", 7+3+2*3+1+3, Bool(true), vec![Bool(true)]; "charge skipped windows before event")]
 #[test_case("first(zip([1,2],[3,4]))", 8+4+2*3, List([Int(1),Int(3)].into()), vec![]; "first pays for all pairs")]
 #[test_case("any(zip([1,2],[3,4]),p=>event(true))", 8+4+2*3+1+3, Bool(true), vec![Bool(true)]; "charge all pairs before event")]
-#[test_case("map(range(3),x=>@x)", 3+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "integer range callback")]
+#[test_case("map(range(0,3),x=>@x)", 4+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "integer range callback")]
 #[test_case("map(range(0.0,3),x=>@x)", 4+3+3*3, List([Float(0.),Float(1.),Float(2.)].into()), vec![]; "float range callback uses actual values")]
 #[test_case("map([0,1,2],x=>@x)", 5+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "materialized array callback")]
-#[test_case("filter(range(3),x=>true)", 3+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "constant predicate still visits each index")]
-#[test_case("sum(range(5,-2,-2))", 5+2+4+4, Int(8), vec![]; "materialize before aggregating")]
+#[test_case("filter(range(0,3),x=>true)", 4+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "constant predicate still visits each index")]
+#[test_case("sum(range(5,-2,step=-2))", 5+2+4+4, Int(8), vec![]; "materialize before aggregating")]
 #[test_case("len(split('中,😀,',','))", 4+10+4+5+1, Int(3), vec![]; "trailing empty field")]
-#[test_case("substr('中a😀',1,2)", 4+8+5, Text("a😀".into()), vec![]; "substring scans bytes and charges only the selected output")]
+#[test_case("substr('中a😀',1,length=2)", 4+8+5, Text("a😀".into()), vec![]; "substring scans bytes and charges only the selected output")]
 #[test_case("substr('中a😀',0)", 3+8+8, Text("中a😀".into()), vec![]; "full substring retains its output charge")]
 #[test_case("substr('中a😀',9)", 3+8, Text("".into()), vec![]; "empty substring still charges for the scan")]
 #[test_case("first(split('中😀',''))", 4+7+4+5, Text("中".into()), vec![]; "first pays for the tail")]
@@ -235,7 +236,7 @@ fn range_before_short_circuit(
 #[test_case("last(split(event('a,b'),event(',')))", 6+4+2+4+4, Text("b".into()), vec![Text("a,b".into()),Text(",".into())]; "text and delimiter once in order")]
 #[test_case("len(concat([1,2],null,[3,4,5]))", 2+5+1+7+5, Int(5), vec![]; "null between arrays")]
 #[test_case("[['中',1],['中',2]]:中", 1+3+2*5+2+3, Int(1), vec![]; "first key still checks every pair")]
-#[test_case("reduce(range(2),event(5),(a,x)=>event(@x))", 3+2+3+2*(1+3), Int(1), vec![Int(5),Int(0),Int(1)]; "seed and steps in order")]
+#[test_case("reduce(range(0,2),event(5),(a,x)=>event(@x))", 4+2+3+2*(1+3), Int(1), vec![Int(5),Int(0),Int(1)]; "seed and steps in order")]
 #[test_case("scan([1,2,99],0,(s,x)=>event(@s+@x)) | take_until(x=>event(-@x)<=-3)",
     10+2*(6+8+1), List([Int(1),Int(3)].into()), vec![Int(1),Int(-1),Int(3),Int(-3)]; "include the stopping item")]
 #[test_case("scan([1,2,99],0,(s,x)=>event(@s+@x)) | take_while(x=>event(-@x)>-3)",
@@ -286,11 +287,11 @@ fn explicit_prefix_step_prepares_its_left_side_before_entering_the_call() {
 
 #[test]
 fn nested_callbacks_record_each_visit_to_the_same_host_site() {
-    let source = "map(range(2),x=>first(map(range(2),y=>event(@x+@y))))";
+    let source = "map(range(0,2),x=>first(map(range(0,2),y=>event(@x+@y))))";
     let events = vec![Int(0), Int(1), Int(1), Int(2)];
-    // Each map and range costs five units. Each inner step costs seven
+    // Each map and range costs six units. Each inner step costs seven
     // including its visit, the host result and the output slot.
-    let work = 5 + 2 * (1 + 1 + 5 + 2 * 7 + 1);
+    let work = 6 + 2 * (1 + 1 + 6 + 2 * 7 + 1);
     check_replay(
         source,
         work,
@@ -309,7 +310,7 @@ fn nested_callbacks_record_each_visit_to_the_same_host_site() {
     };
     for program in [&p, &p.optimized()] {
         // Stop just after the effect and before charging its return value.
-        for (visit, limit) in [17, 24, 39, 46].into_iter().enumerate() {
+        for (visit, limit) in [19, 26, 42, 49].into_iter().enumerate() {
             let actual = observe(program, &[], limit);
             assert_eq!(actual.used, limit);
             assert_eq!(actual.events, events[..=visit]);
@@ -318,12 +319,12 @@ fn nested_callbacks_record_each_visit_to_the_same_host_site() {
                 error.error,
                 Error {
                     kind: Kind::Limit,
-                    span: 38..43
+                    span: 42..47
                 }
             );
             assert_eq!(
                 error.frames,
-                [frame(22..25, visit % 2), frame(0..3, visit / 2)]
+                [frame(24..27, visit % 2), frame(0..3, visit / 2)]
             );
         }
     }
@@ -411,7 +412,7 @@ fn concat_validates_every_argument_before_charging_for_copies() {
 #[test_case("zip(@xs,[2,3]) | map([a,b]=>event(@a*@b)) | sum()"; "pairs without materializing rows")]
 #[test_case("sum(map(@xs,x=>if(event(@x)==2,int('坏'),'bad')))"; "callback failure before invalid aggregate")]
 #[test_case("sum(map(@xs,{event(0); x=>event(@x)}))"; "dynamically prepared callback")]
-#[test_case("sum(map(@xs,x=>{event(@x); reduce(range(96),null,(a,i)=>[@a])}))"; "depth check follows mapping")]
+#[test_case("sum(map(@xs,x=>{event(@x); reduce(range(0,96),null,(a,i)=>[@a])}))"; "depth check follows mapping")]
 fn direct_map_aggregates_preserve_work_and_failures(source: &str) {
     let direct = script(source);
     let mut materialized = script(source);
@@ -538,10 +539,10 @@ fn eager_operands_enter_left_to_right(limit: usize, span: std::ops::Range<usize>
 }
 
 #[test_case("contains([0],0)", 10..11; "cached list element")]
-#[test_case("first(range(1))", 12..13; "range endpoint")]
+#[test_case("first(range(0,1))", 12..13; "range endpoint")]
 #[test_case("first(window([1],1))", 14..15; "window input element")]
 #[test_case("first(split('中',','))", 12..17; "split source")]
-#[test_case("all(range(1),x=>true)", 10..11; "range before callback")]
+#[test_case("all(range(0,1),x=>true)", 10..11; "range before callback")]
 #[test_case("1+2", 0..1; "folded binary operands")]
 fn warmed_calls_keep_depth_errors_at_the_original_child(
     source: &str,
@@ -577,7 +578,7 @@ fn warmed_calls_keep_depth_errors_at_the_original_child(
 #[test_case("map([1,2],x=>regex_match('a',@p))", false; "completed")]
 #[test_case("any([1,2],x=>regex_match('a',@p))", false; "short circuit")]
 #[test_case("map([1,2],x=>regex_match('a',@p) and int('bad'))", true; "callback error")]
-#[test_case("map([1,2],x=>regex_extract('a',@p,-1))", true; "invalid group")]
+#[test_case("map([1,2],x=>regex_extract('a',@p,group=-1))", true; "invalid group")]
 fn traversal_releases_the_input_pattern(source: &str, fails: bool) {
     let p = script(source).bind(&["p"]).unwrap();
     let mut state = EvalState::new(256);

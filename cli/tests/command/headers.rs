@@ -685,3 +685,16 @@ fn field_pipe_headers_keep_quoted_keys_in_one_column() {
         "@a | @m:\"列\\t名\"()\t@a | @m:\"列\\t名\"(_)\n2\t2\n".as_bytes()
     );
 }
+
+#[test]
+fn lambda_defaults_and_named_overrides_keep_one_automatic_field() {
+    let out = piped(
+        &["-HE", "((x,倍数=2)=>@x*@倍数)(@v,倍数=@n)"],
+        b"v\tn\n3\t4\n-2\t3\n",
+    );
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        "((x, 倍数=2) => @x * @倍数)(@v, 倍数=@n)\n12\n-6\n".as_bytes()
+    );
+}

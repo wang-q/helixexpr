@@ -193,11 +193,11 @@ HelixExpr 的[整数加法](../spec/operators.md#算术)保留有符号 64 位�
 商品名 `"钻石💎"` 有 3 个 Unicode 标量，编码成 UTF-8 后占 10 个字节。要取出中间的“石”，先看截取函数用哪种单位。
 
 ```console
-$ hxe -E '"钻石💎" as @s; [len(@s),substr(@s,1,1)]'
+$ hxe -E '"钻石💎" as @s; [len(@s),substr(@s,1,length=1)]'
 3	石
 ```
 
-HelixExpr 用 [substr](../functions/text.md#文本处理) 截取文本。起点从 0 开始，第三个参数是长度。[JSONata](https://docs.jsonata.org/string-functions#substring) 的 `$substring($s,1,1)` 和 [Perl](https://perldoc.perl.org/5.34.3/functions/substr) 对已解码文本的 `substr($s,1,1)` 也得到“石”。jq 的 `.[1:2]` 指定起点和终点，截取时不包括终点。
+HelixExpr 用 [substr](../functions/sequences.md#substr) 截取文本。起点从 0 开始，选项 `length` 指定长度。[JSONata](https://docs.jsonata.org/string-functions#substring) 的 `$substring($s,1,1)` 和 [Perl](https://perldoc.perl.org/5.34.3/functions/substr) 对已解码文本的 `substr($s,1,1)` 也得到“石”。jq 的 `.[1:2]` 指定起点和终点，截取时不包括终点。
 
 [Luau](https://luau.org/library/#utf8-library) 的 `#s` 得 10，`utf8.len(s)` 得 3。`string.sub` 按字节截取，从 1 开始，两端都包括。这里可以写 `string.sub(s,4,6)`。商品名会变时，可以用 `utf8.offset` 找到每个字符的起始字节。
 [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#strings) 的 Go 实现中，`len(s)` 同样得 10，按码点取第二项可写 `list(s.codepoints())[1]`。
@@ -315,7 +315,7 @@ HelixExpr 的 Rust 求值器每次求值都有[深度和工作量限制](../spec
 
 Luau 用 `local function down(n) if n == 0 then return 0 end return down(n - 1) end` 定义同样的函数，`down(100)` 得 0。由于 Luau [不做尾调用优化](https://luau.org/compatibility/)，本文使用的解释器执行 `down(100000)` 会报 `stack overflow`。JSONata 的 JavaScript 实现可以把这种[尾递归](https://docs.jsonata.org/programming#tail-call-optimization-tail-recursion)改写成循环。
 
-在 HelixExpr 里，已知要遍历哪些项时，可用 [reduce](../functions/higher-order.md#高阶函数) 逐项更新累计值。例如 `reduce(range(100), 100, (n,i) => @n - 1)` 也得到 0。每次调用都在下一项开始前返回，调用深度不会随项数增长。构造数组和逐项计算仍消耗工作量预算。
+在 HelixExpr 里，已知要遍历哪些项时，可用 [reduce](../functions/higher-order.md#高阶函数) 逐项更新累计值。例如 `reduce(range(0,100), 100, (n,i) => @n - 1)` 也得到 0。每次调用都在下一项开始前返回，调用深度不会随项数增长。构造数组和逐项计算仍消耗工作量预算。
 
 ## 编程题里哪些写法更直接
 

@@ -26,10 +26,10 @@ def source(width, tail):
 
 
 def flat_code(program, n):
-    old = "reduce(range(19),"
+    old = "reduce(range(0,19),"
     if program.count(old) != 1:
         raise ValueError("The published Hamming example must provide one iteration count")
-    return program.replace(old, f"reduce(range({n - 1}),")
+    return program.replace(old, f"reduce(range(0,{n - 1}),")
 
 
 def check_snapshots(binaries):

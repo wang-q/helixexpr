@@ -290,9 +290,9 @@ fn test_registry_register() {
 fn test_wrong_arity() {
     for (name, arity) in [
         ("trim", 1..=1),
-        ("slice", 2..=3),
+        ("slice", 2..=2),
         ("zip", 2..=usize::MAX),
-        ("range", 1..=3),
+        ("range", 2..=2),
         ("min", 1..=usize::MAX),
     ] {
         assert_eq!(builtin_arity(name), Some(arity.clone()));

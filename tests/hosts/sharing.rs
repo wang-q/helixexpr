@@ -172,7 +172,7 @@ fn expression_text_counts_escaped_bytes_and_starts_fresh_after_failure() {
 
 #[test]
 fn logical_sizes_saturate_even_when_the_expression_graph_stays_small() {
-    let code = "reduce(range(80),1,(a,x)=>[@a,@a])";
+    let code = "reduce(range(0,80),1,(a,x)=>[@a,@a])";
     let p = parse(code).unwrap().bind(&[]).unwrap();
     let input = parse("len(@v)").unwrap().bind(&["v"]).unwrap();
     for q in [&p, &p.optimized()] {

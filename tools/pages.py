@@ -149,8 +149,18 @@ functions = {
     name: urljoin(function_index, href)
     for name, href in re.findall(r"^\| \[`(\w+)\([^`]+`\]\(([^)]+)\)", reference[function_index]["text"], re.M)
 }
-# Preserve published links when replacing dot calls in the quick reference.
+# Keep existing quick-reference links when updating example syntax.
 published_ids = {
+    "quick-657ba1fd1b": "quick-a0dfd8fd91",  # substr
+    "quick-757bc9fc9f": "quick-269076223d",  # substr
+    "quick-546c130537": "quick-4b6c643b50",  # truncate
+    "quick-48914704ac": "quick-e66ab45566",  # regex_extract
+    "quick-90a89f0219": "quick-f3c58ce806",  # range
+    "quick-8e273b0b9b": "quick-963347f7d6",  # range
+    "quick-1758600af4": "quick-8e11c2455f",  # range
+    "quick-1179aa44d9": "quick-1b531d31e1",  # range
+    "quick-1f67040bbb": "quick-62bc7a03d7",  # slice
+    "quick-3e23c13abb": "quick-d957fac6ec",  # window
     "quick-0b5ef53dee": "quick-9c365b414e",  # upper on a pipe placeholder
     "quick-2f498b18e9": "quick-9682d813e3",  # sort_by with the first field
 }
@@ -182,6 +192,9 @@ for group in re.split(r"^## ", reference[quick_index]["text"], flags=re.M)[1:]:
         examples.append(dict(topic=topic, id=published_ids.get(slug, slug),
                              name=kind, source=source, expected=value, section=explanation))
 by_id = {example["id"]: example for example in examples}
+missing = set(published_ids.values()) - by_id.keys()
+if missing:
+    raise ValueError(f"Missing published quick-reference links: {sorted(missing)}")
 for path, body in sources.items():
     for slug in re.findall(r"\]\(https://wang-q\.github\.io/helixexpr/#([^)]+)\)", body):
         if slug not in by_id:

@@ -7,7 +7,7 @@ use crate::{
     eval::{run, series_input, unpack, unpack_items},
     function::Parameter,
     plan::ArrayInput,
-    program::{BoundCode, Id, Node, Term},
+    program::{BoundCode, Id, Lambda as LocalLambda, Node, Term},
     value,
 };
 use std::{
@@ -131,7 +131,7 @@ enum Callable<'a, T> {
 struct Local<'a> {
     seed: Option<Parameter<'a>>,
     item: Parameter<'a>,
-    body: &'a Term,
+    lambda: LocalLambda,
 }
 
 enum Prepared<'a> {
@@ -373,7 +373,7 @@ impl<'a> Call<'a> {
                         .seed_index
                         .and_then(|_| params.next()),
                     item: params.next().expect("checked callback arity"),
-                    body: &self.terms[lambda.body],
+                    lambda: *lambda,
                 })
             }
             _ => Callable::Stored(run(
@@ -438,7 +438,7 @@ impl<'a> Call<'a> {
         self.spend_at(index, 1, budget)?;
         match function {
             Callable::Stored(f) => f
-                .invoke([acc, item.read()], budget, host, self.depth)
+                .invoke([acc, item.read()], Vec::new(), budget, host, self.depth)
                 .inspect_err(|_| self.frame(index, f.code(), budget)),
             Callable::Local(local) => local
                 .seed
@@ -446,9 +446,14 @@ impl<'a> Call<'a> {
                 .bind(acc, slots, budget)
                 .and_then(|()| item.bind(local.item, slots, budget))
                 .and_then(|()| {
-                    local
-                        .body
-                        .run(self.terms, slots, budget, host, self.depth + 1)
+                    local.lambda.run_body(
+                        self.terms,
+                        Vec::new(),
+                        slots,
+                        budget,
+                        host,
+                        self.depth + 1,
+                    )
                 })
                 .inspect_err(|_| self.frame(index, self.terms, budget)),
         }
@@ -466,16 +471,27 @@ impl<'a> Call<'a> {
         let (terms, depth) = (self.terms, self.depth);
         match function {
             Callable::Stored(f) => f
-                .invoke([read(index)], budget, host, depth)
+                .invoke([read(index)], Vec::new(), budget, host, depth)
                 .inspect_err(|_| self.frame(index, f.code(), budget)),
             Callable::Local(local) => {
-                let body = local.body;
+                let body = &terms[local.lambda.body];
                 let slot = local.item.slot;
-                let result = if local.item.list.is_some() {
+                let result = if local.item.list.is_some()
+                    || !terms.parameters[local.lambda.index].options.is_empty()
+                {
                     local
                         .item
                         .bind_item(items, index, slots, budget)
-                        .and_then(|()| body.run(terms, slots, budget, host, depth + 1))
+                        .and_then(|()| {
+                            local.lambda.run_body(
+                                terms,
+                                Vec::new(),
+                                slots,
+                                budget,
+                                host,
+                                depth + 1,
+                            )
+                        })
                 } else {
                     // A leaf cannot read this parameter indirectly or let it escape.
                     match &body.node {

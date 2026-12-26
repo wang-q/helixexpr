@@ -173,7 +173,7 @@ def main():
       }
     """
     gcd_fold = """
-      [a,b] => @FOLD(range(100), [@a,@b,0],
+      [a,b] => @FOLD(range(0,100), [@a,@b,0],
         ([a,b,n],i) => [@b,@a%@b,@n+1], [a,b,n] => @b!=0)
     """
     budget_step = """
@@ -198,14 +198,14 @@ def main():
         scan = 'scan([1,2,"bad"],0,(s,x)=>@s+int(@x))'
         expect(binary, f"{scan}|take_while(s=>@s<3)", [1])
         expect_error(binary, f"{scan} as @s; @s|take_while(s=>@s<3)", "Type", "int")
-        expect(binary, FOLD + "@fold(range(1000),0,(s,x)=>@s+1,s=>true)", 1000, "Int")
-        exhausts_work(binary, FOLD + "@fold(range(10000),0,(s,x)=>@s+1,s=>true)")
-        expect(binary, "range(10000)|reduce(0,(s,x)=>@s+1)", 10000, "Int")
+        expect(binary, FOLD + "@fold(range(0,1000),0,(s,x)=>@s+1,s=>true)", 1000, "Int")
+        exhausts_work(binary, FOLD + "@fold(range(0,10000),0,(s,x)=>@s+1,s=>true)")
+        expect(binary, "range(0,10000)|reduce(0,(s,x)=>@s+1)", 10000, "Int")
         check_pull_sources(binary)
         check_take_scan(binary)
         trace = hailstone((27, 120))
         expect_trace(binary, """
-            range(120) | scan(27,(n,i)=>print(if(@n%2==0,floor(@n/2),3*@n+1)))
+            range(0,120) | scan(27,(n,i)=>print(if(@n%2==0,floor(@n/2),3*@n+1)))
               | take_until(n=>@n==1) | concat([27],_)
         """, [str(n) for n in trace[1:]], json.dumps(trace))
     print(f"pull sources and take/scan traces: {len(current)} evaluator(s)")
@@ -222,7 +222,7 @@ def main():
                   budget_fold, FOLD + budget_step)
     check_batches(current, "built-in hailstone", hailstone_in, hailstone, """
       [n,k] => if(@n==1, [@n],
-        range(@k) | scan(@n,(v,i)=>if(@v%2==0,floor(@v/2),3*@v+1))
+        range(0,@k) | scan(@n,(v,i)=>if(@v%2==0,floor(@v/2),3*@v+1))
           | take_until(v=>@v==1) | concat([@n],_))
     """)
     if args.candidate:
@@ -231,7 +231,7 @@ def main():
         check_batches(args.candidate, "guarded brackets", brackets_in, brackets, bracket_fold.replace("@FOLD", "reduce"))
         check_batches(args.candidate, "guarded GCD", gcd_in, gcd, gcd_fold.replace("@FOLD", "reduce"))
         check_batches(args.candidate, "guarded hailstone", hailstone_in, hailstone, """
-          [n,k] => range(@k)
+          [n,k] => range(0,@k)
             | scan(@n,(v,i)=>if(@v%2==0,floor(@v/2),3*@v+1),v=>@v!=1)
             | concat([@n],_)
         """)
@@ -241,10 +241,10 @@ def main():
             expect(binary, '[1,2,"bad"]|scan(0,(s,x)=>@s+int(@x),s=>@s<3)', [1, 3])
             expect(binary, 'scan([1,9,"bad"],0,(s,x)=>@s+int(@x),s=>@s<3)', [1, 10])
             expect(binary, "[1]|scan(0,(s,x)=>@s+@x,s=>if(@s==0,true,int('bad')))", [1])
-            expect(binary, "range(200000)|scan(0,(s,x)=>@s+1,s=>@s<3)", [1, 2, 3])
-            expect(binary, "range(10000)|reduce(0,(s,x)=>@s+1,s=>true)", 10000, "Int")
+            expect(binary, "range(0,200000)|scan(0,(s,x)=>@s+1,s=>@s<3)", [1, 2, 3])
+            expect(binary, "range(0,10000)|reduce(0,(s,x)=>@s+1,s=>true)", 10000, "Int")
             expect_error(binary, "'甲'; reduce([1,int('bad')],1,(s,x)=>@s+@x,s=>@s<1)", "Type", "int")
-            expect_error(binary, "range(1000001)|reduce(0,(s,x)=>@s+1,s=>false)", "Limit", "range")
+            expect_error(binary, "range(0,1000001)|reduce(0,(s,x)=>@s+1,s=>false)", "Limit", "range")
 
 
 if __name__ == "__main__":

@@ -6,7 +6,10 @@ use crate::{
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
     plan::{BuiltinCall, Fold, Members, Plan},
-    program::{Binding, Bindings, BoundCode, Cached, Call, Code, Id, Node, Term},
+    program::{
+        Application, ApplyTarget, Binding, Bindings, BoundCode, Cached, Call, Code, Id,
+        Node, Term,
+    },
     transform, value,
 };
 use std::{
@@ -286,10 +289,10 @@ fn folding_mask(code: &Code) -> Option<Vec<bool>> {
     let mut live = code.root_mask();
     for (id, term) in code.iter().enumerate().rev() {
         if live[id]
-            && let Some(children) = term.node.children()
+            && let Some(children) = term.node.children(code)
         {
             let skip = unselected_argument(code, &term.node);
-            for (i, &child) in children.iter().enumerate() {
+            for (i, child) in children.enumerate() {
                 if Some(i) != skip {
                     live[child] = true;
                 }
@@ -979,6 +982,7 @@ fn run_composite(
             return Ok(result);
         }
         Node::Builtin(call) => return call.eval(terms, t, slots, budget, host, depth),
+        Node::Apply(call) => return call.eval(terms, t, slots, budget, host, depth),
         Node::Call(op, args) => (*op, args),
     };
     let mut arg = |i: usize| child(args[i]);
@@ -1025,28 +1029,72 @@ fn run_composite(
             let condition = arg(0)?;
             arg(if value::truthy(&condition) { 1 } else { 2 })
         }
-        Call::Apply | Call::PipeApply => {
-            let Node::Lambda(lambda) = terms[args[0]].node else {
-                // In a pipe the first argument precedes even the callee.
-                // Explicit placeholders already use a separate left binding.
-                let mut values = Vec::with_capacity(args.len() - 1);
-                if matches!(op, Call::PipeApply) {
-                    values.push(arg(1)?);
+    }
+}
+
+impl Application {
+    fn eval(
+        &self,
+        terms: &BoundCode,
+        t: &Term,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+        depth: usize,
+    ) -> Result<Value, Error> {
+        let (&id, args) = self.args.split_first().expect("application target");
+        let mut child = |id| run(terms, id, slots, budget, host, depth + 1);
+        match &self.target {
+            ApplyTarget::Local(indices) => {
+                let Node::Lambda(lambda) = terms[id].node else {
+                    unreachable!()
+                };
+                let (positional, named) = args.split_at(lambda.arity);
+                let values = eval_args(positional, &mut child)?;
+                let mut supplied = Vec::with_capacity(indices.len());
+                for (&i, &id) in indices.iter().zip(named) {
+                    supplied.push((i, child(id)?));
                 }
-                let f = Function::from_argument(arg(0)?, args.len() - 1, budget)
+                lambda
+                    .bind_arguments(terms, values, slots, budget)
+                    .and_then(|()| {
+                        lambda.run_body(terms, supplied, slots, budget, host, depth + 1)
+                    })
+                    .inspect_err(|_| budget.frame(terms, t, terms, None))
+            }
+            ApplyTarget::Dynamic {
+                names,
+                implicit_pipe,
+            } => {
+                let (positional, named) = args.split_at(args.len() - names.len());
+                let mut values = Vec::with_capacity(positional.len());
+                // An explicit placeholder already has a separate left binding.
+                if *implicit_pipe {
+                    values.push(child(positional[0])?);
+                }
+                let f = Function::from_argument(child(id)?, positional.len(), budget)
                     .map_err(|kind| t.error(kind))?;
-                for &id in &args[1 + values.len()..] {
+                // Check every key before running any explicit argument.
+                let mut supplied = Vec::with_capacity(names.len());
+                for key in names {
+                    let index =
+                        f.parameters()
+                            .option_index(&key.name)
+                            .ok_or_else(|| Error {
+                                kind: Kind::UnknownName,
+                                span: key.span.clone(),
+                            })?;
+                    supplied.push((index, Value::Null));
+                }
+                for &id in &positional[values.len()..] {
                     values.push(run(terms, id, slots, budget, host, depth + 1)?);
                 }
-                return f
-                    .invoke(values, budget, host, depth)
-                    .inspect_err(|_| budget.frame(terms, t, f.code(), None));
-            };
-            let values = eval_args(&args[1..], child)?;
-            lambda
-                .bind_arguments(terms, values, slots, budget)
-                .and_then(|()| run(terms, lambda.body, slots, budget, host, depth + 1))
-                .inspect_err(|_| budget.frame(terms, t, terms, None))
+                for ((_, value), &id) in supplied.iter_mut().zip(named) {
+                    *value = run(terms, id, slots, budget, host, depth + 1)?;
+                }
+                f.invoke(values, supplied, budget, host, depth)
+                    .inspect_err(|_| budget.frame(terms, t, f.code(), None))
+            }
         }
     }
 }
@@ -1088,7 +1136,7 @@ impl BuiltinCall {
                 split.enter(depth + 1, budget)?;
                 apply_eager(
                     split,
-                    split.node.children().expect("split arguments"),
+                    split.node.ordinary_builtin().expect("split arguments").1,
                     budget,
                     |id, budget| run(terms, id, slots, budget, host, depth + 2),
                     |values, budget| query.split(values, budget),
@@ -1195,7 +1243,7 @@ mod folding {
     use test_case::test_case;
 
     #[test_case("split('a,b',',')", false; "skip split arrays")]
-    #[test_case("range(4)", false; "skip range arrays")]
+    #[test_case("range(0,4)", false; "skip range arrays")]
     #[test_case("upper('a')", true; "ordinary text operation")]
     #[test_case("regex_extract('a','(a)')", true; "constant regex capture")]
     #[test_case("fmt('%(:03)',1)", true; "fixed width")]

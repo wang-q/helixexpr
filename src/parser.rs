@@ -1,11 +1,14 @@
 use crate::{
     Error, Expression, Kind, Value,
     ast::{self, BinaryOp, Precedence, UnaryOp},
-    builtin::{Resolved, Special},
+    builtin::{Resolved, Special, builtin_named_arguments},
     diagnostic::MAX_DEPTH,
     format,
     plan::ArrayInput,
-    program::{Binding, Call, Code, Id, Input, Lambda, ListParam, Node, Persistent},
+    program::{
+        Application, ApplyTarget, ArgumentName, Binding, Call, Code, Id, Input, Lambda,
+        ListParam, Node, OptionParam, Parameters, Persistent,
+    },
 };
 use chumsky::prelude::*;
 use scope::Scope;
@@ -283,12 +286,19 @@ enum Pipe {
     Explicit { slot: usize, single: bool },
 }
 
-const WINDOW_OPTIONS: &[&str] = &["step"];
-
 #[derive(Clone, Copy)]
 enum NamedOptions {
     Host(&'static [&'static str]),
-    Window,
+    Builtin(&'static [&'static str]),
+    Function,
+}
+
+// Written arguments and executable operands need not correspond one to one.
+// In particular, a host receives its options as a single association list.
+struct Arguments<'s> {
+    ids: Vec<Id>,
+    positional: usize,
+    named: Vec<Token<'s>>,
 }
 
 enum Callee<'s> {
@@ -537,7 +547,7 @@ impl<'s, 'f> Reader<'s, 'f> {
                 Callee::Value(id)
             } else {
                 let names = (self.named_arguments)(name);
-                if name == "window"
+                if builtin_named_arguments(name).is_some()
                     || name == Special::If.name()
                     || name == Special::Default.name()
                     || names.is_some()
@@ -556,13 +566,14 @@ impl<'s, 'f> Reader<'s, 'f> {
             Callee::Host {
                 names: Some(names), ..
             } => Some(NamedOptions::Host(names)),
-            Callee::Builtin(name) if *name == "window" => Some(NamedOptions::Window),
+            Callee::Builtin(name) => {
+                builtin_named_arguments(name).map(NamedOptions::Builtin)
+            }
+            Callee::Value(_) => Some(NamedOptions::Function),
             _ => None,
         };
         let outer = self.pipe;
-        let mut args = Vec::new();
-        if let Some(left) = pipe_input {
-            args.push(left);
+        if pipe_input.is_some() {
             self.pipe = Pipe::Implicit;
         }
         let branches = match &callee {
@@ -589,14 +600,9 @@ impl<'s, 'f> Reader<'s, 'f> {
             }
             1 + usize::from(commas == branch_count)
         });
-        let (count, empty_options) = self.arguments(
-            &mut args,
-            close,
-            depth,
-            branch_start,
-            options,
-            pipe_input.is_some(),
-        )?;
+        let mut args =
+            self.arguments(pipe_input, close, depth, branch_start, options)?;
+        let count = args.positional + args.named.len();
         let pipe = pipe_input.map(|_| std::mem::replace(&mut self.pipe, outer));
         let explicit = pipe.map(|p| matches!(p, Pipe::Explicit { .. }));
         if field_pipe && let Some(has_placeholder) = explicit {
@@ -611,10 +617,10 @@ impl<'s, 'f> Reader<'s, 'f> {
             return Ok(0);
         }
         if let Some(Pipe::Explicit { slot, single }) = pipe {
-            let left = args.remove(0);
+            let left = args.ids.remove(0);
+            args.positional -= 1;
             let binding = self.emit(Node::Bind(slot, left), span.clone())?;
-            let mut node =
-                self.call_node(callee, &span, args, scope, false, empty_options)?;
+            let mut node = self.call_node(callee, &span, args, scope, false)?;
             let mut array_first = false;
             if single && let Node::ArrayCall(operation, input, args) = &mut node {
                 // A sole placeholder in the array position won't read the
@@ -637,74 +643,51 @@ impl<'s, 'f> Reader<'s, 'f> {
                 span,
             );
         }
-        let node = self.call_node(
-            callee,
-            &span,
-            args,
-            scope,
-            pipe_input.is_some(),
-            empty_options,
-        )?;
+        let node = self.call_node(callee, &span, args, scope, pipe_input.is_some())?;
         self.emit(node, span)
     }
 
-    // Return the number of syntax operands. Executable host calls instead
-    // receive all of their named arguments in one trailing association list.
-    // Built-in window folds a named step into the third positional argument.
     fn arguments(
         &mut self,
-        args: &mut Vec<Id>,
+        receiver: Option<Id>,
         close: &str,
         depth: usize,
         branches: Option<usize>,
         options: Option<NamedOptions>,
-        pipe_input: bool,
-    ) -> Result<(usize, bool), Error> {
-        let window = matches!(options, Some(NamedOptions::Window));
-        let names: Option<&'static [&'static str]> = match options {
-            Some(NamedOptions::Host(names)) => Some(names),
-            Some(NamedOptions::Window) => Some(WINDOW_OPTIONS),
-            None => None,
-        };
+    ) -> Result<Arguments<'s>, Error> {
+        let mut ids = Vec::new();
+        if let Some(left) = receiver {
+            ids.push(left);
+        }
+        let mut positional = ids.len();
+        let mut named = Vec::new();
         let mut seen = BTreeSet::new();
         let mut pairs = Vec::new();
-        let mut named = 0;
-        let mut positional = 0;
         if self.word() != close {
             loop {
                 let before = self.scope.len();
                 let word = self.word();
-                if let Some(names) = names
-                    && ident(word)
-                    && word != "_"
-                    && self.tokens.get(self.i + 1).is_some_and(|t| t.word == "=")
+                if let Some(options) = options
+                    && self.option_name()
                 {
-                    if !names.contains(&word) {
+                    if word == "_" {
+                        return Err(self.err(Kind::Syntax));
+                    }
+                    if let NamedOptions::Builtin(names) | NamedOptions::Host(names) =
+                        options
+                        && !names.contains(&word)
+                    {
                         return Err(self.err(Kind::UnknownName));
                     }
-                    if (window && positional > 2) || !seen.insert(word) {
+                    if !seen.insert(word) {
                         return Err(self.err(Kind::Duplicate));
                     }
+                    named.push(self.tokens[self.i]);
                     let span = self.span();
                     self.i += 2;
                     let value = self.read(Precedence::End, depth + 1)?;
                     self.compose(1, &span, |tree| tree.named_argument(word))?;
-                    named += 1;
-                    if window {
-                        // A placeholder in step can consume the implicit receiver.
-                        let implicit = pipe_input && matches!(self.pipe, Pipe::Implicit);
-                        match positional + usize::from(implicit) {
-                            3.. => {
-                                return Err(Error {
-                                    kind: Kind::Duplicate,
-                                    span,
-                                });
-                            }
-                            2 => args.push(value),
-                            // Leave missing positional arguments for the arity check.
-                            _ => {}
-                        }
-                    } else {
+                    if matches!(options, NamedOptions::Host(_)) {
                         let key = self.emit(
                             Node::Literal(Value::Text(word.into())),
                             span.clone(),
@@ -712,15 +695,17 @@ impl<'s, 'f> Reader<'s, 'f> {
                         pairs.push(
                             self.emit(Node::Call(Call::List, vec![key, value]), span)?,
                         );
+                    } else {
+                        ids.push(value);
                     }
                 } else {
                     if !seen.is_empty() {
                         return Err(self.err(Kind::Syntax));
                     }
-                    args.push(self.read(Precedence::End, depth + 1)?);
+                    ids.push(self.read(Precedence::End, depth + 1)?);
                     positional += 1;
                 }
-                if branches.is_some_and(|n| args.len() > n) {
+                if branches.is_some_and(|n| ids.len() > n) {
                     self.scope.truncate(before);
                 }
                 if self.word() != "," {
@@ -731,16 +716,18 @@ impl<'s, 'f> Reader<'s, 'f> {
         }
         let end = self.span();
         self.expect(close)?;
-        let count = positional + usize::from(pipe_input) + named;
-        let mut empty_options = false;
-        if matches!(options, Some(NamedOptions::Host(_))) {
-            if pairs.is_empty() {
-                empty_options = true;
-            } else {
-                args.push(self.emit(Node::Call(Call::List, pairs), end)?);
-            }
+        if !pairs.is_empty() {
+            ids.push(self.emit(Node::Call(Call::List, pairs), end)?);
         }
-        Ok((count, empty_options))
+        Ok(Arguments {
+            ids,
+            positional,
+            named,
+        })
+    }
+
+    fn option_name(&self) -> bool {
+        self.tokens.get(self.i + 1).is_some_and(|t| t.word == "=") && ident(self.word())
     }
 
     fn function_arity(&self, id: Id) -> Option<usize> {
@@ -758,47 +745,77 @@ impl<'s, 'f> Reader<'s, 'f> {
         &self,
         id: Id,
         span: &Range<usize>,
-        mut args: Vec<Id>,
+        mut args: Arguments<'s>,
         implicit_pipe: bool,
     ) -> Result<Node, Error> {
-        if self.registry.is_some()
-            && let Some(arity) = self.function_arity(id)
-            && arity != args.len()
+        if let Some(arity) = self.function_arity(id)
+            && arity != args.positional
         {
             return Err(Error {
                 kind: Kind::Arity,
                 span: span.clone(),
             });
         }
-        args.insert(0, id);
-        let op = if implicit_pipe {
-            Call::PipeApply
+        let target = if let Node::Lambda(lambda) = self.code[id].node {
+            let params = &self.code.parameters[lambda.index];
+            let indices = args
+                .named
+                .iter()
+                .map(|key| {
+                    params.option_index(key.word).ok_or_else(|| Error {
+                        kind: Kind::UnknownName,
+                        span: key.span(),
+                    })
+                })
+                .collect::<Result<_, _>>()?;
+            ApplyTarget::Local(indices)
         } else {
-            Call::Apply
+            let names = args
+                .named
+                .into_iter()
+                .map(|key| ArgumentName {
+                    name: key.word.into(),
+                    span: key.span(),
+                })
+                .collect();
+            ApplyTarget::Dynamic {
+                names,
+                implicit_pipe,
+            }
         };
-        Ok(Node::Call(op, args))
+        args.ids.insert(0, id);
+        Ok(Node::Apply(Application {
+            args: args.ids,
+            target,
+        }))
     }
 
     fn call_node(
         &mut self,
         callee: Callee<'s>,
         span: &Range<usize>,
-        args: Vec<Id>,
+        arguments: Arguments<'s>,
         scope: usize,
         implicit_pipe: bool,
-        empty_options: bool,
     ) -> Result<Node, Error> {
-        let (name, host_arity, count) = match callee {
-            Callee::Value(id) => return self.apply_node(id, span, args, implicit_pipe),
-            Callee::List => return Ok(Node::Call(Call::List, args)),
-            Callee::Named(name) => (name, self.host_arity(name), args.len()),
-            Callee::Builtin(name) => (name, None, args.len()),
+        let (name, host_arity, empty_options) = match callee {
+            Callee::Value(id) => {
+                return self.apply_node(id, span, arguments, implicit_pipe);
+            }
+            Callee::List => return Ok(Node::Call(Call::List, arguments.ids)),
+            Callee::Named(name) => (name, self.host_arity(name), false),
+            Callee::Builtin(name) => (name, None, false),
             Callee::Host { name, arity, names } => (
                 name,
                 Some(arity),
-                args.len() - usize::from(names.is_some() && !empty_options),
+                names.is_some() && arguments.named.is_empty(),
             ),
         };
+        let Arguments {
+            ids: args,
+            positional: count,
+            ..
+        } = arguments;
         if let Some(arity) = host_arity {
             if !arity.contains(&count) {
                 return Err(Error {
@@ -812,7 +829,7 @@ impl<'s, 'f> Reader<'s, 'f> {
             kind: Kind::UnknownName,
             span: span.clone(),
         })?;
-        if !call.arity().contains(&args.len()) {
+        if !call.arity().contains(&count) {
             return Err(Error {
                 kind: Kind::Arity,
                 span: span.clone(),
@@ -1007,6 +1024,7 @@ impl<'s, 'f> Reader<'s, 'f> {
         let slot = self.code.locals;
         let before = self.scope.len();
         let mut lists = Vec::new();
+        let mut options = Vec::new();
         let mut arity = 0;
         let paren = self.word() == "(";
         if paren {
@@ -1015,19 +1033,46 @@ impl<'s, 'f> Reader<'s, 'f> {
         if !paren || self.word() != ")" {
             let mut seen = BTreeSet::new();
             loop {
-                if self.word() == "[" {
-                    let first = self.code.locals;
-                    let span = self.list_pattern(|r| r.parameter(Some(&mut seen)))?;
-                    lists.push(ListParam {
-                        argument: arity,
-                        width: self.code.locals - first,
-                        span,
+                if paren && self.option_name() {
+                    let name = self.word();
+                    if name == "_" {
+                        return Err(self.err(Kind::Syntax));
+                    }
+                    if !seen.insert(name) {
+                        return Err(self.err(Kind::Duplicate));
+                    }
+                    self.i += 2;
+                    // The declaration starts after its own default. Bindings made
+                    // inside a default never enter the next one or the body.
+                    let saved = self.scope.len();
+                    let default = self.read(Precedence::End, depth + 1)?;
+                    self.scope.truncate(saved);
+                    let slot = self.code.local();
+                    self.scope.push((name, Binding::Parameter(slot)));
+                    options.push(OptionParam {
+                        name: name.into(),
+                        slot,
+                        default,
                     });
                 } else {
-                    // A bare name is necessarily the only parameter.
-                    self.parameter(paren.then_some(&mut seen))?;
+                    if !options.is_empty() {
+                        return Err(self.err(Kind::Syntax));
+                    }
+                    if self.word() == "[" {
+                        let first = self.code.locals;
+                        let span =
+                            self.list_pattern(|r| r.parameter(Some(&mut seen)))?;
+                        lists.push(ListParam {
+                            argument: arity,
+                            width: self.code.locals - first,
+                            span,
+                        });
+                    } else {
+                        // A bare name is necessarily the only parameter.
+                        self.parameter(paren.then_some(&mut seen))?;
+                    }
+                    arity += 1;
                 }
-                arity += 1;
                 if !paren || self.word() != "," {
                     break;
                 }
@@ -1038,10 +1083,10 @@ impl<'s, 'f> Reader<'s, 'f> {
             self.expect(")")?;
         }
         self.expect("=>")?;
-        let end = self.scope.len();
+        let end = self.scope.len() - options.len();
         let body = self.read(Precedence::End, depth + 1)?;
         if let Some(tree) = &mut self.tree {
-            tree.compose(1, &span, |tree| {
+            tree.compose(1 + options.len(), &span, |tree| {
                 let mut names = self.scope.names(before, end).map(str::to_owned);
                 let params = ListParam::by_argument(&lists, arity)
                     .map(|list| {
@@ -1052,13 +1097,13 @@ impl<'s, 'f> Reader<'s, 'f> {
                         }
                     })
                     .collect();
-                tree.lambda(params)
+                tree.lambda(params, options.iter().map(|o| o.name.clone()))
             })?;
         }
         self.scope.truncate(before);
-        let index = self.code.list_params.len();
+        let index = self.code.parameters.len();
         if self.registry.is_some() {
-            self.code.list_params.push(lists.into_boxed_slice());
+            self.code.parameters.push(Parameters::new(lists, options));
         }
         self.emit(
             Node::Lambda(Lambda {
@@ -1223,11 +1268,22 @@ impl<'s, 'f> Reader<'s, 'f> {
                     self.emit(Node::Call(Call::Binary(binary), vec![left, rhs]), at)?
                 }
                 Operator::Apply => {
-                    let mut args = vec![];
-                    self.arguments(&mut args, ")", depth, None, None, false)?;
-                    self.compose(1 + args.len(), &at, |tree| tree.apply(args.len()))?;
-                    let node = self.apply_node(left, &at, args, false)?;
-                    self.emit(node, at)?
+                    let args = self.arguments(
+                        None,
+                        ")",
+                        depth,
+                        None,
+                        Some(NamedOptions::Function),
+                    )?;
+                    self.compose(1 + args.ids.len(), &at, |tree| {
+                        tree.apply(args.ids.len())
+                    })?;
+                    if self.registry.is_some() {
+                        let node = self.apply_node(left, &at, args, false)?;
+                        self.emit(node, at)?
+                    } else {
+                        0
+                    }
                 }
                 Operator::Field => self.field(left)?,
                 Operator::Pipe => {

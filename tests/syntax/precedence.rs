@@ -407,6 +407,7 @@ fn check_lambda_body(binary: BinaryOp) {
     assert_eq!(
         parse(&source).unwrap(),
         Expr::Lambda {
+            options: vec![],
             params: vec![Pattern::Name("x".into())],
             body: Box::new(body),
         },

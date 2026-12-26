@@ -7,7 +7,7 @@
 }, null)) as @check;
 
 // These operations receive only checked inputs or the results of other operations.
-([cols,rows] => [count(@rows), map(range(@cols), j =>
+([cols,rows] => [count(@rows), map(range(0,@cols), j =>
   map(@rows, row => item(@row, @j)))]) as @transpose;
 
 (([inner,left], right) => {

@@ -60,7 +60,7 @@ split("AAABBA", "")
   | chunk_by(c => @c)
   | map(group => [first(@group), count(@group)]) as @runs;
 @runs
-  | flat_map([ch,n] => map(range(@n), i => @ch))
+  | flat_map([ch,n] => map(range(0,@n), i => @ch))
   | join("") as @text;
 [@runs, @text]
 ```
@@ -114,9 +114,9 @@ split("abcdefghijklmnopqrstuvwxyz", "") as @letters;
 "thisisatest" as @a;
 "testing123testing" as @b;
 split(@a, "") as @chars;
-range(len(@chars), 0, -1)
-  | flat_map(n => range(len(@chars) - @n + 1)
-      | map(i => join(slice(@chars, @i, @i + @n), "")))
+range(len(@chars), 0, step=-1)
+  | flat_map(n => range(0,len(@chars) - @n + 1)
+      | map(i => join(slice(@chars, @i, end=@i + @n), "")))
   | filter(s => contains(@b, @s))
   | take_until(s => true)
   | first()
@@ -131,7 +131,7 @@ range(len(@chars), 0, -1)
 ```helixexpr
 ((n) =>
   (zip(reverse(map(split(str(@n), ""), ch => int(@ch))),
-       range(len(split(str(@n), ""))))
+       range(0,len(split(str(@n), ""))))
     | map([d,i] =>
         if(@i % 2 == 1,
           if(@d * 2 > 9, @d * 2 - 9, @d * 2),

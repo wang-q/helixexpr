@@ -239,14 +239,19 @@ impl<'a> Call<'a> {
         self.spend_at(index, 1, budget)?;
         match function {
             Callable::Stored(f) => f
-                .invoke([item.read()], budget, host, self.depth)
+                .invoke([item.read()], Vec::new(), budget, host, self.depth)
                 .inspect_err(|_| self.frame(index, f.code(), budget)),
             Callable::Local(local) => item
                 .bind(local.item, slots, budget)
                 .and_then(|()| {
-                    local
-                        .body
-                        .run(self.terms, slots, budget, host, self.depth + 1)
+                    local.lambda.run_body(
+                        self.terms,
+                        Vec::new(),
+                        slots,
+                        budget,
+                        host,
+                        self.depth + 1,
+                    )
                 })
                 .inspect_err(|_| self.frame(index, self.terms, budget)),
         }

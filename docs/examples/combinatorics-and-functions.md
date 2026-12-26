@@ -39,10 +39,10 @@
 
 ```helixexpr
 8 as @n;
-reduce(range(@n), [[]], (boards, col) =>
+reduce(range(0,@n), [[]], (boards, col) =>
   flat_map(@boards, board =>
-    flat_map(range(@n), row =>
-      if(all(range(len(@board)), i =>
+    flat_map(range(0,@n), row =>
+      if(all(range(0,len(@board)), i =>
           @row != item(@board, @i)
             and abs(@row - item(@board, @i)) != @col - @i),
         [concat(@board, [@row])], []))))
@@ -150,8 +150,8 @@ range(1, 101)
     if(first(@skip) >= @score, @skip, [@score,concat(@names,[@name])])
   })
 }) as @update;
-reduce(@items, map(range(401), c => [0,[]]), (previous,entry) =>
-  map(range(401), capacity => @update(@previous,@entry,@capacity))) as @result;
+reduce(@items, map(range(0,401), c => [0,[]]), (previous,entry) =>
+  map(range(0,401), capacity => @update(@previous,@entry,@capacity))) as @result;
 item(@result,400) as @answer;
 [first(@answer),
  sum(map(filter(@items,entry => contains(last(@answer),first(@entry))),
@@ -166,12 +166,12 @@ item(@result,400) as @answer;
 生成三位 binary reflected Gray code，并验证解码结果。[Rosetta Code 题目](https://rosettacode.org/wiki/Gray_code)要求展示二进制、Gray code 和解码后的值。这里用前缀递推生成两种编码，再以逐位异或的等价规则恢复二进制。
 
 ```helixexpr
-range(2)
+range(0,2)
   | scan(["0","1"], (codes, step) =>
       concat(map(@codes, code => join(["0",@code], "")),
              map(@codes, code => join(["1",@code], ""))))
   | last() as @binary;
-range(2)
+range(0,2)
   | scan(["0","1"], (codes, step) =>
       concat(map(@codes, code => join(["0",@code], "")),
              map(reverse(@codes), code => join(["1",@code], ""))))

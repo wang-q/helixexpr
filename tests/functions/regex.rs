@@ -5,12 +5,12 @@ use helixexpr::{Error, Kind, Session, Value, Value::*, parse};
 use test_case::test_case;
 
 #[test_case("", Text("中".into()); "implicit whole match")]
-#[test_case(",0", Text("中".into()); "explicit whole match")]
-#[test_case(",1", Null; "other branch")]
-#[test_case(",2", Text("中".into()); "participating group")]
-#[test_case(",3", Text("".into()); "empty group")]
-#[test_case(",4", Null; "outside the pattern")]
-#[test_case(",9223372036854775807", Null; "larger than a wasm index")]
+#[test_case(",group=0", Text("中".into()); "explicit whole match")]
+#[test_case(",group=1", Null; "other branch")]
+#[test_case(",group=2", Text("中".into()); "participating group")]
+#[test_case(",group=3", Text("".into()); "empty group")]
+#[test_case(",group=4", Null; "outside the pattern")]
+#[test_case(",group=9223372036854775807", Null; "larger than a wasm index")]
 fn extract_uses_the_first_match(group: &str, expected: Value) {
     check(
         &format!("regex_extract('!中a','(a)|(中)()'{group})"),
@@ -64,7 +64,7 @@ fn replace_with_literal_computed_and_input_patterns(
 }
 
 #[test_case("regex_match('中2',@p)", [Bool(true), Bool(false), Bool(true), Bool(true)]; "match")]
-#[test_case("'中2' | regex_extract(@p,1)", [Text("中".into()), Null, Text("2".into()), Text("中".into())]; "extract")]
+#[test_case("'中2' | regex_extract(@p,group=1)", [Text("中".into()), Null, Text("2".into()), Text("中".into())]; "extract")]
 #[test_case("@p | regex_replace('中2',_, '<$1>')", [Text("<中>2".into()), Text("中2".into()), Text("中<2>".into()), Text("<中>2".into())]; "replace")]
 fn callbacks_use_the_current_pattern_within_one_evaluation(
     call: &str,
@@ -103,7 +103,7 @@ fn one_traversal_can_read_both_captured_and_current_patterns() {
 }
 
 #[test_case("regex_match(@s,@p)", Bool(true), Bool(false), Bool(true); "match")]
-#[test_case("@s | regex_extract(@p,1)", Text("中".into()), Null, Text("2".into()); "capture")]
+#[test_case("@s | regex_extract(@p,group=1)", Text("中".into()), Null, Text("2".into()); "capture")]
 #[test_case("@p | regex_replace(@s,_, '<$1>')", Text("<中>2<中>".into()), Text("中2中".into()), Text("中<2>中".into()); "replace")]
 fn changing_the_pattern_after_success_failure_and_no_match(
     source: &str,

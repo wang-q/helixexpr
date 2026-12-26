@@ -6,14 +6,14 @@ use crate::support::check;
 
 #[test]
 fn short_circuit_with_exactly_enough_work_for_the_first_item() {
-    check("any(range(999995),x=>true)", Bool(true));
+    check("any(range(0,999994),x=>true)", Bool(true));
 }
 
-#[test_case(999996, 21..25; "first callback body")]
-#[test_case(999997, 0..3; "first visit")]
+#[test_case(999995, 23..27; "first callback body")]
+#[test_case(999996, 0..3; "first visit")]
 #[test_case(1000000, 4..9; "complete range before iteration")]
 fn short_circuit_still_pays_for_the_full_range(n: usize, span: std::ops::Range<usize>) {
-    fails_at(&format!("any(range({n}),x=>true)"), Eval, Limit, span);
+    fails_at(&format!("any(range(0,{n}),x=>true)"), Eval, Limit, span);
 }
 
 #[test_case("1+".repeat(200) + "1", 193..194; "term depth")]
@@ -43,14 +43,14 @@ fn redundant_parentheses(count: usize) {
     check(&source, Int(1));
 }
 
-#[test_case(r#"len(map(range(1001),i=>"TEXT"))"#, 1001; "literal")]
-#[test_case(r#""TEXT" as @s; len(map(range(1001),i=>@s))"#, 1001; "variable")]
-#[test_case(r#"len(map(range(1001),i=>if(true,"TEXT",null)))"#, 1001; "constant conditional")]
-#[test_case(r#"len(map(range(33),i=>map(range(31),j=>"TEXT")))"#, 33; "nested callbacks")]
-#[test_case(r#""TEXT" as @s; len(map(range(1001),i=>if(true,"TEXT",@s)))"#, 1001; "unselected slot read")]
-#[test_case(r#""TEXT" as @s; len(map(range(1001),i=>if(false,"TEXT",@s)))"#, 1001; "selected slot read")]
-#[test_case(r#""TEXT" as @s; (i=>@s) as @f; len(map(range(1001),@f))"#, 1001; "captured text")]
-#[test_case(r#"len(map(range(1001),i=>upper("a")))"#, 1001; "small computed value")]
+#[test_case(r#"len(map(range(0,1001),i=>"TEXT"))"#, 1001; "literal")]
+#[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>@s))"#, 1001; "variable")]
+#[test_case(r#"len(map(range(0,1001),i=>if(true,"TEXT",null)))"#, 1001; "constant conditional")]
+#[test_case(r#"len(map(range(0,33),i=>map(range(0,31),j=>"TEXT")))"#, 33; "nested callbacks")]
+#[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>if(true,"TEXT",@s)))"#, 1001; "unselected slot read")]
+#[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>if(false,"TEXT",@s)))"#, 1001; "selected slot read")]
+#[test_case(r#""TEXT" as @s; (i=>@s) as @f; len(map(range(0,1001),@f))"#, 1001; "captured text")]
+#[test_case(r#"len(map(range(0,1001),i=>upper("a")))"#, 1001; "small computed value")]
 fn reading_a_text_value_has_fixed_cost(source: &str, count: i64) {
     check(&source.replace("TEXT", &"a".repeat(1000)), Int(count));
 }
@@ -60,7 +60,7 @@ fn reading_a_text_value_has_fixed_cost(source: &str, count: i64) {
 fn cached_lengths_are_independent_of_the_source_of_text(function: &str) {
     let text = "a中😀".repeat(333) + "b";
     let source = format!(
-        r#""{text}" as @s; all(range(1001),i=>{function}(if(@1,"{text}",@s)) == 1000)"#
+        r#""{text}" as @s; all(range(0,1001),i=>{function}(if(@1,"{text}",@s)) == 1000)"#
     );
     let p = parse(&source).unwrap().bind_row(&["flag"], &[]).unwrap();
     for program in [&p, &p.optimized()] {
@@ -92,22 +92,22 @@ fn capturing_a_large_text_shares_its_storage(tail: &str, returned: bool) {
     }
 }
 
-#[test_case("range(1000) as @a; len(map(range(1001),i=>@a))", 1001; "reuse a list")]
-#[test_case("range(1000) as @a; sum(map(range(1001),i=>len(@a)))", 1001000; "read a list length")]
-#[test_case("range(1000) as @a; sum(map(range(1001),i=>nth(@a,1)))", 1001; "select one item")]
-#[test_case("range(1000) as @a; count(scan(range(1001),@a,(a,i)=>@a))", 1001; "save the same accumulator")]
-#[test_case("range(1000) as @a; count(map(range(1001),i=>any(@a,x=>true)))", 1001; "stop at the first item")]
+#[test_case("range(0,1000) as @a; len(map(range(0,1001),i=>@a))", 1001; "reuse a list")]
+#[test_case("range(0,1000) as @a; sum(map(range(0,1001),i=>len(@a)))", 1001000; "read a list length")]
+#[test_case("range(0,1000) as @a; sum(map(range(0,1001),i=>nth(@a,1)))", 1001; "select one item")]
+#[test_case("range(0,1000) as @a; count(scan(range(0,1001),@a,(a,i)=>@a))", 1001; "save the same accumulator")]
+#[test_case("range(0,1000) as @a; count(map(range(0,1001),i=>any(@a,x=>true)))", 1001; "stop at the first item")]
 fn using_a_shared_array_does_not_walk_all_items(source: &str, expected: i64) {
     check(source, Int(expected));
 }
 
-#[test_case(r#"len(map(range(1001),i=>wordcount("TEXT")))"#, "wordcount"; "literal scan")]
-#[test_case(r#""TEXT" as @s; len(map(range(1001),i=>wordcount(@s)))"#, "wordcount"; "slot scan")]
-#[test_case(r#""TEXT" as @s; len(map(range(1001),i=>contains(@s,"z")))"#, "contains"; "substring search")]
-#[test_case(r#"len(map(range(1001),i=>substr("TEXT",0)))"#, "substr"; "new substring")]
-#[test_case("len(reverse(range(600000)))", "reverse"; "new order")]
-#[test_case("range(1000) as @a; len(flat_map(range(1000),i=>@a))", "flat_map"; "expand arrays")]
-#[test_case("range(1000) as @a; len(map(range(1001),i=>sum(@a)))", "sum"; "sum all items")]
+#[test_case(r#"len(map(range(0,1001),i=>wordcount("TEXT")))"#, "wordcount"; "literal scan")]
+#[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>wordcount(@s)))"#, "wordcount"; "slot scan")]
+#[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>contains(@s,"z")))"#, "contains"; "substring search")]
+#[test_case(r#"len(map(range(0,1001),i=>substr("TEXT",0)))"#, "substr"; "new substring")]
+#[test_case("len(reverse(range(0,600000)))", "reverse"; "new order")]
+#[test_case("range(0,1000) as @a; len(flat_map(range(0,1000),i=>@a))", "flat_map"; "expand arrays")]
+#[test_case("range(0,1000) as @a; len(map(range(0,1001),i=>sum(@a)))", "sum"; "sum all items")]
 fn data_processing_charges_the_operation(source: &str, token: &str) {
     let source = source.replace("TEXT", &"a".repeat(1000));
     let at = source.find(token).unwrap();
@@ -128,21 +128,21 @@ fn reject_oversized_seed() {
 #[test_case("count(reverse(@a))", 2; "reorder two references")]
 #[test_case("count(flatten(@a))", 4; "expand one level")]
 fn bounded_access_to_deep_shared_values(tail: &str, expected: i64) {
-    let source = format!("reduce(range(80),1,(a,x)=>[@a,@a]) as @a; {tail}");
+    let source = format!("reduce(range(0,80),1,(a,x)=>[@a,@a]) as @a; {tail}");
     check(&source, Int(expected));
 }
 
-#[test_case("window([1,@deep,2],1,2)==[[1],[2]]"; "gap between full windows")]
-#[test_case("last(window([1,2,@deep],2,2))==[1,2]"; "tail after a full window")]
-#[test_case("(window([1,@deep],1,2) | map(w=>first(@w)))==[1]"; "skipped item before mapping")]
-#[test_case("is_empty(window([@deep],2,2))"; "no full window")]
+#[test_case("window([1,@deep,2],1,step=2)==[[1],[2]]"; "gap between full windows")]
+#[test_case("last(window([1,2,@deep],2,step=2))==[1,2]"; "tail after a full window")]
+#[test_case("(window([1,@deep],1,step=2) | map(w=>first(@w)))==[1]"; "skipped item before mapping")]
+#[test_case("is_empty(window([@deep],2,step=2))"; "no full window")]
 #[test_case("last(zip([1,@deep],[2]))==[1,2]"; "zip ignores the deep tail of the first column")]
 #[test_case("(zip([1],[2,3],[4,@deep]) | map(p=>sum(@p)))==[7]"; "zip ignores the deep tail of the last column")]
 #[test_case("is_empty(zip([@deep],null))"; "no complete rows")]
-#[test_case("(window([1,@deep,2],1,2) | map([x]=>@x))==[1,2]"; "unpack skipped windows")]
+#[test_case("(window([1,@deep,2],1,step=2) | map([x]=>@x))==[1,2]"; "unpack skipped windows")]
 #[test_case("(zip([1,@deep],[2]) | map([x,y]=>@x+@y))==[3]"; "unpack only the common prefix")]
 fn skipped_items_do_not_increase_result_depth(tail: &str) {
-    let source = format!("reduce(range(95),null,(a,x)=>[@a]) as @deep; {tail}");
+    let source = format!("reduce(range(0,95),null,(a,x)=>[@a]) as @deep; {tail}");
     check(&source, Bool(true));
 }
 
@@ -156,21 +156,21 @@ fn skipped_items_do_not_increase_result_depth(tail: &str) {
 #[test_case("frequency(@a)", "frequency"; "frequency keys")]
 #[test_case("contains(@a,1)", "contains"; "membership")]
 fn full_traversals_stop_before_expanding_shared_values(tail: &str, token: &str) {
-    let source = format!("reduce(range(80),1,(a,x)=>[@a,@a]) as @a; {tail}");
+    let source = format!("reduce(range(0,80),1,(a,x)=>[@a,@a]) as @a; {tail}");
     let at = source.find(token).unwrap();
     fails_at(&source, Eval, Limit, at..at + token.len());
 }
 
-#[test_case("reduce(range(95),null,(a,x)=>[@a]) as @deep; list(()=>@deep)", "list"; "list wraps a closure at maximum depth")]
-#[test_case("reduce(range(97),null,(a,x)=>[@a])", "["; "grow one level per iteration")]
-#[test_case("scan(range(96),null,(a,x)=>[@a])", "scan"; "scan adds a result level")]
-#[test_case("collect_by(reduce(range(96),null,(a,x)=>[@a]),x=>1)", "collect_by"; "groups add two result levels")]
-#[test_case("chunk_by(reduce(range(96),null,(a,x)=>[@a]),x=>1)", "chunk_by"; "chunks add a result level")]
-#[test_case("window(reduce(range(96),null,(a,x)=>[@a]),1)", "window"; "window add a result level")]
-#[test_case("zip([0],reduce(range(96),null,(a,x)=>[@a]))", "zip"; "zip adds a result level")]
-#[test_case("frequency(reduce(range(96),null,(a,x)=>[@a]))", "frequency"; "counted pairs add a result level")]
-#[test_case("window(reduce(range(96),null,(a,x)=>[@a]),1) | map([x]=>0)", "window"; "window depth before unpacking")]
-#[test_case("zip([0],reduce(range(96),null,(a,x)=>[@a])) | any([x,y]=>true)", "zip"; "zip depth before unpacking")]
+#[test_case("reduce(range(0,95),null,(a,x)=>[@a]) as @deep; list(()=>@deep)", "list"; "list wraps a closure at maximum depth")]
+#[test_case("reduce(range(0,97),null,(a,x)=>[@a])", "["; "grow one level per iteration")]
+#[test_case("scan(range(0,96),null,(a,x)=>[@a])", "scan"; "scan adds a result level")]
+#[test_case("collect_by(reduce(range(0,96),null,(a,x)=>[@a]),x=>1)", "collect_by"; "groups add two result levels")]
+#[test_case("chunk_by(reduce(range(0,96),null,(a,x)=>[@a]),x=>1)", "chunk_by"; "chunks add a result level")]
+#[test_case("window(reduce(range(0,96),null,(a,x)=>[@a]),1)", "window"; "window add a result level")]
+#[test_case("zip([0],reduce(range(0,96),null,(a,x)=>[@a]))", "zip"; "zip adds a result level")]
+#[test_case("frequency(reduce(range(0,96),null,(a,x)=>[@a]))", "frequency"; "counted pairs add a result level")]
+#[test_case("window(reduce(range(0,96),null,(a,x)=>[@a]),1) | map([x]=>0)", "window"; "window depth before unpacking")]
+#[test_case("zip([0],reduce(range(0,96),null,(a,x)=>[@a])) | any([x,y]=>true)", "zip"; "zip depth before unpacking")]
 fn construction_obeys_value_depth_even_without_recursive_calls(
     source: &str,
     token: &str,
@@ -199,13 +199,13 @@ fn power_only_charges_the_conversions_it_performs(
 }
 
 #[test_case("regex_match(@s,'[')", Domain; "invalid pattern precedes subject scan")]
-#[test_case("regex_extract(@s,'a',-1)", Bounds; "negative capture number")]
-#[test_case("regex_extract(@s,'a',1.5)", Domain; "fractional capture number")]
+#[test_case("regex_extract(@s,'a',group=-1)", Bounds; "negative capture number")]
+#[test_case("regex_extract(@s,'a',group=1.5)", Domain; "fractional capture number")]
 #[test_case("regex_replace(@s,'a',1)", Type; "invalid replacement")]
 #[test_case("regex_replace(@s,'[',1)", Domain; "pattern before replacement")]
 #[test_case("strftime(1,@s)", Type; "wrong date type precedes format scan")]
 #[test_case("strftime('bad',@s)", Domain; "invalid date precedes format scan")]
-#[test_case("regex_extract(@s,'a',1)", Limit; "valid capture number requires a scan")]
+#[test_case("regex_extract(@s,'a',group=1)", Limit; "valid capture number requires a scan")]
 #[test_case("strftime('2024-01-01T00:00:00Z',@s)", Limit; "valid date requires a format scan")]
 fn validation_before_a_scan_keeps_the_first_error(call: &str, kind: helixexpr::Kind) {
     let prefix = r#"fmt("%(:500001)",0) as @s; "#;
@@ -234,4 +234,12 @@ fn eager_calls_reach_the_depth_limit_without_losing_the_innermost_span(
         (error.kind, error.span),
         (Limit, start..start + token.len())
     );
+}
+
+#[test]
+fn recursive_defaults_share_the_function_call_depth_limit() {
+    let source = "((self,n,k=if(@n>0,@self(@self,@n-1),0))=>@k) as @f; ";
+    check(&format!("{source}@f(@f,2)"), Int(0));
+    check(&format!("{source}@f(@f,150,k=null)"), Null);
+    fails_at(&format!("{source}@f(@f,150)"), Eval, Limit, 14..16);
 }

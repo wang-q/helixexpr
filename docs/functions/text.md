@@ -57,11 +57,11 @@ true	true	xa
 | [`char_len`](sequences.md#lencount-和-char_len)、`wordcount`、[`substr`](sequences.md#substr)、[`truncate`](sequences.md#truncate) | 原文须为文本，`truncate` 的可选后缀也须为文本 |
 | `starts_with`、`ends_with`、[`split`](sequences.md#split)、`replace` | 所有参数都须为文本 |
 
-要求文本的位置收到其他类型，包括 `null`，报 `Type`。例如 `char_len(123)`、`substr(123,1,1)` 和 `starts_with("123",1)`。
+要求文本的位置收到其他类型，包括 `null`，报 `Type`。例如 `char_len(123)`、`substr(123,1,length=1)` 和 `starts_with("123",1)`。
 对照[文本与数组的长度和截取](sequences.md)，同一个整数可以直接交给 `len`、`take` 或 `contains`。
 
 ```console
-$ hxe -E '[take(123,1),len(123),contains("123",1),substr(str(123),1,1)]'
+$ hxe -E '[take(123,1),len(123),contains("123",1),substr(str(123),1,length=1)]'
 1	3	true	2
 ```
 

@@ -32,11 +32,11 @@ def cases():
     fields = (json.dumps(v, separators=(",", ":")) for v in (order, counts))
     both = ("\t".join(fields) + "\n").encode()
 
-    raw = "range(count(@times)) | sort_by(i=>strptime(item(@times,@i),'%FT%TZ'))"
+    raw = "range(0,count(@times)) | sort_by(i=>strptime(item(@times,@i),'%FT%TZ'))"
     parsed = "map(@times,t=>strptime(@t,'%FT%TZ'))"
     save = parsed + " as @keys; "
-    cached = "range(count(@keys)) | sort_by(i=>item(@keys,@i))"
-    pairs = "zip(@keys,range(count(@keys))) | sort() | map([k,i]=>@i)"
+    cached = "range(0,count(@keys)) | sort_by(i=>item(@keys,@i))"
+    pairs = "zip(@keys,range(0,count(@keys))) | sort() | map([k,i]=>@i)"
     closure = ("((xs,key)=>{map(@xs,@key) as @ks; use=>@use(@xs,@ks)}) as @by; "
                "@by(@times,t=>strptime(@t,'%FT%TZ')) as @hours; "
                f"[@hours((xs,keys)=>{cached}),@hours((xs,keys)=>frequency(@keys))]")

@@ -11,7 +11,7 @@
 
 ```helixexpr
 ["sample-003.tsv", "readme", "sample-012.tsv"] |
-map(path => regex_extract(@path, "^sample-([0-9]+)[.]tsv$", 1))
+map(path => regex_extract(@path, "^sample-([0-9]+)[.]tsv$", group=1))
 ```
 
 三个正则函数都使用 Rust `regex` 的 Unicode 文本模式。只查找或替换固定文本时，也可以直接用 [contains](sequences.md#contains) 和 [replace](text.md#starts_withends_with-和-replace)。
@@ -20,11 +20,11 @@ map(path => regex_extract(@path, "^sample-([0-9]+)[.]tsv$", 1))
 | --- | --- | --- |
 | 判断是否匹配 | `regex_match("id42","^id[0-9]+$")` | `true` |
 | 取首次匹配的全文 | `regex_extract("id42","id([0-9]+)")` | `"id42"` |
-| 只取第一个捕获组 | `regex_extract("id42","id([0-9]+)",1)` | `"42"` |
+| 只取第一个捕获组 | `regex_extract("id42","id([0-9]+)",group=1)` | `"42"` |
 | [替换全部匹配](#替换模板) | `regex_replace("id42","([0-9]+)","<$1>")` | `"id<42>"` |
 
 ```console
-$ hxe -E '[regex_match("id42","^id[0-9]+$"),regex_extract("id42","id([0-9]+)",1),regex_replace("r12","([0-9]+)","<$1>")]'
+$ hxe -E '[regex_match("id42","^id[0-9]+$"),regex_extract("id42","id([0-9]+)",group=1),regex_replace("r12","([0-9]+)","<$1>")]'
 true	42	r<12>
 ```
 
@@ -33,23 +33,23 @@ true	42	r<12>
 模式 `\d+` 匹配连续的十进制数字。用 [q 文本](../spec/syntax.md#文本)可以直接保留反斜杠。若还需要捕获组，可以用双引号包围模式，在文本中写 `\\` 得到一个反斜杠。
 
 ```console
-$ hxe -E '[regex_extract("id42",q(\d+)),regex_extract("id42","id(\\d+)",1)]'
+$ hxe -E '[regex_extract("id42",q(\d+)),regex_extract("id42","id(\\d+)",group=1)]'
 42	42
 ```
 
 ## 捕获组和空结果
 
-省略组号或传入 0 时取首次匹配的全文。同一位置优先采用第一个匹配的分支，`regex_extract("abc","a|ab")` 得 `"a"`。
+用 `group=` 指定组号。省略该选项或写 `group=0` 时取首次匹配的全文。同一位置优先采用第一个匹配的分支，`regex_extract("abc","a|ab")` 得 `"a"`。
 组号必须是整数值。`1`、`1.0` 和 `2/2` 都可取第 1 组。有小数部分或非有限值时报 `Domain`，非数值报 `Type`，超出有符号 64 位整数范围报 `Overflow`，范围内的负整数值报 `Bounds`。
 
 即使原文没有匹配，也会检查组号。以下第三条命令取第 3 组，模式只有两个捕获组，所以返回 `null`。
 
 ```console
-$ hxe -E 'regex_extract("ab","(a)(b)",1.0)'
+$ hxe -E 'regex_extract("ab","(a)(b)",group=1.0)'
 a
-$ hxe -E 'regex_extract("ab","(a)(b)",1.7)'
+$ hxe -E 'regex_extract("ab","(a)(b)",group=1.7)'
 hxe: Domain at bytes 0..13
-$ hxe -E 'is_null(regex_extract("ab","(a)(b)",3))'
+$ hxe -E 'is_null(regex_extract("ab","(a)(b)",group=3))'
 true
 ```
 
@@ -57,7 +57,7 @@ true
 下面两个模式都匹配 `"b"`。第一个模式让组内的 `a` 重复零次，第二个模式允许跳过整组。用 `str` 可以看清区别。
 
 ```console
-$ hxe -E '[regex_extract("b","(a*)b",1),regex_extract("b","(a)?b",1)] | str()'
+$ hxe -E '[regex_extract("b","(a*)b",group=1),regex_extract("b","(a)?b",group=1)] | str()'
 ["",null]
 ```
 

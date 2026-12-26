@@ -25,7 +25,7 @@ use test_case::test_case;
 #[test_case("take_until(x=>@x==3)", ints(&[5,3]))]
 #[test_case("take_while(x=>@x>1)", ints(&[5,3]))]
 fn descending_range_matches_a_saved_list(call: &str, expected: Value) {
-    for input in ["range(5,0,-2)", "range(5,0,-2) as @xs; @xs"] {
+    for input in ["range(5,0,step=-2)", "range(5,0,step=-2) as @xs; @xs"] {
         check(&format!("{input} | {call}"), expected.clone());
     }
 }
@@ -90,11 +90,11 @@ fn fetch_path_rejects_a_malformed_address() {
 #[test_case("((s,x)=>@s+int(@x)) as @step; (s=>@s>=3) as @stop; \
     scan([1,2,'bad'],0,@step) | take_until(@stop)",
     ints(&[1,3]); "stored step and predicate")]
-#[test_case("scan(range(200000),0,(s,x)=>@s+1) | take_until(s=>@s>=3)",
+#[test_case("scan(range(0,200000),0,(s,x)=>@s+1) | take_until(s=>@s>=3)",
     ints(&[1,2,3]); "work is bounded by the reached steps")]
 #[test_case("scan([1,9223372036854775807],0,(s,x)=>@s+@x) | take_until(s=>true)",
     ints(&[1]); "stop before overflowing the accumulator")]
-#[test_case("scan([1],null,(s,x)=>reduce(range(96),null,(a,i)=>[@a])) | take_while(x=>false)",
+#[test_case("scan([1],null,(s,x)=>reduce(range(0,96),null,(a,i)=>[@a])) | take_while(x=>false)",
     ints(&[]); "a discarded state needs no extra array layer")]
 fn prefixes_and_short_scans(source: &str, expected: Value) {
     check(source, expected);
@@ -115,7 +115,7 @@ fn prefixes_and_short_scans(source: &str, expected: Value) {
     List([Null,Int(1),Int(2),Text("end".into())].into()); "arrays expand one level and scalars stay single")]
 #[test_case("zip([1,2],[3,4]) | map([x,y]=>@x+@y) | filter(x=>@x>0) | take_until(x=>true)",
     ints(&[4]); "destructure a generated row")]
-#[test_case("range(200000) | map(x=>@x+1) | filter(x=>@x%2==0) | take_until(x=>@x>=6)",
+#[test_case("range(0,200000) | map(x=>@x+1) | filter(x=>@x%2==0) | take_until(x=>@x>=6)",
     ints(&[2,4,6]); "only reached callbacks count against the budget")]
 #[test_case("map(null,0) | flat_map(0) | filter(0) | scan(0,0) | take_while(0)",
     Null; "null propagates across all steps")]
@@ -166,9 +166,9 @@ fn a_long_prefix_pipeline_only_evaluates_the_reached_items(stage: &str, count: u
     Eval, Type, "map"; "an empty intermediate array still requires a function")]
 #[test_case("{ 0; scan([1,2,'bad'],0,(s,x)=>@s+int(@x)) } | take_until(s=>@s>=3)",
     Eval, Type, "int"; "a block with a statement runs normally")]
-#[test_case("scan(range(1000001),0,(s,x)=>@s+1) | take_until(s=>true)",
+#[test_case("scan(range(0,1000001),0,(s,x)=>@s+1) | take_until(s=>true)",
     Eval, Limit, "range"; "source construction still counts against the work budget")]
-#[test_case("scan([1],null,(s,x)=>reduce(range(96),null,(a,i)=>[@a])) | take_until(x=>true)",
+#[test_case("scan([1],null,(s,x)=>reduce(range(0,96),null,(a,i)=>[@a])) | take_until(x=>true)",
     Eval, Limit, "take_until"; "preserving the state checks the output array depth")]
 fn prefix_errors(
     source: &str,
@@ -204,7 +204,7 @@ fn prefix_errors(
 fn generated_pairs_match_a_saved_list(call: &str, expected: Value) {
     for input in [
         "window([1,2,3,4],2)",
-        "window([1,2,0,2,3,0,3,4,0],2,3)",
+        "window([1,2,0,2,3,0,3,4,0],2,step=3)",
         "zip([1,2,3,4],[2,3,4])",
     ] {
         check(&format!("{input} | {call}"), expected.clone());
@@ -227,8 +227,8 @@ fn zip_consumers(source: &str, expected: Value) {
 #[test_case("first(zip(null,[],1))", Type, "zip"; "check later columns even if empty")]
 #[test_case("map(zip(null,[1]),1)", Type, "map"; "empty array still validates the callback")]
 #[test_case("reduce(zip([1],2),int('bad'),1)", Type, "zip"; "invalid column before seed")]
-#[test_case("first(zip([1,2],[3,reduce(range(95),null,(a,x)=>[@a])]))", Limit, "zip"; "query checks depth of a later row")]
-#[test_case("any(zip([1,reduce(range(95),null,(a,x)=>[@a])],[2,3]),p=>true)", Limit, "zip"; "short circuit checks depth of a later row")]
+#[test_case("first(zip([1,2],[3,reduce(range(0,95),null,(a,x)=>[@a])]))", Limit, "zip"; "query checks depth of a later row")]
+#[test_case("any(zip([1,reduce(range(0,95),null,(a,x)=>[@a])],[2,3]),p=>true)", Limit, "zip"; "short circuit checks depth of a later row")]
 fn zip_errors_precede_consumption(source: &str, kind: helixexpr::Kind, token: &str) {
     fails_on(source, Eval, kind, token);
 }
@@ -241,8 +241,8 @@ fn zip_errors_precede_consumption(source: &str, kind: helixexpr::Kind, token: &s
 #[test_case("count(window([1],2))", Int(0); "too short")]
 #[test_case("last(window([],1))", Null; "no last window")]
 #[test_case("count(window([1],9223372036854775807))", Int(0); "huge size yields no windows")]
-#[test_case("last(window([1,2,3],1,9223372036854775807))", ints(&[1]); "last with a huge step")]
-#[test_case("count(window(range(2000),1000,1000))", Int(2); "only selected windows count towards the work limit")]
+#[test_case("last(window([1,2,3],1,step=9223372036854775807))", ints(&[1]); "last with a huge step")]
+#[test_case("count(window(range(0,2000),1000,step=1000))", Int(2); "only selected windows count towards the work limit")]
 fn missing_or_short_window_inputs(source: &str, expected: Value) {
     check(source, expected);
 }
@@ -251,11 +251,11 @@ fn missing_or_short_window_inputs(source: &str, expected: Value) {
 #[test_case("map(window([],2),1)", Type,"map"; "empty checks callback")]
 #[test_case("first(window(null,0))", Domain,"window"; "width checked before first")]
 #[test_case("reduce(window([1],0),int('bad'),1)", Domain,"window"; "width checked before seed")]
-#[test_case("reduce(window([1],2,0),int('bad'),1)", Domain,"window"; "step checked before seed even if no window fits")]
-#[test_case("is_empty(window(range(2000),1000))", Limit,"window"; "charge complete output before query")]
-#[test_case("first(window(reduce(range(96),null,(a,x)=>[@a]),1))", Limit,"window"; "query checks full result depth")]
-#[test_case("any(window(reduce(range(96),null,(a,x)=>[@a]),1),w=>true)", Limit,"window"; "consumer checks full result depth")]
-#[test_case("first(window([1,2,reduce(range(95),null,(a,x)=>[@a])],1,2))", Limit,"window"; "query checks depth of later selected windows")]
+#[test_case("reduce(window([1],2,step=0),int('bad'),1)", Domain,"window"; "step checked before seed even if no window fits")]
+#[test_case("is_empty(window(range(0,2000),1000))", Limit,"window"; "charge complete output before query")]
+#[test_case("first(window(reduce(range(0,96),null,(a,x)=>[@a]),1))", Limit,"window"; "query checks full result depth")]
+#[test_case("any(window(reduce(range(0,96),null,(a,x)=>[@a]),1),w=>true)", Limit,"window"; "consumer checks full result depth")]
+#[test_case("first(window([1,2,reduce(range(0,95),null,(a,x)=>[@a])],1,step=2))", Limit,"window"; "query checks depth of later selected windows")]
 fn window_errors_precede_consumption(source: &str, kind: helixexpr::Kind, token: &str) {
     fails_on(source, Eval, kind, token);
 }
@@ -268,16 +268,16 @@ fn pairs(items: &[[i64; 2]]) -> Value {
     List(items.iter().map(|pair| ints(pair)).collect())
 }
 
-#[test_case("range(3) | map(_,x=>@x)", ints(&[0,1,2]); "explicit pipe")]
-#[test_case("(x=>@x) as @f; map(range(3),@f)", ints(&[0,1,2]); "stored callback")]
-#[test_case("map(range(3),x=>last(range(@x)))", List([Null,Int(0),Int(1)].into()); "nested range")]
-#[test_case("map(range(2),x=>y=>@x+@y) as @fs; first(@fs)(5)+last(@fs)(5)", Int(11); "escaping closures")]
+#[test_case("range(0,3) | map(_,x=>@x)", ints(&[0,1,2]); "explicit pipe")]
+#[test_case("(x=>@x) as @f; map(range(0,3),@f)", ints(&[0,1,2]); "stored callback")]
+#[test_case("map(range(0,3),x=>last(range(0,@x)))", List([Null,Int(0),Int(1)].into()); "nested range")]
+#[test_case("map(range(0,2),x=>y=>@x+@y) as @fs; first(@fs)(5)+last(@fs)(5)", Int(11); "escaping closures")]
 fn range_consumers(source: &str, expected: Value) {
     check(source, expected);
 }
 
-#[test_case("any(range(9007199254740991.0,9007199254740996,1),x=>true)", Domain; "later float fails before first match")]
-#[test_case("reduce(range(1,3,0),int('bad'),1)", Domain; "invalid step before seed and callback")]
+#[test_case("any(range(9007199254740991.0,9007199254740996,step=1),x=>true)", Domain; "later float fails before first match")]
+#[test_case("reduce(range(1,3,step=0),int('bad'),1)", Domain; "invalid step before seed and callback")]
 #[test_case("first(range(0,9223372036854775807))", Limit; "excess length even for first")]
 fn range_validation_precedes_the_consumer(source: &str, kind: helixexpr::Kind) {
     fails_on(source, Eval, kind, "range");
@@ -285,7 +285,7 @@ fn range_validation_precedes_the_consumer(source: &str, kind: helixexpr::Kind) {
 
 #[test_case("map(range(3),x=>@x)", "range", vec![Int(3)], ints(&[8]), ints(&[8]); "inner range is a host call")]
 #[test_case("len(range(3))", "range", vec![Int(3)], ints(&[8]), Int(1); "query reads host result")]
-#[test_case("range(3) | first()", "first", vec![ints(&[0,1,2])], Int(8), Int(8); "outer query receives a real list")]
+#[test_case("range(0,3) | first()", "first", vec![ints(&[0,1,2])], Int(8), Int(8); "outer query receives a real list")]
 #[test_case("window([1,2,3],2) | first()", "window", vec![ints(&[1,2,3]),Int(2)], ints(&[8]), Int(8); "host windows before a query")]
 #[test_case("window([1,2,3],2,3) | last()", "window", vec![ints(&[1,2,3]),Int(2),Int(3)], ints(&[8]), Int(8); "host override with a step")]
 #[test_case("map(window([1,2,3],2),x=>@x+1)", "window", vec![ints(&[1,2,3]),Int(2)], ints(&[8]), ints(&[9]); "host windows before map")]
@@ -326,12 +326,12 @@ fn series_calls_respect_host_overrides(
 }
 
 #[test]
-fn window_step_option_requires_the_bare_builtin_call() {
+fn the_builtin_step_option_does_not_apply_to_overrides() {
     let error = parse_with_functions("window([1,2,3], 2, step=1)", &[("window", 3)])
         .unwrap_err();
     assert_eq!(error.kind, Syntax);
     let error = parse("(x=>@x) as @window; @window([1], step=1)").unwrap_err();
-    assert_eq!(error.kind, Syntax);
+    assert_eq!(error.kind, UnknownName);
 }
 
 #[test_case("", &[]; "empty")]
@@ -365,10 +365,10 @@ fn chunk_by_preserves_records_when_a_device_changes_state() {
 #[test_case("chunk_by([],x=>int('bad'))", ints(&[]); "empty skips body")]
 #[test_case("chunk_by(null,1)", Null; "null skips dynamic callable check")]
 #[test_case("chunk_by([null,null,1,null],x=>@x) | map(g=>count(@g))", ints(&[2,1,1]); "null is a key")]
-#[test_case("2 as @n; (x=>floor(@x/@n)) as @f; 1 as @n; chunk_by(range(5),@f)",
+#[test_case("2 as @n; (x=>floor(@x/@n)) as @f; 1 as @n; chunk_by(range(0,5),@f)",
     List([ints(&[0,1]),ints(&[2,3]),ints(&[4])].into()); "stored callback captures the original binding")]
 #[test_case("first(first(chunk_by([x=>@x+2],x=>'f')))(3)", Int(5); "function as a record")]
-#[test_case("count(chunk_by(range(10000),x=>@x%2))", Int(10000); "many singletons")]
+#[test_case("count(chunk_by(range(0,10000),x=>@x%2))", Int(10000); "many singletons")]
 fn chunk_values(source: &str, expected: Value) {
     check(source, expected);
 }
@@ -413,9 +413,9 @@ fn groups_retain_records_duplicates_and_first_seen_order(call: &str) {
 ].into()); "computed key in first appearance order")]
 #[test_case("collect_by([1.0,1],x=>@x) | first() | first() | type()", Text("float".into()); "preserve first key type")]
 #[test_case("collect_by([1,1.0],x=>@x) | first() | first() | type()", Text("int".into()); "retain initial integer")]
-#[test_case("count(collect_by(range(10000),x=>@x))", Int(10000); "many keys")]
-#[test_case("count(collect_by(range(10000),x=>[[false],null,@x%17]))", Int(17); "reused composite keys")]
-#[test_case("2 as @n; (x=>@x%@n) as @f; 1 as @n; count(collect_by(range(6),@f))", Int(2); "captured key function")]
+#[test_case("count(collect_by(range(0,10000),x=>@x))", Int(10000); "many keys")]
+#[test_case("count(collect_by(range(0,10000),x=>[[false],null,@x%17]))", Int(17); "reused composite keys")]
+#[test_case("2 as @n; (x=>@x%@n) as @f; 1 as @n; count(collect_by(range(0,6),@f))", Int(2); "captured key function")]
 #[test_case("lookup(collect_by(['a','b','a'],x=>@x),'a')",
     List(vec![Text("a".into()); 2].into()); "text keys still support lookup")]
 #[test_case("collect_by([1,2,3],x=>@x==2) | map(g=>count(last(@g)))", ints(&[2,1]); "boolean keys")]
@@ -430,7 +430,7 @@ fn group_values(source: &str, expected: Value) {
 
 #[test_case("map(@rows,r=>first(@r)) | unique() \
     | map(k=>[@k,filter(@rows,r=>contains([@k],first(@r)))])"; "filter each distinct key")]
-#[test_case("zip(map(@rows,r=>first(@r)),range(count(@rows)),@rows) \
+#[test_case("zip(map(@rows,r=>first(@r)),range(0,count(@rows)),@rows) \
     | sort_by(p=>first(@p)) | chunk_by(p=>first(@p)) | sort_by(g=>item(first(@g),1)) \
     | map(g=>[first(first(@g)),map(@g,p=>last(@p))])"; "restore precomputed keys by source index")]
 #[test_case("collect_by(@rows,r=>first(@r))"; "collect by original key")]
@@ -493,7 +493,7 @@ fn invalid_grouping(
 #[test_case(10000,100; "many nonadjacent items")]
 fn grouped_totals_fit_the_shared_budget(n: i64, k: i64) {
     let source = format!(
-        "map(range({n}),i=>[str(@i%{k}),1]) | group_by(p=>first(@p)) | map(g=>[first(@g),last(@g) | map(p=>last(@p)) | sum()])"
+        "map(range(0,{n}),i=>[str(@i%{k}),1]) | group_by(p=>first(@p)) | map(g=>[first(@g),last(@g) | map(p=>last(@p)) | sum()])"
     );
     check(
         &source,
@@ -574,7 +574,7 @@ fn scan_and_reduce_agree_on_the_last_step() {
 #[test]
 fn ten_thousand_integer_prefixes_fit_the_work_budget() {
     check(
-        "scan(range(10000),0,(a,x)=>@a+@x)",
+        "scan(range(0,10000),0,(a,x)=>@a+@x)",
         List((0..10000).map(|i| Int(i * (i + 1) / 2)).collect()),
     );
 }
@@ -589,7 +589,7 @@ fn ten_thousand_integer_prefixes_fit_the_work_budget() {
 #[test_case("all([],x=>int('bad'))",Bool(true); "empty all")]
 #[test_case("any(null,1)",Null; "missing any input")]
 #[test_case("all(null,1)",Null; "missing all input")]
-#[test_case("any([1,2],x=>if(@x==1,true,range(1000001)))",Bool(true); "skip expensive second callback")]
+#[test_case("any([1,2],x=>if(@x==1,true,range(0,1000001)))",Bool(true); "skip expensive second callback")]
 fn predicate_values(source: &str, expected: Value) {
     check(source, expected);
 }

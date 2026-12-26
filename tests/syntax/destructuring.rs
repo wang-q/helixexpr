@@ -7,6 +7,7 @@ fn one_list_parameter_and_one_plain_parameter_bind_three_names() {
     assert_eq!(
         tree,
         Expr::Lambda {
+            options: vec![],
             params: vec![
                 Pattern::Name("n".into()),
                 Pattern::List(vec!["x".into(), "y".into()])
@@ -92,7 +93,7 @@ fn only_outer_patterns_supply_multiple_labels() {
 fn wide_parameters_shadow_bindings_without_leaking_after_indexed_lookups() {
     let names: Vec<_> = (0..300).map(|i| format!("x{i}")).collect();
     let source = format!(
-        "range(300) as [@{}]; [([{}]=>@x0+@x1+@x2+@x3+@x4+@x5+@x299)(range(1,301)),@x0,@x299]",
+        "range(0,300) as [@{}]; [([{}]=>@x0+@x1+@x2+@x3+@x4+@x5+@x299)(range(1,301)),@x0,@x299]",
         names.join(",@"),
         names.join(",")
     );

@@ -49,8 +49,19 @@ fn calls(name: &str, args: &[&str]) -> Vec<String> {
     result.push(format!("({first}) | {name}({})", rest.join(",")));
     for (i, arg) in args.iter().enumerate() {
         let mut explicit = args.to_vec();
-        explicit[i] = "_";
-        result.push(format!("({arg}) | {name}({})", explicit.join(",")));
+        let placeholder;
+        let input = if let Some((option, value)) = arg.split_once('=')
+            && helixexpr::builtin_named_arguments(name)
+                .is_some_and(|keys| keys.contains(&option))
+        {
+            placeholder = format!("{option}=_");
+            explicit[i] = &placeholder;
+            value
+        } else {
+            explicit[i] = "_";
+            *arg
+        };
+        result.push(format!("({input}) | {name}({})", explicit.join(",")));
     }
     result
 }
@@ -194,9 +205,9 @@ examples! {
     "nth", ["[3,4]","8"], Null;
     "partition", ["[3,1,2]","x=>@x>1"], List([ints(&[3,2]),ints(&[1])].into());
     "pow", ["2","3"], Float(8.);
-    "range", ["4","-1","-2"], ints(&[4,2,0]);
+    "range", ["4","-1","step=-2"], ints(&[4,2,0]);
     "reduce", ["[4,2]","9","(a,x)=>@a-@x"], Int(3);
-    "regex_extract", ["'a10b'","'a([0-9]+)'","1"], Text("10".into());
+    "regex_extract", ["'a10b'","'a([0-9]+)'","group=1"], Text("10".into());
     "regex_match", ["'甲'","'^.$'"], Bool(true);
     "regex_replace", ["'a10b'","'([0-9]+)'","'<$1>'"], Text("a<10>b".into());
     "replace", ["'a-b-a'","'a'","'x'"], Text("x-b-x".into());
@@ -208,7 +219,7 @@ examples! {
     "sin", ["1.5707963267948966"], Float(1.);
     "sin_deg", ["90"], Float(1.);
     "sin_rad", ["1.5707963267948966"], Float(1.);
-    "slice", ["[5,6,7,8]","1","-1"], ints(&[6,7]);
+    "slice", ["[5,6,7,8]","1","end=-1"], ints(&[6,7]);
     "sort", ["[3,1,2]"], ints(&[1,2,3]);
     "sort_by", ["[3,-1,2]","x=>abs(@x)"], ints(&[-1,2,3]);
     "split", ["'a,b'", "','"], List([Text("a".into()),Text("b".into())].into());
@@ -217,19 +228,19 @@ examples! {
     "str", ["[1.0,'x']"], Text("[1.0,\"x\"]".into());
     "strftime", ["'2000-01-02T00:00:00Z'","'%F'"], Text("2000-01-02".into());
     "strptime", ["'2000-01-02 00:00:00'","'%F %T'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
-    "substr", ["'a中b'","1","1"], Text("中".into());
+    "substr", ["'a中b'","1","length=1"], Text("中".into());
     "sum", ["[1,null,4]"], Int(5);
     "take", ["'a中b'","-1"], Text("a中".into());
     "take_until", ["[3,0,2]","x=>not @x"], ints(&[3,0]);
     "take_while", ["[3,0,2]","x=>@x"], ints(&[3]);
     "tan", ["-0.0"], Float(-0.);
     "trim", ["'　abc '"], Text("abc".into());
-    "truncate", ["'a中bc'","3","'…'"], Text("a中…".into());
+    "truncate", ["'a中bc'","3","suffix='…'"], Text("a中…".into());
     "type", ["[1]"], Text("list".into());
     "unbase64", ["'5Lit'"], Text("中".into());
     "unique", ["[2,1,2]"], ints(&[2,1]);
     "upper", ["'ß'"], Text("SS".into());
-    "window", ["[3,1,4,1,5]", "2", "3"], List([ints(&[3,1]),ints(&[1,5])].into());
+    "window", ["[3,1,4,1,5]", "2", "step=3"], List([ints(&[3,1]),ints(&[1,5])].into());
     "wordcount", ["'x　中'"], Int(2);
     "zip", ["[1,2]","[3]","[4,5]"], List([ints(&[1,3,4])].into());
 }

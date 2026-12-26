@@ -39,7 +39,7 @@ mod shared;
 pub mod standard;
 mod transform;
 mod value;
-pub use builtin::builtin_arity;
+pub use builtin::{builtin_arity, builtin_named_arguments};
 pub use diagnostic::{
     CallFrame, Callback, DetailedError, Error, EvaluationError, EvaluationReason,
     FormatError, Kind, LimitReason, MAX_DEPTH, NumericError, NumericTarget,

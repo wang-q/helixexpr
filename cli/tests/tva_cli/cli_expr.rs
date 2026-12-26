@@ -310,11 +310,11 @@ fn test_expr_list_expansion_header_with_as() {
 #[test_case("'hello' | upper()", "HELLO" ; "single_arg_without_underscore")]
 #[test_case("'hello' | upper(_)", "HELLO" ; "single_arg_with_underscore")]
 #[test_case("'hello' | replace(replace(_, 'l', 'L'), 'o', 'O')", "heLLO" ; "multiple_underscores")]
-#[test_case("'hello' | substr(_, 1, 2)", "el" ; "multi_arg_with_underscore")]
-#[test_case("'hello' | print(substr(_, 1, 2))", "el" ; "nested_with_underscore")]
-#[test_case("'hello' | upper() | substr(_, 1, 3)", "ELL" ; "chained_with_underscore")]
+#[test_case("'hello' | substr(_, 1, length=2)", "el" ; "multi_arg_with_underscore")]
+#[test_case("'hello' | print(substr(_, 1, length=2))", "el" ; "nested_with_underscore")]
+#[test_case("'hello' | upper() | substr(_, 1, length=3)", "ELL" ; "chained_with_underscore")]
 #[test_case("'hello' | replace(_, 'l', 'L')", "heLLo" ; "underscore_in_position")]
-#[test_case("'hello world' | substr(_, 0, 5)", "hello" ; "underscore_multiple_args")]
+#[test_case("'hello world' | substr(_, 0, length=5)", "hello" ; "underscore_multiple_args")]
 fn test_expr_underscore_placeholder(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -369,7 +369,7 @@ fn test_expr_split_join_require_underscore() {
 
 #[test]
 fn test_expr_multi_arg_function_without_underscore_inserts_input() {
-    assert_eq!(run(&["-E", "'hello' | substr(1, 2)"]).0, "el\n");
+    assert_eq!(run(&["-E", "'hello' | substr(1, length=2)"]).0, "el\n");
 }
 
 #[test]

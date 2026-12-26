@@ -28,6 +28,7 @@
     "block-price": "Keep a discount local to a block",
     "unpack-orders": "Unpack orders",
     "scope": "Parameter scope",
+    "lambda-options": "Override a default argument",
     "capture": "Capture a variable",
     "closure": "Capture before shadowing",
     "lambda": "Call a bound lambda",

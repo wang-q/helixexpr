@@ -107,7 +107,15 @@ impl Generator {
             36 => format!("({a}) | @{name}:{key}({b})"),
             37 => format!("({a}) | @'a b':{key}:_({b},_)"),
             38 => format!("({a}) | @中:x({b} | @{name}:f(_),_)"),
-            _ => format!("(({a}) | @1:{key}(_,_))({b})"),
+            39 => format!("(({a}) | @1:{key}(_,_))({b})"),
+            40 => format!("({name},宽={a},高=@宽)=>{b}"),
+            41 => format!("((x={a})=>@x)(x={b})"),
+            42 => format!("(([x,y],v={a})=>{b})([1,2])"),
+            43 => format!("({a})({name}={b})"),
+            44 => format!("({a}) | @{name}:{key}(_,宽={b})"),
+            45 => format!("({a}) | @f({b},宽=_)"),
+            46 => format!("range(0,{a},step={b})"),
+            _ => format!("map([{a}], (x,v={b})=>@v)"),
         }
     }
 }
@@ -118,11 +126,12 @@ fn main() {
     };
     let (mut accepted, mut rejected, mut formatted) = (0, 0, 0);
     // Keep the previous seeded samples intact when extending the grammar.
-    for i in 0..300_000 {
+    for i in 0..360_000 {
         rng.forms = match i {
             0..180_000 => 32,
             180_000..240_000 => 36,
-            _ => 40,
+            240_000..300_000 => 40,
+            _ => 48,
         };
         let mut source = rng.expr(2 + i % 4);
         match rng.n(5) {

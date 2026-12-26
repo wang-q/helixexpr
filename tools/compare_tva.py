@@ -7,7 +7,8 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-Case = namedtuple("Case", "args data dest expected", defaults=(b"", None, None))
+# Keep the original TVA expression when the same operation has a new signature.
+Case = namedtuple("Case", "args data dest expected hxe_args", defaults=(b"", None, None, None))
 
 
 def diagnostic(stderr):
@@ -342,10 +343,14 @@ def boundaries():
     ]:
         yield Case(
             ["-E", f'regex_extract("ab","(a)(b)",{group})'],
+            hxe_args=["-E", f'regex_extract("ab","(a)(b)",group={group})'],
             expected=((0, previous, None, b""), (1, b"", None, kind)),
         )
     for group in ("0", "1.0"):
-        yield Case(["-E", f'regex_extract("ab","(a)(b)",{group})'])
+        yield Case(
+            ["-E", f'regex_extract("ab","(a)(b)",{group})'],
+            hxe_args=["-E", f'regex_extract("ab","(a)(b)",group={group})'],
+        )
     for expr in ('fmt("%(",1)', 'fmt("a%z",1)'):
         yield Case(
             ["-E", expr],
@@ -401,7 +406,6 @@ def boundaries():
         ('nth(null,"2")', "type"),
         ('nth(null,float("NaN"))', "domain"),
         ('replace_nth(null,"2",42)', "type"),
-        ("slice(null,0,1e30)", "overflow"),
         ("grouped(null,0)", "domain"),
         ("join(null,1)", "type"),
     ]:
@@ -410,7 +414,12 @@ def boundaries():
         ["-E", "join(null,print(1))"],
         expected=((0, b"1\nnull\n", None, b""), (1, b"1\n", None, "type")),
     )
-    for expr in ["nth(null,2)", "replace_nth(null,999,42)", "slice(null,0,2)",
+    yield Case(
+        ["-E", "slice(null,0,1e30)"], hxe_args=["-E", "slice(null,0,end=1e30)"],
+        expected=((0, b"null\n", None, b""), (1, b"", None, "overflow")),
+    )
+    yield Case(["-E", "type(slice(null,0,2))"], hxe_args=["-E", "type(slice(null,0,end=2))"])
+    for expr in ["nth(null,2)", "replace_nth(null,999,42)",
                  "grouped(null,2)", 'join(null,",")']:
         yield Case(["-E", f"type({expr})"])
     yield Case(["-E", 'nth(null,int("bad"))'])
@@ -522,9 +531,9 @@ def main():
                             ("redirected", redirected(root)), ("boundaries", boundaries()),
                             ("combinations", combinations(root))]:
             success = errors = known = 0
-            for args, data, dest, expected in group:
+            for args, data, dest, expected, hxe_args in group:
                 old = run([opts.tva, "expr", *args], data, dest)
-                new = run([opts.hxe, *args], data, dest)
+                new = run([opts.hxe, *(hxe_args or args)], data, dest)
                 if expected is not None and (old, new) == expected:
                     known += 1
                 elif expected is not None:

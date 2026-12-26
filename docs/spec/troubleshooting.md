@@ -252,7 +252,7 @@ $ hxe -E 'sum(range(1,101))'
 | `Arity` | `substr("a")` 少了起点，或管道已传入一个参数 | 按[签名](../functions/README.md#内置函数)核对个数，计入[管道传值](functions.md#管道) |
 | `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](../cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](../functions/collections.md#itemnth-和-replace_nth) |
 | `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](../functions/sequences.md#concat) |
-| `Domain` | `range(0,3,0)` 的步长为零，或日期与格式不符 | 改用[非零步长](../functions/collections.md#范围生成)，核对[时间格式](../functions/datetime.md#从文本读出时刻) |
+| `Domain` | `range(0,3,step=0)` 的步长为零，或日期与格式不符 | 改用[非零步长](../functions/collections.md#范围生成)，核对[时间格式](../functions/datetime.md#从文本读出时刻) |
 | `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](../functions/numbers.md#int-和-float)，编号可[指定为文本列](../cli/input.md#指定文本列) |
 | `Limit` | 调用或值嵌套过深、工作量超限或保留了太多状态 | 看到 `Nesting depth exceeds 96` 时也要检查数组和闭包的[嵌套层数](diagnostics.md#深度)。其他情况检查[工作量和容量](diagnostics.md#工作量和容量) |
 | `Io` | `print` 或 `eprint` 的输出通道写入失败 | 检查接收端，再确认[结果文件和退出码](../cli/output.md#结果文件和退出码) |

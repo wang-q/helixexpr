@@ -34,8 +34,8 @@ def check_edges(binary):
 
 
 def check_capacity(binary):
-    common = """map(range(4096), i=>[concat("route/",str(@i)),@i]) as @rows;
-        range(255,-1,-1) | map(i=>concat("route/",str(@i*16)))
+    common = """map(range(0,4096), i=>[concat("route/",str(@i)),@i]) as @rows;
+        range(255,-1,step=-1) | map(i=>concat("route/",str(@i*16)))
           as @queries;"""
     control = common + "map(@queries,q=>lookup(@rows,@q))"
     result = evaluate(binary, control)

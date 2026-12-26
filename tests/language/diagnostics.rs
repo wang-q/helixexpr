@@ -50,7 +50,7 @@ fn first_error(source: &str, stage: Stage, kind: Kind, span: Range<usize>) {
 }
 
 #[test_case(r#""中"; "abc" / 2"#, Type, 13..14, "/"; "division operator")]
-#[test_case(r#""中"; range(0,3,0)"#, Domain, 7..12, "range"; "range step")]
+#[test_case(r#""中"; range(0,3,step=0)"#, Domain, 7..12, "range"; "range step")]
 #[test_case(r#""中"; replace_nth([1],2,3)"#, Bounds, 7..18, "replace_nth"; "replace_nth index")]
 fn diagnostic_spans_in_original_utf8_source(
     source: &str,

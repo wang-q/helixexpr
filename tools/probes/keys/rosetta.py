@@ -124,8 +124,8 @@ def check_lis_predecessors(binaries, body, cases, size):
     predecessor = path.read_text(encoding="utf-8")
     check_cases(binaries, "xs", "@lis(@xs)", cases, longest_increasing, size, predecessor)
     for count in (300, 320):
-        original = f"range({count}) as @xs;\n" + body
-        alternate = predecessor + f"@lis(range({count}))"
+        original = f"range(0,{count}) as @xs;\n" + body
+        alternate = predecessor + f"@lis(range(0,{count}))"
         values = list(range(count))
         expect(binaries, original, values)
         if count == 300:

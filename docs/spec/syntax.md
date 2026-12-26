@@ -66,7 +66,7 @@ NamedRef   = "@" Name ;
 Reference  = NamedRef | "@" Digits | "@" Quoted ;
 Symbol     = "++" | "--" | "**" | "==" | "!=" | "<=" | ">=" | "=>"
            | "+" | "-" | "*" | "/" | "%" | "<" | ">" | "|"
-           | "(" | ")" | "[" | "]" | "{" | "}" | "," | ":" | ";" ;
+           | "(" | ")" | "[" | "]" | "{" | "}" | "," | ":" | ";" | "=" ;
 ```
 
 ## 名字和引用
@@ -74,7 +74,7 @@ Symbol     = "++" | "--" | "**" | "==" | "!=" | "<=" | ">=" | "=>"
 名字区分大小写。首字符可以是下划线或 Unicode 字母，后续还允许数值字符。
 `价格2` 是一个名字。`2` 只能用作数值、列号或引号内的名字。关键字按完整单词识别，
 `notable` 与 `not` 不同。`eq ne lt le gt ge` 只在中缀比较的位置充当运算符，
-`if` 是一个可调用的名字。单独的 `!`、`=` 和 `$` 不能构成运算符。
+`if` 是一个可调用的名字。单独的 `!`、`=` 和 `$` 不能构成运算符。`=` 只在[选项声明和传参](functions.md#声明命名选项)中分隔名字和值。
 文本、引号名字和注释中的花括号不参与[复合语句](#程序)的配对，`fmt` 另按[模板规则](../functions/fmt.md#格式模板)解释文本。
 
 `@` 紧接名字、列号或引号名字。`@true`、`@as` 与 `@_` 都有效。
@@ -165,19 +165,24 @@ Primary    = Literal | Reference | Identifier Arguments | Placeholder
 Literal    = Number | Quoted | QText | "true" | "false" | "null" | "Inf" | "NaN" ;
 Array      = "[" [ Elements ] "]" ;
 Field      = Identifier | Quoted ;
-Arguments  = "(" [ Elements ] ")" ;
+Arguments  = "(" [ Elements [ "," Options ] | Options ] ")" ;
 Elements   = Expression { "," Expression } ;
-Lambda     = (Param | "(" [ Params ] ")") "=>" Expression ;
+Options    = Option { "," Option } ;
+Option     = OptionName "=" Expression ;
+OptionName = ? 除单个下划线外的 Identifier ? ;
+Lambda     = (Param | "(" [ Params [ "," Options ] | Options ] ")") "=>" Expression ;
 Params     = Param { "," Param } ;
 Param      = Identifier | "[" Identifier { "," Identifier } "]" ;
 Placeholder = "_" ;
 ```
 
-[嵌入式宿主](../host/functions.md#宿主的命名参数)可以单独扩展裸名字调用的 `Arguments`，
-在所有位置参数之后接受逗号分隔的 `Identifier "=" Expression`。参数名不能为 `_`，同次调用中不能重复。
-宿主声明只在启用它们的解析入口中接受；标准环境的 `print` 和 `eprint` 在 hxe 和在线演示中额外接受 `sep`、`end`，见[输出函数](../functions/environment.md#输出和返回值)。
-内置 `window` 的裸名字调用还接受 `step=...` 作为第三个位置参数，其他内置函数、函数值调用和宿主同名覆盖按各自的调用规则处理。
-`Source::program_with_result_ast` 在结果树中保留这些参数，`window` 的 `step` 也记为 `Expr::NamedArgument`。`ast::parse` 和普通程序的可执行解析沿用上面的文法。
+在形参或实参开头，标识符后紧跟 `=` 时按选项读取。声明选项的 Lambda 必须带圆括号，选项名不能写成数组模式。数组字面量中不能直接写 `名字=值`。
+位置项都在选项之前。选项名区分大小写，重复时在第二个名字报 `Duplicate`。
+`==` 和 `=>` 各自是完整的词，分别表示相等比较和函数定义。
+
+裸名字调用只在[内置签名](../functions/README.md)或[宿主登记](../host/functions.md#宿主的命名参数)允许时接受选项。
+函数值调用可写选项，按[调用目标](functions.md#调用约定)决定检查时机。
+语法树用 `Expr::NamedArgument` 保存调用中的名字和值，用 `Expr::Lambda` 的 `options` 保存声明顺序和默认表达式。
 
 每条语句都必须有表达式。`;1`、`1;;` 和 `1;;2` 均报 `Syntax`。
 花括号把一段非空程序组成一个表达式，称为[复合语句](evaluation.md#复合语句)，简称**块**。`{ 1 }`、`{ 1; }` 和 `{ 1; 2 }` 都有效。
@@ -205,7 +210,7 @@ Placeholder = "_" ;
   `x=>@x` 和 `(x)=>@x` 等价。零个或多个形参必须加圆括号。形参不带 `@`，引用时带 `@`。
 - 配对的右方括号后紧跟 `=>` 时，方括号声明一个数组形参。`[x,y]=>@x*@y` 和 `([x,y])=>@x*@y` 等价。
   `(acc,[x,y])=>@acc+@x*@y` 声明两个形参。没有箭头的 `[@x,@y]` 在表达式中是数组字面量。
-- 同一个 Lambda 的所有形参共用一组名字。`([x,y],x)=>0` 在第二个 `x` 报 `Duplicate`。
+- 同一个 Lambda 的位置形参、数组形参内的名字和选项共用一组名字。`([x,y],x)=>0` 在第二个 `x` 报 `Duplicate`。
   方括号内的 `_` 是普通名字，`[_,y]=>@_+@y` 有效，`[_,_]=>0` 重名。
 - 箭头右侧尽量读到本层表达式结束，包括管道与绑定。`x=>@x as @v` 在函数体内绑定。
   右花括号只结束当前块。`x => { @x } + 1` 的加法仍在函数体内。给整个函数值命名，写 `(x => { @x }) as @v`。去掉圆括号，绑定就进入了函数体。

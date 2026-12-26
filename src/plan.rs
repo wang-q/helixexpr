@@ -175,8 +175,8 @@ mod tests {
     use test_case::test_case;
 
     #[test_case("window(@xs,3) | map(w=>mean(@w))", true; "direct window callback")]
-    #[test_case("window(@xs,3,@step) | map(w=>mean(@w))", true; "callback with a variable step")]
-    #[test_case("@xs | window(2,3) | last()", true; "last with a step")]
+    #[test_case("window(@xs,3,step=@step) | map(w=>mean(@w))", true; "callback with a variable step")]
+    #[test_case("@xs | window(2,step=3) | last()", true; "last with a step")]
     #[test_case("first(window(@xs,2))", true; "direct window query")]
     #[test_case("@xs | window(2) | count()", true; "implicit pipes")]
     #[test_case("window(@xs,2) as @ws; map(@ws,w=>@w)", false; "saved windows")]

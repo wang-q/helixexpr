@@ -147,7 +147,7 @@ fn first_output_validation() {
         ),
         ("", vec!["-H", "--mode", "mutate", "-E", "1 as @missing", i]),
         ("", vec!["-E", "1 + 'text'"]),
-        ("", vec!["-E", "[range(200000)]"]),
+        ("", vec!["-E", "[range(0,200000)]"]),
         ("a,b\tc\n", vec!["-d", ",", "-E", "@3", i]),
     ] {
         std::fs::write(&input, data).unwrap();

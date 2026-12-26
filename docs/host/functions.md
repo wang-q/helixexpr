@@ -1,6 +1,6 @@
 # 在 Rust 中扩展函数环境
 
-[接入指南](README.md) · [注册自己的函数](#宿主调用) · [可选参数](#让宿主函数接受不同数量的参数) · [命名参数](#宿主的命名参数) · [调用函数值](#调用函数值) · [详细诊断](#定位回调和定义源码) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
+[接入指南](README.md) · [注册自己的函数](#宿主调用) · [位置参数范围](#让宿主函数接受不同数量的参数) · [命名参数](#宿主的命名参数) · [调用函数值](#调用函数值) · [详细诊断](#定位回调和定义源码) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
 
 只需要内置函数时使用 `parse`。要让表达式调用 Rust 代码，注册函数名并提供回调。
 反过来，Rust 拿到表达式返回的匿名函数后也能继续调用它。
@@ -40,7 +40,8 @@ fn main() {
 
 ### 让宿主函数接受不同数量的参数
 
-如果要让 `shift` 也能接收指定的偏移量，可以在解析时用 `parse_with_registry` 声明一个闭区间。这里的第二个实参缺省为 3。
+新接口通常固定位置参数的数量，把可省略的配置声明为[命名选项](#宿主的命名参数)。可变参数函数、需要兼容旧脚本的宿主函数仍可在 `parse_with_registry` 中声明一个闭区间。
+例如已有脚本使用 `shift(@position,5)`，省略第二个位置参数时偏移量为 3。
 注册表只回答参数数量，回调负责处理实参的值和类型。去掉第二个调用中的 `,5`，并把下面断言里的 `Int(15)` 改为 `Int(13)`，再运行一次。
 
 ```rust
@@ -107,27 +108,32 @@ fn main() {
 
 `3 | shift(10,offset=_)` 与 `shift(10,offset=3)` 等价。有 `_` 时，左值只在占位处使用。
 `offset=` 不会创建同名绑定。参数中的 `as @n` 和后面对 `@n` 的引用沿用[调用的作用域](../spec/functions.md#调用约定)。
-普通 `parse`、内置函数（除 `window` 的 `step` 外）和函数值调用不启用宿主命名参数。hxe 和在线演示用 [`standard::source`](#注册标准环境) 启用 `print` 和 `eprint` 的 `sep`、`end`。
-内置 `window` 的裸名字调用另按[窗口规则](../functions/collections.md#window)接受 `step`，它不属于宿主登记的名字；同名宿主覆盖和函数值调用不受影响。
+`builtin_arity("window")` 返回 `Some(2..=2)`，`builtin_named_arguments("window")` 返回含 `"step"` 的切片。没有命名选项或找不到该内置函数时，后者返回 `None`。
+宿主覆盖内置函数时要单独登记自己的选项。hxe 和在线演示用 [`standard::source`](#注册标准环境) 启用 `print` 和 `eprint` 的 `sep`、`end`。
+普通 `parse` 已支持内置函数和匿名函数自己声明的选项。它们不需要宿主回调拆分列表。
 要同时取得结果的语法树，用 `Source::program_with_result_ast`。`Expr::NamedArgument` 保留名字和右侧表达式。
 
 ## 调用函数值
 
 反过来，表达式可以生成供 Rust 调用的函数。下例让表达式捕获偏移量 3，等程序释放后再从 Rust 传入位置 10。
-从 `Value::Lambda` 取出的 `Function` 持有共享代码和[捕获的值](../spec/functions.md#闭包)。捕获文本或数组时共享定义处的内容，后续同名绑定不影响这个函数。先用 `arity()` 查询参数个数，再用 `call` 传入参数。`[price,qty] => @price * @qty` 的 `arity()` 是 1，调用时传入一个含两项的 `Value::List`。`(total,[price,qty]) => …` 则需要两个实参。
+从 `Value::Lambda` 取出的 `Function` 持有共享代码和[捕获的值](../spec/functions.md#闭包)。捕获文本或数组时共享定义处的内容，后续同名绑定不影响这个函数。先用 `arity()` 查询位置参数个数，再用 `call` 传入参数。`[price,qty] => @price * @qty` 的 `arity()` 是 1，调用时传入一个含两项的 `Value::List`。`(total,[price,qty]) => …` 则需要两个实参。
 
 ```rust
 use helixexpr::{parse, Value::{Int, Lambda}};
 
 fn main() {
-    let tree = parse("x => @x + @offset").unwrap();
+    let tree = parse("(x, by=@offset) => @x + @by").unwrap();
     let program = tree.bind(&["offset"]).unwrap();
     let Some(Lambda(add)) = program.eval(&[Int(3)]).unwrap() else {
         panic!("expected a function");
     };
     drop(program);
     assert_eq!(add.arity(), 1);
+    assert_eq!(add.option_names().collect::<Vec<_>>(), ["by"]);
     assert_eq!(add.call(vec![Int(10)]), Ok(Int(13)));
+    let options = [("by", Int(5))];
+    let answer = add.call_with_options(vec![Int(10)], &options, &mut |_, _| unreachable!());
+    assert_eq!(answer, Ok(Int(15)));
 }
 ```
 
@@ -148,7 +154,11 @@ fn main() {
 }
 ```
 
-对同一个静态可知的一元 Lambda，`capture` 和 `eval` 按相同的规则计算创建闭包的开销，只保存函数体可能读取的外部值。
+`Function` 和 `Closure` 都可以用 `option_names()` 按声明顺序查看选项，用 `call_with_options` 或 `call_detailed_with_options` 传入一组名字和值。两种方法的最后一个参数都是宿主回调。`Closure` 的第一个参数仍是单个 `Value`。
+不传选项时沿用 `call`、`call_with` 或相应的详细诊断入口。传入 `Value::Null` 会覆盖默认值。
+Rust 调用没有实参源码，未知名、重名或数量错误的范围指向定义中的函数体。来自默认表达式的错误则保留该表达式中的出错位置。
+
+对同一个静态可知的一元 Lambda，`capture` 和 `eval` 按相同的规则计算创建闭包的开销，保存默认表达式和函数体可能读取的外部值。
 若函数体内还要调用宿主函数，使用 `call_with` 在调用时提供回调。
 程序有结果表达式时，`capture` 先执行顶层的前置语句，再检查结果能否静态确定为一元 Lambda。没有结果表达式时直接报 `Type`，不执行语句。要在前置语句中调用宿主函数，用 `eval_with` 取得 `Value::Lambda`。
 
@@ -156,7 +166,7 @@ fn main() {
 `{ (x => @x+1) as @f }` 也能直接取得函数。若改用 `@__f`，该绑定需要执行，应用应改用 `eval`。
 `{ 0; x => @x+1 }` 则需要执行整个块才能得到函数，应使用 `eval`。例如 `{ item([],0); x => @x }` 用 `eval` 会在 `item` 报 `Bounds`，用 `capture` 会直接在 `{` 报 `Type`。
 
-每次从 Rust 调用 `call` 或 `call_with` 都会获得[新的求值额度](../spec/diagnostics.md#工作量和容量)，先检查完整实参。即使数组里多个位置共享同一段文本，接收参数时也按出现次数计。
+每次从 Rust 直接调用函数值都会获得[新的求值额度](../spec/diagnostics.md#工作量和容量)，先检查全部位置实参和选项值。即使数组里多个位置共享同一段文本，接收参数时也按出现次数计。
 例如 `x=>nth(@x,1)` 只读第二项，但数组中的大文本也计入输入。实参超限时返回 `Limit`，函数体内的回调不会执行。
 只需要一项时，可以先在 Rust 取出该项，再传给处理单个值的函数。
 

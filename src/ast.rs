@@ -9,8 +9,8 @@ use std::borrow::Cow;
 
 /// Inspect the source before lowering bindings and pipes to slots and calls.
 ///
-/// This parser preserves `step=...` in built-in `window` calls as
-/// [Expr::NamedArgument]. To inspect named arguments declared by a host,
+/// This parser preserves [Expr::NamedArgument] in calls to built-ins and
+/// function values. To inspect named arguments declared by a host,
 /// use [crate::embed::Source::program_with_result_ast] with its registry.
 ///
 /// This parser uses the built-in branch scopes. To find external inputs when a
@@ -111,7 +111,7 @@ pub enum Expr {
         left: Box<Expr>,
         right: Box<Expr>,
     },
-    /// A trailing named argument in a host call, such as `size=2`.
+    /// A trailing named argument in a call, such as `size=2`.
     NamedArgument {
         name: String,
         value: Box<Expr>,
@@ -136,9 +136,11 @@ pub enum Expr {
         expr: Box<Expr>,
         target: Pattern,
     },
-    /// One pattern per argument, e.g. `(n,[x,y]) => @n + @x * @y` takes two.
+    /// One pattern per positional argument, e.g. `(n,[x,y]) => @n + @x * @y` takes two.
     Lambda {
         params: Vec<Pattern>,
+        /// Named-only parameters and their default expressions, in declaration order.
+        options: Vec<(String, Expr)>,
         body: Box<Expr>,
     },
     /// A braced program with its own lexical scope. The body is a single

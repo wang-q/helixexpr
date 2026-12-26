@@ -18,12 +18,12 @@ fn split(src: &str, fields: &[&str]) {
 }
 
 // substr.t: intersect the requested interval with the input.
-#[test_case("substr('abc',-7,2)",""; "entirely before")]
-#[test_case("substr('abc',-5,3)","a"; "left overlap")]
-#[test_case("substr('中🙂文',-2,-1)","🙂"; "negative endpoints")]
-#[test_case("substr('e\u{301}中',1,1)","\u{301}"; "combining mark")]
-#[test_case("substr('a\0b',1,2)","\0b"; "embedded nul")]
-#[test_case("substr('abc',3,2)",""; "at end")]
+#[test_case("substr('abc',-7,length=2)",""; "entirely before")]
+#[test_case("substr('abc',-5,length=3)","a"; "left overlap")]
+#[test_case("substr('中🙂文',-2,length=-1)","🙂"; "negative endpoints")]
+#[test_case("substr('e\u{301}中',1,length=1)","\u{301}"; "combining mark")]
+#[test_case("substr('a\0b',1,length=2)","\0b"; "embedded nul")]
+#[test_case("substr('abc',3,length=2)",""; "at end")]
 fn substr(src: &str, want: &str) {
     check(src, Text(want.into()));
 }

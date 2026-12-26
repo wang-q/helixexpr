@@ -2,7 +2,7 @@
 // or null if a request has no match. Preserve the order of the requests.
 ((pairs, requests) => {
   map(@pairs, [key, value] => [@key, true, [@key, @value]]) as @rows;
-  zip(@requests, range(count(@requests)))
+  zip(@requests, range(0,count(@requests)))
     | map([key, index] => [@key, false, @index]) as @queries;
   concat(@rows, @queries)
     | collect_by([key, is_record, data] => @key)

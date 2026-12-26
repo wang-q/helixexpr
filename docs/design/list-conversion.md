@@ -281,13 +281,13 @@ $ hxe -E 'str([null | default(9) | list(),null | list() | default(9)])'
 
 `reverse` 保留输入的类型。对文本按 Unicode 标量反转，对数组只反转最外层的元素。`reverse("上海")` 得 `"海上"`，`reverse(["上海"])` 仍得 `["上海"]`。反转空文本得到空文本。直接反转文本与 `join(reverse(split(@s,"")),"")` 的结果一致，省去了中间数组，也同样可能拆开组合重音或多码位表情。
 
-`first` 和 `last` 与 `item` 和 `nth` 一样用于取数组元素。直接传入文本一律报 `Type`，包括空文本。要取首尾字符，用 `substr(@s,0,1)` 和 `substr(@s,-1)`，空文本得到 `""`。若希望空文本得到 `null`，可用 `first(split(@s,""))` 和 `last(split(@s,""))`。
+`first` 和 `last` 与 `item` 和 `nth` 一样用于取数组元素。直接传入文本一律报 `Type`，包括空文本。要取首尾字符，用 `substr(@s,0,length=1)` 和 `substr(@s,-1)`，空文本得到 `""`。若希望空文本得到 `null`，可用 `first(split(@s,""))` 和 `last(split(@s,""))`。
 
 ### 下标和切片保留数组检查
 
-[`item` 和 `nth`](../functions/collections.md#itemnth-和-replace_nth) 以及 [`slice`](../functions/sequences.md#slice) 继续拒绝文本输入。这样可以发现上游误传单个字段的情况。`item("上海",-1)`、`nth("上海",2)` 和 `slice("abcd",1,3)` 都报 `Type`，下标是否越界不改变这个结果。
+[`item` 和 `nth`](../functions/collections.md#itemnth-和-replace_nth) 以及 [`slice`](../functions/sequences.md#slice) 继续拒绝文本输入。这样可以发现上游误传单个字段的情况。`item("上海",-1)`、`nth("上海",2)` 和 `slice("abcd",1,end=3)` 都报 `Type`，下标是否越界不改变这个结果。
 
-要按字符取一项，先用 `split` 拆开。例如 `item(split("上海",""),-1)` 得 `"海"`，`nth(split("上海",""),2)` 得 `null`。截取文本用 [`substr`](../functions/sequences.md#substr)，从下标 1 取到下标 3 之前写 `substr("abcd",1,2)`，第三个参数是长度。
+要按字符取一项，先用 `split` 拆开。例如 `item(split("上海",""),-1)` 得 `"海"`，`nth(split("上海",""),2)` 得 `null`。截取文本用 [`substr`](../functions/sequences.md#substr)，从下标 1 取到下标 3 之前写 `substr("abcd",1,length=2)`，`length` 指定长度。
 
 ## 显式转换的兼容性
 
@@ -384,12 +384,12 @@ cargo run --locked --release --example expr_eval -- missing
 
 | 填写位置（从旧到新） | 顺序归约 | 反转后查找 | 按负下标回查 | 最新在前直接查找 |
 | --- | ---: | ---: | ---: | ---: |
-| 第 5,000 条 | 180,065 | 10,098 | 10,106 | 5,097 |
-| 第 2,501 条 | 180,065 | 80,070 | 100,070 | 75,069 |
-| 第 1 条 | 180,065 | 150,070 | 190,070 | 145,069 |
-| 从未填写 | 180,050 | 150,052 | 190,052 | 145,051 |
+| 第 5,000 条 | 180,065 | 10,098 | 10,107 | 5,097 |
+| 第 2,501 条 | 180,065 | 80,070 | 100,071 | 75,069 |
+| 第 1 条 | 180,065 | 150,070 | 190,071 | 145,069 |
+| 从未填写 | 180,050 | 150,052 | 190,053 | 145,051 |
 
-提前停止减少了字段查询次数，[输入本身仍按大小计费](../spec/diagnostics.md)。这里用 `range(count(@rows))` 配合 `item(@rows,-1-@i)` 没有节省工作量。按从旧到新存放时，直接反转的写法更简单。无需为此增加专门的查找运算符。将查询封装成多函数库时，另见[停止位置对工作量和错误的影响](language-review.md#截取放在库内还是调用处)。
+提前停止减少了字段查询次数，[输入本身仍按大小计费](../spec/diagnostics.md)。这里用 `range(0,count(@rows))` 配合 `item(@rows,-1-@i)` 没有节省工作量。按从旧到新存放时，直接反转的写法更简单。无需为此增加专门的查找运算符。将查询封装成多函数库时，另见[停止位置对工作量和错误的影响](language-review.md#截取放在库内还是调用处)。
 
 ## 保留独立空值类型的理由
 

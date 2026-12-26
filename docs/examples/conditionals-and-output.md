@@ -47,12 +47,12 @@ $ hxe -E '[2, 3, 5, 15] | map(n => if(@n % 15 == 0, "FizzBuzz", if(@n % 3 == 0, 
 Take one down, pass it around,
 %(2) bottles of beer on the wall!" as @verse;
 
-range(99, 0, -1)
+range(99, 0, step=-1)
   | map(n => fmt(@verse, @n, @n - 1))
   | join("\n\n")
 ```
 
-[fmt](../functions/fmt.md#占位符) 用同一个模板生成每一节。前两行的 `%(1)` 都填入当前瓶数，末行的 `%(2)` 填入少一瓶后的数量。`range(99, 0, -1)` 不含 0，所以最后一节从 1 减到 0。这里沿用原示例的复数形式。
+[fmt](../functions/fmt.md#占位符) 用同一个模板生成每一节。前两行的 `%(1)` 都填入当前瓶数，末行的 `%(2)` 填入少一瓶后的数量。`range(99, 0, step=-1)` 不含 0，所以最后一节从 1 减到 0。这里沿用原示例的复数形式。
 
 `join("\n\n")` 在两节之间留一个空行。结果是一段文本，开头两行如下。
 

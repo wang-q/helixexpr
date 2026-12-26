@@ -2,11 +2,11 @@
 use super::*;
 use test_case::test_case;
 
-#[test_case("regex_extract('b','(a)?b',1)",Null; "absent optional group")]
-#[test_case("regex_extract('b','(a*)b',1)",Text(String::new().into()); "participating empty group")]
-#[test_case("regex_extract('aba','(a|b)+',1)",Text("a".into()); "last capture")]
-#[test_case("regex_extract('ab','(a|b)+',1)",Text("b".into()); "changed capture")]
-#[test_case("regex_extract('中','',0)",Text(String::new().into()); "empty full match")]
+#[test_case("regex_extract('b','(a)?b',group=1)",Null; "absent optional group")]
+#[test_case("regex_extract('b','(a*)b',group=1)",Text(String::new().into()); "participating empty group")]
+#[test_case("regex_extract('aba','(a|b)+',group=1)",Text("a".into()); "last capture")]
+#[test_case("regex_extract('ab','(a|b)+',group=1)",Text("b".into()); "changed capture")]
+#[test_case("regex_extract('中','',group=0)",Text(String::new().into()); "empty full match")]
 fn extract(src: &str, want: Value) {
     check(src, want);
 }

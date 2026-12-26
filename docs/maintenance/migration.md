@@ -13,7 +13,7 @@
 
 ### 改写表达式
 
-如果报错位置是函数名前的点号，先按[点号调用](#点号调用)一节改写。
+如果报错位置是函数名前的点号，先按[点号调用](#点号调用)一节改写。再核对[六个内置函数的签名](#固定位置参数和命名选项)。
 
 先查 `=>`。声明参数仍写 `x`，读取参数改用 `@x`。下面把两列分别平方，第一条命令沿用旧写法，第二条已改好。
 
@@ -129,6 +129,26 @@ $ hxe -E '3 as @a; @a as @b; [@a,@b]'
 $ hxe -E '(x=>@x*2) as @f; @f(3)'
 6
 ```
+
+### 固定位置参数和命名选项
+
+以下六个内置函数都需要两个位置参数。第三个位置参数会在函数名处报 `Arity`。原有的两个位置参数调用不受影响。
+
+| 旧调用 | 改写 |
+| --- | --- |
+| `range(4)`、`4 \| range()` | `range(0,4)`、`4 \| range(0,_)` |
+| `range(1,8,2)`、`1 \| range(8,2)` | `range(1,8,step=2)`、`1 \| range(8,step=2)` |
+| `window(@xs,3,2)` | `window(@xs,3,step=2)` |
+| `slice(@xs,1,3)` | `slice(@xs,1,end=3)` |
+| `substr(@s,1,3)` | `substr(@s,1,length=3)` |
+| `truncate(@s,8,"…")` | `truncate(@s,8,suffix="…")` |
+| `regex_extract(@s,"id([0-9]+)",1)` | `regex_extract(@s,"id([0-9]+)",group=1)` |
+
+单参 `range` 补起点后，每次求值多读一个字面量。贴近额度时核对[工作量](../spec/diagnostics.md#工作量和容量)。改写也会改变自动列名，需要稳定列名时用 `as @name`。既有 `step=` 调用仍有效。混用第三个位置参数和 `step=` 以前报 `Duplicate`，现在报 `Arity`。
+
+原有位置形参仍然必传。要允许省略步长，显式改成 `((xs,n,step=1)=>window(@xs,@n,step=@step)) as @roll;`，随后写 `@roll(@xs,3,step=2)`。动态调用只在执行时检查选项名，若希望未选分支也检查签名，直接绑定定义。见[声明命名选项](../spec/functions.md#声明命名选项)。
+
+Rust 宿主构造 `ast::Expr::Lambda` 时补 `options: vec![]`。模式匹配可以加 `..`，遍历表达式时应访问每个默认表达式及函数体。`builtin_arity` 只返回位置数量，另用 `builtin_named_arguments` 查询可用选项。见[宿主指南](../host/functions.md#调用函数值)。
 
 ### 点号调用
 
@@ -247,9 +267,9 @@ $ hxe -E 'q(1+\(2\))'
 - 循环中不断给累计值套一层数组，会在构造第 97 层时超限。若只需收集各步结果，改用 `map` 或 `scan` 保存并列的项。
 
 ```console
-$ hxe -E 'len(reverse(range(600000)))'
+$ hxe -E 'len(reverse(range(0,600000)))'
 hxe: Limit at bytes 4..11 (Evaluation work budget exceeded)
-$ hxe -E 'len(range(599999,-1,-1))'
+$ hxe -E 'len(range(599999,-1,step=-1))'
 600000
 ```
 

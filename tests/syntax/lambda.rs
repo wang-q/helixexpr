@@ -5,7 +5,7 @@ fn test_parse_lambda() {
     // x => @x + 1
     let expr = parse("x => @x + 1").unwrap();
     match expr {
-        Expr::Lambda { params, body } => {
+        Expr::Lambda { params, body, .. } => {
             assert_eq!(params, vec![Pattern::Name("x".into())]);
             match *body {
                 Expr::Binary {
@@ -30,7 +30,7 @@ fn test_parse_lambda_multi_params() {
     // (x, y) => @x + @y
     let expr = parse("(x, y) => @x + @y").unwrap();
     match expr {
-        Expr::Lambda { params, body } => {
+        Expr::Lambda { params, body, .. } => {
             assert_eq!(
                 params,
                 vec![Pattern::Name("x".into()), Pattern::Name("y".into())]
@@ -58,7 +58,7 @@ fn test_parse_lambda_with_call() {
     // x => abs(@x)
     let expr = parse("x => abs(@x)").unwrap();
     match expr {
-        Expr::Lambda { params, body } => {
+        Expr::Lambda { params, body, .. } => {
             assert_eq!(params, vec![Pattern::Name("x".into())]);
             match *body {
                 Expr::Call { name, args } => {
@@ -80,7 +80,7 @@ fn test_parse_lambda_with_pipe() {
     // x => @x | abs()
     let expr = parse("x => @x | abs()").unwrap();
     match expr {
-        Expr::Lambda { params, body } => {
+        Expr::Lambda { params, body, .. } => {
             assert_eq!(params, vec![Pattern::Name("x".into())]);
             match *body {
                 Expr::Pipe { left, right } => {
@@ -107,7 +107,7 @@ fn test_parse_lambda_with_pipe_placeholder() {
     // x => @x | pow(_, 2)
     let expr = parse("x => @x | pow(_, 2)").unwrap();
     match expr {
-        Expr::Lambda { params, body } => {
+        Expr::Lambda { params, body, .. } => {
             assert_eq!(params, vec![Pattern::Name("x".into())]);
             match *body {
                 Expr::Pipe { left, right } => {

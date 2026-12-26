@@ -129,7 +129,7 @@ fn rows() {
 }
 
 fn callbacks() {
-    let make = parse("map(range(@n),x=>y=>@y+@x)")
+    let make = parse("map(range(0,@n),x=>y=>@y+@x)")
         .unwrap()
         .bind(&["n"])
         .unwrap();
@@ -141,16 +141,16 @@ fn callbacks() {
         let total = n * (n + 1) / 2;
         let repeats = 10_000 / n as usize + 500;
         for (label, source, expected) in [
-            ("direct", "sum(map(range(@n),x=>@x+1))", total),
+            ("direct", "sum(map(range(0,@n),x=>@x+1))", total),
             (
                 "stored",
-                "if(@n>0,x=>@x+1,x=>@x) as @f; sum(map(range(@n),@f))",
+                "if(@n>0,x=>@x+1,x=>@x) as @f; sum(map(range(0,@n),@f))",
                 total,
             ),
-            ("capture", "len(map(range(@n),x=>y=>@y+@x))", n),
+            ("capture", "len(map(range(0,@n),x=>y=>@y+@x))", n),
             (
                 "capture_and_call",
-                "sum(map(map(range(@n),x=>y=>@y+@x),f=>@f(1)))",
+                "sum(map(map(range(0,@n),x=>y=>@y+@x),f=>@f(1)))",
                 total,
             ),
         ] {
@@ -195,10 +195,10 @@ fn membership() {
 
 fn ranges() {
     for (name, source) in [
-        ("first", "any(range(@n),x=>@x==0)"),
-        ("last", "any(range(@n),x=>@x==999)"),
-        ("saved", "range(@n) as @xs; any(@xs,x=>@x==0)"),
-        ("length", "len(range(@n))==1000"),
+        ("first", "any(range(0,@n),x=>@x==0)"),
+        ("last", "any(range(0,@n),x=>@x==999)"),
+        ("saved", "range(0,@n) as @xs; any(@xs,x=>@x==0)"),
+        ("length", "len(range(0,@n))==1000"),
     ] {
         let p = parse(source).unwrap().bind(&["n"]).unwrap();
         let eval = || p.eval(black_box(&[Int(1000)])).unwrap();
@@ -213,41 +213,46 @@ fn sequences() {
     let parts = Text("word,".repeat(127).into());
     let unicode = Text("中😄Ωa".repeat(2000).into());
     for (name, source, input, expected) in [
-        ("range/sum", "sum(range(@x))", &numbers, 499500),
+        ("range/sum", "sum(range(0,@x))", &numbers, 499500),
         (
             "range/materialized",
-            "range(@x) as @a; len(@a)",
+            "range(0,@x) as @a; len(@a)",
             &numbers,
             1000,
         ),
         (
             "callbacks/identity",
-            "count(map(range(@x),i=>@i))",
+            "count(map(range(0,@x),i=>@i))",
             &numbers,
             1000,
         ),
         (
             "callbacks/all",
-            "last(filter(range(@x),i=>true))",
+            "last(filter(range(0,@x),i=>true))",
             &numbers,
             999,
         ),
         (
             "callbacks/half",
-            "count(filter(range(@x),i=>@i%2==0))",
+            "count(filter(range(0,@x),i=>@i%2==0))",
             &numbers,
             500,
         ),
         (
             "concat/lists",
-            "len(concat(range(@x),[1,2]))",
+            "len(concat(range(0,@x),[1,2]))",
             &numbers,
             1002,
         ),
         ("split/direct", "len(split(@x,','))", &parts, 128),
         ("split/saved", "split(@x,',') as @a; len(@a)", &parts, 128),
         ("split/scalars", "count(split(@x,''))", &unicode, 8000),
-        ("text/middle", "len(substr(@x,1000,4700))", &unicode, 4700),
+        (
+            "text/middle",
+            "len(substr(@x,1000,length=4700))",
+            &unicode,
+            4700,
+        ),
     ] {
         let p = parse(source).unwrap().bind(&["x"]).unwrap();
         let values = std::slice::from_ref(input);

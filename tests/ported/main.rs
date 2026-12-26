@@ -25,9 +25,19 @@ mod string;
 mod value;
 
 fn call(name: &str, args: &[Value]) -> Result<Value, Kind> {
-    let vars = (1..=args.len())
+    let mut vars = (1..=args.len())
         .map(|i| format!("@{i}"))
         .collect::<Vec<_>>();
+    // Keep the TVA typed fixtures intact. Translate their calling convention
+    // at this boundary, including the formerly implicit origin.
+    if name == "range" && args.len() == 1 {
+        vars.insert(0, "0".into());
+    }
+    if args.len() == 3
+        && let Some(&[option]) = helixexpr::builtin_named_arguments(name)
+    {
+        vars[2] = format!("{option}=@3");
+    }
     let src = format!("{name}({})", vars.join(","));
     let mut inputs = vec![Value::Null];
     inputs.extend_from_slice(args);

@@ -42,7 +42,7 @@ fn binding_inside_the_result_list_is_local_to_the_row() {
 #[test]
 fn sharing_a_value_is_cheap_but_scanning_it_can_roll_back_a_row() {
     let source = format!(
-        r#""{}" as @s; @1 as @__last; len(map(range(@1),i=>if(@2,wordcount(@s),@s)))"#,
+        r#""{}" as @s; @1 as @__last; len(map(range(0,@1),i=>if(@2,wordcount(@s),@s)))"#,
         "a".repeat(1000)
     );
     let at = source.find("wordcount").unwrap();
@@ -390,9 +390,9 @@ fn unrepresentable_width_is_an_error(width: usize) {
     assert_eq!((err.kind, err.span), (Kind::Limit, 0..8));
 }
 
-#[test_case::test_case("len(map(range(1000),x=>@x))", false; "direct")]
-#[test_case::test_case("(x=>@x) as @f; len(map(range(1000),@f))", false; "static alias")]
-#[test_case::test_case("if(@1>0,x=>@x,x=>@x) as @f; len(map(range(1000),@f))", true; "stored")]
+#[test_case::test_case("len(map(range(0,1000),x=>@x))", false; "direct")]
+#[test_case::test_case("(x=>@x) as @f; len(map(range(0,1000),@f))", false; "static alias")]
+#[test_case::test_case("if(@1>0,x=>@x,x=>@x) as @f; len(map(range(0,1000),@f))", true; "stored")]
 fn only_stored_calls_charge_the_full_definition_layout(source: &str, stored: bool) {
     let expr = parse(source).unwrap();
     for optimized in [false, true] {
@@ -539,5 +539,25 @@ fn over_capacity_rolls_back_all_destructured_targets_across_rebinds() {
         s.reset();
         assert_eq!(s.get("__a"), Some(&Null));
         assert_eq!(s.get("__z"), Some(&Int(0)));
+    }
+}
+
+#[test]
+fn a_saved_default_keeps_its_row_across_rebinding_and_failed_calls() {
+    let source = "default(@__f,(x,step=int(@v))=>@x+@step) as @__f;
+        @__index as @__last;
+        if(@override,@__f(10,step=int(@v)),@__f(10))";
+    let expression = parse(source).unwrap();
+    let session = || Session::new(&expression, &["v", "override"], &[]).unwrap();
+    for mut s in [session(), session().optimized()] {
+        assert_eq!(s.eval_fields(&[b"3", b"0"], 1, "a"), Ok(Some(Int(13))));
+        s.rebind(&["override", "v"]).unwrap();
+        assert_eq!(s.eval_fields(&[b"0", b"8"], 2, "b"), Ok(Some(Int(13))));
+        let error = s.eval_fields(&[b"1", b"bad"], 3, "b").unwrap_err();
+        let at = source.rfind("int").unwrap();
+        assert_eq!((error.kind, error.span), (Kind::Type, at..at + 3));
+        assert_eq!(s.get("__last"), Some(&Int(2)));
+        assert_eq!(s.eval_fields(&[b"1", b"8"], 3, "b"), Ok(Some(Int(18))));
+        assert_eq!(s.eval_fields(&[b"0", b"9"], 4, "b"), Ok(Some(Int(13))));
     }
 }

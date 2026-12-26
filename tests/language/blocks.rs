@@ -68,19 +68,19 @@ fn first_error(
 fn statements_share_work_but_do_not_increase_depth() {
     let body = "1;".repeat(512);
     check(&format!("(x=>{{ {body} @x }})(7)"), Int(7));
-    fails_at("{ range(600000); range(600000); }", Eval, Limit, 17..22);
+    fails_at("{ range(0,600000); range(0,600000); }", Eval, Limit, 19..24);
 }
 
 #[test]
 fn binding_a_discarded_value_has_the_same_cost_inside_a_block() {
-    check("{ len(range(999997)) as @x; }", Null);
-    check("{ len(range(999996)) as @x }", Int(999996));
-    fails_at("{ len(range(999997)) as @x }", Eval, Limit, 6..11);
+    check("{ len(range(0,999996)) as @x; }", Null);
+    check("{ len(range(0,999995)) as @x }", Int(999995));
+    fails_at("{ len(range(0,999996)) as @x }", Eval, Limit, 6..11);
 }
 
-#[test_case("len(range(999994)); x => (1 as @t)", true; "without braces")]
-#[test_case("len(range(999993)); x => { 1 as @t }", true; "last unit")]
-#[test_case("len(range(999994)); x => { 1 as @t }", false; "one unit short")]
+#[test_case("len(range(0,999993)); x => (1 as @t)", true; "without braces")]
+#[test_case("len(range(0,999992)); x => { 1 as @t }", true; "last unit")]
+#[test_case("len(range(0,999993)); x => { 1 as @t }", false; "one unit short")]
 fn capture_analysis_counts_retained_blocks(source: &str, success: bool) {
     let p = parse(source).unwrap().bind(&[]).unwrap();
     for p in [&p, &p.optimized()] {

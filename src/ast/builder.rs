@@ -135,10 +135,18 @@ impl Builder {
         }
     }
 
-    pub fn lambda(&mut self, params: Vec<Pattern>) -> Expr {
+    pub fn lambda(
+        &mut self,
+        params: Vec<Pattern>,
+        names: impl ExactSizeIterator<Item = String>,
+    ) -> Expr {
+        let body = Box::new(self.pop());
+        let defaults = self.arguments(names.len());
+        let options = names.zip(defaults).collect();
         Expr::Lambda {
-            body: Box::new(self.pop()),
             params,
+            options,
+            body,
         }
     }
 

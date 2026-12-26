@@ -119,9 +119,16 @@ fn test_format_call() {
 
     let call_multi = Expr::call(
         "substr",
-        vec![Expr::col_name("name"), Expr::int(0), Expr::int(5)],
+        vec![
+            Expr::col_name("name"),
+            Expr::int(0),
+            Expr::NamedArgument {
+                name: "length".into(),
+                value: Box::new(Expr::int(5)),
+            },
+        ],
     );
-    assert_eq!(call_multi.format(), "substr(@name, 0, 5)");
+    assert_eq!(call_multi.format(), "substr(@name, 0, length=5)");
 }
 
 #[test]
@@ -129,7 +136,7 @@ fn call_and_pipe_headers() {
     for (source, header) in [
         ("@name | trim()", "@name | trim()"),
         ("@name | substr(0)", "@name | substr(0)"),
-        ("@name | substr(0,5)", "@name | substr(0, 5)"),
+        ("@name | substr(0,length=5)", "@name | substr(0, length=5)"),
         ("@name | trim() | upper()", "@name | trim() | upper()"),
         ("upper(trim(@name))", "upper(trim(@name))"),
     ] {
@@ -157,10 +164,20 @@ fn test_format_pipe() {
         left: Box::new(Expr::col_name("name")),
         right: Box::new(PipeRight::CallWithPlaceholder {
             name: "substr".to_string(),
-            args: vec![Expr::Underscore, Expr::int(0), Expr::int(5)],
+            args: vec![
+                Expr::Underscore,
+                Expr::int(0),
+                Expr::NamedArgument {
+                    name: "length".into(),
+                    value: Box::new(Expr::int(5)),
+                },
+            ],
         }),
     };
-    assert_eq!(pipe_with_placeholder.format(), "@name | substr(_, 0, 5)");
+    assert_eq!(
+        pipe_with_placeholder.format(),
+        "@name | substr(_, 0, length=5)"
+    );
 }
 
 #[test]
@@ -179,6 +196,7 @@ fn test_format_bind() {
 #[test]
 fn test_format_lambda() {
     let lambda_single = Expr::Lambda {
+        options: vec![],
         params: vec![Pattern::Name("x".to_string())],
         body: Box::new(Expr::binary(
             BinaryOp::Mul,
@@ -189,6 +207,7 @@ fn test_format_lambda() {
     assert_eq!(lambda_single.format(), "x => @x * 2");
 
     let lambda_multi = Expr::Lambda {
+        options: vec![],
         params: vec![
             Pattern::Name("x".to_string()),
             Pattern::Name("y".to_string()),
@@ -606,6 +625,7 @@ fn test_pipe_with_complex_left() {
 #[test]
 fn test_lambda_with_complex_body() {
     let lambda = Expr::Lambda {
+        options: vec![],
         params: vec![Pattern::Name("x".to_string())],
         body: Box::new(Expr::binary(
             BinaryOp::Mul,
@@ -757,6 +777,7 @@ fn test_call_with_single_arg() {
 #[test]
 fn test_lambda_no_params() {
     let lambda = Expr::Lambda {
+        options: vec![],
         params: vec![],
         body: Box::new(Expr::int(42)),
     };

@@ -54,7 +54,7 @@ fn field_pipe_grouping(source: &str, formatted: &str) {
 #[test_case("1 | @m:f()", ":", "x"; "trailing selector")]
 #[test_case("1 | @m:f() ", "+", " 2"; "ungrouped addition")]
 #[test_case("1 | @m:f(1,", ")", ""; "trailing comma")]
-#[test_case("1 | @m:window(2,", "step", "=1)"; "no named arguments for field values")]
+#[test_case("1 | @m:window(2,step=", ")", ""; "missing named value")]
 fn malformed_field_pipes(prefix: &str, token: &str, suffix: &str) {
     let at = prefix.len();
     reject(

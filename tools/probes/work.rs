@@ -69,31 +69,31 @@ fn compare_work_and_host_events() {
     }
     for op in ["sum", "mean", "min", "max"] {
         for r in [
-            "0",
-            "3",
-            "-1",
-            "7,-8,-3",
-            "1,12,0",
-            "0,1,-1",
-            "1.0,1.0,0.5",
-            "-1.0,1.8,0.1",
-            "-9223372036854775808,-9223372036854775805,1",
-            "9223372036854775802,9223372036854775807,1",
-            "-9223372036854775808,9223372036854775807,9223372036854775807",
-            "9223372036854775807,-9223372036854775808,-9223372036854775808",
-            "9007199254740992.0,9007199254740996.0,1.0",
-            "9007199254740992,9007199254740996,1",
-            "event(8)",
-            "event(1),event(-2),event(-1)",
-            "event(1),fail(),event(2)",
-            "@a",
-            "null",
-            "[]",
-            "NaN",
-            "@b",
-            "499998",
-            "499999",
-            "1000000",
+            "0,0",
+            "0,3",
+            "0,-1",
+            "7,-8,step=-3",
+            "1,12,step=0",
+            "0,1,step=-1",
+            "1.0,1.0,step=0.5",
+            "-1.0,1.8,step=0.1",
+            "-9223372036854775808,-9223372036854775805,step=1",
+            "9223372036854775802,9223372036854775807,step=1",
+            "-9223372036854775808,9223372036854775807,step=9223372036854775807",
+            "9223372036854775807,-9223372036854775808,step=-9223372036854775808",
+            "9007199254740992.0,9007199254740996.0,step=1.0",
+            "9007199254740992,9007199254740996,step=1",
+            "0,event(8)",
+            "event(1),event(-2),step=event(-1)",
+            "event(1),fail(),step=event(2)",
+            "0,@a",
+            "0,null",
+            "0,[]",
+            "0,NaN",
+            "0,@b",
+            "0,499998",
+            "0,499999",
+            "0,1000000",
         ] {
             cases.push(format!("{op}(range({r}))"));
         }
@@ -138,8 +138,8 @@ fn compare_work_and_host_events() {
         "concat(['a'],[x=>@x]) | len()",
         "concat(@b,@b) as @c; [@c,@b]",
         "concat([1,2],[],[3]) as @c; [@c,concat(@c,@c)]",
-        "scan(range(8),[],(a,i)=>concat(@a,[event(@i)]))",
-        "reduce(range(8),[],(a,i)=>concat(@a,[event(@i)]))",
+        "scan(range(0,8),[],(a,i)=>concat(@a,[event(@i)]))",
+        "reduce(range(0,8),[],(a,i)=>concat(@a,[event(@i)]))",
         "if(event(true),regex_match('a','a'),regex_match('a','a'))",
         "[regex_match('a','a'),regex_extract('a','a'),regex_replace('a','a','b')]",
         "if(false,regex_match('a','('),regex_extract('a','('))",
@@ -167,21 +167,21 @@ fn compare_work_and_host_events() {
                 "null,fail()",
                 "1,event(2)",
                 "@b,x=>event(@x)",
-                "range(3),x=>if(@x==2,fail(),event(true))",
-                "range(3),if(true,x=>event(@x),x=>fail())",
-                "range(3),x=>event([[@x]])",
-                "range(4),x=>@x==1",
-                "range(5),x=>@x<2",
-                "range(4),x=>null",
+                "range(0,3),x=>if(@x==2,fail(),event(true))",
+                "range(0,3),if(true,x=>event(@x),x=>fail())",
+                "range(0,3),x=>event([[@x]])",
+                "range(0,4),x=>@x==1",
+                "range(0,5),x=>@x<2",
+                "range(0,4),x=>null",
                 "[0,1,2],x=>if(@x==1,fail(),event(false))",
             ] {
                 cases.push(format!("{op}({array}({a}))"));
             }
         }
         cases.push(format!(
-            "reduce(range(96),null,(a,i)=>[@a]) as @d; {op}(map([1],x=>@d))"
+            "reduce(range(0,96),null,(a,i)=>[@a]) as @d; {op}(map([1],x=>@d))"
         ));
-        cases.push(format!("reduce(range(96),null,(a,i)=>[@a]) as @d; {op}(map([1,2],x=>if(@x==2,fail(),@d)))"));
+        cases.push(format!("reduce(range(0,96),null,(a,i)=>[@a]) as @d; {op}(map([1,2],x=>if(@x==2,fail(),@d)))"));
     }
     let list = (0..32)
         .map(|k| format!("['{:02}',{k}]", k % 28))
@@ -195,7 +195,7 @@ fn compare_work_and_host_events() {
         "[@r:'16',assoc(@r,'16'),lookup(@r,'06')]",
         "[lookup(@r,'26'),event('中'),lookup(@r,'26')]",
         "map([@r,@r],x=>@x:'02')",
-        "map(range(4),x=>@r:'02')",
+        "map(range(0,4),x=>@r:'02')",
         "[@r:'02',@r:'03',@r:'02']",
     ] {
         cases.push(format!("[{list}] as @r; {expr}"));
@@ -204,6 +204,7 @@ fn compare_work_and_host_events() {
     cases.push(format!(
         "[{list}] as @a; @a:'26'; concat([['26',999]],@a) as @b; @b:'26'"
     ));
+    let positional_step = crate::builtin_arity("range").unwrap().contains(&3);
     let mut count = 0usize;
     for (ix, src) in cases.iter().enumerate() {
         writeln!(input_file, "{src:?}").unwrap();
@@ -215,6 +216,15 @@ fn compare_work_and_host_events() {
             {
                 continue;
             }
+            // Positional host overrides and older snapshots do not accept step=.
+            // Keep every operand at the same byte offset for error comparisons.
+            let positional;
+            let src = if (overridden || positional_step) && src.contains(",step=") {
+                positional = src.replace(",step=", ",     ");
+                &positional
+            } else {
+                src
+            };
             let exp = parse_with_registry(src, |name| match name {
                 "event" => Some(1..=1),
                 "fail" => Some(0..=0),

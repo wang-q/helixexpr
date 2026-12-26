@@ -191,7 +191,7 @@ fn test_parse_pipe_expression() {
 
 #[test]
 fn test_parse_pipe_with_placeholder() {
-    let result = parse("\"hello world\" | substr(_, 0, 5)");
+    let result = parse("\"hello world\" | substr(_, 0, length=5)");
     assert!(result.is_ok());
 }
 

@@ -3,7 +3,7 @@ use crate::{
     DetailedError, Error, EvaluationReason, Host, Kind, LimitReason, Program, Value,
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     eval::{no_host, run, unpack},
-    program::{BoundCode, Lambda, ListParam, Node},
+    program::{BoundCode, Lambda, ListParam, Node, Parameters},
     shared::ValueInfo,
 };
 use std::{fmt, sync::Arc};
@@ -76,7 +76,7 @@ impl Parameter<'_> {
 impl Lambda {
     pub fn parameters(self, terms: &BoundCode) -> impl Iterator<Item = Parameter<'_>> {
         let mut slot = self.slot;
-        ListParam::by_argument(&terms.list_params[self.index], self.arity).map(
+        ListParam::by_argument(&terms.parameters[self.index].lists, self.arity).map(
             move |list| {
                 let param = Parameter { slot, list };
                 slot += list.map_or(1, |p| p.width);
@@ -86,7 +86,8 @@ impl Lambda {
     }
 
     fn parameter_slots(self, terms: &BoundCode) -> std::ops::Range<usize> {
-        let extra: usize = terms.list_params[self.index]
+        let extra: usize = terms.parameters[self.index]
+            .lists
             .iter()
             .map(|p| p.width - 1)
             .sum();
@@ -107,6 +108,31 @@ impl Lambda {
         }
         Ok(())
     }
+
+    // Destructuring has succeeded. Evaluate only omitted defaults, in
+    // declaration order, at the same depth and in the same frame as the body.
+    pub fn run_body(
+        self,
+        terms: &BoundCode,
+        mut supplied: Vec<(usize, Value)>,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+        depth: usize,
+    ) -> Result<Value, Error> {
+        let options = &terms.parameters[self.index].options;
+        if !options.is_empty() {
+            supplied.sort_unstable_by_key(|&(i, _)| i);
+            let mut supplied = supplied.into_iter().peekable();
+            for (i, option) in options.iter().enumerate() {
+                slots[option.slot] = match supplied.next_if(|&(index, _)| index == i) {
+                    Some((_, value)) => value,
+                    None => run(terms, option.default, slots, budget, host, depth)?,
+                };
+            }
+        }
+        run(terms, self.body, slots, budget, host, depth)
+    }
 }
 
 fn analyze(
@@ -118,6 +144,12 @@ fn analyze(
     let mut keep = std::collections::BTreeSet::new();
     let mut seen = std::collections::BTreeSet::new();
     let mut todo = vec![lambda.body];
+    todo.extend(
+        terms.parameters[lambda.index]
+            .options
+            .iter()
+            .map(|opt| opt.default),
+    );
     while let Some(i) = todo.pop() {
         if !seen.insert(i) {
             continue;
@@ -133,13 +165,16 @@ fn analyze(
             }
             _ => {}
         }
-        if let Some(children) = node.children() {
+        if let Some(children) = node.children(terms) {
             todo.extend(children);
         }
     }
     // Direct calls reuse slots. Bindings and nested parameters are assigned
     // inside the body, so a previous invocation's values are never captures.
     // A reference can be visited before its declaration.
+    for option in &terms.parameters[lambda.index].options {
+        keep.remove(&option.slot);
+    }
     let visits = seen.len();
     for i in seen {
         match terms[i].node {
@@ -154,6 +189,9 @@ fn analyze(
             Node::Lambda(nested) => {
                 for param in nested.parameter_slots(terms) {
                     keep.remove(&param);
+                }
+                for option in &terms.parameters[nested.index].options {
+                    keep.remove(&option.slot);
                 }
             }
             _ => {}
@@ -220,6 +258,14 @@ impl Program<'_> {
 }
 
 impl Closure<'_> {
+    /// The public option names in declaration order.
+    pub fn option_names(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.terms.parameters[self.frame.lambda.index]
+            .options
+            .iter()
+            .map(|o| o.name.as_str())
+    }
+
     /// Call with the same argument and work limits as [Function::call].
     pub fn call(&self, arg: Value) -> Result<Value, Error> {
         self.call_with(arg, &mut no_host)
@@ -227,8 +273,23 @@ impl Closure<'_> {
 
     /// Check the argument before invoking any host callback.
     pub fn call_with(&self, arg: Value, host: &mut Host<'_>) -> Result<Value, Error> {
-        self.frame
-            .call_with(self.terms, [arg], host, &mut EvalState::new(LIMIT))
+        self.call_with_options(arg, &[], host)
+    }
+
+    /// Like [Function::call_with_options], with one positional argument.
+    pub fn call_with_options(
+        &self,
+        arg: Value,
+        options: &[(&str, Value)],
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
+        self.frame.call_with(
+            self.terms,
+            [arg],
+            options,
+            host,
+            &mut EvalState::new(LIMIT),
+        )
     }
 
     /// Like [Self::call], with optional source and callback details on error.
@@ -242,8 +303,19 @@ impl Closure<'_> {
         arg: Value,
         host: &mut Host<'_>,
     ) -> Result<Value, DetailedError> {
+        self.call_detailed_with_options(arg, &[], host)
+    }
+
+    /// Like [Self::call_with_options], retaining the source and call path on failure.
+    pub fn call_detailed_with_options(
+        &self,
+        arg: Value,
+        options: &[(&str, Value)],
+        host: &mut Host<'_>,
+    ) -> Result<Value, DetailedError> {
         EvalState::detailed(self.terms, |state| {
-            self.frame.call_with(self.terms, [arg], host, state)
+            self.frame
+                .call_with(self.terms, [arg], options, host, state)
         })
     }
 }
@@ -281,9 +353,15 @@ impl Function {
         self.0.frame.info
     }
 
-    /// Number of arguments. A list parameter such as `[x,y]` counts as one.
+    /// Number of required positional arguments. A list parameter such as `[x,y]` counts as one.
     pub fn arity(&self) -> usize {
         self.0.frame.lambda.arity
+    }
+
+    /// The public option names in declaration order. They do not count
+    /// towards [Self::arity] and cannot be passed positionally.
+    pub fn option_names(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.parameters().options.iter().map(|o| o.name.as_str())
     }
 
     /// Start a fresh evaluation, charging all arguments before the call.
@@ -297,9 +375,38 @@ impl Function {
         args: Vec<Value>,
         host: &mut Host<'_>,
     ) -> Result<Value, Error> {
-        self.0
-            .frame
-            .call_with(&self.0.terms, args, host, &mut EvalState::new(LIMIT))
+        self.call_with_options(args, &[], host)
+    }
+
+    /// Supply named overrides alongside positional arguments. Missing options
+    /// evaluate their defaults on each call. [Value::Null] is an explicit value.
+    /// Unknown or repeated names report [Kind::UnknownName] or [Kind::Duplicate]
+    /// at the body, as a Rust caller has no expression span.
+    ///
+    /// ```
+    /// use helixexpr::{parse, Value::{Lambda, Int}};
+    /// let p = parse("(x, factor=2) => @x * @factor")?.bind(&[])?;
+    /// let Some(Lambda(f)) = p.eval(&[])? else { panic!() };
+    /// assert_eq!(f.arity(), 1);
+    /// assert_eq!(f.option_names().collect::<Vec<_>>(), ["factor"]);
+    /// assert_eq!(f.call(vec![Int(3)])?, Int(6));
+    /// let opts = [("factor", Int(4))];
+    /// assert_eq!(f.call_with_options(vec![Int(3)], &opts, &mut |_, _| unreachable!())?, Int(12));
+    /// # Ok::<(), helixexpr::Error>(())
+    /// ```
+    pub fn call_with_options(
+        &self,
+        args: Vec<Value>,
+        options: &[(&str, Value)],
+        host: &mut Host<'_>,
+    ) -> Result<Value, Error> {
+        self.0.frame.call_with(
+            &self.0.terms,
+            args,
+            options,
+            host,
+            &mut EvalState::new(LIMIT),
+        )
     }
 
     /// Like [Self::call], retaining the source and call path on failure.
@@ -313,8 +420,20 @@ impl Function {
         args: Vec<Value>,
         host: &mut Host<'_>,
     ) -> Result<Value, DetailedError> {
+        self.call_detailed_with_options(args, &[], host)
+    }
+
+    /// Like [Self::call_with_options], retaining the source and call path on failure.
+    pub fn call_detailed_with_options(
+        &self,
+        args: Vec<Value>,
+        options: &[(&str, Value)],
+        host: &mut Host<'_>,
+    ) -> Result<Value, DetailedError> {
         EvalState::detailed(&self.0.terms, |state| {
-            self.0.frame.call_with(&self.0.terms, args, host, state)
+            self.0
+                .frame
+                .call_with(&self.0.terms, args, options, host, state)
         })
     }
 
@@ -322,16 +441,21 @@ impl Function {
         &self.0.terms
     }
 
+    pub(super) fn parameters(&self) -> &Parameters {
+        &self.0.terms.parameters[self.0.frame.lambda.index]
+    }
+
     pub(super) fn invoke(
         &self,
         args: impl AsRef<[Value]> + IntoIterator<Item = Value>,
+        supplied: Vec<(usize, Value)>,
         budget: &mut EvalState,
         host: &mut Host<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
         self.0
             .frame
-            .invoke(&self.0.terms, args, budget, host, depth)
+            .invoke(&self.0.terms, args, supplied, budget, host, depth)
     }
 }
 
@@ -358,29 +482,44 @@ impl Frame {
         &self,
         terms: &BoundCode,
         args: impl AsRef<[Value]> + IntoIterator<Item = Value>,
+        options: &[(&str, Value)],
         host: &mut Host<'_>,
         budget: &mut EvalState,
     ) -> Result<Value, Error> {
+        let site = &terms[self.lambda.body];
         for v in args.as_ref() {
-            budget
-                .charge(v)
-                .map_err(|k| terms[self.lambda.body].error(k))?;
+            budget.charge(v).map_err(|kind| site.error(kind))?;
         }
-        self.invoke(terms, args, budget, host, 0)
+        if args.as_ref().len() != self.lambda.arity {
+            return Err(site.error(Kind::Arity));
+        }
+        let params = &terms.parameters[self.lambda.index];
+        let mut seen = std::collections::BTreeSet::new();
+        let mut supplied = Vec::new();
+        for (name, value) in options {
+            let index = params
+                .option_index(name)
+                .ok_or_else(|| site.error(Kind::UnknownName))?;
+            if !seen.insert(index) {
+                return Err(site.error(Kind::Duplicate));
+            }
+            budget.charge(value).map_err(|kind| site.error(kind))?;
+            supplied.push((index, value.clone()));
+        }
+        self.invoke(terms, args, supplied, budget, host, 0)
     }
 
     fn invoke(
         &self,
         terms: &BoundCode,
         args: impl AsRef<[Value]> + IntoIterator<Item = Value>,
+        supplied: Vec<(usize, Value)>,
         budget: &mut EvalState,
         host: &mut Host<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
         let t = &terms[self.lambda.body];
-        if args.as_ref().len() != self.lambda.arity {
-            return Err(t.error(Kind::Arity));
-        }
+        debug_assert_eq!(args.as_ref().len(), self.lambda.arity);
         // Billing uses the full definition layout, including unused inputs.
         budget
             .spend(terms.locals + terms.layout.arity)
@@ -391,7 +530,8 @@ impl Frame {
         }
         self.lambda
             .bind_arguments(terms, args, &mut slots, budget)?;
-        run(terms, self.lambda.body, &mut slots, budget, host, depth + 1)
+        self.lambda
+            .run_body(terms, supplied, &mut slots, budget, host, depth + 1)
     }
 }
 

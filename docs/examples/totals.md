@@ -127,7 +127,7 @@ scan([10,20,30], 0, (a,x) => @a + @x)
 如果各段都要跳过 `null` 或使用 [sum 的浮点补偿](../functions/numbers.md#sum-和-mean)，仍可逐段取出前缀求和，代价是前面的项会被反复处理。
 
 ```console
-$ hxe -E '[10,null,30] as @xs; map(range(1,len(@xs)+1),n=>sum(slice(@xs,0,@n))) | str()'
+$ hxe -E '[10,null,30] as @xs; map(range(1,len(@xs)+1),n=>sum(slice(@xs,0,end=@n))) | str()'
 [10,10,40]
 ```
 

@@ -37,7 +37,7 @@ fn pair(x: i64, y: i64) -> Value {
 #[test_case("map(null,[x,y]=>0)", Null; "null input")]
 #[test_case("zip([2,8],[5]) | map([x,y]=>@x*@y)", List([Int(10)].into()); "zip stops at shortest input")]
 #[test_case("window([1,2,3],2) | map([x,y]=>@x*@y)", pair(2,6); "sliding pairs")]
-#[test_case("range(3) | scan([1,0],([a,b],i)=>[@b,@a+@b])",
+#[test_case("range(0,3) | scan([1,0],([a,b],i)=>[@b,@a+@b])",
     List([pair(0,1),pair(1,1),pair(1,2)].into()); "destructure each accumulator")]
 #[test_case("collect_by([[1,2],[3,4],[1,5]],[k,v]=>@k) | map([key,rows]=>[@key,reduce(@rows,0,(n,[k,v])=>@n+@v)])",
     List([pair(1,7),pair(3,4)].into()); "group rows and unpack each group")]
@@ -45,8 +45,8 @@ fn pair(x: i64, y: i64) -> Value {
     [reduce(@orders,0,(total,[price,qty])=>@total+@price*@qty),len(@skipped)]",
     pair(350,1); "partition then reduce")]
 #[test_case("zip([1,2],[3,4],[5,6]) | map([x,y,z]=>@z-@y+@x)", pair(3,4); "three columns")]
-#[test_case("map(window([1,2,3,4,5,6],2,3),[a,b]=>@a+@b)", pair(3,9); "nonoverlapping windows with gaps")]
-#[test_case("map(window([1,2,3],1,2),[x]=>@x)", pair(1,3); "singleton windows")]
+#[test_case("map(window([1,2,3,4,5,6],2,step=3),[a,b]=>@a+@b)", pair(3,9); "nonoverlapping windows with gaps")]
+#[test_case("map(window([1,2,3],1,step=2),[x]=>@x)", pair(1,3); "singleton windows")]
 #[test_case("map(zip([],[]),[x]=>0)", List([].into()); "no width check for empty zip")]
 #[test_case("map(window([1],2),[x]=>0)", List([].into()); "no width check for empty windows")]
 #[test_case("zip([1,2],[3,4]) | filter([x,y]=>@x==2)", List([pair(2,4)].into()); "keep whole rows")]
@@ -79,7 +79,7 @@ fn unpack(source: &str, expected: Value) {
 #[test_case("map(zip([1],[2]),[价]=>0)", "[价]"; "generated pair too wide")]
 #[test_case("map(zip([1],[2]),[x,y,z]=>@z)", "[x,y,z]"; "generated pair too short")]
 #[test_case("reduce(zip([1],[2]),[0],([a,b],[x])=>@x)", "[a,b]"; "unpack state before row")]
-#[test_case("map(range(1),[x]=>@x)", "[x]"; "generated scalar")]
+#[test_case("map(range(0,1),[x]=>@x)", "[x]"; "generated scalar")]
 fn first_error(source: &str, token: &str) {
     fails_on(source, Eval, Type, token);
 }

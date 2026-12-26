@@ -60,6 +60,7 @@ fn arrow_body_remains_open_after_a_block() {
     use Expr::*;
     let block = || Compound(Box::new(LambdaParam("x".into())));
     let function = |body| Lambda {
+        options: vec![],
         params: vec![helixexpr::ast::Pattern::Name("x".into())],
         body: Box::new(body),
     };

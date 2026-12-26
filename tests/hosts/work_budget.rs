@@ -39,11 +39,11 @@ fn shared_work_keeps_each_programs_source_and_locals() {
 
 #[test]
 fn failed_calls_still_charge_work_and_segments_stop_at_first_error() {
-    let first = parse("range(600000); int('bad')")
+    let first = parse("range(0,600000); int('bad')")
         .unwrap()
         .bind(&[])
         .unwrap();
-    let text = "tap(1) as @x;range(600000)";
+    let text = "tap(1) as @x;range(0,600000)";
     let split = text.find(';').unwrap() + 1;
     let p = Source::new(text)
         .sequence_with(&[0..split, split..text.len()], |name| {
@@ -58,7 +58,7 @@ fn failed_calls_still_charge_work_and_segments_stop_at_first_error() {
         .eval_segments_in(&[], &mut |_, _| unreachable!(), &mut work, |_| panic!())
         .unwrap_err();
     assert_eq!(err.error.kind, Kind::Type);
-    assert_eq!(err.error.span, 15..18);
+    assert_eq!(err.error.span, 17..20);
     let after = work.remaining();
     assert!(after > 0);
     assert!(before - after >= 600_000);
@@ -126,7 +126,7 @@ fn library_work_limits_the_entry_after_its_first_segment() {
 
 #[test]
 fn remaining_tracks_only_charged_work() {
-    let p = parse("range(600000)").unwrap().bind(&[]).unwrap();
+    let p = parse("range(0,600000)").unwrap().bind(&[]).unwrap();
     let mut readings = Vec::new();
     for program in [&p, &p.optimized()] {
         let mut work = WorkBudget::profiled();
@@ -152,7 +152,7 @@ fn remaining_tracks_only_charged_work() {
 
 #[test]
 fn profile_groups_repeated_sites_and_excludes_nested_charges() {
-    let text = "map([1,2,3], x => len(range(@x)))";
+    let text = "map([1,2,3], x => len(range(0,@x)))";
     let p = parse(text)
         .unwrap()
         .with_source_id("main")
@@ -252,5 +252,48 @@ fn builtins_charge_written_positions_and_processed_bytes() {
                 .unwrap();
             assert_eq!(start - work.remaining(), cost, "{source}");
         }
+    }
+}
+
+#[test]
+fn profile_charges_a_default_only_when_it_runs() {
+    let source = "((x,n=abs(@x))=>@n+@n) as @f; [@f(-3),@f(9,n=5),@f(-4)]";
+    let p = parse(source).unwrap().bind(&[]).unwrap();
+    let mut costs = vec![];
+    for program in [&p, &p.optimized()] {
+        let mut work = WorkBudget::profiled();
+        let answer = program
+            .eval_detailed_in(&[], &mut |_, _| panic!(), &mut work)
+            .unwrap();
+        assert_eq!(
+            answer,
+            Some(Value::List(
+                [Value::Int(6), Value::Int(10), Value::Int(8)].into()
+            ))
+        );
+        let site = work
+            .sites()
+            .find(|s| &source[s.span.clone()] == "abs")
+            .unwrap();
+        assert_eq!(site.visits, 2);
+        costs.push(work.remaining());
+    }
+    assert_eq!(costs[0], costs[1]);
+}
+
+#[test]
+fn a_default_uses_the_callers_remaining_work() {
+    let source = "((x,size=len(range(0,600000)))=>@size) as @f; [@f(0),@f(0)]";
+    let p = parse(source).unwrap().bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let err = program.eval_detailed(&[]).unwrap_err();
+        assert_eq!(err.error.kind, Kind::Limit);
+        assert_eq!(err.limit_reason, Some(LimitReason::Work));
+        assert_eq!(&source[err.error.span.clone()], "range");
+        let [frame] = &err.frames[..] else {
+            panic!("{err:?}")
+        };
+        let at = source.rfind("@f").unwrap();
+        assert_eq!(frame.span, at..at + 2);
     }
 }

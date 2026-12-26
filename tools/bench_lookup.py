@@ -17,7 +17,7 @@ FLIGHTS = ROOT / "docs/data/nyc-flights-2013-01.tsv"
 BATCH = (ROOT / "tools/probes/storage/lookup-batch.hxe").read_text(encoding="utf-8")
 GROUPS = """
 split(@1, ",") as @origins;
-zip(range(count(@origins)), @origins, split(@2, ","))
+zip(range(0,count(@origins)), @origins, split(@2, ","))
   | group_by([i,o,d] => concat(@o, "/", @d))
   | map([route,rows] => [@route, map(@rows, [i,o,d] => @i)]) as @routes;
 split(@3, ",") as @queries;
@@ -69,7 +69,7 @@ def flight_cases():
 def synthetic_cases():
     setup = """
 split(@1, ",") as @keys;
-zip(@keys, range(count(@keys))) as @routes;
+zip(@keys, range(0,count(@keys))) as @routes;
 split(@2, ",") as @queries;
 """
     rng = random.Random(4023)

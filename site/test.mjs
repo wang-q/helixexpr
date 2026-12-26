@@ -115,10 +115,10 @@ assert.deepEqual(evaluate(wasm, "9007199254740993"), {type:"Int", value:"9007199
 assert.deepEqual(evaluate(wasm, "3 as @半径;\n@半径 % false"), {error:"Type", start:14, end:15});
 assert.equal(evaluate(wasm, "[1%0, 1.0%0, 0%0, 5%2, 5.0%2]").value, "[NaN, NaN, NaN, 1, 1.0]");
 assert.equal(evaluate(wasm, "[1/0,-1/0,sqrt(-1)]").value,"[Inf, -Inf, NaN]");
-assert.equal(evaluate(wasm, "[item([1,2],-1.0),nth([1,2],2/2),slice([1,2],-2,-1),replace_nth([1,2],-1,3)]").value, "[2, 2, [1], [1, 3]]");
+assert.equal(evaluate(wasm, "[item([1,2],-1.0),nth([1,2],2/2),slice([1,2],-2,end=-1),replace_nth([1,2],-1,3)]").value, "[2, 2, [1], [1, 3]]");
 assert.deepEqual(evaluate(wasm, "'中'; nth([1,2],0.9)"), {error:"Domain", start:5, end:8});
-assert.deepEqual(evaluate(wasm, "substr('a中😀b',-3,-1.9)"), {error:"Domain", start:0, end:6});
-assert.equal(evaluate(wasm, "substr('a中😀b',-3.0,-1.0)").value, '"中😀"');
+assert.deepEqual(evaluate(wasm, "substr('a中😀b',-3,length=-1.9)"), {error:"Domain", start:0, end:6});
+assert.equal(evaluate(wasm, "substr('a中😀b',-3.0,length=-1.0)").value, '"中😀"');
 assert.equal(evaluate(wasm, "substr('abc',-1)").value, '"c"');
 assert.deepEqual(evaluate(wasm, "[take(null,2),take(null,-1),drop(null,2),contains([null],null),contains('null','ul')]"), {
   type:"List", value:"[null, null, null, true, true]"
@@ -188,11 +188,11 @@ assert.equal(evaluate(wasm, "[['f',x=>@x*2]] as @r; @r:f(3)").value, "6");
 // Reading an immutable value and measuring its length do not scan it again.
 const text = "a".repeat(1000);
 for (const body of ['"' + text + '"', "@s", "char_len(@s)", "len(@s)"]) {
-  const code = '"' + text + '" as @s; len(map(range(1001),i=>' + body + '))';
+  const code = '"' + text + '" as @s; len(map(range(0,1001),i=>' + body + '))';
   assert.deepEqual(evaluate(wasm, code), {type:"Int", value:"1001"});
 }
 for (const body of ['"' + text + '"', "@s"]) {
-  const prefix = '"' + text + '" as @s; len(map(range(1001),i=>';
+  const prefix = '"' + text + '" as @s; len(map(range(0,1001),i=>';
   assert.deepEqual(evaluate(wasm, prefix + "wordcount(" + body + ")))"),
     {error:"Limit", start:prefix.length, end:prefix.length + 9});
 }
@@ -206,10 +206,10 @@ for (const code of [String.raw`fmt("%(:\n>499999)","")`, '// rows: 1 2\nfmt("%(:
   assert.equal(run.stdout, result.type + "\n" + result.value + "\n");
 }
 for (const code of [
-  'map(range(1001),i=>"' + text + '")',
+  'map(range(0,1001),i=>"' + text + '")',
   String.raw`fmt("%(:\n>499999)x","")`,
   '// rows: 1 2\nfmt("%(:中>166665)xx","")',
-  "reduce(range(80),1,(a,x)=>[@a,@a])"
+  "reduce(range(0,80),1,(a,x)=>[@a,@a])"
 ]) {
   const result = evaluate(wasm, code);
   assert.deepEqual([result.error, result.start, result.end, result.value?.length],
@@ -229,6 +229,7 @@ const offsets = catalog.find(e => e.id === "map-positions").source;
 assert.equal(evaluate(wasm, offsets.replace("180000000", "179999999")).value, "[1, 4, 11]");
 assert.equal(catalog.find(e => e.id === "quick-9c365b414e").expected, '"ABC"');
 assert.equal(catalog.find(e => e.id === "quick-9682d813e3").expected, '[[1, "a"], [2, "b"], [3, "c"]]');
+assert.equal(catalog.find(e => e.id === "quick-d957fac6ec").section, "functions/collections.md#window");
 for (const {id, name, source, section} of examples) {
   assert.ok(catalog.some(e => e.id === id && e.source === source && e.section === section),
     name + " should use the program from its handbook section");
@@ -261,16 +262,18 @@ const hailstone = start => {
 // Exercise the published programs with other inputs. Keep the rendered values
 // as strings so that JSON parsing cannot round a large integer or hide a Float.
 for (const [id, pattern, input, expected] of [
-  ["fizzbuzz", /\s+\| join\("\\n"\)$/, " | slice(12, 16)", '[13, 14, "FizzBuzz", 16]'],
+  ["lambda-options", /factor=2, offset=0/, "factor=3, offset=1", "[10, 13, 10, [4, 7]]"],
+  ["lambda-options", /factor=4/, "offset=2, factor=4", "[6, 14, 7, [2, 4]]"],
+  ["fizzbuzz", /\s+\| join\("\\n"\)$/, " | slice(12, end=16)", '[13, 14, "FizzBuzz", 16]'],
   ["unpack-orders", /^\[.*\]/, "[]", "[0, 0]"],
   ["unpack-orders", /^\[.*\]/, "[[30,-1],[4,3],[5,0]]", "[12, 2]"],
   ["factorial", /concat\(\[1\], _\)/, "concat([1])", "[1, 2, 6, 24, 120, 720, 5040, 40320, 362880, 3628800, 1]"],
-  ["fib", /range\(20\)/, "range(0)", "[]"],
-  ["fib", /range\(20\)/, "range(1)", "[0]"],
-  ["collatz", /range\(256\)/, "range(2)", "[27, 82, 41]"],
-  ["collatz", /range\(256\)/, "range(0)", "[27]"],
+  ["fib", /range\(0,20\)/, "range(0,0)", "[]"],
+  ["fib", /range\(0,20\)/, "range(0,1)", "[0]"],
+  ["collatz", /range\(0,256\)/, "range(0,2)", "[27, 82, 41]"],
+  ["collatz", /range\(0,256\)/, "range(0,0)", "[27]"],
   ["collatz", /^27 as @start;/, "1 as @start;", "[1]"],
-  ["collatz", /^27 as @start;([\s\S]*?)range\(256\)/, "2 as @start;$1range(1)", "[2, 1]"],
+  ["collatz", /^27 as @start;([\s\S]*?)range\(0,256\)/, "2 as @start;$1range(0,1)", "[2, 1]"],
   ["collatz", /^27 as @start;/, "13 as @start;", hailstone(13n)],
   ["collatz", /^27 as @start;/, "129 as @start;", hailstone(129n)],
   ["palindrome", /^"[^"]*"/, '"A1, a!"', "true"],
@@ -304,7 +307,7 @@ for (const [id, pattern, input, expected] of [
   ["run-length", /"AAABBA"/, '"AAAABB"', '[[["A", 4], ["B", 2]], "AAAABB"]'],
   ["run-length", /"AAABBA"/, '"中中😀中"', '[[["中", 2], ["😀", 1], ["中", 1]], "中中😀中"]'],
   ["roman-decode", /^\["IV".*\]/m, '["I", "V", "VI", "IX"]', "[1, 5, 6, 9]"],
-  ["pascal", /range\(5\)/, "range(0)", "[[1]]"],
+  ["pascal", /range\(0,5\)/, "range(0,0)", "[[1]]"],
   ["last-fridays", /^[\s\S]+?(?=\| filter\()/,
     '["2023-01-27T00:00:00Z","2024-01-19T00:00:00Z","2024-01-26T00:00:00Z","2024-01-27T00:00:00Z"] ',
     '["2023-01-27", "2024-01-26"]'],
@@ -322,7 +325,7 @@ for (const [id, pattern, input, expected] of [
   ["spiral-matrix", /^5/, "2", "[[0, 1], [3, 2]]"],
   ["roman-encode", /^3999/, "4", '"IV"'],
   ["roman-encode", /^3999/, "1", '"I"'],
-  ["elementary-cellular", /range\(12\)/, "range(3)",
+  ["elementary-cellular", /range\(0,12\)/, "range(0,3)",
     '"          #          \\n         ###         \\n        ##  #        \\n       ## ####       "'],
   ["rpn-calculator", /^"[^"]*"/, '"10 2 3 * -"',
     '[["10", [10]], ["2", [10, 2]], ["3", [10, 2, 3]], ["*", [10, 6]], ["-", [4]]]'],
@@ -486,7 +489,7 @@ for (const [source, section] of [
   ['concat(1,2,3)', "functions/sequences.md#concat"],
   ['split("1,2,3", ",")', "functions/sequences.md#split"],
   ['item([1, 2, 3], 1)', "functions/collections.md#itemnth-和-replace_nth"],
-  ['slice([10,20,30],-3,-1)', "functions/sequences.md#slice"],
+  ['slice([10,20,30],-3,end=-1)', "functions/sequences.md#slice"],
   ['substr("abcdef",-3)', "functions/sequences.md#substr"],
   ['len("中文")', "functions/sequences.md#lencount-和-char_len"],
   ['zip([1,2],[3])', "functions/collections.md#zip"],
@@ -554,6 +557,7 @@ for (const [id, section] of [
   ["offset", "spec/syntax.md#多步计算和注释"],
   ["named-start", "spec/evaluation.md#绑定与分号"],
   ["map-positions", "spec/functions.md#lambda-参数"],
+  ["lambda-options", "spec/functions.md#声明命名选项"],
   ["keep-distances", "spec/functions.md#管道"],
   ["field-pipe", "spec/functions.md#调用字段中的函数"],
   ["label-distances", "spec/README.md#读懂一条管道"],
@@ -767,7 +771,7 @@ const functions = indexFunctions(chapters);
 assert.equal(functions.length, 103);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
-  .map(f => [f.signature, f.result]), [["substr(s, start, length?)", "文本"]]);
+  .map(f => [f.signature, f.result]), [["substr(s, start, length=…)", "文本"]]);
 for (const {signature, section} of functions) {
   assert.ok(destinations.has(section), signature + " → " + section);
   const {sections} = chapters.get(section.split("#")[0]);

@@ -191,8 +191,8 @@ fn fold_keeps_dynamic_arguments() {
 #[test]
 fn pipe_chaining() {
     for (src, want) in [
-        ("'hello' | substr(_,1,2)", "el"),
-        ("'hello' | upper() | substr(_,1,3)", "ELL"),
+        ("'hello' | substr(_,1,length=2)", "el"),
+        ("'hello' | upper() | substr(_,1,length=3)", "ELL"),
         ("'hello' | replace(_,'l','L') | replace(_,'o','O')", "heLLO"),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(Text(want.into())), "{src}");
@@ -423,7 +423,7 @@ fn functions_reject_non_data_arguments() {
         "reverse(x=>@x)",
         "unique(x=>@x)",
         "nth(x=>@x,0)",
-        "slice(x=>@x,0,1)",
+        "slice(x=>@x,0,end=1)",
         "replace_nth(x=>@x,0,1)",
         "reduce(x=>@x,0,(a,x)=>@a+@x)",
     ] {
@@ -445,9 +445,11 @@ fn functions_reject_non_data_arguments() {
             let src = format!("{name}({arg},x=>@x)");
             assert_eq!(eval_expr(&src, &[], None), Err(Kind::Type), "{src}");
         }
+        let range = format!("range(0,{arg})");
+        assert_eq!(eval_expr(&range, &[], None), Err(Kind::Type), "{range}");
         for name in [
-            "first", "last", "sort", "flatten", "range", "int", "float", "sin", "cos",
-            "exp", "sqrt", "abs", "ceil", "floor", "round", "ln", "tan", "log10",
+            "first", "last", "sort", "flatten", "int", "float", "sin", "cos", "exp",
+            "sqrt", "abs", "ceil", "floor", "round", "ln", "tan", "log10",
         ] {
             let src = format!("{name}({arg})");
             assert_eq!(eval_expr(&src, &[], None), Err(Kind::Type), "{src}");
@@ -719,7 +721,7 @@ fn reject_datetime_sequences() {
         "reverse(@1)",
         "unique(@1)",
         "nth(@1,0)",
-        "slice(@1,0,1)",
+        "slice(@1,0,end=1)",
         "replace_nth(@1,0,99)",
     ] {
         assert_eq!(

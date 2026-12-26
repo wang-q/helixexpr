@@ -79,7 +79,7 @@ fn q_text_after_a_colon_is_not_a_field_call() {
 // JSONata comments 000-004 use block comments. Use our line comments in
 // the same positions, including between arguments and beside delimiters.
 #[test_case("// @ ) => ' \n1　+　1", "1+1", Value::Int(2); "leading comment and wide blanks")]
-#[test_case("substr('Hello',0// start\n,2// length\n)", "substr('Hello',0,2)", Value::Text("He".into()); "between arguments")]
+#[test_case("substr('Hello',0// start\n,length=2// length\n)", "substr('Hello',0,length=2)", Value::Text("He".into()); "between arguments")]
 #[test_case("8 / // ignored /\r\n2", "8/2", Value::Float(4.0); "division before comment")]
 #[test_case("1// no closing quote '", "1", Value::Int(1); "comment through eof")]
 #[test_case("2//3", "2", Value::Int(2); "no whitespace before comment")]
@@ -103,6 +103,7 @@ fn reserved_word_by_context(word: &str) {
     assert_eq!(
         parse(&lambda).unwrap(),
         Expr::Lambda {
+            options: vec![],
             params: vec![Pattern::Name(prefix.clone())],
             body: Box::new(Expr::LambdaParam(prefix)),
         }

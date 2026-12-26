@@ -584,7 +584,7 @@ fn test_eval_string_functions() {
         "5"
     );
     assert_eq!(
-        eval_expr("substr(\"hello\", 0, 3)", &row, None)
+        eval_expr("substr(\"hello\", 0, length=3)", &row, None)
             .unwrap()
             .to_string(),
         "hel"
@@ -689,8 +689,8 @@ fn test_eval_take_while() {
 fn test_eval_range() {
     let row: Vec<String> = vec![];
 
-    // range(upto)
-    let result = eval_expr("range(5)", &row, None).unwrap();
+    // range(0,upto)
+    let result = eval_expr("range(0,5)", &row, None).unwrap();
     match result {
         Value::List(items) => {
             assert_eq!(items.len(), 5);
@@ -711,8 +711,8 @@ fn test_eval_range() {
         _ => panic!("Expected List"),
     }
 
-    // range(from, upto, by)
-    let result = eval_expr("range(0, 10, 3)", &row, None).unwrap();
+    // range(from, upto, step=by)
+    let result = eval_expr("range(0, 10, step=3)", &row, None).unwrap();
     match result {
         Value::List(items) => {
             assert_eq!(items.len(), 4);
@@ -775,7 +775,7 @@ fn test_eval_replace_nth() {
 fn test_eval_slice() {
     let row: Vec<String> = vec![];
 
-    let result = eval_expr("slice([1, 2, 3, 4, 5], 1, 4)", &row, None).unwrap();
+    let result = eval_expr("slice([1, 2, 3, 4, 5], 1, end=4)", &row, None).unwrap();
     match result {
         Value::List(items) => {
             assert_eq!(items.len(), 3);

@@ -171,9 +171,14 @@ impl Printer {
                 self.text.push_str(" as ");
                 self.pattern(target, "@");
             }
-            Expr::Lambda { params, body } => {
+            Expr::Lambda {
+                params,
+                options,
+                body,
+            } => {
                 // In pipe arguments, a bare underscore denotes the input.
-                if let [param] = params.as_slice()
+                if options.is_empty()
+                    && let [param] = params.as_slice()
                     && !(self.in_pipe && matches!(param, Pattern::Name(s) if s == "_"))
                 {
                     self.pattern(param, "");
@@ -184,6 +189,14 @@ impl Printer {
                             self.text.push_str(", ");
                         }
                         self.pattern(param, "");
+                    }
+                    for (i, (name, default)) in options.iter().enumerate() {
+                        if !params.is_empty() || i > 0 {
+                            self.text.push_str(", ");
+                        }
+                        self.name(name);
+                        self.text.push('=');
+                        self.expr(default, End, End);
                     }
                     self.text.push(')');
                 }

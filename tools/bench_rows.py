@@ -23,19 +23,19 @@ HISTORICAL_MATRIX_SIZE = 185
 def sequences():
     # Keep the consumers, saved lists, and unrelated controls in the same build.
     row = b"alpha12\tabc123\n"
-    yield "range/sum", 2600, row, b"499500\n", ["-E", "sum(range(1000))"]
-    yield "range/saved", 4200, row, b"249.5\n", ["-E", "range(500) as @x; mean(@x)"]
+    yield "range/sum", 2600, row, b"499500\n", ["-E", "sum(range(0,1000))"]
+    yield "range/saved", 4200, row, b"249.5\n", ["-E", "range(0,500) as @x; mean(@x)"]
     yield "callback/identity", 1500, row, b"1000\n", [
-        "-E", "count(map(range(1000),x=>@x))"]
+        "-E", "count(map(range(0,1000),x=>@x))"]
     yield "callback/all", 3000, row, b"199\n", [
-        "-E", "last(filter(range(200),x=>true))"]
+        "-E", "last(filter(range(0,200),x=>true))"]
     yield "callback/half", 2700, row, b"64\n", [
-        "-E", "count(filter(range(128),x=>@x%2==0))"]
+        "-E", "count(filter(range(0,128),x=>@x%2==0))"]
     yield "concat/small", 30_000, row, b"1\t2\t3\t4\n", ["-E", "concat([1,2],[3,4])"]
     yield "concat/reduce", 520, row, b"100\n", [
-        "-E", "len(reduce(range(100),[],(a,i)=>concat(@a,[@i])))"]
+        "-E", "len(reduce(range(0,100),[],(a,i)=>concat(@a,[@i])))"]
     yield "concat/scan", 490, row, b"90\n", [
-        "-E", "len(scan(range(90),[],(a,i)=>concat(@a,[@i])))"]
+        "-E", "len(scan(range(0,90),[],(a,i)=>concat(@a,[@i])))"]
     pieces = b"a,b,c,d,e,f\n"
     yield "split/direct", 18_000, pieces, b"6\n", ["-E", "len(split(@1,','))"]
     yield "split/saved", 18_000, pieces, b"6\n", [
@@ -48,7 +48,7 @@ def sequences():
     yield "split/scalars", 1800, "Aé中🦊".encode() * 150 + b"\n", b"600\n", [
         "-E", "len(split(@1,''))"]
     yield "control/unicode", 480, "中😄Ωa".encode() * 2000 + b"\n", b"4700\n", [
-        "-E", "len(substr(@1,1000,4700))"]
+        "-E", "len(substr(@1,1000,length=4700))"]
     yield "control/text", 75_000, b"42\t-123.5\tword\n", b"a42-123.5\n", [
         "-E", "concat('a',@1,@2)"]
     date = b"2026-03-12T09:21:43+07:00\t%Y-%m-%dT%H:%M:%S%:z\t86400\n"
@@ -92,7 +92,7 @@ def cases():
     yield "output/nested", 90_000, short, b'42\t[42,"abc123"]\tabc123\n', [
         "-E", "[@1,[@1,@2],@2]"]
     fields = "\t".join(map(str, range(100))) + "\n"
-    yield "output/wide", 7000, short, fields.encode(), ["-E", "range(100)"]
+    yield "output/wide", 7000, short, fields.encode(), ["-E", "range(0,100)"]
     yield from sequences()
 
 
@@ -104,6 +104,18 @@ def run(command, data, stdout):
     if proc.returncode or proc.stderr:
         raise RuntimeError(f"{command[0]} exited {proc.returncode}, stderr {proc.stderr[:500]!r}")
     return proc.stdout, elapsed
+
+
+def positional_baseline(exe):
+    # Probe outside the timed run, independently of the development version.
+    proc = subprocess.run([exe, "-E", "range(0,2,1)"], capture_output=True, check=False)
+    return proc.returncode == 0 and proc.stdout == b"0\t1\n"
+
+
+def baseline_source(source):
+    # These exact spellings occur only in the generated -E benchmark inputs.
+    # Both engines accept an explicit range origin. Keep it in both variants.
+    return source.replace(",step=", ",").replace(",length=", ",").replace(",end=", ",")
 
 
 def prepare(case, directory, tables):
@@ -258,6 +270,7 @@ def main():
     for path in binaries.values():
         if not path.is_file():
             parser.error(f"missing executable {path}")
+    old_signatures = "baseline" in binaries and positional_baseline(binaries["baseline"])
     rng = random.Random(182337 if opts.suite == "matrix" else 405)
     if opts.check_only:
         headings = ("bytes", "sha256")
@@ -276,6 +289,8 @@ def main():
         for case in available:
             args, data, rows = prepare(case, directory, tables)
             commands = {tag: [exe, *args] for tag, exe in binaries.items()}
+            if old_signatures and "-F" not in case.flags:
+                commands["baseline"][1 + len(case.flags)] = baseline_source(case.source)
             try:
                 size, digest = check_output(case, commands, data, rows)
                 if opts.check_only:

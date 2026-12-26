@@ -42,7 +42,7 @@ use test_case::test_case;
     "malformed field after affordable output"
 )]
 #[test_case(
-    "range(1000001)", Kind::Limit, 0..5, EvaluationReason::Limit(LimitReason::Work);
+    "range(0,1000001)", Kind::Limit, 0..5, EvaluationReason::Limit(LimitReason::Work);
     "work limit"
 )]
 #[test_case(
@@ -393,8 +393,8 @@ fn effects_happen_once_before_a_callback_fails() {
     }
 }
 
-#[test_case("range(1000001)",LimitReason::Work,0..5; "range exceeds work budget")]
-#[test_case("'中'; range(1000001);",LimitReason::Work,7..12; "terminated step exceeds work budget")]
+#[test_case("range(0,1000001)",LimitReason::Work,0..5; "range exceeds work budget")]
+#[test_case("'中'; range(0,1000001);",LimitReason::Work,7..12; "terminated step exceeds work budget")]
 #[test_case("fmt('%(:999996)中中',0)",LimitReason::Work,0..3; "formatter runs out of space")]
 #[test_case("fmt('%(:.65536)',1.0)",LimitReason::Precision,0..3; "independent float precision limit")]
 #[test_case("regex_match('x','a{1000000}')",LimitReason::RegexSize,0..11; "regex compiler size limit")]

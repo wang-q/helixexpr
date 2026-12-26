@@ -763,8 +763,8 @@ fn work_sites_separate_same_named_external_closures_in_either_order() {
 fn session_profile_separates_initialization_from_entry_work() {
     use std::sync::Arc;
     let g = graph(
-        "import('lib') as @n; len(range(@n))",
-        &[("lib", "len(range(12))")],
+        "import('lib') as @n; len(range(0,@n))",
+        &[("lib", "len(range(0,12))")],
         Limits::default(),
     )
     .unwrap();
@@ -1025,7 +1025,7 @@ fn field_update_reads_the_original_only_when_needed(update: &str, replaces: bool
 
 const HISTORY: &str = "import('field_path.hxe') as @reader; @reader(['point']) as @get;";
 const LATEST: &str =
-    "range(count(@rows)) | flat_map(i=>@get(item(@rows,-1-@i))) | take_until(x=>true)";
+    "range(0,count(@rows)) | flat_map(i=>@get(item(@rows,-1-@i))) | take_until(x=>true)";
 
 #[test_case("[]", "[]", 0; "empty history")]
 #[test_case("[[],[],[]]", "[]", 3; "no updates")]
@@ -1300,12 +1300,12 @@ fn sample_stats_error_location(series: &str, kind: Kind, file: &str, token: &str
 
 #[test]
 fn sample_stats_stop_after_the_first_window() {
-    let prefix = "import('sample_stats.hxe') as @stats; range(2000) as @xs;";
+    let prefix = "import('sample_stats.hxe') as @stats; range(0,2000) as @xs;";
     let suffix = "| take_until(x=>true)";
     let direct = format!("{prefix} window(@xs,1000) | map(@stats:summary) {suffix}");
     let sliced = format!(
         "{prefix} @stats:summary as @summarize;
-         range(0,count(@xs)-1000+1,1) | map(i=>@summarize(slice(@xs,@i,@i+1000))) {suffix}"
+         range(0,count(@xs)-1000+1,step=1) | map(i=>@summarize(slice(@xs,@i,end=@i+1000))) {suffix}"
     );
     with_example(&direct, STATS_FILES, |p, values| {
         let err = p.eval_detailed(values).unwrap_err();
@@ -1326,4 +1326,49 @@ fn sample_stats_stop_after_the_first_window() {
             Ok(Some(List([sample(1000, Float(499.5))].into())))
         );
     });
+}
+
+#[test_case("3 | @lib:scale(倍率=4)", None; "explicit value suppresses bad default")]
+#[test_case("3 | @lib:scale()", Some(("lib",Kind::Type,"int")); "default belongs to definition")]
+#[test_case("3 | @lib:scale(倍率=int('错'))", Some(("main",Kind::Type,"int")); "explicit argument belongs to caller")]
+#[test_case("3 | @lib:scale(倍数=int('错'))", Some(("main",Kind::UnknownName,"倍数")); "key precedes explicit argument")]
+fn imported_option_diagnostics(call: &str, error: Option<(&str, Kind, &str)>) {
+    let entry = format!("import('lib') as @lib; '中'; {call}");
+    let lib = "[['scale',(x,倍率=int('缺'))=>@x*@倍率]]";
+    let g = graph(&entry, &[("lib", lib)], Limits::default()).unwrap();
+    let mut work = WorkBudget::default();
+    let values = g
+        .check(|_| None, |_| None)
+        .unwrap()
+        .initialize(&mut |_, _| panic!(), &mut work)
+        .unwrap();
+    let (expression, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let p = expression.bind(&g.aliases()).unwrap();
+    for p in [&p, &p.optimized()] {
+        let actual = p.eval_detailed_in(&values, &mut |_, _| panic!(), &mut work);
+        let Some((source, kind, token)) = error else {
+            assert_eq!(actual, Ok(Some(Int(12))));
+            continue;
+        };
+        let e = actual.unwrap_err();
+        assert_eq!(e.source_id.as_deref(), Some(source));
+        let text = if source == "lib" { lib } else { &entry };
+        let at = text.find(token).unwrap();
+        assert_eq!(
+            e.error,
+            Error {
+                kind,
+                span: at..at + token.len()
+            }
+        );
+        if source == "lib" {
+            let [frame] = &e.frames[..] else {
+                panic!("{e:?}")
+            };
+            assert_eq!(frame.source_id.as_deref(), Some("main"));
+            assert_eq!(&entry[frame.span.clone()], "(");
+        } else {
+            assert!(e.frames.is_empty());
+        }
+    }
 }

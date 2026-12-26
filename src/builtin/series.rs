@@ -38,7 +38,6 @@ pub(crate) fn integer_at(start: i64, step: i64, index: usize) -> Value {
 impl Series {
     pub(super) fn range(args: &[Value], budget: &mut EvalState) -> Result<Self, Kind> {
         let (start, end, step) = match args {
-            [end] => (&Int(0), end, &Int(1)),
             [start, end] => (start, end, &Int(1)),
             [start, end, step] => (start, end, step),
             _ => return Err(Kind::Type),

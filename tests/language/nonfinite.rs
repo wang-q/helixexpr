@@ -121,7 +121,7 @@ fn format_nonfinite_fields() {
     }
 }
 
-#[test_case("range(Inf)", Domain; "range infinite end")]
+#[test_case("range(0,Inf)", Domain; "range infinite end")]
 #[test_case("nth([1],NaN)", Domain; "nth nan index")]
 #[test_case("int(NaN)", Domain; "int nan")]
 #[test_case("int(-Inf)", Overflow; "int negative infinity")]

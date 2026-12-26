@@ -212,7 +212,7 @@ fn flight_columns() {
     );
 }
 
-// Use the same sample statistic in all four versions. Keep the recorded
+// Use the same sample statistic in all five versions. Keep the recorded
 // order, including missing delays, and compute expectations outside the VM.
 fn sample_windows(arrivals: &[Option<i64>], column: &Value) {
     const WIDTH: usize = 10;
@@ -236,12 +236,15 @@ fn sample_windows(arrivals: &[Option<i64>], column: &Value) {
             "window(@arr,@size,step=@step) | map(@lib:summary)",
         ),
         ("positional adapter", &wrapped),
+        ("named option",
+         "((xs,size,step=1)=>window(@xs,@size,step=@step) | map(@lib:summary)) as @roll;
+          @arr | @roll(@size,step=@step)"),
         ("options adapter", &configured),
         (
             "range and slice",
             "@lib:summary as @summarize;
-             range(0,count(@arr)-@size+1,@step)
-             | map(i=>@summarize(slice(@arr,@i,@i+@size)))",
+             range(0,count(@arr)-@size+1,step=@step)
+             | map(i=>@summarize(slice(@arr,@i,end=@i+@size)))",
         ),
     ];
     for step in [5, 10, 20] {
@@ -448,7 +451,7 @@ fn field_history() {
             ),
             (
                 "indexed",
-                "range(count(@rows)) | flat_map(i=>@get(item(@rows,-1-@i))) | take_until(x=>true)",
+                "range(0,count(@rows)) | flat_map(i=>@get(item(@rows,-1-@i))) | take_until(x=>true)",
                 &inputs,
             ),
         ] {

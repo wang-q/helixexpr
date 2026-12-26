@@ -73,7 +73,7 @@ fn self_application_is_bounded() {
 #[test_case("(x=>@x) as @f; (y=>@f(@y)) as @g", "@g"; "nested parameter")]
 #[test_case("(x=>@x | first([_])) as @f", "@f"; "pipe placeholder")]
 fn successive_calls_do_not_capture_previous_arguments(definition: &str, value: &str) {
-    let source = format!("{definition}; count(map(range(100),i=>@f({value})))");
+    let source = format!("{definition}; count(map(range(0,100),i=>@f({value})))");
     let p = parse(&source).unwrap().bind(&[]).unwrap();
     for q in [&p, &p.optimized()] {
         assert_eq!(q.eval(&[]), Ok(Some(Int(100))));

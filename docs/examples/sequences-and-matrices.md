@@ -28,7 +28,7 @@ if(count(@a) == count(@b),
   if(is_list(@rows) and (count(@rows) == 0 or is_list(first(@rows))), {
     if(count(@rows) == 0,0,count(first(@rows))) as @width;
     if(all(@rows, row => is_list(@row) and count(@row) == @width),
-      range(@width) | map(col => map(@rows, row => item(@row, @col))),
+      range(0,@width) | map(col => map(@rows, row => item(@row, @col))),
       null)
   }, null)) as @transpose;
 [@transpose([[1, 2], [3, 4], [5, 6]]), @transpose([]), @transpose([[], []]),
@@ -45,8 +45,8 @@ if(count(@a) == count(@b),
 
 ```helixexpr
 5 as @n;
-map(range(@n), r =>
-  map(range(@n), c => {
+map(range(0,@n), r =>
+  map(range(0,@n), c => {
     min([@r, @c, @n - 1 - @r, @n - 1 - @c]) as @layer;
     @n - 2 * @layer as @side;
     @n - 1 - @layer as @last;
@@ -106,7 +106,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
   | reduce([@n, ""], ([left, text], [value, symbol]) =>
       [@left % @value,
        concat(@text,
-         map(range(floor(@left / @value)), i => @symbol) | join(""))])
+         map(range(0,floor(@left / @value)), i => @symbol) | join(""))])
   | last()
 ```
 
@@ -117,7 +117,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
 把严格递增的整数数组写成紧凑的区间文本。原题规定，连续三个或更多整数才写成区间。[Haskell 的一种写法](https://rosettacode.org/wiki/Range_extraction#Haskell)逐对判断是否连续。这里用数值减去下标。连续整数每次增长 1，下标也增长 1，两者之差保持不变。
 
 ```helixexpr
-(xs => zip(@xs, range(count(@xs)))
+(xs => zip(@xs, range(0,count(@xs)))
   | chunk_by([x,i] => @x - @i)
   | map(run => map(@run, pair => first(@pair)))
   | map(run => if(count(@run) < 3, join(@run, ","),
@@ -188,9 +188,9 @@ range(1, @limit + 1)
       and all(@a, row => all(@row, x => is_numeric(@x)))
       and all(@b, row => all(@row, x => is_numeric(@x)))
       and len(first(@a)) == count(@b),
-    map(range(count(@a)), i =>
-      map(range(len(first(@b))), j =>
-        sum(map(range(count(@b)), k =>
+    map(range(0,count(@a)), i =>
+      map(range(0,len(first(@b))), j =>
+        sum(map(range(0,count(@b)), k =>
           item(item(@a,@i),@k) * item(item(@b,@k),@j))))),
     null)) as @multiply;
 [@multiply([[1,2,3],[4,5,6]],[[7,8],[9,10],[11,12]]),

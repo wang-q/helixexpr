@@ -4,6 +4,19 @@
 
 ### Expressions
 
+- **Breaking change**. Six built-ins now take exactly two positional
+  arguments. Write `range(0,n)` for `range(n)` and `n | range(0,_)` for
+  `n | range()`. Name the former third argument with `step=` for `range`
+  and `window`, `end=` for `slice`, `length=` for `substr`, `suffix=` for
+  `truncate`, and `group=` for `regex_extract`. An extra positional argument
+  raises `Arity`. An explicit zero origin costs one more unit of work.
+- Lambdas can declare named options. For example, `((x, k=2) => @x*@k)`
+  still takes one positional argument. Each call evaluates omitted
+  defaults in declaration order, after explicit arguments and destructuring.
+  An explicit `null` overrides a default. Options travel with the closure.
+- Calls through a dynamic value check option names at invocation. A skipped
+  call such as `if(false,0(1,bad=2),42)` now returns `42` where it previously
+  failed to parse. Known lambdas still get checked in skipped branches.
 - **Breaking**: `default(x, y)` now evaluates `y` only when `x` is `null`.
   It preserves zero, `false`, empty strings and empty lists. Bindings in
   `y` stay local to that branch. Use `x | if(_, _, y)` for truthiness
@@ -19,6 +32,14 @@
 
 ### Rust library
 
+- **Breaking change**. When constructing `ast::Expr::Lambda`, supply
+  `options: vec![]` for a positional-only lambda. Match with `..` or visit
+  each `(name, default)` in order. Calls preserve `Expr::NamedArgument`.
+- `builtin_arity` counts positional arguments. Use `builtin_named_arguments`
+  to query the accepted options. Existing host registrations still take
+  precedence and retain their own positional ranges and option names.
+- `Function` and `Closure` expose `option_names`, `call_with_options` and
+  `call_detailed_with_options`. Existing call methods use the defaults.
 - **Breaking change** for exhaustive matches on `ast::PipeRight`. Handle
   `Apply { callee, args, has_placeholder }` by visiting the field expression
   and the written arguments. When `has_placeholder` is false, the pipeline

@@ -270,13 +270,13 @@ fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("join([1],\",\")", Ok(Text("1".into())));
     check("join(null,\",\")", Ok(Null));
     check("join(42,\",\")", Err(Type));
-    check("range(0)", Ok(List([].into())));
-    check("range(-3)", Ok(List([].into())));
+    check("range(0,0)", Ok(List([].into())));
+    check("range(0,-3)", Ok(List([].into())));
     check("range(5,5)", Ok(List([].into())));
-    check("range(0,10,5)", Ok(List([Int(0), Int(5)].into())));
+    check("range(0,10,step=5)", Ok(List([Int(0), Int(5)].into())));
     check("range(0,\"hello\")", Err(Type));
     check("range(\"hello\",10)", Err(Type));
-    check("range(0,10,\"hello\")", Err(Type));
+    check("range(0,10,step=\"hello\")", Err(Type));
     check("map([1,2],42)", Err(Type));
     check("filter([1,2],42)", Err(Type));
     check("map([1,2],()=>42)", Err(Arity));
@@ -326,9 +326,12 @@ fn runtime(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("[1,2,3] | join(_,',')", Ok(Text("1,2,3".into())));
     check("'hello' | upper(_)", Ok(Text("HELLO".into())));
     check("'hello' | replace(_,'l','L')", Ok(Text("heLLo".into())));
-    check("'hello' | substr(_,1,2)", Ok(Text("el".into())));
+    check("'hello' | substr(_,1,length=2)", Ok(Text("el".into())));
     check("'hello' | upper()", Ok(Text("HELLO".into())));
-    check("'hello' as @s; @s | substr(_,1,2)", Ok(Text("el".into())));
+    check(
+        "'hello' as @s; @s | substr(_,1,length=2)",
+        Ok(Text("el".into())),
+    );
     check("5 | first([_ + 10])", Ok(Int(15)));
     check("10 | first([_ - 3])", Ok(Int(7)));
     check("5 | first([_ * 4])", Ok(Int(20)));
@@ -531,7 +534,7 @@ fn regex(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     }
     for (source, output) in [
         (r"regex_extract('hello 123 world','\d+')", "123"),
-        (r"regex_extract('hello 123 world','(\d+)',1)", "123"),
+        (r"regex_extract('hello 123 world','(\d+)',group=1)", "123"),
         (
             r"regex_extract('Call me at 123-456-7890','(\d{3}-\d{3}-\d{4})')",
             "123-456-7890",
@@ -565,13 +568,13 @@ fn regex(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     let pattern = r"(\d{4})-(\d{2})-(\d{2})";
     for (i, output) in ["2024-03-15", "2024", "03", "15"].iter().enumerate() {
         check(
-            &format!("regex_extract('Date: 2024-03-15','{pattern}',{i})"),
+            &format!("regex_extract('Date: 2024-03-15','{pattern}',group={i})"),
             Ok(Text(output.to_string().into())),
         );
     }
     for source in [
         r"regex_extract('hello world','\d+')",
-        r"regex_extract('hello 123','(\d+)',5)",
+        r"regex_extract('hello 123','(\d+)',group=5)",
         r"regex_extract('','\d+')",
     ] {
         check(source, Ok(Null));
@@ -583,14 +586,17 @@ fn regex(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     ] {
         check(source, Err(Domain));
     }
-    check(r"regex_extract('hello 123','(\d+)','group')", Err(Type));
     check(
-        r"regex_extract('hello 123 world','(\d+)',1.0)",
+        r"regex_extract('hello 123','(\d+)',group='group')",
+        Err(Type),
+    );
+    check(
+        r"regex_extract('hello 123 world','(\d+)',group=1.0)",
         Ok(Text("123".into())),
     );
     // D02: group numbers must have integer values.
-    check("regex_extract('abc','(a)(b)',1.49)", Err(Domain));
-    check("regex_extract('abc','(a)(b)',1.5)", Err(Domain));
+    check("regex_extract('abc','(a)(b)',group=1.49)", Err(Domain));
+    check("regex_extract('abc','(a)(b)',group=1.5)", Err(Domain));
 }
 
 fn dates(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
@@ -800,13 +806,13 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("trim('  hello  ')", "hello"),
         ("upper('hello')", "HELLO"),
         ("lower('HELLO')", "hello"),
-        ("substr('hello world',0,5)", "hello"),
-        ("substr('hello',10,5)", ""),
-        ("substr('hello',3,10)", "lo"),
+        ("substr('hello world',0,length=5)", "hello"),
+        ("substr('hello',10,length=5)", ""),
+        ("substr('hello',3,length=10)", "lo"),
         ("replace('hello world','world','rust')", "hello rust"),
         ("replace('hello world','foo','bar')", "hello world"),
         ("truncate('hello world',8)", "hello..."),
-        ("truncate('hello world',8,'>>')", "hello >>"),
+        ("truncate('hello world',8,suffix='>>')", "hello >>"),
         ("truncate('hi',10)", "hi"),
         ("truncate('hello world',8.0)", "hello..."),
     ] {
@@ -866,7 +872,7 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 
 fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check(
-        "range(3.7)",
+        "3.7 | range(0,_)",
         Ok(List(
             vec![0.0, 1.0, 2.0, 3.0].into_iter().map(Float).collect(),
         )),
@@ -882,7 +888,7 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         )),
     );
     check(
-        "range(0,10,2.5)",
+        "range(0,10,step=2.5)",
         Ok(List(
             vec![0.0, 2.5, 5.0, 7.5].into_iter().map(Float).collect(),
         )),
@@ -901,13 +907,13 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("reverse([1])", vec![1]),
         ("unique([1,1,1])", vec![1]),
         ("unique([1,2,3])", vec![1, 2, 3]),
-        ("slice([1,2,3],2,1)", vec![]),
+        ("slice([1,2,3],2,end=1)", vec![]),
     ] {
         check(source, Ok(ints(&expected)));
     }
-    check("slice([1,2,3,4],1.2,3.7)", Err(Domain));
+    check("slice([1,2,3,4],1.2,end=3.7)", Err(Domain));
     for (source, expected) in [
-        ("range(10,0,-1)", vec![10, 9, 8, 7, 6, 5, 4, 3, 2, 1]),
+        ("range(10,0,step=-1)", vec![10, 9, 8, 7, 6, 5, 4, 3, 2, 1]),
         ("concat([1,2],[3,4])", vec![1, 2, 3, 4]),
         ("concat([1],[2],[3])", vec![1, 2, 3]),
         ("concat([],[])", vec![]),
@@ -966,7 +972,7 @@ fn array_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         "replace_nth([1,2],'hello',99)",
         "nth([1,2],'hello')",
         "slice([1,2],'hello')",
-        "slice([1,2,3],0,'hello')",
+        "slice([1,2,3],0,end='hello')",
         "grouped(123,2)",
         "grouped([1,2],'hello')",
         "filter_index(123,x=>true)",
@@ -991,14 +997,14 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("reverse([])", vec![]),
         ("sort([3,1,2])", vec![1, 2, 3]),
         ("unique([1,2,1,3])", vec![1, 2, 3]),
-        ("slice([1,2,3,4,5],1,3)", vec![2, 3]),
+        ("slice([1,2,3,4,5],1,end=3)", vec![2, 3]),
         ("slice([1,2,3,4,5],2)", vec![3, 4, 5]),
         ("slice([1,2,3,4,5],10)", vec![]),
-        ("range(4)", vec![0, 1, 2, 3]),
+        ("range(0,4)", vec![0, 1, 2, 3]),
         ("range(2,4)", vec![2, 3]),
-        ("range(0,10,3)", vec![0, 3, 6, 9]),
-        ("range(0,-5,-1)", vec![0, -1, -2, -3, -4]),
-        ("range(0,10,-1)", vec![]),
+        ("range(0,10,step=3)", vec![0, 3, 6, 9]),
+        ("range(0,-5,step=-1)", vec![0, -1, -2, -3, -4]),
+        ("range(0,10,step=-1)", vec![]),
         ("take_while([],x=>true)", vec![]),
         ("take_while([1,2,3],x=>true)", vec![1, 2, 3]),
         ("take_while([1,2,5,2],x=>@x<3)", vec![1, 2]),
@@ -1045,12 +1051,12 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         Ok(List([Int(2), Text("1".into()), Text("10".into())].into())),
     );
     check("join([1,'a',true],'|')", Ok(Text("1|a|true".into())));
-    check("range(0,10,0)", Err(Domain));
+    check("range(0,10,step=0)", Err(Domain));
     check("reduce([1],0,x=>@x)", Err(Arity));
     check("reduce([1,2],0,()=>42)", Err(Arity));
     check("zip()", Err(Arity));
     for source in [
-        "range('hello')",
+        "range(0,'hello')",
         "reduce([1,2],0,42)",
         "sort_by([1,2],42)",
         "sort_by(42,x=>@x)",
@@ -1078,12 +1084,12 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
             ("sort", ""),
             ("unique", ""),
             ("nth", ",0"),
-            ("slice", ",0,1"),
+            ("slice", ",0,end=1"),
             ("replace_nth", ",0,99"),
-            ("range", ""),
         ] {
             check(&format!("{f}({input}{tail})"), Err(Type));
         }
+        check(&format!("range(0,{input})"), Err(Type));
     }
     for f in ["map", "filter", "sort_by"] {
         check(

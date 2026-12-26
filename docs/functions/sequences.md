@@ -2,7 +2,7 @@
 
 [函数索引](README.md) · [取长度](#长度和空值) · [查找](#contains) · [截取](#位置与数量) · [拆分和拼接](#拆分和拼接) · [数组操作](collections.md) · [文本处理](text.md)
 
-从第二项取到第四项，数组写 `slice(@xs,1,4)`，文本写 `substr(@s,1,3)`。数组用结束位置，文本用长度。
+从第二项取到第四项，数组写 `slice(@xs,1,end=4)`，文本写 `substr(@s,1,length=3)`。数组用结束位置，文本用长度。
 只需要开头或末尾的一段时，两种输入都可以用 [`take` 和 `drop`](#take-和-drop)。
 本章的标量指文本、整数、浮点数、布尔值和日期时间。标量按[文本表示](../spec/values.md#文本表示)转换，函数不能隐式转成文本。
 
@@ -70,10 +70,10 @@ hxe: Type at bytes 0..8
 数值有小数部分或非有限时报 `Domain`，超出有符号 64 位整数范围报 `Overflow`，数字文本等非数值报 `Type`。
 需要取整时显式调用 [`int`、`floor`、`ceil` 或 `round`](numbers.md#absceilfloorround-和-sqrt)。
 
-把下面前两项的第三个参数从 3 改成 2，观察各自还剩几项。后两项从同一个位置切开文本。[试算](https://wang-q.github.io/helixexpr/#slice-or-length)
+把下面前两项的 `end=3` 和 `length=3` 都改为 2，观察各自还剩几项。后两项从同一个位置切开文本。[试算](https://wang-q.github.io/helixexpr/#slice-or-length)
 
 ```helixexpr
-[slice([1,2,3,4,5],1,3), substr("abcde",1,3),
+[slice([1,2,3,4,5],1,end=3), substr("abcde",1,length=3),
  take("abcde",-2), drop("abcde",-2)]
 ```
 
@@ -86,13 +86,13 @@ hxe: Type at bytes 0..8
 
 ### slice
 
-`slice` 的第三个参数是**不包含在结果里的终点**。例如 `slice([1,2,3,4,5],1,3)` 只取下标 1 和 2。省略终点就取到末尾。
+`slice` 的选项 `end` 是**不包含在结果里的终点**。例如 `slice([1,2,3,4,5],1,end=3)` 只取下标 1 和 2。省略终点就取到末尾。
 两个位置都按[位置规则](#位置与数量)换算，再分别限制到 `[0,n]`。终点不大于起点时得到空数组。首参是 `null` 时[检查给出的起点和终点后返回 `null`](collections.md#数组与空值)。
 
 下面依次用负数指定两端、省略终点、把终点放在起点之前。第一项的起点换成 −8 时仍然从头取起。
 
 ```console
-$ hxe -E '[slice([10,20,30],-3,-1),slice([10,20,30],1),slice([10,20,30],2,1)]'
+$ hxe -E '[slice([10,20,30],-3,end=-1),slice([10,20,30],1),slice([10,20,30],2,end=1)]'
 [10,20]	[20,30]	[]
 ```
 
@@ -100,14 +100,14 @@ $ hxe -E '[slice([10,20,30],-3,-1),slice([10,20,30],1),slice([10,20,30],2,1)]'
 
 ### substr
 
-`substr` 的首参须为文本，第三个参数表示**长度**。第一项从下标 1 起取两个字符。要在[数组](#slice)中取同样的两个位置，终点应写成 3。
+`substr` 的首参须为文本，选项 `length` 表示**长度**。第一项从下标 1 起取两个字符。要在[数组](#slice)中取同样的两个位置，终点应写成 3。
 
 ```console
-$ hxe -E '[substr("a中😀b",1,2),substr("abc",-4,2),substr("abcdef",1,-2)]'
+$ hxe -E '[substr("a中😀b",1,length=2),substr("abc",-4,length=2),substr("abcdef",1,length=-2)]'
 中😀	a	bcd
 ```
 
-起点和长度都按[位置规则](#位置与数量)检查。例如 `substr("abc",1.0,1.0)` 得 `"b"`，`substr("abc",1,1.9)` 报 `Domain`。
+起点和长度都按[位置规则](#位置与数量)检查。例如 `substr("abc",1.0,length=1.0)` 得 `"b"`，`substr("abc",1,length=1.9)` 报 `Domain`。
 
 - 省略长度时取到末尾。`substr("abcdef",-3)` 得 `"def"`。
 - 非负长度从换算后的起点开始算，最后才取与原文重合的区间。第二项的起点为 −1，终点为 1，与原文重合的只有第一个字符。
@@ -128,10 +128,10 @@ $ hxe -E '[take(null,2),take(null,-1),drop(null,2),take("",2),drop("",2)] | str(
 ### truncate
 
 原文必须为文本，长度须符合[位置规则](#位置与数量)，负整数长度报 `Bounds`。
-只有原文超长时才添加后缀，默认用 `...`，第三个参数可以指定其他文本。长度包含后缀，后缀放不下时只返回完整后缀，所以 `truncate("abc",2)` 仍得到三个点。
+只有原文超长时才添加后缀，默认用 `...`，选项 `suffix` 可以指定其他文本。长度包含后缀，后缀放不下时只返回完整后缀，所以 `truncate("abc",2)` 仍得到三个点。
 
 ```console
-$ hxe -E '[truncate("hello world",5),truncate("中文示例",3,"…"),truncate("abc",2)]'
+$ hxe -E '[truncate("hello world",5),truncate("中文示例",3,suffix="…"),truncate("abc",2)]'
 he...	中文…	...
 ```
 

@@ -12,11 +12,11 @@
   例如 `'中' + 1` 中的 `+` 占 `6..7`，汉字占三个字节。
 - 读取 Markdown 源文件时，把表格内的 `\|` 还原为 `|`。这条规则同时适用于源码和预期文本。
 
-[一致性测试](../../tests/conformance/main.rs)直接读取各组的表格。组号对应测试名中的 `ch01` 至 `ch13`。
+[一致性测试](../../tests/conformance/main.rs)直接读取各组的表格。组号对应测试名中的 `ch01` 至 `ch14`。
 嵌入宿主选择启用的[命名参数](../../tests/hosts/named_arguments.rs)另行核对，覆盖参数顺序、管道和错误位置。
 需要观察语法树、调用次序或多次输入时，另见[语法](../../tests/conformance/syntax.rs)、[求值](../../tests/conformance/evaluation.rs)和[宿主](../../tests/conformance/hosts.rs)测试。
 
-[01 词法](#01-词法) · [02 文法](#02-文法) · [03 值与类型](#03-值与类型) · [04 名称与绑定](#04-名称与绑定) · [05 求值](#05-求值) · [06 运算符](#06-运算符) · [07 函数](#07-函数) · [08 错误](#08-错误) · [09 资源限制](#09-资源限制) · [10 宿主与扩展](#10-宿主与扩展) · [11 定长数组解构](#11-定长数组解构) · [12 复合语句](#12-复合语句) · [13 字段函数管道](#13-字段函数管道)
+[01 词法](#01-词法) · [02 文法](#02-文法) · [03 值与类型](#03-值与类型) · [04 名称与绑定](#04-名称与绑定) · [05 求值](#05-求值) · [06 运算符](#06-运算符) · [07 函数](#07-函数) · [08 错误](#08-错误) · [09 资源限制](#09-资源限制) · [10 宿主与扩展](#10-宿主与扩展) · [11 定长数组解构](#11-定长数组解构) · [12 复合语句](#12-复合语句) · [13 字段函数管道](#13-字段函数管道) · [14 命名选项](#14-命名选项)
 
 ## 01 词法
 
@@ -133,8 +133,8 @@
 | `map(null,x=>int("bad"))` | 结果 | null | `null` |
 | `map(1,int("bad"))` | 求值 | Type | `6..9` |
 | `map(1,x=>int("bad"))` | 求值 | Type | `0..3` |
-| `reduce(1,int("bad"),range(0,1,0))` | 求值 | Type | `9..12` |
-| `reduce(1,0,range(0,1,0))` | 求值 | Domain | `11..16` |
+| `reduce(1,int("bad"),range(0,1,step=0))` | 求值 | Type | `9..12` |
+| `reduce(1,0,range(0,1,step=0))` | 求值 | Domain | `11..16` |
 | `if(true,null,map(null,int("bad")))` | 结果 | null | `null` |
 | `reduce(null,4 as @n,@n+1 as @m); @m` | 结果 | int | `5` |
 | `int("bad") \| if(true,1,_)` | 求值 | Type | `0..3` |
@@ -188,10 +188,10 @@
 | --- | --- | --- | --- |
 | `sum([1e16,1,-1e16])` | 结果 | float | `1.0` |
 | `mean([1e308,1e308])` | 结果 | float | `1e308` |
-| `substr("甲乙丙",-2.9,1)` | 求值 | Domain | `0..6` |
+| `substr("甲乙丙",-2.9,length=1)` | 求值 | Domain | `0..6` |
 | `nth([1],3)` | 结果 | null | `null` |
 | `count(split("中😀",""))` | 结果 | int | `2` |
-| `len(range(0,0.3,0.1))` | 结果 | int | `3` |
+| `len(range(0,0.3,step=0.1))` | 结果 | int | `3` |
 | `contains([NaN],NaN)` | 结果 | bool | `true` |
 | `assoc([["x",null],["x",1]],"x")==["x",null]` | 结果 | bool | `true` |
 | `[["x",1],["x",2]]:x` | 结果 | int | `1` |
@@ -230,12 +230,12 @@
 | `fmt("%(:)",strptime("2024-01-01 00:00:00","%F %T"))` | 求值 | Type | `0..3` |
 | `"%(@x)" as @s; fmt(@s,1)` | 求值 | Syntax | `15..18` |
 | `unbase64(base64("甲😀"))` | 结果 | string | `"甲😀"` |
-| `regex_extract("b","(a)?b",1)` | 结果 | null | `null` |
-| `regex_extract("ab","(a)(b)",2/2)` | 结果 | string | `"a"` |
-| `regex_extract("ab","(a)(b)",-0.0)` | 结果 | string | `"ab"` |
-| `regex_extract("ab","(a)(b)",1.7)` | 求值 | Domain | `0..13` |
-| `"中"; regex_extract("ab","(a)(b)",-0.5)` | 求值 | Domain | `7..20` |
-| `regex_extract("ab","(a)(b)",-1.0)` | 求值 | Bounds | `0..13` |
+| `regex_extract("b","(a)?b",group=1)` | 结果 | null | `null` |
+| `regex_extract("ab","(a)(b)",group=2/2)` | 结果 | string | `"a"` |
+| `regex_extract("ab","(a)(b)",group=-0.0)` | 结果 | string | `"ab"` |
+| `regex_extract("ab","(a)(b)",group=1.7)` | 求值 | Domain | `0..13` |
+| `"中"; regex_extract("ab","(a)(b)",group=-0.5)` | 求值 | Domain | `7..20` |
+| `regex_extract("ab","(a)(b)",group=-1.0)` | 求值 | Bounds | `0..13` |
 | `strptime("2000-01-01","%F")` | 求值 | Domain | `0..8` |
 | `strftime("2024-01-01T00:00:00+08:00","%F")` | 结果 | string | `"2023-12-31"` |
 | `strptime(strftime("1969-12-31T23:59:59Z","%s"),"%s")` | 结果 | datetime | `1969-12-31T23:59:59Z` |
@@ -284,13 +284,13 @@
 | `nth(null,int("bad"))` | 求值 | Type | `9..12` |
 | `replace_nth(null,999,42)` | 结果 | null | `null` |
 | `replace_nth(null,"2",42)` | 求值 | Type | `0..11` |
-| `slice(null,0,1e30)` | 求值 | Overflow | `0..5` |
+| `slice(null,0,end=1e30)` | 求值 | Overflow | `0..5` |
 | `grouped(null,0)` | 求值 | Domain | `0..7` |
 | `join(null,1)` | 求值 | Type | `0..4` |
-| `substr("甲乙丙",-2.0,1.0)` | 结果 | string | `"乙"` |
+| `substr("甲乙丙",-2.0,length=1.0)` | 结果 | string | `"乙"` |
 | `nth([10,20,30],2/2)` | 结果 | int | `20` |
 | `"中"; nth([10,20,30],-0.9)` | 求值 | Domain | `7..10` |
-| `[10,20,30] \| slice(0,1.7)` | 求值 | Domain | `13..18` |
+| `[10,20,30] \| slice(0,end=1.7)` | 求值 | Domain | `13..18` |
 | `grouped(null,1.7)` | 求值 | Domain | `0..7` |
 | `chunk_by([1,1,2,1],x=>@x)==[[1,1],[2],[1]]` | 结果 | bool | `true` |
 | `chunk_by([1,1.0,true,null,null],x=>@x)==[[1,1.0],[true],[null,null]]` | 结果 | bool | `true` |
@@ -304,18 +304,18 @@
 | `window(null,2)` | 结果 | null | `null` |
 | `window(null,0)` | 求值 | Domain | `0..6` |
 | `window([],1.5)` | 求值 | Domain | `0..6` |
-| `window([1,2,3,4,5,6],3,2)==[[1,2,3],[3,4,5]]` | 结果 | bool | `true` |
-| `window([1,2,3,4,5],2,2)==[[1,2],[3,4]]` | 结果 | bool | `true` |
-| `last(window([1,2,3,4,5],2,3.0))==[4,5]` | 结果 | bool | `true` |
-| `window(null,2,0)` | 求值 | Domain | `0..6` |
-| `"中"; window([],1,-1)` | 求值 | Domain | `7..13` |
-| `window([1],1,1.5)` | 求值 | Domain | `0..6` |
-| `window([1],1,null)` | 求值 | Type | `0..6` |
+| `window([1,2,3,4,5,6],3,step=2)==[[1,2,3],[3,4,5]]` | 结果 | bool | `true` |
+| `window([1,2,3,4,5],2,step=2)==[[1,2],[3,4]]` | 结果 | bool | `true` |
+| `last(window([1,2,3,4,5],2,step=3.0))==[4,5]` | 结果 | bool | `true` |
+| `window(null,2,step=0)` | 求值 | Domain | `0..6` |
+| `"中"; window([],1,step=-1)` | 求值 | Domain | `7..13` |
+| `window([1],1,step=1.5)` | 求值 | Domain | `0..6` |
+| `window([1],1,step=null)` | 求值 | Type | `0..6` |
 | `window([1,2,3,4,5],3,step=2)==[[1,2,3],[3,4,5]]` | 结果 | bool | `true` |
 | `([1,2,3,4,5] \| window(3,step=2))==[[1,2,3],[3,4,5]]` | 结果 | bool | `true` |
 | `window([1,2,3],1,step=0)` | 求值 | Domain | `0..6` |
-| `window([1,2,3],1,step=null)` | 求值 | Type | `0..6` |
-| `window([1,2],1,1,step=2)` | 语法 | Duplicate | `17..21` |
+| `[1,2,3] \| window(1,step=null)` | 求值 | Type | `10..16` |
+| `window([1,2],1,1,step=2)` | 检查 | Arity | `0..6` |
 | `window([1,2],1,size=2)` | 语法 | UnknownName | `15..19` |
 | `window([1,2],step=2)` | 检查 | Arity | `0..6` |
 | `frequency(["b","a","b"])==[["b",2],["a",1]]` | 结果 | bool | `true` |
@@ -389,15 +389,15 @@
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
-| `range(1000001)` | 求值 | Limit | `0..5` |
-| `len(range(1000000))` | 求值 | Limit | `4..9` |
-| `if(true,1,range(1000001))` | 结果 | int | `1` |
+| `range(0,1000001)` | 求值 | Limit | `0..5` |
+| `len(range(0,1000000))` | 求值 | Limit | `4..9` |
+| `if(true,1,range(0,1000001))` | 结果 | int | `1` |
 | `fmt("%(:.65536)",1.0)` | 求值 | Limit | `0..3` |
-| `range(2,2,0)` | 求值 | Domain | `0..5` |
+| `range(2,2,step=0)` | 求值 | Domain | `0..5` |
 | `(f=>@f(@f)) as @loop; @loop(@loop)` | 求值 | Limit | `4..6` |
 | `((self,n)=>if(@n==0,0,@self(@self,@n-1))) as @down; @down(@down,5)` | 结果 | int | `0` |
 | `((self,n)=>if(@n==0,0,@self(@self,@n-1))) as @down; @down(@down,100)` | 求值 | Limit | `14..16` |
-| `(x=>@x) as @f; count(map(range(97),i=>@f(@f)))` | 结果 | int | `97` |
+| `(x=>@x) as @f; count(map(range(0,97),i=>@f(@f)))` | 结果 | int | `97` |
 | `len(fmt("%(:999996)中中",0))` | 求值 | Limit | `4..7` |
 | `len(fmt("%(:.999996)","a"))` | 求值 | Limit | `4..7` |
 | `len(fmt("%(:.999997)","a"))` | 求值 | Limit | `4..7` |
@@ -412,14 +412,14 @@
 | `fmt("%(:500001)",0) as @s; len(map([1,2,3],i=>@s))` | 结果 | int | `3` |
 | `fmt("%(:500001)",0) as @s; char_len(@s)` | 结果 | int | `500001` |
 | `fmt("%(:500001)",0) as @s; wordcount(@s)` | 求值 | Limit | `27..36` |
-| `range(600000) as @a; len(@a)` | 结果 | int | `600000` |
-| `len(reverse(range(600000)))` | 求值 | Limit | `4..11` |
-| `len(reduce(range(96),null,(a,x)=>[@a]))` | 结果 | int | `1` |
-| `len(reduce(range(97),null,(a,x)=>[@a]))` | 求值 | Limit | `33..34` |
-| `len(scan(range(96),null,(a,x)=>[@a]))` | 求值 | Limit | `4..8` |
-| `first(window(range(2000),1000))` | 求值 | Limit | `6..12` |
-| `count(zip(range(199998),range(199998)))` | 结果 | int | `199998` |
-| `first(zip(range(199999),range(199999)))` | 求值 | Limit | `6..9` |
+| `range(0,600000) as @a; len(@a)` | 结果 | int | `600000` |
+| `len(reverse(range(0,600000)))` | 求值 | Limit | `4..11` |
+| `len(reduce(range(0,96),null,(a,x)=>[@a]))` | 结果 | int | `1` |
+| `len(reduce(range(0,97),null,(a,x)=>[@a]))` | 求值 | Limit | `35..36` |
+| `len(scan(range(0,96),null,(a,x)=>[@a]))` | 求值 | Limit | `4..8` |
+| `first(window(range(0,2000),1000))` | 求值 | Limit | `6..12` |
+| `count(zip(range(0,199998),range(0,199998)))` | 结果 | int | `199998` |
+| `first(zip(range(0,199999),range(0,199999)))` | 求值 | Limit | `6..9` |
 
 ## 10 宿主与扩展
 
@@ -535,3 +535,49 @@
 | `[] as @m; 1 \| @m:缺()` | 求值 | Type | `20..21` |
 | `1 as @m; 1 \| @m:键(2)` | 求值 | Type | `16..19` |
 | `[["f",x=>@x]] as @m; 1 \| @m:f(2)` | 求值 | Arity | `29..30` |
+
+## 14 命名选项
+
+[调用约定](functions.md#调用约定) · [声明命名选项](functions.md#声明命名选项) · [函数签名](../functions/README.md)
+
+| 源码 | 阶段 | 类型或错误 | 值或范围 |
+| --- | --- | --- | --- |
+| `range(0,6,step=2)==[0,2,4]` | 结果 | bool | `true` |
+| `(4 \| range(0,_))==[0,1,2,3]` | 结果 | bool | `true` |
+| `(2 \| slice([1,2,3],0,end=_))==[1,2]` | 结果 | bool | `true` |
+| `substr("上海",1,length=1)` | 结果 | string | `"海"` |
+| `truncate("abcd",3,suffix="…")` | 结果 | string | `"ab…"` |
+| `regex_extract("x42","x([0-9]+)",group=1)` | 结果 | string | `"42"` |
+| `((x,factor=2)=>@x*@factor)(3)` | 结果 | int | `6` |
+| `((x,factor=2)=>@x*@factor) as @f; 3 \| @f(factor=4)` | 结果 | int | `12` |
+| `((a=2,b=@a+1)=>@b)(a=7)` | 结果 | int | `8` |
+| `((a=int("错"))=>@a)(a=null)` | 结果 | null | `null` |
+| `((a=2,b=3)=>@a-@b)(b=5,a=6)` | 结果 | int | `1` |
+| `(([x,y],n=@x+@y)=>@n)([2,3])` | 结果 | int | `5` |
+| `7 as @a; ((a=@a)=>@a) as @f; 9 as @a; @f()` | 结果 | int | `7` |
+| `map([1,2],(x,n=@x+1)=>@n)==[2,3]` | 结果 | bool | `true` |
+| `[["f",(x,n=1)=>@x+@n]] as @m; 3 \| @m:f(4,n=_)` | 结果 | int | `7` |
+| `first([(x,n=1)=>@x+@n])(3,n=4)` | 结果 | int | `7` |
+| `if(false,0(1,bad=2),42)` | 结果 | int | `42` |
+| `range(4)` | 检查 | Arity | `0..5` |
+| `range(0,6,2)` | 检查 | Arity | `0..5` |
+| `window([1,2],1,2)` | 检查 | Arity | `0..6` |
+| `slice([],0,1)` | 检查 | Arity | `0..5` |
+| `substr("甲",0,1)` | 检查 | Arity | `0..6` |
+| `truncate("abc",2,"")` | 检查 | Arity | `0..8` |
+| `regex_extract("a","a",0)` | 检查 | Arity | `0..13` |
+| `slice([1,2],0,end=null)` | 求值 | Type | `0..5` |
+| `substr("ab",1,length=null)` | 求值 | Type | `0..6` |
+| `((x,y=2)=>@x) as @f; @f(1,2)` | 检查 | Arity | `21..23` |
+| `((x,y=2)=>@x) as @f; @f(1,x=2)` | 检查 | UnknownName | `26..27` |
+| `if(false,((x=1)=>1)(错=2),42)` | 检查 | UnknownName | `20..23` |
+| `(x=1,y)=>0` | 语法 | Syntax | `5..6` |
+| `([x,y],x=1)=>0` | 语法 | Duplicate | `7..8` |
+| `if(false,@f(甲=1,甲=2),0)` | 语法 | Duplicate | `18..21` |
+| `@f(甲=2,3)` | 语法 | Syntax | `9..10` |
+| `((a=abs())=>0)(a=1)` | 检查 | Arity | `4..7` |
+| `((a=@外)=>0)(a=1)` | 绑定 | UnknownName | `4..8` |
+| `((a=2 as @t,b=@t)=>0)()` | 绑定 | UnknownName | `14..16` |
+| `first([(a=1)=>@a])(错=2)` | 求值 | UnknownName | `19..22` |
+| `((a=int("错"))=>0)()` | 求值 | Type | `4..7` |
+| `((a=1)=>0)(a=int("错"))` | 求值 | Type | `13..16` |

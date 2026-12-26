@@ -14,10 +14,10 @@ last(@states)
   | first()
 
 // greatest-subsequence
-concat([[]], range(len(@xs))
+concat([[]], range(0,len(@xs))
   | flat_map(start =>
       map(range(@start + 1, len(@xs) + 1), end =>
-        slice(@xs, @start, @end))))
+        slice(@xs, @start, end=@end))))
   | sort_by(segment => -sum(@segment))
   | first() as @best;
 [sum(@best), @best]
@@ -25,14 +25,14 @@ concat([[]], range(len(@xs))
 // longest-common-substring
 split(@a, "") as @chars;
 range(1, len(@chars) + 1)
-  | flat_map(n => range(len(@chars) - @n + 1)
-      | map(i => join(slice(@chars, @i, @i + @n), "")))
+  | flat_map(n => range(0,len(@chars) - @n + 1)
+      | map(i => join(slice(@chars, @i, end=@i + @n), "")))
   | filter(s => contains(@b, @s))
   | sort_by(s => -len(@s))
   | first()
 
 // dijkstra
-range(6) as @vertices;
+range(0,6) as @vertices;
 reduce(@vertices, [[0,null,null,null,null,null],[]], ([dist,visited],step) => {
   filter(@vertices, v => not contains(@visited,@v) and item(@dist,@v) != null)
     | sort_by(v => item(@dist,@v)) | first() as @u;

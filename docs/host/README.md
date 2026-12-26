@@ -75,8 +75,8 @@ use helixexpr::{LimitReason, WorkBudget, parse};
 
 fn main() {
     let mut work = WorkBudget::default();
-    let a = parse("len(range(600000))").unwrap().bind(&[]).unwrap();
-    let b = parse("range(600000)").unwrap().bind(&[]).unwrap();
+    let a = parse("len(range(0,600000))").unwrap().bind(&[]).unwrap();
+    let b = parse("range(0,600000)").unwrap().bind(&[]).unwrap();
     let start = work.remaining();
     a.eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work).unwrap();
     let after_a = work.remaining();
@@ -102,7 +102,7 @@ fn main() {
 use helixexpr::{WorkBudget, parse};
 
 fn main() {
-    let text = "map([1,2,3], x => len(range(@x)))";
+    let text = "map([1,2,3], x => len(range(0,@x)))";
     let program = parse(text).unwrap().with_source_id("main").bind(&[]).unwrap();
     let mut work = WorkBudget::profiled();
     let start = work.remaining();
@@ -597,14 +597,18 @@ fn main() {
 在范围或起点之后加一个闭包，按不含 `@` 的名字查询外层静态参数个数。内部的参数与绑定仍优先。
 例如上面的 `@f` 已知只收一个实参，`if(true, 1, @f())` 在解析时就报 `Arity`。
 只知道运行时值是函数时应返回 `None`，由实际执行的调用检查参数个数。
+`declarations`、`sequence_in` 和 `prefix_in` 的数量只计位置参数。例如 `((x,step=1)=>@x+@step) as @f;` 导出 `Some(1)`。同一程序中的已知定义可静态检查选项名。若嵌入入口只传来外层定义的位置参数数量，选项名由调用时取得的函数检查。
 
 ## 嵌入 HXS
 
 HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。HelixLang 0.4.0 开发版用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。`helixlang::expr` 重新导出 HelixExpr，两个入口可以直接传递同一类型的值和闭包。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。
 
+在 HXS 的表达式位置按[同一签名](../functions/collections.md#范围生成)计算位置参数数量。例如 `each range(0,@n) as @i` 用 0 作起点，`@x | range(3)` 用管道传入的值作起点，等价于 `range(@x,3)`。
+
 绘图函数可以通过 [`Source::with_named_arguments`](functions.md#宿主的命名参数) 声明选项。标准环境也用同一接口登记 `print` 和 `eprint` 的 `sep`、`end`，见[注册标准环境](functions.md#注册标准环境)。
 例如 `circle([0,0],12,fill="warm")` 的两个位置参数给出圆心和半径，`fill` 由绘图宿主解释。
 等号右侧与其他参数共用一份语法和词法作用域。
+例如在 `图 2 | @m:convert(步长=4) width=30` 中，`prefix_in` 从 `2` 读到右括号末尾。`步长` 属于字段中的函数，外层的 `width` 仍交给宿主解析。见[嵌入用例](../../tests/hosts/named_arguments.rs)。
 
 1. **从表达式位置读完整的表达式。** 坐标、属性和绑定中的表达式可包含调用、数组、Lambda、管道、`as` 和块。先识别文本、注释和配对符号，再判断分隔符归属。例如 `{ [["x",2]] as @r; @r:x } as @v;` 的第一个分号结束块内语句，第二个结束整条语句。后续图稿能读到 `@v` 的整数值 2，块内的 `@r` 已退出作用域。`q(a,b)` 中的逗号属于文本。对 `2 | @库:转换:加(3):30` 用 `prefix_in` 在冒号处请求结束，函数实参尚未读完时路径中的冒号属于表达式，宿主从 `:30` 继续。
 2. **由语法位置区分绘图符号。** 坐标修饰可以用方括号，绘图组可以用花括号。表达式位置的 `[x,y] => @x*@y` 是[数组形参](../spec/functions.md#数组形参)，`{ 1; 2 }` 是[复合语句](../spec/evaluation.md#复合语句)。`!`、`++`、`--` 和 `..` 可供绘图语法使用，表达式用 `not` 表示逻辑非，`!=` 是一个比较运算符。

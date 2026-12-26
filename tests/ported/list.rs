@@ -277,7 +277,7 @@ fn test_slice() {
         ]
         .into(),
     );
-    // slice(list, 1, 3) -> [2, 3]
+    // slice(list, 1, end=3) -> [2, 3]
     assert_eq!(
         call("slice", &[list.clone(), Value::Int(1), Value::Int(3)]).unwrap(),
         Value::List([Value::Int(2), Value::Int(3)].into())
@@ -296,7 +296,7 @@ fn test_slice() {
 
 #[test]
 fn test_range() {
-    // range(4) -> [0, 1, 2, 3]
+    // range(0, 4) -> [0, 1, 2, 3]
     assert_eq!(
         call("range", &[Value::Int(4)]).unwrap(),
         Value::List([Value::Int(0), Value::Int(1), Value::Int(2), Value::Int(3)].into())
@@ -306,12 +306,12 @@ fn test_range() {
         call("range", &[Value::Int(2), Value::Int(4)]).unwrap(),
         Value::List([Value::Int(2), Value::Int(3)].into())
     );
-    // range(0, 10, 3) -> [0, 3, 6, 9]
+    // range(0, 10, step=3) -> [0, 3, 6, 9]
     assert_eq!(
         call("range", &[Value::Int(0), Value::Int(10), Value::Int(3)]).unwrap(),
         Value::List([Value::Int(0), Value::Int(3), Value::Int(6), Value::Int(9)].into())
     );
-    // range(0, -5, -1) -> [0, -1, -2, -3, -4]
+    // range(0, -5, step=-1) -> [0, -1, -2, -3, -4]
     assert_eq!(
         call("range", &[Value::Int(0), Value::Int(-5), Value::Int(-1)]).unwrap(),
         Value::List(
@@ -325,7 +325,7 @@ fn test_range() {
             .into()
         )
     );
-    // range(0, 10, -1) -> [] (step direction doesn't match range direction)
+    // range(0, 10, step=-1) -> [] (step direction doesn't match range direction)
     assert_eq!(
         call("range", &[Value::Int(0), Value::Int(10), Value::Int(-1)]).unwrap(),
         Value::List([].into())

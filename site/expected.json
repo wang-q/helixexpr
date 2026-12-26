@@ -41,6 +41,7 @@
   "shadow": 200,
   "block-price": [85,100],
   "unpack-orders": [350,1],
+  "lambda-options": [6, 12, 7, [2, 4]],
   "capture": [6, 7, 8],
   "scope": [[11, 12, 13], 100],
   "power": [512, -9, 9],

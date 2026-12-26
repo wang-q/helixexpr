@@ -17,5 +17,6 @@ mod nonfinite;
 mod numeric;
 mod operators;
 mod optimization;
+mod options;
 mod properties;
 mod work;

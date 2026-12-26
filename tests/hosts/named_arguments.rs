@@ -27,25 +27,44 @@ fn pair(key: &str, value: Value) -> Value {
     List([Text(key.into()), value].into())
 }
 
-#[test_case("record(10,size=3)" ; "direct")]
-#[test_case("10 | record(size=3)" ; "implicit receiver")]
-#[test_case("10 | record(_,size=3)" ; "explicit receiver")]
-#[test_case("3 | record(10,size=_)" ; "placeholder in named value")]
-#[test_case("record(10,size={ 1 as @a; @a+2 })" ; "block")]
-#[test_case("record(10,size=[1,2] | map(x=>@x) | sum())" ; "nested pipe")]
-fn positional_arity_excludes_the_options_record(source: &str) {
-    let p = document(source)
-        .program_with_registry(registry)
-        .unwrap()
-        .bind(&[])
-        .unwrap();
-    for p in [&p, &p.optimized()] {
-        let out = p.eval_with(&[], &mut |name, args| {
-            assert_eq!(name, "record");
-            assert_eq!(args, [Int(10), List([pair("size", Int(3))].into())]);
-            Ok(Int(13))
-        });
-        assert_eq!(out, Ok(Some(Int(13))));
+#[test_case("record(10)", None; "omitted")]
+#[test_case("record(10,size=null)", Some(Null); "explicit null")]
+#[test_case("record(10,size=3)", Some(Int(3)); "direct")]
+#[test_case("10 | record(size=3)", Some(Int(3)); "implicit receiver")]
+#[test_case("10 | record(_,size=3)", Some(Int(3)); "explicit receiver")]
+#[test_case("3 | record(10,size=_)", Some(Int(3)); "placeholder in named value")]
+#[test_case("record(10,size={ 1 as @a; @a+2 })", Some(Int(3)); "block")]
+#[test_case("record(10,size=[1,2] | map(x=>@x) | sum())", Some(Int(3)); "nested pipe")]
+fn positional_arity_excludes_the_options_record(source: &str, size: Option<Value>) {
+    let expected = List([Int(10), size.clone().unwrap_or(Int(2))].into());
+    let options = List(size.into_iter().map(|v| pair("size", v)).collect());
+    for target in ["record", "@record", "@m:record"] {
+        let call = source.replace("record", target);
+        let text = format!(
+            "((x,size=2)=>[@x,@size]) as @record; [['record',@record]] as @m; {call}"
+        );
+        let p = document(&text)
+            .program_with_registry(registry)
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+        for p in [&p, &p.optimized()] {
+            let mut calls = 0;
+            let out = p.eval_with(&[], &mut |name, args| {
+                calls += 1;
+                assert_eq!(name, "record");
+                assert_eq!(args, [Int(10), options.clone()]);
+                let [x, List(pairs)] = args else { panic!() };
+                let size = match pairs.as_slice() {
+                    [] => Int(2),
+                    [List(pair)] => pair[1].clone(),
+                    _ => panic!(),
+                };
+                Ok(List([x.clone(), size].into()))
+            });
+            assert_eq!(calls, usize::from(target == "record"));
+            assert_eq!(out, Ok(Some(expected.clone())), "{call}");
+        }
     }
 }
 
@@ -163,7 +182,8 @@ fn prefixes_and_segments_keep_byte_ranges_and_stop_on_the_first_error() {
 #[test_case("1 | record(size=_)",Kind::Arity,"record"; "no implicit input with placeholder")]
 #[test_case("1 | record(2,size=3)",Kind::Arity,"record"; "implicit counts once")]
 #[test_case("record(0,size=3",Kind::Syntax,""; "truncated list")]
-#[test_case("1 | @m:record(size=2)",Kind::Syntax,"size"; "host options are not field options")]
+#[test_case("(x=>@x)(1,size=1)",Kind::UnknownName,"size"; "postfix application")]
+#[test_case("(x=>@x) as @f; @f(1,size=1)",Kind::UnknownName,"size"; "function reference")]
 fn errors_point_at_the_offending_token(code: &str, kind: Kind, token: &str) {
     let text = format!("'中'; {code}");
     let at = text.rfind(token).unwrap();
@@ -179,8 +199,6 @@ fn errors_point_at_the_offending_token(code: &str, kind: Kind, token: &str) {
 
 #[test_case("abs(size=1)"; "builtin")]
 #[test_case("tap(size=1)"; "positional host")]
-#[test_case("(x=>@x)(size=1)"; "postfix application")]
-#[test_case("(x=>@x) as @f; @f(size=1)"; "function reference")]
 #[test_case("[size=1]"; "array")]
 #[test_case("size=1"; "no assignment")]
 fn unsupported_targets_reject_names(source: &str) {
@@ -257,4 +275,178 @@ fn field_pipe_bypasses_the_host_with_the_same_name() {
     for p in [&p, &p.optimized()] {
         assert_eq!(p.eval(&[]), Ok(Some(Int(2))));
     }
+}
+
+#[test_case("1 | @m:record(size=2)", "size"; "host schema is not inherited")]
+#[test_case("tap(1) | @m:record(错=tap(2))", "错"; "implicit receiver first")]
+#[test_case("tap(1) | @m:record(_,错=tap(2))", "错"; "explicit receiver first")]
+#[test_case("@m:record(tap(1),错=tap(2))", "错"; "name before positional side effects")]
+fn a_dynamic_call_checks_its_own_signature_before_explicit_arguments(
+    source: &str,
+    token: &str,
+) {
+    let text = format!("[['record',(x,key=2)=>@x]] as @m; {source}");
+    let p = document(&text)
+        .program_with_registry(registry)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for p in [&p, &p.optimized()] {
+        let mut seen = Vec::new();
+        let error = p
+            .eval_with(&[], &mut |_, args| {
+                seen.push(args[0].clone());
+                Ok(args[0].clone())
+            })
+            .unwrap_err();
+        let start = text.find(token).unwrap();
+        assert_eq!(
+            error,
+            Error {
+                kind: Kind::UnknownName,
+                span: start..start + token.len()
+            }
+        );
+        assert_eq!(
+            seen,
+            if source.starts_with("tap") {
+                vec![Int(1)]
+            } else {
+                vec![]
+            }
+        );
+    }
+}
+
+#[test]
+fn owned_and_borrowed_functions_keep_defaults_and_accept_rust_overrides() {
+    let text = "(x,比例=tap(@base),offset=@比例+1)=>[@x,@比例,@offset]";
+    let expr = document(text).program_with_registry(registry).unwrap();
+    assert_eq!(
+        expr.references()
+            .iter()
+            .map(|r| r.spelling)
+            .collect::<Vec<_>>(),
+        ["tap", "@base"]
+    );
+    let p = expr.bind(&["base"]).unwrap();
+    for p in [&p, &p.optimized()] {
+        let c = p.capture(&[Int(3)]).unwrap();
+        let Some(Lambda(f)) = p.eval(&[Int(3)]).unwrap() else {
+            panic!()
+        };
+        assert_eq!(f.arity(), 1);
+        assert_eq!(f.option_names().collect::<Vec<_>>(), ["比例", "offset"]);
+        assert_eq!(c.option_names().collect::<Vec<_>>(), ["比例", "offset"]);
+        let mut seen = Vec::new();
+        let mut tap = |name: &str, args: &[Value]| {
+            assert_eq!(name, "tap");
+            seen.push(args[0].clone());
+            Ok(args[0].clone())
+        };
+        for (opts, expected) in [
+            (vec![], [Int(4), Int(3), Int(4)]),
+            (vec![("比例", Int(7))], [Int(4), Int(7), Int(8)]),
+            (
+                vec![("offset", Int(5)), ("比例", Null)],
+                [Int(4), Null, Int(5)],
+            ),
+        ] {
+            let expected = List(expected.into());
+            assert_eq!(
+                c.call_with_options(Int(4), &opts, &mut tap),
+                Ok(expected.clone())
+            );
+            assert_eq!(
+                f.call_with_options(vec![Int(4)], &opts, &mut tap),
+                Ok(expected)
+            );
+        }
+        assert_eq!(seen, [Int(3), Int(3)]);
+    }
+}
+
+#[test_case("x", Kind::UnknownName; "private positional name")]
+#[test_case("另", Kind::UnknownName; "unknown key")]
+#[test_case("增", Kind::Duplicate; "duplicate key")]
+#[test_case("限", Kind::Limit; "option values are charged")]
+fn direct_rust_option_errors_do_not_run_callbacks(name: &str, kind: Kind) {
+    let text = "(x,增=1,限=2)=>tap(@x)";
+    let p = document(text)
+        .program_with_registry(registry)
+        .unwrap()
+        .with_source_id("definition")
+        .bind(&[])
+        .unwrap();
+    let c = p.capture(&[]).unwrap();
+    let Some(Lambda(f)) = p.eval(&[]).unwrap() else {
+        panic!()
+    };
+    let value = if name == "限" {
+        Text("a".repeat(1_000_001).into())
+    } else {
+        Null
+    };
+    let opts = [("增", Int(1)), (name, value)];
+    let detail = c
+        .call_detailed_with_options(Int(1), &opts, &mut |_, _| panic!())
+        .unwrap_err();
+    assert_eq!(detail.source_id.as_deref(), Some("definition"));
+    let start = text.find("tap").unwrap();
+    assert_eq!(
+        detail.error,
+        Error {
+            kind,
+            span: start..start + 3
+        }
+    );
+    assert_eq!(
+        f.call_detailed_with_options(vec![Int(1)], &opts, &mut |_, _| panic!()),
+        Err(detail)
+    );
+}
+
+#[test_case("((x,步长=1)=>@x+@步长)(2,步长=4)",6; "direct lambda")]
+#[test_case("2 | @convert(步长=4)",6; "enclosing function")]
+#[test_case("4 | @convert(2,步长=_)",6; "enclosing placeholder")]
+#[test_case("2 | @m:convert(步长=4)",6; "field and host delimiter")]
+fn embedded_options_stop_at_the_host_boundary(code: &str, expected: i64) {
+    let text = format!("图 {code} width=30");
+    let begin = "图 ".len();
+    let end = begin + code.len();
+    let doc = document(&text);
+    let arity = |n: &str| (n == "convert").then_some(1);
+    let (prefix, at) = doc
+        .prefix_in(begin, arity, registry, |i| i == end + 1)
+        .unwrap();
+    assert_eq!(at, end);
+    let segments = doc
+        .sequence_in(std::slice::from_ref(&(begin..end)), arity, registry)
+        .unwrap();
+    let p = helixexpr::parse("(x,步长=1)=>@x+@步长")
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let f = p.eval(&[]).unwrap().unwrap();
+    let m = List([pair("convert", f.clone())].into());
+    for e in [prefix, segments] {
+        let p = e.bind(&["convert", "m"]).unwrap();
+        for p in [&p, &p.optimized()] {
+            assert_eq!(p.eval(&[f.clone(), m.clone()]), Ok(Some(Int(expected))));
+        }
+    }
+}
+
+#[test]
+fn options_do_not_change_the_arity_exported_to_nested_scopes() {
+    let text = "((x,step=1)=>@x+@step) as @f; 3 | @f(step=2)";
+    let at = text.find(';').unwrap() + 1;
+    let expression = document(text)
+        .sequence_with(&[0..at, at + 1..text.len()], registry)
+        .unwrap();
+    assert_eq!(
+        expression.declarations(0).collect::<Vec<_>>(),
+        [("f", Some(1))]
+    );
+    assert_eq!(expression.bind(&[]).unwrap().eval(&[]), Ok(Some(Int(5))));
 }

@@ -135,7 +135,7 @@ impl<'s> Source<'s> {
     }
 
     /// Like [Self::sequence_with], checking known functions from an enclosing
-    /// scope. `enclosing` maps a local name without `@` to its static arity
+    /// scope. `enclosing` maps a local name without `@` to its positional arity
     /// from [Expression::declarations]. Dynamic values return `None`.
     pub fn sequence_in(
         &self,
@@ -223,7 +223,9 @@ impl<'s> Source<'s> {
     }
 
     /// Like [Self::prefix_with], checking the static arities of enclosing
-    /// functions in the same way as [Self::sequence_in].
+    /// functions in the same way as [Self::sequence_in]. The enclosing
+    /// scope supplies positional counts only. Its option names are checked
+    /// when the function value is called.
     pub fn prefix_in(
         &self,
         start: usize,
@@ -273,7 +275,8 @@ impl<'s> Source<'s> {
 
 impl<'s> Expression<'s> {
     /// Names introduced or replaced in a zero-based segment, paired with
-    /// their static lambda arities when known. Only the last declaration of
+    /// their static positional arities when known. Named options do not
+    /// contribute to the count. Only the last declaration of
     /// each name is visible. Ordinary programs have a single segment.
     /// Unknown segment indices produce an empty iterator.
     pub fn declarations(

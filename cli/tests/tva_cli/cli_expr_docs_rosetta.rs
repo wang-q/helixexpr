@@ -196,7 +196,7 @@ fn rosetta_word_frequency_tests(expr: &str, expected: &str) {
 // -----------------------------------------------------------------------------
 
 #[test_case(
-    "map(range(0, 11), n => @n >= 2) as @is_prime; reduce(range(2, 4), @is_prime, (primes, p) => if(nth(@primes, @p), reduce(range(@p * @p, 11, @p), @primes, (acc, m) => replace_nth(@acc, @m, false)), @primes)) as @sieved; filter(range(2, 11), n => nth(@sieved, @n)) | join(_, \", \")",
+    "map(range(0, 11), n => @n >= 2) as @is_prime; reduce(range(2, 4), @is_prime, (primes, p) => if(nth(@primes, @p), reduce(range(@p * @p, 11, step=@p), @primes, (acc, m) => replace_nth(@acc, @m, false)), @primes)) as @sieved; filter(range(2, 11), n => nth(@sieved, @n)) | join(_, \", \")",
     "2, 3, 5, 7"
     ; "primes_up_to_10"
 )]
@@ -250,7 +250,7 @@ fn rosetta_gcd_tests(expr: &str, expected: &str) {
 // -----------------------------------------------------------------------------
 
 #[test_case(
-    "range(5) | join(_, \", \")",
+    "range(0,5) | join(_, \", \")",
     "0, 1, 2, 3, 4"
     ; "range_basic"
 )]
