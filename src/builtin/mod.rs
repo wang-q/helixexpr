@@ -303,7 +303,7 @@ impl Builtin {
             }
             Self::Count | Self::Len => sequences::length(&args[0], self == Self::Count),
             Self::First | Self::Last => {
-                sequences::endpoint(&args[0], self == Self::First)
+                sequences::endpoint(&args[0], self == Self::First, budget)
             }
             Self::Lookup | Self::Assoc => {
                 let Text(key) = &args[1] else {

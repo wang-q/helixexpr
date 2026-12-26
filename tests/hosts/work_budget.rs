@@ -234,8 +234,15 @@ fn cloned_source_ids_merge_reparsed_sites() {
 }
 
 #[test]
-fn list_conversion_charges_only_new_positions() {
-    for (source, cost) in [("list(null)", 2), ("list(7)", 3), ("list([1,2])", 6)] {
+fn builtins_charge_written_positions_and_processed_bytes() {
+    for (source, cost) in [
+        ("list(null)", 2),
+        ("list(7)", 3),
+        ("list([1,2])", 6),
+        ("first('中😀')", 8),
+        ("last('中😀')", 10),
+        ("reverse('中😀')", 16),
+    ] {
         let p = parse(source).unwrap().bind(&[]).unwrap();
         for program in [&p, &p.optimized()] {
             let mut work = WorkBudget::default();

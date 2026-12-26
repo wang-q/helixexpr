@@ -69,7 +69,14 @@ S000/S001/S002/S003
 
 ### first 和 last
 
-`first` 和 `last` 分别取首尾元素。空数组和 `null` 输入都返回 `null`。
+`first` 和 `last` 分别取数组的首尾元素，或文本的首尾字符。字符按 Unicode 标量计算，结果仍是文本。空数组、空文本和 `null` 输入都返回 `null`。其他类型报 `Type`。
+取一项和截取一段在空文本上结果不同，见 [`take`](sequences.md#take-和-drop)。
+
+```console
+$ hxe -E 'str([first("中😀"),last("中😀"),first(["中😀"]),first(""),take("",1)])'
+["中","😀","中😀",null,""]
+```
+
 `first([null,2])` 取到的第一项本来就是空值。需要区分它和空数组时，先[检查元素个数](#数组与空值)。
 
 ```console
@@ -104,7 +111,14 @@ hxe: Domain at bytes 0..3
 
 ### flatten 和 reverse
 
-`flatten` 只展开一层，遇到普通值就原样保留。`reverse` 只颠倒最外层的顺序，直接传入文本报 `Type`。两者收到 `null` 都返回 `null`。
+`flatten` 只展开一层，遇到普通值就原样保留。`reverse` 对数组只颠倒最外层的顺序，对文本按 Unicode 标量反转，空文本仍得空文本。两者收到 `null` 都返回 `null`。
+组合重音和由零宽连接符连接的表情可能含多个标量，反转时这些标量会分别移动。要保留每段文本的内部顺序，把各段放入数组再反转。
+
+```console
+$ hxe -E 'str([reverse("上海"),reverse(["上海","北京"]),reverse("")])'
+["海上",["北京","上海"],""]
+```
+
 要把多个独立数组接成一个数组用 [`concat`](sequences.md#concat)。要边映射边展开一层用 [`flat_map`](higher-order.md#flat_map)。
 
 ```console

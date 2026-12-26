@@ -41,7 +41,22 @@ pub(super) fn optional_list(input: &Value) -> Result<Option<&SharedList>, Kind> 
     }
 }
 
-pub(super) fn endpoint(input: &Value, first: bool) -> Result<Value, Kind> {
+pub(super) fn endpoint(
+    input: &Value,
+    first: bool,
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    if let Text(s) = input {
+        let mut chars = s.chars();
+        let endpoint = if first {
+            chars.next()
+        } else {
+            chars.next_back()
+        };
+        let Some(ch) = endpoint else { return Ok(Null) };
+        budget.spend(ch.len_utf8())?;
+        return budget.output(ch.to_string());
+    }
     let Some(items) = optional_list(input)? else {
         return Ok(Null);
     };
@@ -349,6 +364,14 @@ pub(super) fn reorder(
 ) -> Result<Value, Kind> {
     match arg {
         Null => Ok(Null),
+        Text(s) if !sort => {
+            // Charge the scan and the equal-sized output before allocating.
+            budget.spend(s.len())?;
+            budget.spend(s.len())?;
+            let mut reversed = String::with_capacity(s.len());
+            reversed.extend(s.chars().rev());
+            Ok(Text(reversed.into()))
+        }
         List(items) => {
             budget.spend(items.len())?;
             if sort {

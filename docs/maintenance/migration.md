@@ -103,6 +103,9 @@ $ hxe -r 10 -r 20 -r 30 -fE 'default(@__sum,0)+@1 as @__sum; @__sum >= 30'
 
 ## 升级早期 HelixExpr 脚本
 
+HelixExpr 0.1.7 对 `first("上海")`、`last("上海")`、`reverse("上海")` 都报 `Type`。开发版分别得到 `"上"`、`"海"`、`"海上"`。
+原来用 `join(reverse(split(@s,"")),"")` 反转文本的脚本可简写为 `reverse(@s)`。若只允许数组，先检查 `is_list(@xs)`，例如 `if(is_list(@xs),reverse(@xs),null)` 将异常输入标为缺失。需要拒绝输入并保留诊断时，在调用前由宿主校验类型。
+
 把 `3 as @a as @b` 拆成两次绑定。调用保存在变量里的函数写 `@f(3)`，裸写 `f(3)` 可能调用同名的内置或宿主函数。
 
 ```console

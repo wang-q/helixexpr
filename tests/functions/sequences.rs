@@ -122,7 +122,9 @@ fn sequences_and_text(source: &str, expected: Value) {
 #[test_case("split(1,'')", Eval, Type; "split number on empty text")]
 #[test_case("split(1,2)", Eval, Type; "split numeric arguments")]
 #[test_case("join(1,2)", Eval, Type; "join numeric arguments")]
-#[test_case("reverse('ab')", Eval, Type; "reverse text")]
+#[test_case("reverse(fmt('%(:500001)',0))", Eval, Limit; "reverse text budget")]
+#[test_case("reverse(42)", Eval, Type; "reverse number")]
+#[test_case("sort('ab')", Eval, Type; "sort still requires a list")]
 #[test_case("is_empty(x=>@x)", Eval, Type; "function has no empty state")]
 fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
     fails_at_call(source, stage, kind);
@@ -479,5 +481,20 @@ fn floating_range_domain(source: &str) {
 #[test_case("type(first(list(x=>1%false)))", Text("lambda".into()); "unevaluated function")]
 #[test_case("3 as @list; list(x=>@x+@list) as @fs; 9 as @list; first(@fs)(2)", Int(5); "closure capture")]
 fn explicit_list_conversion(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("reverse('ab')", Text("ba".into()); "reverse text")]
+#[test_case("first('')", Null; "no first character")]
+#[test_case("last('')", Null; "no last character")]
+#[test_case("reverse('')", Text("".into()); "empty text")]
+#[test_case("'中😀' | first()", Text("中".into()); "first scalar")]
+#[test_case("'中😀' | last(_)", Text("😀".into()); "last scalar")]
+#[test_case("'中😀' | reverse()", Text("😀中".into()); "reverse multibyte text")]
+#[test_case("reverse('é')", Text("\u{301}e".into()); "combining mark")]
+#[test_case("reverse('👩‍💻')", Text("💻‍👩".into()); "zero width joiner")]
+#[test_case("last('é')", Text("\u{301}".into()); "last combining mark")]
+#[test_case("first('👩‍💻')", Text("👩".into()); "first emoji scalar")]
+fn text_endpoints_and_reversal(source: &str, expected: Value) {
     check(source, expected);
 }
