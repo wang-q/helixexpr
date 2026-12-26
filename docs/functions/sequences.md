@@ -4,36 +4,38 @@
 
 从第二项取到第四项，数组写 `slice(@xs,1,end=4)`，文本写 `substr(@s,1,length=3)`。数组用结束位置，文本用长度。
 只需要开头或末尾的一段时，两种输入都可以用 [`take` 和 `drop`](#take-和-drop)。
-本章的标量指文本、整数、浮点数、布尔值和日期时间。标量按[文本表示](../spec/values.md#文本表示)转换，函数不能隐式转成文本。
+本章的标量指文本、整数、浮点数、布尔值和日期时间。接受隐式文本转换的操作按[文本表示](../spec/values.md#文本表示)处理标量，函数不能隐式转成文本。
 
 ## 长度和空值
 
 ### len、count 和 char_len
 
-`len` 既能数数组元素，也能数文本字符。要让类型不符的输入报错，按预期类型选择 `count` 或 `char_len`。
-数组只数最外层的元素，`null` 也占一项。文本按 Unicode 标量计数，组合字符和表情可能占多项。文本创建时已记录字符数，反复调用 `len` 或 `char_len` 无须重新扫描。
+**数有几项用 `len`，数文本有几个字符用 `str:len`。** 一张名单 `["上海","洛杉矶"]` 有两项。取出第一项后，`len("上海")` 得 1，`str:len("上海")` 得 2。
 
-| 函数 | 可以传入什么 | 特殊情况 |
+`len(x)` 和 `std:len(x)` 按 [`list(x)`](collections.md#list) 的最外层计数。`null` 表示零项。数组按原有位置计数，包括其中的空值和子数组。其余值各占一项，包括空文本、日期时间和函数。计数不会执行函数体。
+
+| 写法 | 接受的输入 | 示例 |
 | --- | --- | --- |
-| `len` | 数组、标量和 `null` | `len(123)` 得 3，`len(null)` 得 0，函数值报 `Type` |
+| `len` 或 `std:len` | 任意值 | `len(123)` 得 1，`len(null)` 得 0 |
 | `count` | 只接受数组 | `count([1,null])` 得 2，`count(null)` 报 `Type` |
-| `char_len` | 只接受文本 | `char_len("中文")` 得 2，`char_len(123)` 报 `Type` |
+| `str:len` 或 `char_len` | 只接受文本 | `str:len("中文")` 得 2，`str:len(123)` 报 `Type` |
 
 ```console
-$ hxe -E '[len(null),len("中😀"),count([null,2]),char_len("中😀"),len(123)]'
-0	2	2	2	3
-$ hxe -E '[len("中文"),char_len("👩‍💻")]'
-2	3
+$ hxe -E 'map([null,[],[null],[[1,2]],"","上海",123,false,std:abs],std:len)'
+0	0	1	1	1	1	1	1	1
+$ hxe -E '[str:len(""),str:len("上海"),char_len("👩‍💻"),str:len(str(123))]'
+0	2	3	3
 $ hxe -E '[count([]),count([null]),count([1,null]),count([1,null,3])]'
 0	1	2	3
 ```
 
-对标量，`len` 计算转换后文本的长度。`char_len("👩‍💻")` 得 3，两个图形字符之间的零宽连接符也占一个位置。
+文本按 Unicode 标量计数。`str:len("👩‍💻")` 得 3，两个图形字符之间的零宽连接符也占一个位置。文本创建时已经记录字符数，反复读取无须重新扫描。
 按空白分词计数见 [`wordcount`](text.md#wordcount)。要区分缺失的数组和空数组，见[数组与空值](collections.md#数组与空值)。
 
 ### is_empty
 
 只对 `null`、`""` 和 `[]` 返回真。`0`、`false` 和 `[null]` 都返回假，函数值报 `Type`。
+空文本的内容为空，所以 `is_empty("")` 为真。作为一项输入时，`len("")` 仍为 1。
 只想知道某个值是否为 `null` 时，用 [`is_null`](../spec/values.md#类型判断)。
 
 ```console

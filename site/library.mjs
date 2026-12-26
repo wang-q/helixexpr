@@ -145,6 +145,10 @@ async function load() {
 
   function contents(term) {
     entries.className = "chapters";
+    const full = term.startsWith("std:");
+    const calls = term && (!topic.value || topic.value === "Functions")
+      ? functions.filter(f => (full ? f.qualified : f.signature)?.startsWith(term)) : [];
+    const destinations = new Set(calls.map(f => f.section));
     let count = 0;
     for (const name of topicsFor(chapters.values())) {
       if (topic.value && topic.value !== name) continue;
@@ -154,7 +158,7 @@ async function load() {
         if (chapter.topic !== name) continue;
         const whole = (name + " " + chapter.title).toLowerCase().includes(term);
         const matches = whole ? [] : chapter.sections.filter(s =>
-          (s.title + " " + s.body).toLowerCase().includes(term));
+          destinations.has(s.id) || (s.title + " " + s.body).toLowerCase().includes(term));
         if (!whole && !matches.length) continue;
         const item = element("div");
         item.lang = "zh";
@@ -167,16 +171,14 @@ async function load() {
       }
       if (group.childElementCount > 1) entries.append(group);
     }
-    if (term && (!topic.value || topic.value === "Functions")) {
+    if (calls.length) {
       const file = "functions/README.md";
-      const signatures = functions.filter(f => f.signature.startsWith(term)).map(f => f.row);
-      if (signatures.length) {
-        const result = element("article");
-        result.className = "signatures";
-        result.lang = "zh";
-        result.append(table(["| 调用 | 返回 | 说明 |", "", ...signatures].join("\n"), file));
-        entries.prepend(result);
-      }
+      const signatures = calls.map(f => full ? f.row.replace(f.signature, f.qualified) : f.row);
+      const result = element("article");
+      result.className = "signatures";
+      result.lang = "zh";
+      result.append(table(["| 调用 | 返回 | 说明 |", "", ...signatures].join("\n"), file));
+      entries.prepend(result);
     }
     return count;
   }

@@ -48,7 +48,7 @@ fn field_pipe_grouping(source: &str, formatted: &str) {
 #[test_case("1 | @m:中:", "@x", "()"; "dynamic key")]
 #[test_case("1 | @m:中:", "null", "()"; "reserved word")]
 #[test_case("1 | @m:", "q()", ""; "raw text")]
-#[test_case("1 | m", ":", "f()"; "bare namespace")]
+#[test_case("1 | m:f", "", ""; "qualified pipe without arguments")]
 #[test_case("1 | ", "(", "@m:f)()"; "arbitrary expression")]
 #[test_case("1 | @m:f()", "(", ")"; "trailing application")]
 #[test_case("1 | @m:f()", ":", "x"; "trailing selector")]

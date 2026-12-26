@@ -129,8 +129,8 @@ $ hxe -HE '[-@__index**2,(-@__index)**2,replace(@cut,"\n","")]' docs/data/diamon
 列名里的有限浮点数保留小数点或指数。文本按[字面量规则](../spec/syntax.md#文本)选择引号或 `q(...)`，一个反斜杠写成两个。下面第三列数的是一个换行符，第四列数的是反斜杠和字母 `n`。
 
 ```console
-$ hxe -HE '[type(1.0),type(1),len("\n"),len("\\n")]' docs/data/diamonds-example.tsv
-type(1.0)	type(1)	len("\n")	len("\\n")
+$ hxe -HE '[type(1.0),type(1),str:len("\n"),str:len("\\n")]' docs/data/diamonds-example.tsv
+type(1.0)	type(1)	str:len("\n")	str:len("\\n")
 float	int	1	2
 float	int	1	2
 float	int	1	2

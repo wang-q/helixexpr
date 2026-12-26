@@ -147,10 +147,12 @@ if programs:
 # formatting examples are better explained by their specific topic headings.
 functions = {
     name: urljoin(function_index, href)
-    for name, href in re.findall(r"^\| \[`(\w+)\([^`]+`\]\(([^)]+)\)", reference[function_index]["text"], re.M)
+    for name, href in re.findall(r"^\| \[`(\w+(?::\w+)?)\([^`]+`\]\(([^)]+)\)", reference[function_index]["text"], re.M)
 }
 # Keep existing quick-reference links when updating example syntax.
 published_ids = {
+    "quick-927b2621f8": "quick-8d5b9deee2",  # str:len("hello")
+    "quick-ee41a1b661": "quick-79278845ce",  # str:len("中文")
     "quick-657ba1fd1b": "quick-a0dfd8fd91",  # substr
     "quick-757bc9fc9f": "quick-269076223d",  # substr
     "quick-546c130537": "quick-4b6c643b50",  # truncate
@@ -186,7 +188,7 @@ for group in re.split(r"^## ", reference[quick_index]["text"], flags=re.M)[1:]:
         source, result = line[3:-3].split("` | ")
         kind, value = result.split(" | `")
         source = source.replace(r"\|", "|")
-        name = source.partition("(")[0]
+        name = source.partition("(")[0].removeprefix("std:")
         explanation = section if "|" in source or name == "fmt" else functions.get(name, section)
         slug = "quick-" + hashlib.sha256(source.encode()).hexdigest()[:10]
         examples.append(dict(topic=topic, id=published_ids.get(slug, slug),

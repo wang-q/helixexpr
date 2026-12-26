@@ -182,6 +182,7 @@ impl ListQuery {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum Resolved {
     Ordinary(Builtin),
     Regex(RegexOp),
@@ -191,6 +192,12 @@ pub(super) enum Resolved {
 
 impl Resolved {
     pub fn lookup(name: &str) -> Option<Self> {
+        let name = match name.split_once(':') {
+            Some(("std", member)) => member,
+            Some(("str", "len")) => return Some(Self::Ordinary(Builtin::CharLen)),
+            Some(_) => return None,
+            None => name,
+        };
         if let Some(builtin) = Builtin::lookup(name) {
             Some(Self::Ordinary(builtin))
         } else if let Some(regex) = RegexOp::lookup(name) {
@@ -217,11 +224,14 @@ impl Resolved {
 
 /// Named options accepted by a built-in, before host overrides. Each option
 /// is independent of the required positional count in [builtin_arity].
+/// Both `window` and `std:window` accept `step`.
 pub fn builtin_named_arguments(name: &str) -> Option<&'static [&'static str]> {
     Resolved::lookup(name)?.signature().options
 }
 
 /// Accepted positional argument counts for a built-in, before host overrides.
+/// Accepts short names such as `len` and qualified names such as `std:len`
+/// and `str:len`. A qualified name never falls back to a host override.
 pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
     Resolved::lookup(name).map(|call| call.signature().positional)
 }
@@ -252,6 +262,7 @@ impl Builtin {
     pub fn on_known_lambda(self) -> Option<Value> {
         match self {
             Self::Type => Some(Text("lambda".into())),
+            Self::Len => Some(Int(1)),
             Self::IsFinite
             | Self::IsNaN
             | Self::IsInf

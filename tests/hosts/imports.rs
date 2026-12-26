@@ -351,16 +351,16 @@ fn forwarded_closure_keeps_definition_and_caller() {
 
 #[test]
 fn virtual_drawing_entry_shares_work_and_keeps_utf8_ranges() {
-    let text = "import('units') as @a; @a as @宽; draw circle([0,0],1); len(fmt('%(:600000)',0))";
+    let text = "import('units') as @a; @a as @宽; draw circle([0,0],1); str:len(fmt('%(:600000)',0))";
     let g = graph(
         text,
-        &[("units", "len(fmt('%(:600000)',0))")],
+        &[("units", "str:len(fmt('%(:600000)',0))")],
         Limits::default(),
     )
     .unwrap();
     let ranges = [
         g.entry().body.start..text.find("draw").unwrap(),
-        text.find("len").unwrap()..text.len(),
+        text.find("str:len").unwrap()..text.len(),
     ];
     let entry = Source::new(text)
         .sequence_with(&ranges, |_| None)
@@ -824,6 +824,26 @@ fn with_example(
     for program in [&p, &p.optimized()] {
         check(program, &values);
     }
+}
+
+#[test]
+fn imported_registered_callback_keeps_its_definition_and_call_site() {
+    let entry = "import('lib') as @f; map(['京',3],@f)";
+    let lib = "'中文'; str:len";
+    with_example(entry, &[("lib", lib)], |program, values| {
+        let error = program.eval_detailed(values).unwrap_err();
+        assert_eq!(error.source_id.as_deref(), Some("lib"));
+        assert_eq!(error.error.kind, Kind::Type);
+        assert_eq!(error.error.span, lib.find("str").unwrap()..lib.len());
+        let [caller] = &error.frames[..] else {
+            panic!("{error:?}");
+        };
+        assert_eq!(caller.source_id.as_deref(), Some("main"));
+        assert_eq!(&entry[caller.span.clone()], "map");
+        let callback = caller.callback.as_ref().unwrap();
+        assert_eq!(callback.name, "map");
+        assert_eq!(callback.index, 1);
+    });
 }
 
 #[test_case("is_null(@make(null))", "true"; "null path")]

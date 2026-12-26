@@ -57,7 +57,11 @@
 [工作量测试](../../tests/language/work.rs)按[计量规则](../spec/diagnostics.md#工作量和容量)算出每个操作的开销，分别留出刚够和少 1 单位的额度。
 
 新增普通内置函数时，在 [`builtin/mod.rs`](../../src/builtin/mod.rs) 的 `builtins!` 中一起登记名字、位置参数数量和可用的选项名，在 `Builtin::apply` 中指定实现。漏写分派时编译器会指出缺少的分支。
-标准环境在 [`standard.rs`](../../src/standard.rs) 的 `environment_signatures!` 中登记。两个注册表都从同一条声明分别提供位置数量和选项名。宿主同名覆盖时整份签名一起替换，单独提供选项名不会覆盖内置实现。
+标准环境在 [`standard.rs`](../../src/standard.rs) 的 `environment_signatures!` 中登记。两个注册表都从同一条声明分别提供位置数量和选项名。宿主同名覆盖短名时整份签名一起替换，单独提供选项名不会覆盖内置实现。
+
+[全名](../spec/functions.md#注册函数的全名)在解析时选定目标。`Resolved::lookup` 让 `std:` 复用短名表，`str:len` 复用 `char_len` 的实现。`Reader::named_callee` 对这两个名字空间跳过宿主查询。其他名字空间按完整名字注册。
+`Reader::function_ref` 把可传递的注册函数编译成无捕获的函数值。内置函数转发到原调用节点，带选项的函数分别保留省略和显式传入两种调用。宿主函数直接接收连续的参数槽，若声明了选项，最后一槽按实参顺序存放键值对。检查[函数值调用](../../tests/functions/options.rs)时要覆盖同一函数先指定选项、再省略选项和显式传入 `null`。
+
 正则调用单独登记在 `RegexOp` 中。解析器确认调用目标后，只有 `Plan::Regex` 保存模式来源。[求值器](../../src/eval.rs)的 `apply_eager` 按从左到右的顺序求实参，普通函数只接收值和额度。`Builtin::can_fold` 和 `Plan::folding` 分别决定能否预计算，以及复用前是否需要按最小额度复验。
 算法按职责放在[数值](../../src/builtin/numeric.rs)、[序列](../../src/builtin/sequences.rs)、[文本](../../src/builtin/text.rs)或[正则、日期、编码和摘要](../../src/transform.rs)模块。同步更新[函数索引](../functions/README.md)、规则和用例。在[调用样例表](../../tests/functions/dispatch.rs)中按索引顺序填入各个实参和预期值，复查[普通调用、管道和宿主覆盖](test-sources.md#函数共享值和宿主边界)。
 

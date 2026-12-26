@@ -48,7 +48,7 @@ def sequences():
     yield "split/scalars", 1800, "Aé中🦊".encode() * 150 + b"\n", b"600\n", [
         "-E", "len(split(@1,''))"]
     yield "control/unicode", 480, "中😄Ωa".encode() * 2000 + b"\n", b"4700\n", [
-        "-E", "len(substr(@1,1000,length=4700))"]
+        "-E", "char_len(substr(@1,1000,length=4700))"]
     yield "control/text", 75_000, b"42\t-123.5\tword\n", b"a42-123.5\n", [
         "-E", "concat('a',@1,@2)"]
     date = b"2026-03-12T09:21:43+07:00\t%Y-%m-%dT%H:%M:%S%:z\t86400\n"
@@ -63,7 +63,7 @@ def cases():
     wide = short[:-1] + b"\t7" * 1022 + b"\n"
     for width, row, n in [(2, short, 160_000), (64, medium, 50_000), (1024, wide, 16_000)]:
         yield f"column/{width}", n, row, b"43\n", ["-E", "@1+1"]
-    yield "whole/1024", 3500, wide, f"{len(wide)-1}\n".encode(), ["-E", "len(@0)"]
+    yield "whole/1024", 3500, wide, f"{len(wide)-1}\n".encode(), ["-E", "char_len(@0)"]
     yield "retain/1024", 14_000, wide, wide, ["-fE", "@1==42"]
     yield "discard/1024", 14_000, wide, b"", ["-fE", "@1!=42"]
     bad = short[:-1] + b"\t7" * 1020 + b"\t\xff\t\n"

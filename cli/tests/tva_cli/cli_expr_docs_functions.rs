@@ -69,7 +69,7 @@ fn test_numeric_trigonometric(expr: &str, expected: &str) {
 #[test_case("trim(\"  hello  \")", "hello" ; "trim")]
 #[test_case("upper(\"hello\")", "HELLO" ; "upper")]
 #[test_case("lower(\"WORLD\")", "world" ; "lower")]
-#[test_case("len(\"hello\")", "5" ; "len")]
+#[test_case("str:len(\"hello\")", "5" ; "len")]
 #[test_case("char_len(\"你好\")", "2" ; "char_len")]
 fn test_string_basic(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
@@ -235,7 +235,7 @@ fn test_logic_control(expr: &str, expected: &str) {
 #[test_case("reduce([1, 2, 3], 0, (acc, x) => @acc + @x)", "6" ; "reduce_sum")]
 #[test_case("reduce([\"a\", \"b\", \"c\"], 0, (acc, _) => @acc + 1)", "3" ; "reduce_count")]
 #[test_case("reduce([3, 1, 4, 1, 5], 0, (acc, x) => if(@x > @acc, @x, @acc))", "5" ; "reduce_max")]
-#[test_case("sort_by([\"cherry\", \"apple\", \"pear\"], s => len(@s)) | join(_, \", \")", "pear, apple, cherry" ; "sort_by_len")]
+#[test_case("sort_by([\"cherry\", \"apple\", \"pear\"], s => str:len(@s)) | join(_, \", \")", "pear, apple, cherry" ; "sort_by_len")]
 #[test_case("sort_by([-5, 3, -1, 4], x => abs(@x)) | join(_, \", \")", "-1, 3, 4, -5" ; "sort_by_abs")]
 #[test_case("sort_by([[3, \"c\"], [1, \"a\"], [2, \"b\"]], r => first(@r))", "[1,\"a\"]" ; "sort_by_first")]
 #[test_case("sort_by([\"Banana\", \"apple\", \"Cherry\"], s => lower(@s)) | join(_, \", \")", "apple, Banana, Cherry" ; "sort_by_lower")]

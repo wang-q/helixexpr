@@ -736,7 +736,7 @@ fn reject_datetime_sequences() {
 fn sort_by_computed_keys() {
     for (src, expected) in [
         (
-            "sort_by(['cherry','apple','pear'],s=>len(@s))",
+            "sort_by(['cherry','apple','pear'],s=>str:len(@s))",
             List(["pear", "apple", "cherry"].map(|s| Text(s.into())).into()),
         ),
         (

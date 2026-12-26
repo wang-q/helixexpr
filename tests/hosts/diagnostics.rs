@@ -481,10 +481,10 @@ fn a_host_limit_has_no_inferred_reason() {
 
 // Four nodes, plus one unit and the bytes of the host's return value.
 #[test_case(999_995, Ok(Int(999_995)); "exact fit")]
-#[test_case(999_996, Err(Error { kind: Kind::Limit, span: 4..8 }); "one byte over")]
+#[test_case(999_996, Err(Error { kind: Kind::Limit, span: 8..12 }); "one byte over")]
 fn host_result_uses_the_remaining_budget(size: usize, expected: Result<Value, Error>) {
     let expected = expected.map(Some);
-    let p = parse_with_functions("len(make(1,2))", &[("make", 2)])
+    let p = parse_with_functions("str:len(make(1,2))", &[("make", 2)])
         .unwrap()
         .bind(&[])
         .unwrap();

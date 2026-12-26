@@ -1,6 +1,6 @@
 use super::*;
 use test_case::test_case;
-#[test_case("len('中🙂')",Int(2); "astral")]
+#[test_case("str:len('中🙂')",Int(2); "astral")]
 #[test_case("char_len('é')",Int(2); "combining sequence")]
 #[test_case("char_len('👩\u{200d}💻')",Int(3); "joined emoji")]
 #[test_case("wordcount('a　b')",Int(2); "wide space")]

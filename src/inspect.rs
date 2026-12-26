@@ -20,7 +20,7 @@ pub enum ReferenceKind<'a> {
     Name(&'a str),
     /// A quoted name starting with `__` bypasses stream lookup.
     QuotedColumn(&'a str),
-    /// A direct call resolved through the host registry.
+    /// A direct call or qualified function reference resolved through the host registry.
     HostCall(&'a str),
     /// A top-level binding that a [crate::Session] would persist.
     SessionTarget(&'a str),
@@ -77,7 +77,7 @@ impl Expression<'_> {
                     Input::Name(name) => ReferenceKind::Name(name),
                     Input::QuotedColumn(name) => ReferenceKind::QuotedColumn(name),
                 },
-                Node::Host(name, _, _) => ReferenceKind::HostCall(name),
+                Node::Host(name, _) => ReferenceKind::HostCall(name),
                 _ => continue,
             };
             add(kind, &term.span);

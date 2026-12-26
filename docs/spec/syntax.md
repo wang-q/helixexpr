@@ -131,7 +131,7 @@ q(He said "hello")
 比较 `"\n"` 和 `q(\n)` 的长度，前者是一个换行符，后者保留反斜杠和字母 n。另见[正则里的反斜杠](../functions/regex.md#如何写出反斜杠)。
 
 ```console
-$ hxe -E '[len("\n"),len(q(\n)),q(He said "hello"),q(a\(b\))]'
+$ hxe -E '[str:len("\n"),str:len(q(\n)),q(He said "hello"),q(a\(b\))]'
 1	2	He said "hello"	a(b)
 ```
 
@@ -148,7 +148,8 @@ Statement  = Expression ";" ;
 Compound   = "{" Program "}" ;
 Expression = Or { Pipe } [ "as" Target { Pipe } ] ;
 Target     = NamedRef | "[" NamedRef { "," NamedRef } "]" ;
-Pipe       = "|" (Identifier | Reference { ":" Field }) Arguments ;
+Pipe       = "|" (Identifier | Qualified | Reference { ":" Field }) Arguments ;
+Qualified  = Identifier ":" Identifier ;
 Or         = And { "or" And } ;
 And        = Relation { "and" Relation } ;
 Relation   = Sum [ Compare Sum ] ;
@@ -160,7 +161,7 @@ Signed     = ("+" | "-") Signed | Power ;
 Power      = Postfix [ "**" Signed ] ;
 Postfix    = Primary { Suffix } ;
 Suffix     = Arguments | ":" Field ;
-Primary    = Literal | Reference | Identifier Arguments | Placeholder
+Primary    = Literal | Reference | Identifier Arguments | Qualified | Placeholder
            | "(" Expression ")" | Array | Lambda | Compound | "not" Relation ;
 Literal    = Number | Quoted | QText | "true" | "false" | "null" | "Inf" | "NaN" ;
 Array      = "[" [ Elements ] "]" ;
@@ -215,7 +216,8 @@ Placeholder = "_" ;
 - 箭头右侧尽量读到本层表达式结束，包括管道与绑定。`x=>@x as @v` 在函数体内绑定。
   右花括号只结束当前块。`x => { @x } + 1` 的加法仍在函数体内。给整个函数值命名，写 `(x => { @x }) as @v`。去掉圆括号，绑定就进入了函数体。
   `x=>y=>@x+@y` 是返回另一函数的函数。
-- 裸名字只能引出调用、单形参函数或处在文法指定的名字位置。`f(3)` 和 `@f(3)` 的[名字来源](evaluation.md#名字空间)不同。
+- 单个裸名字只能引出调用、单形参函数或处在文法指定的名字位置。`f(3)` 和 `@f(3)` 的[名字来源](evaluation.md#名字空间)不同。
+- [函数全名](functions.md#注册函数的全名)由两个标识符和中间的冒号组成。`str : len` 与 `str:len` 等价，冒号后不能写带引号的键。`str:len(@s)` 是按全名调用，`(str:len)(@s)` 先取得函数值再调用。`@str:len(@s)` 的冒号用于取字段。成员名为 `q` 时写 `lib:q (1)`，避免触发[原样文本](#文本)。
   后缀可以连续使用，如 `first(@fs)(3)`。换行后紧接的左括号也会[调用上一行的结果](functions.md#调用表达式的结果)。
   按下标取元素用 `item` 或 `nth`。按固定键查找用冒号，后接标识符或引号名字，
   例如 `@r:x`、`@r:"unit price"`、`@r:"null"`。动态键写 `lookup(@r,@key)`，`@r:@key` 报 `Syntax`。
@@ -225,7 +227,7 @@ Placeholder = "_" ;
 
 ### 管道和绑定
 
-管道右侧只允许一个写明实参列表的调用。目标可以是裸函数名、引用，或从引用出发连续取[字段](functions.md#调用字段中的函数)，如 `1 | abs()`、`1 | @f()`、`1 | @lib:units:"to mm"()`。何时插入首参由[管道的占位符](functions.md#管道)决定。
+管道右侧只允许一个写明实参列表的调用。目标可以是短名、全名、引用，或从引用出发连续取[字段](functions.md#调用字段中的函数)，如 `1 | abs()`、`1 | std:abs()`、`1 | @f()`、`1 | @lib:units:"to mm"()`。何时插入首参由[管道的占位符](functions.md#管道)决定。
 `1 | @lib:f` 缺少实参括号。`1 | @lib:f()()` 多了一次调用。要调用管道的结果，先分组，写 `(1 | @lib:f())()`。
 同样，要对整个管道结果做算术或取字段，写 `(1 | abs()) + 1` 或 `(@rows | first()):price`。
 

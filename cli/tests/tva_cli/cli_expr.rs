@@ -450,7 +450,7 @@ fn test_expr_bind_with_pipe() {
 
 #[test]
 fn test_expr_bind_with_pipe_chained() {
-    let (stdout, _) = run(&["-E", "'hello' as @s | upper() | len()"]);
+    let (stdout, _) = run(&["-E", "'hello' as @s | upper() | str:len()"]);
     assert!(
         stdout.contains("5"),
         "Expected '5' in stdout, got: {}",

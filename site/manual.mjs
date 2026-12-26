@@ -38,11 +38,12 @@ export function manualLink(chapters, file, href) {
 export function indexFunctions(chapters) {
   const file = "functions/README.md";
   const entries = [];
-  for (const {body} of chapters.get(file).sections) {
-    const rows = body.matchAll(/^\| \[`(\w+\([^`]*\))`\]\(([^)]+)\) \| ([^|]+) \| .*$/gm);
+  for (const {body, title} of chapters.get(file).sections) {
+    const rows = body.matchAll(/^\| \[`(\w+(?::\w+)?\([^`]*\))`\]\(([^)]+)\) \| ([^|]+) \| .*$/gm);
     for (const [row, signature, href, result] of rows) {
       const section = manualLink(chapters, file, href).slice("#manual/".length);
-      entries.push({row, signature, result, section});
+      const qualified = title === "内置函数" && !signature.includes(":") ? "std:" + signature : null;
+      entries.push({row, signature, qualified, result, section});
     }
   }
   return entries;

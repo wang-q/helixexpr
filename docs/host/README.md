@@ -185,7 +185,7 @@ fn main() {
 
 ## 在绑定前查看引用
 
-`Expression::references()` 按源码位置列出每次外部读取、顶层会话写入目标和已注册的直接调用。局部名字和函数参数已经排除，未选分支和字面量模板中的引用仍会列出。外部传入的函数值还可能调用其他宿主函数。
+`Expression::references()` 按源码位置列出每次外部读取、顶层会话写入目标和宿主函数引用。`ReferenceKind::HostCall` 包括直接调用和以[注册全名](functions.md#注册可传递的函数)取函数值。`kind` 中的名字去掉词间空白和注释，`spelling` 与范围保留原始写法。局部名字、函数参数和内置函数全名已经排除，未选分支和字面量模板中的引用仍会列出。外部传入的函数值还可能调用其他宿主函数。
 
 ```rust
 use helixexpr::{parse, ReferenceKind};
@@ -429,6 +429,8 @@ fn main() {
 它检查实参顺序、重复名称等写法，允许宿主稍后解析函数名。即使函数已知，`abs(-2,x=1)` 也能生成语法树。
 需要在编辑器中报告未声明的 `x` 时，用 `parse` 或带[宿主签名](functions.md#宿主的命名参数)的解析入口。
 
+开发版为[注册函数值](../spec/functions.md#注册函数的全名)加入 `ast::Expr::FunctionRef(String)`。穷举匹配 `Expr` 时需补这一支。`std:abs` 是保存完整名字的叶子，`std:abs(-2)` 是 `Expr::Call`，`(std:abs)(-2)` 是以这个叶子作目标的 `Expr::Apply`。管道右侧 `std:abs()` 和 `std:abs(_)` 仍用 `PipeRight::Call` 和 `PipeRight::CallWithPlaceholder`，两者的 `name` 都是 `"std:abs"`。
+
 开发版为[字段函数管道](../spec/functions.md#调用字段中的函数)加入 `ast::PipeRight::Apply { callee, args, has_placeholder }`。穷举匹配 `PipeRight` 时需补上这一支。遍历 `2 | @lib:math:add(1)` 时，先访问 `Expr::Pipe` 的左侧 `2`，再访问 `callee` 中以 `@lib` 为根的两层 `Expr::Field` 和 `args` 中的 `1`。`has_placeholder` 为假时补首参，真时按当前管道的 `_` 传值。原来的裸名字调用与引用调用仍用 `Call` 和 `CallWithPlaceholder`。
 
 下面的应用能先预览输出的两列，再指出 `shift` 还没有注册。
@@ -449,9 +451,9 @@ fn main() {
     let grouped = ast::parse("(-@x)**2").unwrap();
     assert_eq!(grouped.format(), "(-@x) ** 2");
     assert_eq!(ast::parse(&grouped.format()).unwrap(), grouped);
-    let sizes = ast::parse(r#"[1e0, len("\n"), len("\\n")]"#).unwrap();
-    assert_eq!(sizes.format(), r#"[1.0, len("\n"), len("\\n")]"#);
-    assert_eq!(sizes.header_names(&[]), ["1.0", r#"len("\n")"#, r#"len("\\n")"#]);
+    let sizes = ast::parse(r#"[1e0, str:len("\n"), str:len("\\n")]"#).unwrap();
+    assert_eq!(sizes.format(), r#"[1.0, str:len("\n"), str:len("\\n")]"#);
+    assert_eq!(sizes.header_names(&[]), ["1.0", r#"str:len("\n")"#, r#"str:len("\\n")"#]);
 
     let pair = ast::parse("[2,5] as [@price,@qty]").unwrap();
     let ast::Expr::Bind { target, .. } = &pair else { panic!() };
@@ -529,6 +531,7 @@ fn main() {
 [`parse_with_registry`](functions.md) 相同。遇到可能接在最外层操作数后面的运算符时，
 解析器把它的起始字节传给 `stop`。返回 `true` 表示将这个词留给宿主。例如 `@a:20` 中，
 宿主在冒号处结束角度表达式。括号、数组或块里的冒号仍由公共文法解释。
+`str:len(@s):30` 的第一个冒号属于函数全名，只有第二个冒号可交还宿主。`@str:len(@s)` 的 `@str` 本身就是完整操作数，若要读取字段，应让边界判断保留后续字段，或写成 `(@str:len(@s)):30`。
 `embed::field_key(word)` 接收 `Source::tokens()` 给出的一个词，按字段文法判断它能否跟在冒号后。
 `x` 和 `"x"` 都得到 `Some("x")`。裸写的 `null`、数字和 `q(文本)` 得到 `None`。
 引号内的内容原样保留。冒号处能否结束表达式还取决于宿主所处的语法位置。
@@ -606,6 +609,8 @@ fn main() {
 HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。HelixLang 0.4.0 开发版用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。`helixlang::expr` 重新导出 HelixExpr，两个入口可以直接传递同一类型的值和闭包。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。
 
 在 HXS 的表达式位置按[同一签名](../functions/collections.md#范围生成)计算位置参数数量。例如 `each range(0,@n) as @i` 用 0 作起点，`@x | range(3)` 用管道传入的值作起点，等价于 `range(@x,3)`。
+
+宿主若先根据起始词区分表达式和绘图语句，判断调用时还需识别 `标识符 : 标识符 (`。`Source::tokens()` 分别保留两个名字和冒号。进入表达式后可交给 `prefix_with` 或 `prefix_in`，见[全名与宿主分隔符测试](../../tests/hosts/namespaces.rs)。
 
 绘图函数可以通过 [`Source::with_named_arguments`](functions.md#宿主的命名参数) 声明选项。标准环境也用同一接口登记 `print` 和 `eprint` 的 `sep`、`end`，见[注册标准环境](functions.md#注册标准环境)。
 例如 `circle([0,0],12,fill="warm")` 的两个位置参数给出圆心和半径，`fill` 由绘图宿主解释。

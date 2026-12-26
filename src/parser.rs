@@ -2,12 +2,12 @@ use crate::{
     Error, Expression, Kind, Value,
     ast::{self, BinaryOp, Precedence, UnaryOp},
     builtin::{RegisteredSignature, Resolved, Special},
-    diagnostic::MAX_DEPTH,
+    diagnostic::{LIMIT, MAX_DEPTH},
     format,
     plan::ArrayInput,
     program::{
-        Application, ApplyTarget, ArgumentName, Binding, Call, Code, Id, Input, Lambda,
-        ListParam, Node, OptionParam, Parameters, Persistent,
+        Application, ApplyTarget, ArgumentName, Binding, Call, Code, HostArgs, Id,
+        Input, Lambda, ListParam, Node, OptionParam, Parameters, Persistent,
     },
 };
 use chumsky::prelude::*;
@@ -28,7 +28,15 @@ pub fn parse(source: &str) -> Result<Expression<'_>, Error> {
     parse_with_functions(source, &[])
 }
 
-/// Register host call signatures. Explicit hosts take precedence over built-ins.
+/// Register fixed host signatures. Short names override built-ins. Register
+/// a qualified name outside `std:` and `str:` to also pass a function as a value.
+///
+/// ```
+/// use helixexpr::{parse_with_functions, Value::Int};
+/// let expr = parse_with_functions("[len([1,2]),std:len([1,2])]", &[("len", 1)]).unwrap();
+/// let result = expr.bind(&[]).unwrap().eval_with(&[], &mut |_, _| Ok(Int(99)));
+/// assert_eq!(result, Ok(Some(helixexpr::Value::List([Int(99), Int(2)].into()))));
+/// ```
 pub fn parse_with_functions<'s>(
     source: &'s str,
     functions: &[(&str, usize)],
@@ -47,6 +55,9 @@ pub fn parse_with_functions<'s>(
 /// [embed::Source::with_named_arguments] and [embed::Source::program_with_registry].
 /// Each named call site is resolved once. For `if` and `default`, lookup precedes
 /// argument parsing because only the built-ins introduce branch scopes.
+/// The reserved `std:` and `str:` namespaces bypass the host registry. Other
+/// qualified names, including function references, use their full spelling
+/// without whitespace or comments. A reference requires a fixed arity.
 pub fn parse_with_registry(
     source: &str,
     lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
@@ -372,7 +383,13 @@ impl Arguments<'_> {
             self.ids
                 .push(code.push(Node::Call(Call::List, pairs), self.close)?);
         }
-        Ok(Node::Host(name.into(), self.ids, empty_options))
+        Ok(Node::Host(
+            name.into(),
+            HostArgs::Call {
+                ids: self.ids,
+                empty_options,
+            },
+        ))
     }
 }
 
@@ -564,16 +581,21 @@ impl<'s, 'f> Reader<'s, 'f> {
         }
     }
 
-    fn named_callee(&self, name: &'s str) -> Callee<'s> {
+    fn named_callee<'n>(&self, name: &'n str) -> Callee<'n> {
+        let builtin = Resolved::lookup(name);
+        if name.starts_with("std:") || name.starts_with("str:") {
+            // Explicit library names are independent of the host registry.
+            return Callee::Builtin(builtin);
+        }
         if self.registry.is_none() {
             // Syntax only needs to recognize the two branch scopes.
-            return Callee::Builtin(Special::lookup(name).map(Resolved::Special));
+            return Callee::Builtin(builtin);
         }
-        let builtin = Resolved::lookup(name);
         let options = (self.named_arguments)(name);
         // Preserve the registry's lookup order. Branches and calls with
         // option declarations look up their host before reading arguments.
-        if options.is_some()
+        if name.contains(':')
+            || options.is_some()
             || matches!(
                 builtin,
                 Some(Resolved::Special(Special::If | Special::Default))
@@ -619,7 +641,7 @@ impl<'s, 'f> Reader<'s, 'f> {
         pipe_input: Option<Id>,
         depth: usize,
     ) -> Result<Id, Error> {
-        if self.static_imports && name == "import" {
+        if self.static_imports && name == "import" && self.word() != ":" {
             return Err(Error {
                 kind: Kind::Syntax,
                 span,
@@ -644,6 +666,31 @@ impl<'s, 'f> Reader<'s, 'f> {
             Some(id)
         } else {
             None
+        };
+        let qualified;
+        let name = if ident(name) && self.word() == ":" {
+            self.i += 1;
+            let member = self.word();
+            if !ident(member) {
+                // An unqualified bare name cannot introduce a record key.
+                // For a built-in namespace, pinpoint the missing member.
+                if !matches!(name, "std" | "str") && pipe_input.is_none() {
+                    return Err(Error {
+                        kind: Kind::Syntax,
+                        span,
+                    });
+                }
+                return Err(self.err(Kind::Syntax));
+            }
+            span.end = self.span().end;
+            self.i += 1;
+            qualified = format!("{name}:{member}");
+            if pipe_input.is_none() && self.word() != "(" {
+                return self.function_ref(qualified, span);
+            }
+            &qualified
+        } else {
+            name
         };
         let (callee, close) = if name == "[" {
             (Callee::List, "]")
@@ -837,7 +884,7 @@ impl<'s, 'f> Reader<'s, 'f> {
 
     fn call_node(
         &mut self,
-        callee: Callee<'s>,
+        callee: Callee<'_>,
         span: &Range<usize>,
         arguments: Arguments<'s>,
         scope: usize,
@@ -864,7 +911,16 @@ impl<'s, 'f> Reader<'s, 'f> {
             span: span.clone(),
         })?;
         arguments.check_registered(call.signature(), span)?;
-        let args = arguments.ids;
+        self.builtin_node(call, arguments.ids, span, scope)
+    }
+
+    fn builtin_node(
+        &mut self,
+        call: Resolved,
+        args: Vec<Id>,
+        span: &Range<usize>,
+        scope: usize,
+    ) -> Result<Node, Error> {
         let node = match call {
             Resolved::Ordinary(op) => self.code.builtin(op, args),
             Resolved::Regex(op) => self.code.regex(op, args),
@@ -890,6 +946,79 @@ impl<'s, 'f> Reader<'s, 'f> {
             }
         };
         Ok(node)
+    }
+
+    // Lower a fixed, eager reference to a function with a forwarding call.
+    // The body uses the already resolved operation, never another name lookup.
+    fn function_ref(&mut self, name: String, span: Range<usize>) -> Result<Id, Error> {
+        if let Some(tree) = &mut self.tree {
+            tree.leaf(ast::Expr::FunctionRef(name.clone()));
+        }
+        if self.registry.is_none() {
+            return Ok(0);
+        }
+        let error = |kind| Error {
+            kind,
+            span: span.clone(),
+        };
+        let (builtin, signature) = match self.named_callee(&name) {
+            Callee::Builtin(None) => return Err(error(Kind::UnknownName)),
+            Callee::Builtin(Some(Resolved::Special(_))) => {
+                return Err(error(Kind::Type));
+            }
+            Callee::Builtin(Some(op)) => (Some(op), op.signature()),
+            Callee::Host(_, sig) => (None, sig),
+            _ => unreachable!("a qualified name is resolved immediately"),
+        };
+        let arity = *signature.positional.start();
+        if arity != *signature.positional.end() {
+            return Err(error(Kind::Type));
+        }
+        // A host supplies its own arity, possibly usize::MAX. Bound the
+        // total slot count without expanding a host signature into terms.
+        let slot = self.code.locals;
+        let extra = usize::from(signature.options.is_some());
+        let end = slot
+            .checked_add(arity)
+            .and_then(|n| n.checked_add(extra))
+            .filter(|&n| n <= LIMIT)
+            .ok_or_else(|| error(Kind::Limit))?;
+        self.code.locals = end;
+        let (node, params) = if let Some(op) = builtin {
+            let mut args = Vec::with_capacity(end - slot);
+            for index in slot..end {
+                args.push(self.emit(Node::Slot(index), span.clone())?);
+            }
+            let with_option = match signature.options {
+                Some(&[key]) => {
+                    let call =
+                        self.builtin_node(op, args.clone(), &span, self.scope.len())?;
+                    args.pop();
+                    Some((key, self.emit(call, span.clone())?))
+                }
+                None => None,
+                Some(_) => unreachable!("built-in declarations allow one named option"),
+            };
+            let node = self.builtin_node(op, args, &span, self.scope.len())?;
+            (node, Parameters::Builtin(with_option))
+        } else {
+            (
+                Node::Host(name, HostArgs::Slots(slot..end)),
+                Parameters::Host(signature.options),
+            )
+        };
+        let body = self.emit(node, span.clone())?;
+        let index = self.code.parameters.len();
+        self.code.parameters.push(params);
+        self.emit(
+            Node::Lambda(Lambda {
+                slot,
+                arity,
+                body,
+                index,
+            }),
+            span,
+        )
     }
 
     fn format_call(
@@ -1254,7 +1383,7 @@ impl<'s, 'f> Reader<'s, 'f> {
             _ if word.starts_with('@') => {
                 self.reference(word, span, self.scope.len(), true)?
             }
-            _ if ident(word) && self.word() == "(" => {
+            _ if ident(word) && matches!(self.word(), "(" | ":") => {
                 self.call(word, span, None, depth)?
             }
             _ => {

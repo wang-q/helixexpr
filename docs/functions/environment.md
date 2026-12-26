@@ -17,7 +17,7 @@
 下面只检查类型和版本是否为空。同一段表达式也能在原生环境运行。[试算](https://wang-q.github.io/helixexpr/#environment)
 
 ```helixexpr
-[type(now()),type(platform()),len(version())>0,is_null(env("")),is_null(cwd()) or is_string(cwd())]
+[type(now()),type(platform()),str:len(version())>0,is_null(env("")),is_null(cwd()) or is_string(cwd())]
 ```
 
 同一个空值可能有多种原因。`env("HOME")` 返回 `null`，可能是宿主没有开放进程信息，也可能是环境中没有这个变量。

@@ -22,7 +22,9 @@
 
 ## 内置函数
 
-核心提供以下 96 个函数。位置参数必须传入，`...` 允许追加位置实参。`名字=默认值` 标记只能按名字传入的选项，`=…` 表示省略时取到末尾。
+表中 96 个短名属于默认名字空间 `std`。调用时可以写 `abs(-2)` 或 `std:abs(-2)`，传递函数值时要写[全名](../spec/functions.md#注册函数的全名)，如 `map([-2,3],std:abs)`。字符串库的 `str:len(s)` 需要保留前缀。
+
+位置参数必须传入，`...` 允许追加位置实参。`名字=默认值` 标记只能按名字传入的选项，`=…` 表示省略时取到末尾。
 例如 `substr("abc",1,length=1)` 取一个字符，省略 `length` 时取到末尾。`zip(xs, ys, ...)` 至少需要两个。
 两张签名表和各项链接中的函数规则都是[语言规范](../spec/README.md#适用范围)的一部分。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
@@ -34,7 +36,7 @@
 | [`assoc(xs, key)`](../spec/values.md#关联列表) | 数组或空值 | 第一对匹配的 `[键,值]`，缺键返回 `null` |
 | [`base64(s)`](text.md#编码和摘要) | 文本 | 将 UTF-8 编码成 Base64 |
 | [`ceil(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 向上取整 |
-| [`char_len(s)`](sequences.md#lencount-和-char_len) | 整数 | 文本的 Unicode 标量数 |
+| [`char_len(s)`](sequences.md#lencount-和-char_len) | 整数 | 与 `str:len(s)` 一样，只接受文本 |
 | [`chunk_by(xs, key)`](higher-order.md#chunk_by) | 数组 | 把相邻且键相同的原值放在同一段，按输入顺序返回各段 |
 | [`collect_by(xs, key)`](higher-order.md#collect_by) | 数组 | 按集合比较分组，按首次出现顺序返回原键和该组的全部记录 |
 | [`concat(x, ...)`](sequences.md#concat) | 文本或数组 | 按首参拼接文本或连接数组 |
@@ -72,7 +74,7 @@
 | [`item(xs, index)`](collections.md#itemnth-和-replace_nth) | 值 | 取一项，越界报 `Bounds` |
 | [`join(xs, separator)`](sequences.md#join) | 文本 | 在相邻项之间插入分隔符 |
 | [`last(xs)`](collections.md#first-和-last) | 值 | 最后一项，空数组返回 `null` |
-| [`len(x)`](sequences.md#lencount-和-char_len) | 整数 | 数组计元素，标量按文本计字符，空值为 0 |
+| [`len(x)`](sequences.md#lencount-和-char_len) | 整数 | 按 `list(x)` 计项，`null` 为 0，文本、数字和函数各为 1 |
 | [`list(x)`](collections.md#list) | 数组 | 空值转为空数组，数组原样返回，其他值各包成一项 |
 | [`ln(x)`](numbers.md#幂和对数) | 浮点 | 自然对数 |
 | [`log10(x)`](numbers.md#幂和对数) | 浮点 | 以 10 为底的对数 |
@@ -107,6 +109,7 @@
 | [`sqrt(x)`](numbers.md#absceilfloorround-和-sqrt) | 浮点 | 平方根，负数得 `NaN` |
 | [`starts_with(s, prefix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查前缀 |
 | [`str(x)`](../spec/values.md#文本表示) | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
+| [`str:len(s)`](sequences.md#lencount-和-char_len) | 整数 | 文本的 Unicode 标量数，空文本为 0 |
 | [`strftime(time, format)`](datetime.md#按指定格式输出) | 文本 | 将时间或 RFC 3339 文本格式化为 UTC 文本 |
 | [`strptime(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按格式解析时间，换算到 UTC |
 | [`substr(s, start, length=…)`](sequences.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |

@@ -101,7 +101,7 @@ fn capturing_a_used_function_keeps_external_values_only() {
 
 #[test]
 fn borrowed_and_owned_captures_charge_the_same_nodes() {
-    let p = parse("x=>len(@a)").unwrap().bind(&["a"]).unwrap();
+    let p = parse("x=>str:len(@a)").unwrap().bind(&["a"]).unwrap();
     for q in [&p, &p.optimized()] {
         // Input bytes plus one value, the lambda, two body nodes and one capture.
         for n in [499_997, 499_998, 999_995] {
@@ -116,12 +116,12 @@ fn borrowed_and_owned_captures_charge_the_same_nodes() {
     }
 }
 
-#[test_case(999_996, 3..6; "storing the capture")]
-#[test_case(999_997, 7..9; "visiting the free variable")]
-#[test_case(999_998, 3..6; "visiting the body root")]
+#[test_case(999_996, 3..10; "storing the capture")]
+#[test_case(999_997, 11..13; "visiting the free variable")]
+#[test_case(999_998, 3..10; "visiting the body root")]
 #[test_case(999_999, 0..1; "entering the lambda")]
 fn capture_exhausts_work_at_the_same_node(bytes: usize, span: std::ops::Range<usize>) {
-    let p = parse("x=>len(@a)").unwrap().bind(&["a"]).unwrap();
+    let p = parse("x=>str:len(@a)").unwrap().bind(&["a"]).unwrap();
     let input = [Text("x".repeat(bytes).into())];
     let expected = Err(Error { kind: Limit, span });
     for q in [&p, &p.optimized()] {

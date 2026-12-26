@@ -132,7 +132,7 @@ fn shared_values_still_count_at_every_retained_position() {
 
 #[test]
 fn retained_values_are_inputs_only_once() {
-    let e = parse("len(@__s) + len(@1)").unwrap();
+    let e = parse("str:len(@__s) + str:len(default(@1,''))").unwrap();
     let text = Text("a".repeat(600_000).into());
     let session = || Session::new(&e, &["x"], &[("__s", text.clone())]).unwrap();
     for mut s in [session(), session().optimized()] {
@@ -147,7 +147,7 @@ fn retained_values_are_inputs_only_once() {
             .eval_detailed("", &[Text("b".repeat(1_000_000).into())], 3, "")
             .unwrap_err();
         assert_eq!(err.limit_reason, Some(LimitReason::Work));
-        assert_eq!(err.error.span, 10..11);
+        assert_eq!(err.error.span, 14..15);
         s.rebind(&["y"]).unwrap();
         assert_eq!(s.eval("", &[Null], 4, ""), Ok(Some(Int(600_000))));
     }
@@ -343,7 +343,7 @@ fn initial_state_reserves_one_slot_per_distinct_unseeded_target() {
 #[test]
 fn a_closure_retains_one_copy_per_capture_and_each_export_counts_again() {
     let source = "default(@__n,0)+1 as @__n; @v as @__v; \
-        (x=>len(@v)+len(@v)+@x) as @__f; @__f";
+        (x=>str:len(@v)+str:len(@v)+@x) as @__f; @__f";
     let expr = parse(source).unwrap();
     let new = || Session::new(&expr, &["v"], &[("__seed", Text("中".into()))]).unwrap();
     // The unchanged seed costs four units and the counter costs one.

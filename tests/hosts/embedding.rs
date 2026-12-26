@@ -378,7 +378,7 @@ fn segment_boundaries_never_join_operands_or_cut_tokens() {
 
 #[test]
 fn segment_boundaries_keep_the_same_work_for_shared_inputs_and_references() {
-    let text = "len(@x) as @n; # @n + len(@x)";
+    let text = "str:len(@x) as @n; # @n + str:len(@x)";
     let p = Source::new(text)
         .sequence_with(&parts(text), |_| None)
         .unwrap()
@@ -539,8 +539,8 @@ fn observations_aliases_and_the_final_result_share_one_capture() {
 #[test]
 fn observing_an_intermediate_function_preserves_the_programs_last_unit_of_work() {
     for tail in [
-        r#"len(fmt("%(:999974)中中",0)) as @f;"#,
-        r#"len(fmt("%(:999974)中中",0));"#,
+        r#"str:len(fmt("%(:999974)中中",0)) as @f;"#,
+        r#"str:len(fmt("%(:999974)中中",0));"#,
     ] {
         let text = format!("(n => @n) as @f; # {tail}");
         let p = Source::new(&text)

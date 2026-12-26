@@ -173,6 +173,15 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 
 `_` 代表左边传来的值。看[阶乘](../examples/stepwise-algorithms.md#factorial)怎样把初值补到结果前面，再把 `concat([1], _)` 改成 `concat([1])`。管道默认把数组传给第一个参数，补上的 1 就移到了末尾。
 
+### [注册函数的全名](functions.md#注册函数的全名)
+
+| 表达式 | 类型 | 结果 |
+| --- | --- | --- |
+| `std:abs(-2)` | Int | `2` |
+| `map([-2,3],std:abs)` | List | `[2, 3]` |
+| `map([null,[],[null],"上海",123],std:len)` | List | `[0, 0, 1, 1, 1]` |
+| `map(["","上海","洛杉矶"],str:len)` | List | `[0, 2, 3]` |
+
 ### [管道和占位符](functions.md#管道)
 
 | 表达式 | 类型 | 结果 |
@@ -234,8 +243,8 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `trim("  hello  ")` | Text | `"hello"` |
 | `upper("hello")` | Text | `"HELLO"` |
 | `lower("WORLD")` | Text | `"world"` |
-| `len("hello")` | Int | `5` |
-| `len("中文")` | Int | `2` |
+| `str:len("hello")` | Int | `5` |
+| `str:len("中文")` | Int | `2` |
 | `contains("中文","文")` | Bool | `true` |
 | `starts_with("sample.tsv","sample")` | Bool | `true` |
 | `ends_with("sample.tsv",".tsv")` | Bool | `true` |

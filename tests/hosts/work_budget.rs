@@ -2,7 +2,7 @@ use helixexpr::{Kind, LimitReason, Value, WorkBudget, embed::Source, parse};
 
 #[test]
 fn shared_work_keeps_each_programs_source_and_locals() {
-    let body = r#"len(fmt("%(:600000)",0))"#;
+    let body = r#"str:len(fmt("%(:600000)",0))"#;
     let init = parse(body)
         .unwrap()
         .with_source_id("init")
@@ -83,14 +83,14 @@ fn failed_calls_still_charge_work_and_segments_stop_at_first_error() {
 
 #[test]
 fn library_work_limits_the_entry_after_its_first_segment() {
-    let library = parse(r#"len(fmt("%(:600000)",0))"#)
+    let library = parse(r#"str:len(fmt("%(:600000)",0))"#)
         .unwrap()
         .with_source_id("library")
         .bind(&[])
         .unwrap();
-    let text = "@a as @宽;\n// host statement\nlen(fmt(\"%(:600000)\",0))";
+    let text = "@a as @宽;\n// host statement\nstr:len(fmt(\"%(:600000)\",0))";
     let split = text.find(';').unwrap() + 1;
-    let resume = text.find("len").unwrap();
+    let resume = text.find("str:len").unwrap();
     let at = text.find("fmt").unwrap();
     let entry = Source::new(text)
         .sequence_with(&[0..split, resume..text.len()], |_| None)

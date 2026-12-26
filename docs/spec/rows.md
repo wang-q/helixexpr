@@ -27,7 +27,7 @@
 用 `-n` 给列取名，`-r` 提供一条记录。下例中，`@age` 和 `@2` 指向同一列。`@0` 还包括两个字段之间的制表符，总长度为 7。
 
 ```console
-$ hxe -n name,age -r John,30 -E '[@1,@age,type(@2),len(@0)]'
+$ hxe -n name,age -r John,30 -E '[@1,@age,type(@2),str:len(@0)]'
 John	30	int	7
 ```
 

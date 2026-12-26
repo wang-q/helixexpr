@@ -22,12 +22,13 @@ pub(super) fn is_empty(input: &Value) -> Result<Value, Kind> {
 }
 
 pub(super) fn length(input: &Value, list_only: bool) -> Result<Value, Kind> {
+    // len(x) counts the outer items of list(x) without wrapping the value.
+    // count(x) requires a list, including when x is null.
     let len = match input {
         List(items) => items.len(),
-        Text(s) if !list_only => s.char_len(),
         _ if list_only => return Err(Kind::Type),
         Null => 0,
-        v => scalar_text(v)?.chars().count(),
+        _ => 1,
     };
     Ok(Int(len as i64))
 }

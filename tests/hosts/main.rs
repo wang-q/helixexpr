@@ -9,6 +9,7 @@ mod imports;
 mod inputs;
 mod inspection;
 mod named_arguments;
+mod namespaces;
 mod reuse;
 mod session;
 mod session_fields;

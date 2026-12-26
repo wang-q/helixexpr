@@ -161,7 +161,7 @@ fn strings(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("trim(\"  hello  \")", Ok(Text("hello".into())));
     check("upper(\"hello\")", Ok(Text("HELLO".into())));
     check("lower(\"HELLO\")", Ok(Text("hello".into())));
-    check("len(\"hello\")", Ok(Int(5)));
+    check("str:len(\"hello\")", Ok(Int(5)));
     check("is_empty(\"\")", Ok(Bool(true)));
     check("is_empty(\"hello\")", Ok(Bool(false)));
     check("is_empty(null)", Ok(Bool(true)));
@@ -830,11 +830,11 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         check(source, Ok(Text(out.into())));
     }
     for (source, n) in [
-        ("len('hello')", 5),
+        ("str:len('hello')", 5),
         ("len(null)", 0),
-        ("len(12345)", 5),
-        ("len(true)", 4),
-        ("len('中文')", 2),
+        ("str:len(str(12345))", 5),
+        ("str:len(str(true))", 4),
+        ("str:len('中文')", 2),
         ("wordcount('hello world foo bar')", 4),
         ("wordcount('   multiple   spaces   ')", 2),
         ("wordcount('')", 0),
@@ -1031,13 +1031,13 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("last([1,2,3])", 3),
         ("nth([10,20,30],0)", 10),
         ("nth([10,20,30],2)", 30),
-        ("len(123)", 3),
+        ("str:len(str(123))", 3),
     ] {
         check(source, Ok(Int(n)));
     }
     check("nth([10,20,30],5)", Ok(Null));
     check(
-        "sort_by(['cherry','apple','pear'],x=>len(@x))",
+        "sort_by(['cherry','apple','pear'],x=>str:len(@x))",
         Ok(strings(&["pear", "apple", "cherry"])),
     );
     check("unique(['a','b','a'])", Ok(strings(&["a", "b"])));

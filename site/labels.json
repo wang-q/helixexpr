@@ -47,6 +47,7 @@
   },
   "Pipelines": {
     "calls": "Function calls and pipes",
+    "count-items": "Count cities and characters",
     "field-pipe": "Pipe into a stored function",
     "bind": "Bind in a pipeline",
     "pipeline": "Filter and map",

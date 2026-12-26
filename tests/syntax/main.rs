@@ -26,6 +26,7 @@ mod field_pipe;
 mod grouping;
 mod lambda;
 mod literal;
+mod namespaces;
 mod options;
 mod parser;
 mod postfix;

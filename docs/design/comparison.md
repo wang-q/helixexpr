@@ -193,7 +193,7 @@ HelixExpr 的[整数加法](../spec/operators.md#算术)保留有符号 64 位�
 商品名 `"钻石💎"` 有 3 个 Unicode 标量，编码成 UTF-8 后占 10 个字节。要取出中间的“石”，先看截取函数用哪种单位。
 
 ```console
-$ hxe -E '"钻石💎" as @s; [len(@s),substr(@s,1,length=1)]'
+$ hxe -E '"钻石💎" as @s; [str:len(@s),substr(@s,1,length=1)]'
 3	石
 ```
 
@@ -202,7 +202,7 @@ HelixExpr 用 [substr](../functions/sequences.md#substr) 截取文本。起点�
 [Luau](https://luau.org/library/#utf8-library) 的 `#s` 得 10，`utf8.len(s)` 得 3。`string.sub` 按字节截取，从 1 开始，两端都包括。这里可以写 `string.sub(s,4,6)`。商品名会变时，可以用 `utf8.offset` 找到每个字符的起始字节。
 [Starlark](https://github.com/bazelbuild/starlark/blob/master/spec.md#strings) 的 Go 实现中，`len(s)` 同样得 10，按码点取第二项可写 `list(s.codepoints())[1]`。
 
-[CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#string-functions) 用 `size(s)` 得到 3，`size(bytes(s))` 得到 10。表单限制字符数和接口限制传输字节数时，需要分别检查。一个显示符号还可能包含多个码点，例如 HelixExpr 的 `len("👩‍💻")` 得 3。
+[CEL](https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md#string-functions) 用 `size(s)` 得到 3，`size(bytes(s))` 得到 10。表单限制字符数和接口限制传输字节数时，需要分别检查。一个显示符号还可能包含多个码点，例如 HelixExpr 的 `str:len("👩‍💻")` 得 3。
 
 ## 错误在哪一步发现
 

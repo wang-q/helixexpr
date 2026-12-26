@@ -85,7 +85,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
                 Ok(Int(15)),
             ),
             (
-                "sort_by([\"cherry\", \"apple\", \"pear\"], s => len(@s))",
+                "sort_by([\"cherry\", \"apple\", \"pear\"], s => str:len(@s))",
                 Ok(List(
                     [
                         Text("pear".into()),
@@ -839,8 +839,8 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
         &[
             ("upper(\"hello\")", Ok(Text("HELLO".into()))),
             ("replace(\"hello\", \"l\", \"x\")", Ok(Text("hexxo".into()))),
-            ("\"hello\" | upper() | len()", Ok(Int(5))),
-            ("\"hello\" | upper() | trim() | len()", Ok(Int(5))),
+            ("\"hello\" | upper() | str:len()", Ok(Int(5))),
+            ("\"hello\" | upper() | trim() | str:len()", Ok(Int(5))),
             ("[1, 2, 3] | len()", Ok(Int(3))),
             ("to_string(1 + 2)", Err((UnknownName, 0..9))),
             ("'abc' | first([upper(_)])", Ok(Text("ABC".into()))),

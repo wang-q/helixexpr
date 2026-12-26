@@ -105,6 +105,11 @@ impl Code {
     pub fn builtin(&mut self, op: Builtin, args: Vec<Id>) -> Node {
         let plan = if op == Builtin::Contains && self.reserve_members(args[0]) {
             Plan::Members(Box::default())
+        } else if let [id] = args.as_slice()
+            && matches!(self[*id].node, Node::Lambda(_))
+            && let Some(value) = op.on_known_lambda()
+        {
+            Plan::KnownLambda(op, Box::new(value))
         } else if let Some(query) = ListQuery::for_builtin(op) {
             match self[args[0]].node.ordinary_builtin() {
                 Some((producer, _)) if producer.is_series() => {
@@ -117,11 +122,6 @@ impl Code {
             && matches!(self[args[0]].node, Node::ArrayCall(Operation::Map, ..))
         {
             Plan::MapAggregate(op)
-        } else if let [id] = args.as_slice()
-            && matches!(self[*id].node, Node::Lambda(_))
-            && let Some(value) = op.on_known_lambda()
-        {
-            Plan::KnownLambda(op, Box::new(value))
         } else {
             Plan::Ordinary(op)
         };

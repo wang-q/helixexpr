@@ -7,8 +7,8 @@ use crate::{
     format, higher_order, parse,
     plan::{BuiltinCall, Fold, Members, Plan},
     program::{
-        Application, ApplyTarget, Binding, Bindings, BoundCode, Cached, Call, Code, Id,
-        Node, Term,
+        Application, ApplyTarget, Binding, Bindings, BoundCode, Cached, Call, Code,
+        HostArgs, Id, Node, Term,
     },
     transform, value,
 };
@@ -972,12 +972,22 @@ fn run_composite(
             }
             .eval(*input, args, slots, budget, host);
         }
-        Node::Host(name, args, empty_options) => {
-            let mut values = eval_args(args, child)?;
-            if *empty_options {
-                values.push(List([].into()));
-            }
-            let result = host(name, &values).map_err(|kind| t.error(kind))?;
+        Node::Host(name, args) => {
+            let mut values;
+            let args = match args {
+                HostArgs::Call { ids, empty_options } => {
+                    values = eval_args(ids, child)?;
+                    if *empty_options {
+                        values.push(List([].into()));
+                    }
+                    &values[..]
+                }
+                HostArgs::Slots(range) => {
+                    budget.spend(range.len()).map_err(|kind| t.error(kind))?;
+                    &slots[range.clone()]
+                }
+            };
+            let result = host(name, args).map_err(|kind| t.error(kind))?;
             budget.charge(&result).map_err(|kind| t.error(kind))?;
             return Ok(result);
         }
@@ -1366,10 +1376,11 @@ mod folding {
 
     #[test]
     fn skipped_constants_leave_work_for_following_statements() {
-        let p = parse("if(false,fmt('%(:750000)',0),null); len(fmt('%(:400000)',1))")
-            .unwrap()
-            .bind(&[])
-            .unwrap();
+        let p =
+            parse("if(false,fmt('%(:750000)',0),null); str:len(fmt('%(:400000)',1))")
+                .unwrap()
+                .bind(&[])
+                .unwrap();
         let opt = p.optimized();
         assert!(opt.code.last_term().folded.get().is_some());
         assert_eq!(opt.eval(&[]), Ok(Some(Value::Int(400000))));

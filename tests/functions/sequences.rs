@@ -208,11 +208,11 @@ fn replace_counts_utf8_bytes_around_empty_matches(
     ch: &str,
     expected: Result<Value, Kind>,
 ) {
-    let source = format!("len(replace('{ch}','',fmt('%(:0>333325)',0)))");
+    let source = format!("str:len(replace('{ch}','',fmt('%(:0>333325)',0)))");
     let p = parse(&source).unwrap().bind(&[]).unwrap();
     let expected = expected
         .map(Some)
-        .map_err(|kind| helixexpr::Error { kind, span: 4..11 });
+        .map_err(|kind| helixexpr::Error { kind, span: 8..15 });
     for p in [&p, &p.optimized()] {
         assert_eq!(p.eval(&[]), expected);
     }
@@ -319,7 +319,7 @@ fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
 #[test_case("contains('中文','文')", Bool(true); "contains unicode text")]
 #[test_case("starts_with('中文','中')", Bool(true); "starts_with unicode prefix")]
 #[test_case("ends_with('中文','中')", Bool(false); "ends_with mismatched suffix")]
-#[test_case("char_len('中😀')", Int(2); "char_len counts unicode scalars")]
+#[test_case("char_len('中😀')", Int(2); "char_text length counts unicode scalars")]
 #[test_case("wordcount(' a　中  b ')", Int(3); "wordcount unicode whitespace")]
 #[test_case("substr('中',-1,length=1)", Text("中".into()); "substr negative unicode start")]
 #[test_case("substr('a',0,length=-1)", Text("".into()); "substr excludes last scalar")]
@@ -343,7 +343,7 @@ fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
 #[test_case("truncate('abc',3)", Text("abc".into()); "truncate exact fit")]
 #[test_case("replace('中😀','','-')", Text("-中-😀-".into()); "replace empty pattern between scalars")]
 #[test_case("replace('aaa','aa','x')", Text("xa".into()); "replace nonoverlapping matches")]
-#[test_case("len(\"中文\")", Int(2); "len counts unicode scalars")]
+#[test_case("str:len(\"中文\")", Int(2); "text length counts unicode scalars")]
 fn membership_and_text(source: &str, expected: Value) {
     check(source, expected);
 }

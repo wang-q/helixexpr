@@ -1,5 +1,6 @@
 {
   "offset": 3,
+  "count-items": [2,[2,3]],
   "named-start": [3,10],
   "map-positions": [0,3,10],
   "keep-distances": [3,10],

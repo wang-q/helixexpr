@@ -521,17 +521,17 @@ fn format_specification_errors(source: &str, kind: Kind) {
 }
 
 // Four nodes and 15 template bytes leave 999981 output bytes.
-#[test_case("len(fmt('中%(:999977)%%',0))"; "unicode before padding")]
-#[test_case("len(fmt('%(:999977)%%中',0))"; "unicode after padding")]
+#[test_case("str:len(fmt('中%(:999977)%%',0))"; "unicode before padding")]
+#[test_case("str:len(fmt('%(:999977)%%中',0))"; "unicode after padding")]
 fn format_counts_literal_bytes_and_each_escaped_percent_once(source: &str) {
     check(source, Int(999_979));
 }
 
-#[test_case("len(fmt('中%(:999978)%%',0))"; "one byte over before padding")]
-#[test_case("len(fmt('%(:999978)%%中',0))"; "one byte over after padding")]
-#[test_case("len(fmt('中%(:999994)',0))"; "unicode exceeds budget")]
-#[test_case("len(fmt('%(:999996)%%',0))"; "escaped percent exceeds budget")]
-#[test_case("0 as @n; len(fmt('%(@n:999994)中'))"; "named value and unicode")]
+#[test_case("str:len(fmt('中%(:999978)%%',0))"; "one byte over before padding")]
+#[test_case("str:len(fmt('%(:999978)%%中',0))"; "one byte over after padding")]
+#[test_case("str:len(fmt('中%(:999994)',0))"; "unicode exceeds budget")]
+#[test_case("str:len(fmt('%(:999996)%%',0))"; "escaped percent exceeds budget")]
+#[test_case("0 as @n; str:len(fmt('%(@n:999994)中'))"; "named value and unicode")]
 fn format_output_limit(source: &str) {
     fails_on(source, Eval, Limit, "fmt");
 }

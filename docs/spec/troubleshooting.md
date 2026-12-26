@@ -63,7 +63,7 @@ hxe: Type at bytes 9..10
 ```console
 $ hxe -E 'concat("中文",1)'
 中文1
-$ hxe -E 'len("中文") + 1'
+$ hxe -E 'str:len("中文") + 1'
 3
 ```
 

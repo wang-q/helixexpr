@@ -257,17 +257,17 @@ hxe: Type at bytes 25..26
 用绝对值作键时，结果 `[-1, 3, 4, -5]` 仍保留原来的符号。[试算](https://wang-q.github.io/helixexpr/#abs)
 
 ```helixexpr
-sort_by([-5,3,-1,4], x => abs(@x))
+sort_by([-5,3,-1,4], std:abs)
 ```
 
-把键换成 `len` 就能按 Unicode 标量数排序。[试算](https://wang-q.github.io/helixexpr/#length)
+用 `str:len` 作为取键函数，按单词的 Unicode 标量数排序。[试算](https://wang-q.github.io/helixexpr/#length)
 
 ```helixexpr
-sort_by(["apple","cherry","pear"], s => len(@s))
+sort_by(["apple","cherry","pear"], str:len)
 ```
 
 ```console
-$ hxe -E '["pear","apple","fig"] | sort_by(s => len(@s))'
+$ hxe -E '["pear","apple","fig"] | sort_by(str:len)'
 fig	pear	apple
 ```
 

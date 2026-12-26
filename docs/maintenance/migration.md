@@ -53,7 +53,7 @@ $ hxe -E '[1 + +2,1 - -2,concat(1,2),type(concat(1,2))]'
 | --- | --- |
 | `1/0`、`1%0` | 现在分别得到 `Inf`、`NaN`。需要拦截时检查除数，或用 [is_finite](../spec/values.md#非有限浮点数) 检查结果 |
 | `5 == 5.0` | 从假变为真。[数值比较](../spec/operators.md#比较)保留大整数的低位，复查筛选条件 |
-| `len("中文")` | 从 6 变为 2。[文本长度](../functions/sequences.md#lencount-和-char_len)按 Unicode 标量计数 |
+| `len("中文")` | 现在整段文本算 1 项。要数两个字，写 `str:len("中文")`。TVA 曾按字节返回 6。[文本长度](../functions/sequences.md#lencount-和-char_len)按 Unicode 标量计数 |
 | `nth([10,20,30],1.7)` | 从 30 改为报 `Domain`。为保留第 3 项，写 `nth([10,20,30],round(1.7))`。其他操作见[原版对照](tva.md#位置与数量要求整数值) |
 | `nth(null,null)`、`grouped(null,0)`、`join(null,1)` | [数组缺失时仍检查其他参数](../functions/collections.md#数组与空值)。修正参数，或在允许缺失时用 `if(is_null(@xs),null,nth(@xs,@i))` 跳过整个调用 |
 | `unique([1,"1",1.0])` | 从 `[1]` 变为 `[1,"1"]`。[去重和查找](../functions/collections.md#去重和查找)区分文本与数值 |
@@ -129,6 +129,27 @@ $ hxe -E '3 as @a; @a as @b; [@a,@b]'
 $ hxe -E '(x=>@x*2) as @f; @f(3)'
 6
 ```
+
+### 区分项数和字符数
+
+`len` 和 `std:len` 按 `list(x)` 计项。原来数数组的脚本可以保留。`null` 和 `[]` 仍得 0，`[null]` 仍得 1。依赖拒绝非数组输入时用 `count`。
+
+| 旧写法 | `ec6ab4a` | 现版 | 保留原来要算的量 |
+| --- | --- | --- | --- |
+| `len("上海")`、`len("")` | 2、0 | 1、1 | 数字符用 `str:len(@s)` 或 `char_len(@s)` |
+| `len(123)`、`len(true)` | 3、4 | 1、1 | 数显示字符用 `str:len(str(@x))` |
+| `len(x=>@x)` | `Type` | 1 | 若只允许文本，用 `str:len(@s)` 拒绝函数 |
+
+允许缺失的文本写 `str:len(default(@s,""))`。表格中若要保留编号开头的零，读取时指定文本列。改写会改变自动表头，需要固定列名时写 `as @width`。
+
+```sh
+printf 'code\n003\n上海\n' | hxe -H --text-column @code -E '[len(@code),str:len(@code)]' stdin
+# len(@code)	str:len(@code)
+# 1	3
+# 1	2
+```
+
+注册函数作为值传递时写全名，例如 `map(@xs,std:abs)`。宿主若覆盖短名 `abs`，原先 `x=>abs(@x)` 会调用宿主，替换前先确认目标。Rust 端穷举匹配 `ast::Expr` 时补上 `FunctionRef(name)`，它是没有子表达式的叶节点。直接调用和管道的名字也可能带名字空间。见[注册函数的全名](../spec/functions.md#注册函数的全名)。
 
 ### 固定位置参数和命名选项
 
@@ -276,12 +297,12 @@ $ hxe -E 'len(range(599999,-1,step=-1))'
 ```
 
 早期版本的 `fmt` 只计入替换字段。现在[扫描模板和写出结果](../functions/fmt.md#格式说明符)都按 UTF-8 字节计量。
-下例第一条命令曾返回 999998。两次调用和两个字面量占 4 单位，扫描模板占 16 单位，输出中的两个汉字占 6 单位。字段宽度最多为 999974。也可以把输出拆到多次求值中。
+下例第一条命令在旧版用 `len` 计算字符数，曾返回 999998。两次调用和两个字面量占 4 单位，扫描模板占 16 单位，输出中的两个汉字占 6 单位。字段宽度最多为 999974。也可以把输出拆到多次求值中。
 
 ```console
-$ hxe -E 'len(fmt("%(:999996)中中",0))'
-hxe: Limit at bytes 4..7 (Evaluation work budget exceeded)
-$ hxe -E 'len(fmt("%(:999974)中中",0))'
+$ hxe -E 'str:len(fmt("%(:999996)中中",0))'
+hxe: Limit at bytes 8..11 (Evaluation work budget exceeded)
+$ hxe -E 'str:len(fmt("%(:999974)中中",0))'
 999976
 ```
 

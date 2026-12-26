@@ -1,0 +1,250 @@
+use helixexpr::{
+    Error, Kind, ReferenceKind, Value::*, WorkBudget, embed::Source,
+    parse_with_functions, parse_with_registry,
+};
+use test_case::test_case;
+
+#[test]
+fn host_overrides_short_names_but_never_reserved_namespaces() {
+    let source = "[len([1,2]),[1,2] | len(),[1,2] | len(_),std:len([1,2]),[1,2] | std:len(),[1,2] | std:len(_),map([[1,2]],std:len),str:len('上海'),std:if(true,1,item([],0)),std:default(2,item([],0))]";
+    let expr = Source::new(source)
+        .with_named_arguments(|name| {
+            assert!(!name.contains(':'));
+            None
+        })
+        .program_with_registry(|name| {
+            assert!(!name.contains(':'), "{name}");
+            (name == "len" || name == "if" || name == "default").then_some(1..=1)
+        })
+        .unwrap();
+    let program = expr.bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        let mut calls = 0;
+        let result = p.eval_with(&[], &mut |name, args| {
+            assert_eq!(name, "len");
+            assert_eq!(args, [List([Int(1), Int(2)].into())]);
+            calls += 1;
+            Ok(Int(99))
+        });
+        assert_eq!(calls, 3);
+        assert_eq!(
+            result,
+            Ok(Some(List(
+                [
+                    Int(99),
+                    Int(99),
+                    Int(99),
+                    Int(2),
+                    Int(2),
+                    Int(2),
+                    List([Int(2)].into()),
+                    Int(2),
+                    Int(1),
+                    Int(2)
+                ]
+                .into()
+            )))
+        );
+    }
+}
+
+#[test_case("std:missing")]
+#[test_case("str:abs(3)")]
+#[test_case("std:env('X')")]
+fn reserved_names_cannot_be_supplied_by_hosts(source: &str) {
+    let span = 0..source.find('(').unwrap_or(source.len());
+    assert_eq!(
+        parse_with_registry(source, |_| panic!("reserved name")).unwrap_err(),
+        Error {
+            kind: Kind::UnknownName,
+            span
+        }
+    );
+}
+
+#[test_case("str:len('上海')", Int(2); "call")]
+#[test_case("map(['上海'],str:len)", List([Int(2)].into()); "reference")]
+#[test_case("'上海' | str:len(_)", Int(2); "pipe")]
+#[test_case("([['len',x=>3]]:len('上海'))", Int(3); "field call")]
+fn prefix_consumes_qualified_names_before_outer_colon(
+    value: &str,
+    expected: helixexpr::Value,
+) {
+    let head = "图形 ";
+    let source = format!("{head}{value}:30");
+    let doc = Source::new(&source);
+    let (expr, end) = doc
+        .prefix_with(head.len(), |_| None, |at| source[at..].starts_with(':'))
+        .unwrap();
+    assert_eq!(&source[end..], ":30");
+    let program = expr.bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        assert_eq!(p.eval(&[]), Ok(Some(expected.clone())));
+    }
+}
+
+#[test_case("绘图:记(1,颜色=2,size=null)"; "direct")]
+#[test_case("1 | 绘图:记(颜色=2,size=null)"; "pipe")]
+#[test_case("绘图:记 as @f; 1 | @f(_,颜色=2,size=null)"; "bound")]
+#[test_case("first([绘图:记])(1,颜色=2,size=null)"; "dynamic")]
+fn qualified_host_preserves_name_and_option_order(source: &str) {
+    let doc = Source::new(source)
+        .with_named_arguments(|name| (name == "绘图:记").then_some(&["size", "颜色"]));
+    let expr = doc
+        .program_with_registry(|name| (name == "绘图:记").then_some(1..=1))
+        .unwrap();
+    let refs = expr.references();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].kind, ReferenceKind::HostCall("绘图:记"));
+    assert_eq!(refs[0].spelling, "绘图:记");
+    let program = expr.bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        let result = p.eval_with(&[], &mut |name, args| {
+            assert_eq!(name, "绘图:记");
+            assert_eq!(
+                args,
+                [
+                    Int(1),
+                    List(
+                        [
+                            List([Text("颜色".into()), Int(2)].into()),
+                            List([Text("size".into()), Null].into()),
+                        ]
+                        .into()
+                    )
+                ]
+            );
+            Ok(Int(3))
+        });
+        assert_eq!(result, Ok(Some(Int(3))));
+    }
+}
+
+#[test]
+fn explicitly_registered_host_callback_and_borrowed_closure_receive_empty_options() {
+    let options = |name: &str| -> Option<&'static [&'static str]> {
+        (name == "lib:f").then_some(&["width"])
+    };
+    let registry = |name: &str| (name == "lib:f").then_some(1..=1);
+    let mut host = |name: &str, args: &[helixexpr::Value]| {
+        assert_eq!(name, "lib:f");
+        assert_eq!(args, [Int(1), List([].into())]);
+        Ok(Int(2))
+    };
+    let p = Source::new("map([1],lib:f)")
+        .with_named_arguments(options)
+        .program_with_registry(registry)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    assert_eq!(p.eval_with(&[], &mut host), Ok(Some(List([Int(2)].into()))));
+    let p = Source::new("lib:f")
+        .with_named_arguments(options)
+        .program_with_registry(registry)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let f = p.capture(&[]).unwrap();
+    assert_eq!(f.option_names().collect::<Vec<_>>(), ["width"]);
+    assert_eq!(f.call_with(Int(1), &mut host), Ok(Int(2)));
+}
+
+#[test]
+fn a_host_reference_needs_a_fixed_signature_and_bounded_resources() {
+    assert_eq!(
+        parse_with_registry("lib:f", |_| Some(0..=2)).unwrap_err(),
+        Error {
+            kind: Kind::Type,
+            span: 0..5
+        }
+    );
+    assert_eq!(
+        parse_with_functions("lib:f", &[("lib:f", usize::MAX)]).unwrap_err(),
+        Error {
+            kind: Kind::Limit,
+            span: 0..5
+        }
+    );
+    // A large signature must not expand into a million argument expressions.
+    let expr = parse_with_functions("lib:f", &[("lib:f", 1_000_000)]).unwrap();
+    assert_eq!(expr.references().len(), 1);
+    assert_eq!(
+        parse_with_functions("lib:f; lib:f", &[("lib:f", 600_000)]).unwrap_err(),
+        Error {
+            kind: Kind::Limit,
+            span: 7..12
+        }
+    );
+}
+
+#[test]
+fn packing_named_arguments_of_a_host_function_charges_work() {
+    const KEY: &str =
+        "long_option_name_whose_bytes_are_copied_when_the_host_receives_the_pairs";
+    let source = format!("lib:f as @f; @f({KEY}=1)");
+    let expr = Source::new(&source)
+        .with_named_arguments(|_| Some(&[KEY]))
+        .program_with_registry(|_| Some(0..=0))
+        .unwrap();
+    let program = expr.bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        let mut budget = WorkBudget::default();
+        let start = budget.remaining();
+        let result = p.eval_detailed_in(&[], &mut |_, _| Ok(Null), &mut budget);
+        assert_eq!(result, Ok(Some(Null)));
+        assert!(start - budget.remaining() >= KEY.len() + 3);
+    }
+}
+
+#[test_case("[1,2,3] | std:map(test:tap) | std:take_while(test:keep)", &[1,-1,2,-2]; "adjacent")]
+#[test_case("[1,2,3] | std:map(_,test:tap) | std:take_while(_,test:keep)", &[1,-1,2,-2]; "adjacent with placeholders")]
+#[test_case("std:map as @m; [1,2,3] | @m(test:tap) | std:take_while(test:keep)", &[1,2,3,-1,-2]; "function application finishes before prefix")]
+fn namespace_keeps_array_traversal_order(source: &str, expected: &[i64]) {
+    let expr =
+        parse_with_functions(source, &[("test:tap", 1), ("test:keep", 1)]).unwrap();
+    let program = expr.bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        let mut calls = Vec::new();
+        let result = p.eval_with(&[], &mut |name, args| {
+            let [Int(x)] = args else { panic!("{args:?}") };
+            match name {
+                "test:tap" => {
+                    calls.push(*x);
+                    Ok(Int(*x))
+                }
+                "test:keep" => {
+                    calls.push(-*x);
+                    Ok(Bool(*x < 2))
+                }
+                _ => panic!("{name}"),
+            }
+        });
+        assert_eq!(result, Ok(Some(List([Int(1)].into()))));
+        assert_eq!(calls, expected);
+    }
+}
+
+#[test]
+fn returned_host_function_uses_the_invoking_host() {
+    let source = "'图'; geo : shift";
+    let expr = parse_with_functions(source, &[("geo:shift", 1)]).unwrap();
+    assert_eq!(expr.references()[0].spelling, "geo : shift");
+    let program = expr.with_source_id("geometry").bind(&[]).unwrap();
+    for p in [&program, &program.optimized()] {
+        let Some(Lambda(f)) = p.eval_with(&[], &mut |_, _| panic!()).unwrap() else {
+            panic!("expected a function");
+        };
+        let error = f.call_detailed(vec![Int(1)]).unwrap_err();
+        assert_eq!(error.source_id.as_deref(), Some("geometry"));
+        assert_eq!(error.error.kind, Kind::UnknownName);
+        assert_eq!(error.error.span, source.find("geo").unwrap()..source.len());
+        assert_eq!(
+            f.call_with(vec![Int(1)], &mut |name, args| {
+                assert_eq!(name, "geo:shift");
+                assert_eq!(args, [Int(1)]);
+                Ok(Int(2))
+            }),
+            Ok(Int(2))
+        );
+    }
+}

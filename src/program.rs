@@ -78,30 +78,80 @@ pub(super) struct OptionParam {
     pub default: Id,
 }
 
+/// Registered references use the same call frames as scripted functions.
+/// Only a script has default expressions. A registered call must distinguish
+/// an omitted option from an explicit null, and hosts need the written order.
 #[derive(Debug)]
-pub(super) struct Parameters {
-    pub lists: Box<[ListParam]>,
-    pub options: Box<[OptionParam]>,
-    // Lookup by public name without reordering the defaults or copying names.
-    by_name: Box<[usize]>,
+pub(super) enum Parameters {
+    Script {
+        lists: Box<[ListParam]>,
+        options: Box<[OptionParam]>,
+        // Lookup by public name without reordering defaults or copying names.
+        by_name: Box<[usize]>,
+    },
+    // Built-in signatures allow at most one option. The extra call uses it.
+    Builtin(Option<(&'static str, Id)>),
+    Host(Option<&'static [&'static str]>),
 }
 
 impl Parameters {
     pub fn new(lists: Vec<ListParam>, options: Vec<OptionParam>) -> Self {
         let mut by_name: Vec<_> = (0..options.len()).collect();
         by_name.sort_unstable_by_key(|&i| &options[i].name);
-        Self {
+        Self::Script {
             lists: lists.into(),
             options: options.into(),
             by_name: by_name.into(),
         }
     }
 
+    pub fn lists(&self) -> &[ListParam] {
+        match self {
+            Self::Script { lists, .. } => lists,
+            _ => &[],
+        }
+    }
+
+    pub fn defaults(&self) -> &[OptionParam] {
+        match self {
+            Self::Script { options, .. } => options,
+            _ => &[],
+        }
+    }
+
+    // Even with no supplied options, a host may expect a final empty list.
+    pub fn needs_option_setup(&self) -> bool {
+        match self {
+            Self::Script { options, .. } => !options.is_empty(),
+            Self::Host(names) => names.is_some(),
+            Self::Builtin(_) => false,
+        }
+    }
+
+    pub fn option_names(&self) -> impl ExactSizeIterator<Item = &str> {
+        let len = match self {
+            Self::Script { options, .. } => options.len(),
+            Self::Builtin(option) => usize::from(option.is_some()),
+            Self::Host(names) => names.unwrap_or_default().len(),
+        };
+        (0..len).map(move |i| match self {
+            Self::Script { options, .. } => options[i].name.as_str(),
+            Self::Builtin(Some((name, _))) => *name,
+            Self::Host(Some(names)) => names[i],
+            _ => unreachable!("no options"),
+        })
+    }
+
     pub fn option_index(&self, name: &str) -> Option<usize> {
-        self.by_name
-            .binary_search_by_key(&name, |&i| self.options[i].name.as_str())
-            .ok()
-            .map(|i| self.by_name[i])
+        match self {
+            Self::Script {
+                options, by_name, ..
+            } => by_name
+                .binary_search_by_key(&name, |&i| options[i].name.as_str())
+                .ok()
+                .map(|i| by_name[i]),
+            _ => self.option_names().position(|key| key == name),
+        }
     }
 }
 
@@ -158,6 +208,14 @@ pub(super) struct Persistent {
 }
 
 #[derive(Debug)]
+pub(super) enum HostArgs {
+    // For a direct call, append an empty options list without an extra term.
+    Call { ids: Vec<Id>, empty_options: bool },
+    // A function value already has its arguments in consecutive local slots.
+    Slots(Range<usize>),
+}
+
+#[derive(Debug)]
 pub(super) enum Node {
     Literal(Value),
     // Occurrence in Code::inputs. A binding maps it to a compact slot.
@@ -175,8 +233,7 @@ pub(super) enum Node {
     Apply(Application),
     Builtin(BuiltinCall),
     ArrayCall(higher_order::Operation, ArrayInput, Vec<Id>),
-    // The last flag appends an empty options list without an extra term.
-    Host(String, Vec<Id>, bool),
+    Host(String, HostArgs),
     // The first `explicit` terms supply the template and positional arguments.
     // All remaining terms are references captured from the caller's scope.
     Format {
@@ -200,16 +257,25 @@ impl Node {
             | Self::Call(_, args)
             | Self::Builtin(BuiltinCall { args, .. })
             | Self::ArrayCall(_, _, args)
-            | Self::Host(_, args, _)
+            | Self::Host(_, HostArgs::Call { ids: args, .. })
             | Self::Format { args, .. } => args,
             Self::Bind(_, child) | Self::Unpack(_, child) | Self::Field(child, _) => {
                 std::slice::from_ref(child)
             }
             Self::Lambda(lambda) => {
-                options = &code.parameters[lambda.index].options;
+                let params = &code.parameters[lambda.index];
+                // A qualified name is a leaf. Its forwarding call can only
+                // read its own parameters, never the surrounding scope.
+                if !matches!(params, Parameters::Script { .. }) {
+                    return None;
+                }
+                options = params.defaults();
                 std::slice::from_ref(&lambda.body)
             }
-            Self::Literal(_) | Self::Input(_) | Self::Slot(_) => return None,
+            Self::Literal(_)
+            | Self::Input(_)
+            | Self::Slot(_)
+            | Self::Host(_, HostArgs::Slots(_)) => return None,
         };
         Some(
             children

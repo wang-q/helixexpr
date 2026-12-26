@@ -154,6 +154,17 @@ the original input row. Use `Source::sequence_with` and
 `Program::eval_segments_with` to observe bindings across host statements
 under a single work budget.
 
+In the development version, use [qualified names](docs/spec/functions.md#注册函数的全名)
+to pass registered functions as values, as in `map([-2,3], std:abs)`.
+Calls can omit `std:`. A host can override `abs(-2)`, while `std:abs(-2)`
+always selects the built-in. Fixed-arity host functions can also be registered
+under a qualified name outside `std:` and `str:`.
+
+`len(x)` and `std:len(x)` now count the outer items of `list(x)`.
+Both `null` and `[]` count as zero. A string, including `""`, counts as one.
+To count Unicode scalar values, use `str:len("上海")` or `char_len("上海")`.
+Both return `2`. Use `count(xs)` to require an actual list.
+
 Built-ins and lambdas can take [named options](docs/spec/functions.md#声明命名选项).
 For example, `((x, factor=2) => @x * @factor) as @scale; 3 | @scale(factor=4)`
 returns `12`. The same function works as a unary callback in `map([1,2], @scale)`.
@@ -180,7 +191,8 @@ in Rust, pair `standard::source` with `Environment::call_with_options`.
 See the [Rust host guide](docs/host/README.md) for reusable programs,
 row sessions, custom functions, diagnostics and shared values.
 If you match `ast::Expr` exhaustively, handle `Expr::Compound(body)`
-for braced programs and `Expr::NamedArgument { name, value }` for named arguments.
+for braced programs, `Expr::NamedArgument { name, value }` for named arguments
+and `Expr::FunctionRef(name)` for qualified function values.
 `Expr::Lambda` now has an `options` field with ordered name and default expression
 pairs. Use `options: vec![]` when constructing a positional-only lambda.
 

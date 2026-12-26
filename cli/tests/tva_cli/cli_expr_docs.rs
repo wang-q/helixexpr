@@ -330,7 +330,7 @@ fn test_complex_validation_pipeline() {
 fn test_complex_word_processing() {
     let (stdout, _) = run(&[
         "-E",
-        "\"apple,banana,cherry,date\" | split(_, \",\") | filter(_, w => len(@w) > 4) | sort_by(_, w => len(@w)) | join(_, \", \")",
+        "\"apple,banana,cherry,date\" | split(_, \",\") | filter(_, w => str:len(@w) > 4) | sort_by(_, w => str:len(@w)) | join(_, \", \")",
     ]);
     assert!(
         stdout.contains("apple, banana, cherry"),

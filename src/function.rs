@@ -18,7 +18,7 @@ struct Snapshot {
     frame: Frame,
 }
 
-/// A one-argument lambda that borrows its program and owns its captured values.
+/// A unary function that borrows its program and owns its captured values.
 pub struct Closure<'a> {
     terms: &'a BoundCode,
     frame: Frame,
@@ -76,7 +76,7 @@ impl Parameter<'_> {
 impl Lambda {
     pub fn parameters(self, terms: &BoundCode) -> impl Iterator<Item = Parameter<'_>> {
         let mut slot = self.slot;
-        ListParam::by_argument(&terms.parameters[self.index].lists, self.arity).map(
+        ListParam::by_argument(terms.parameters[self.index].lists(), self.arity).map(
             move |list| {
                 let param = Parameter { slot, list };
                 slot += list.map_or(1, |p| p.width);
@@ -87,7 +87,7 @@ impl Lambda {
 
     fn parameter_slots(self, terms: &BoundCode) -> std::ops::Range<usize> {
         let extra: usize = terms.parameters[self.index]
-            .lists
+            .lists()
             .iter()
             .map(|p| p.width - 1)
             .sum();
@@ -120,18 +120,42 @@ impl Lambda {
         host: &mut Host<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
-        let options = &terms.parameters[self.index].options;
-        if !options.is_empty() {
-            supplied.sort_unstable_by_key(|&(i, _)| i);
-            let mut supplied = supplied.into_iter().peekable();
-            for (i, option) in options.iter().enumerate() {
-                slots[option.slot] = match supplied.next_if(|&(index, _)| index == i) {
-                    Some((_, value)) => value,
-                    None => run(terms, option.default, slots, budget, host, depth)?,
-                };
+        let mut body = self.body;
+        match &terms.parameters[self.index] {
+            Parameters::Script { options, .. } if !options.is_empty() => {
+                supplied.sort_unstable_by_key(|&(i, _)| i);
+                let mut supplied = supplied.into_iter().peekable();
+                for (i, option) in options.iter().enumerate() {
+                    slots[option.slot] = match supplied.next_if(|&(index, _)| index == i)
+                    {
+                        Some((_, value)) => value,
+                        None => run(terms, option.default, slots, budget, host, depth)?,
+                    };
+                }
             }
+            Parameters::Builtin(Some((_, with_option))) => {
+                if let Some((_, value)) = supplied.pop() {
+                    slots[self.slot + self.arity] = value;
+                    body = *with_option;
+                }
+            }
+            Parameters::Host(Some(names)) => {
+                // Each pair copies a key, creates two items and occupies one
+                // position in the outer list. The value itself is shared.
+                let error = |k| terms[body].error(k);
+                let mut pairs = Vec::with_capacity(supplied.len());
+                for (i, value) in supplied {
+                    let key = names[i];
+                    budget.spend(key.len() + 3).map_err(error)?;
+                    pairs.push(Value::List([Value::Text(key.into()), value].into()));
+                }
+                let pairs = Value::List(pairs.into());
+                budget.check_depth(&pairs).map_err(error)?;
+                slots[self.slot + self.arity] = pairs;
+            }
+            _ => {}
         }
-        run(terms, self.body, slots, budget, host, depth)
+        run(terms, body, slots, budget, host, depth)
     }
 }
 
@@ -146,7 +170,7 @@ fn analyze(
     let mut todo = vec![lambda.body];
     todo.extend(
         terms.parameters[lambda.index]
-            .options
+            .defaults()
             .iter()
             .map(|opt| opt.default),
     );
@@ -172,7 +196,7 @@ fn analyze(
     // Direct calls reuse slots. Bindings and nested parameters are assigned
     // inside the body, so a previous invocation's values are never captures.
     // A reference can be visited before its declaration.
-    for option in &terms.parameters[lambda.index].options {
+    for option in terms.parameters[lambda.index].defaults() {
         keep.remove(&option.slot);
     }
     let visits = seen.len();
@@ -186,11 +210,16 @@ fn analyze(
                     keep.remove(&slot);
                 }
             }
-            Node::Lambda(nested) => {
+            Node::Lambda(nested)
+                if matches!(
+                    terms.parameters[nested.index],
+                    Parameters::Script { .. }
+                ) =>
+            {
                 for param in nested.parameter_slots(terms) {
                     keep.remove(&param);
                 }
-                for option in &terms.parameters[nested.index].options {
+                for option in terms.parameters[nested.index].defaults() {
                     keep.remove(&option.slot);
                 }
             }
@@ -209,6 +238,9 @@ fn captures(
     slots: &[Value],
     budget: &mut EvalState,
 ) -> Result<Vec<(usize, Value)>, Error> {
+    if !matches!(terms.parameters[lambda.index], Parameters::Script { .. }) {
+        return Ok(Vec::new());
+    }
     let cache = &terms.layout.captures[lambda.index];
     let plan = if let Some(plan) = cache.get()
         && budget.remaining >= plan.visits
@@ -233,8 +265,9 @@ fn captures(
 }
 
 impl Program<'_> {
-    /// Capture a statically known unary lambda. For a dynamically selected
-    /// function, evaluate the program and match `Some(Value::Lambda(_))`.
+    /// Capture a statically known unary lambda or qualified function reference.
+    /// For a dynamically selected function, evaluate the program and match
+    /// `Some(Value::Lambda(_))`.
     /// A block containing just a known lambda preserves that identity.
     /// A block with preceding statements requires [Self::eval] instead.
     /// With a result, top-level statements run before the type check.
@@ -260,10 +293,7 @@ impl Program<'_> {
 impl Closure<'_> {
     /// The public option names in declaration order.
     pub fn option_names(&self) -> impl ExactSizeIterator<Item = &str> {
-        self.terms.parameters[self.frame.lambda.index]
-            .options
-            .iter()
-            .map(|o| o.name.as_str())
+        self.terms.parameters[self.frame.lambda.index].option_names()
     }
 
     /// Call with the same argument and work limits as [Function::call].
@@ -361,7 +391,7 @@ impl Function {
     /// The public option names in declaration order. They do not count
     /// towards [Self::arity] and cannot be passed positionally.
     pub fn option_names(&self) -> impl ExactSizeIterator<Item = &str> {
-        self.parameters().options.iter().map(|o| o.name.as_str())
+        self.parameters().option_names()
     }
 
     /// Start a fresh evaluation, charging all arguments before the call.

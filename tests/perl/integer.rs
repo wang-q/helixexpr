@@ -14,7 +14,7 @@ fn truncate(src: &str, want: i64) {
 #[test_case("-7%3",Int(-1); "negative dividend")]
 #[test_case("7%(-3)",Int(1); "negative divisor")]
 #[test_case("(-7)%(-3)",Int(-1); "two negatives")]
-#[test_case("len('abc')%(-10)",Int(3); "larger divisor")]
+#[test_case("str:len('abc')%(-10)",Int(3); "larger divisor")]
 #[test_case("(-7.5)%2",Float(-1.5); "fractional dividend")]
 #[test_case("7%(-2.5)",Float(2.0); "fractional divisor")]
 #[test_case("(-9223372036854775808)%3",Int(-2); "minimum dividend")]

@@ -262,6 +262,12 @@ def redirected(root):
 
 
 def boundaries():
+    # Keep one identical script to distinguish byte counts from item counts.
+    yield Case(
+        ["-E", '[len("上海"),len(""),len(123),len(true),len(null),len([null]),len(x=>@x)]'],
+        expected=((0, b"6\t0\t3\t4\t0\t1\t8\n", None, b""),
+                  (0, b"1\t1\t1\t1\t0\t1\t1\n", None, b"")),
+    )
     # Direct projections retain the difference between CR and backslash-r.
     yield Case(["-H", "-E", "[@1,@2]", "stdin"], b"a\rb\ta\\rb\n1\t2\n")
     # TVA emitted the tab inside the first input name as an extra TSV separator.
@@ -292,9 +298,12 @@ def boundaries():
         (r'len("\r")', b'len("\r")', rb'len("\r")', b"1"),
         (r'len("\t")', b'len("\t")', rb'len("\t")', b"1"),
     ]:
+        # These literal cases measure text length, including escaped characters.
+        prefix = "str:" if expr.startswith("len(") else ""
         yield Case(
             ["-H", "-E", expr, "stdin"], b"x\n3\n",
-            expected=label_difference(old, new, row + b"\n"),
+            hxe_args=["-H", "-E", prefix + expr, "stdin"],
+            expected=label_difference(old, prefix.encode() + new, row + b"\n"),
         )
     yield Case(["-H", "-E", r'[(-@x)**2 as @square,len("\n") as @n]', "stdin"], b"x\n3\n")
     yield Case(

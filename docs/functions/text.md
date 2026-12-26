@@ -58,11 +58,11 @@ true	true	xa
 | `starts_with`、`ends_with`、[`split`](sequences.md#split)、`replace` | 所有参数都须为文本 |
 
 要求文本的位置收到其他类型，包括 `null`，报 `Type`。例如 `char_len(123)`、`substr(123,1,length=1)` 和 `starts_with("123",1)`。
-对照[文本与数组的长度和截取](sequences.md)，同一个整数可以直接交给 `len`、`take` 或 `contains`。
+对照[文本与数组的长度和截取](sequences.md)，`len(123)` 把整数算作一项。要数十进制位数，先用 `str` 转成文本。
 
 ```console
-$ hxe -E '[take(123,1),len(123),contains("123",1),substr(str(123),1,length=1)]'
-1	3	true	2
+$ hxe -E '[take(123,1),len(123),str:len(str(123)),contains("123",1),substr(str(123),1,length=1)]'
+1	1	3	true	2
 ```
 
 ## 编码和摘要
@@ -82,6 +82,6 @@ unbase64(@encoded) as @plain;
 `unbase64("Zg==")` 得 `"f"`。省略必要的填充、插入空格或解码出非法 UTF-8 都报 `Domain`。
 
 ```console
-$ hxe -E '[base64("中文"),unbase64("YWJj"),md5("abc"),len(sha256("abc"))]'
+$ hxe -E '[base64("中文"),unbase64("YWJj"),md5("abc"),str:len(sha256("abc"))]'
 5Lit5paH	abc	900150983cd24fb0d6963f7d28e17f72	64
 ```

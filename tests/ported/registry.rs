@@ -119,8 +119,9 @@ fn test_call_upper() {
 }
 #[test]
 fn test_call_len() {
-    let result = call("len", &[Value::Text("hello".into())]).unwrap();
-    assert_eq!(result, Value::Int(5));
+    let args = [Value::Text("hello".into())];
+    assert_eq!(call("len", &args).unwrap(), Value::Int(1));
+    assert_eq!(call("str:len", &args).unwrap(), Value::Int(5));
 }
 #[test]
 fn test_call_abs() {

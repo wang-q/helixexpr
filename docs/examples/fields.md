@@ -117,7 +117,7 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields;
   if(not regex_match(@s, "\\A[+-]?[0-9]+\\z"), ["format",null], {
     regex_replace(@s, "\\A[+-]?0*", "") as @digits;
     if(starts_with(@s, "-"), "9223372036854775808", "9223372036854775807") as @limit;
-    if(len(@digits) > 19 or (len(@digits) == 19 and @digits gt @limit),
+    if(str:len(@digits) > 19 or (str:len(@digits) == 19 and @digits gt @limit),
       ["range",null], ["ok",int(@s)])
   }))) as @cents;
 [

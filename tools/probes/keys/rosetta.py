@@ -95,7 +95,7 @@ def tasks():
     pairs = list(product(words, repeat=2)) + [("abxxcd", "abyycd"), ("中😃a中", "😃a中")]
     yield "lis", "xs", "p => -count(@p)", 2, longest_increasing, arrays
     yield "greatest-subsequence", "xs", "segment => -sum(@segment)", 1, greatest_sum, arrays
-    yield "longest-common-substring", "[a,b]", "s => -len(@s)", 1, longest_common, pairs
+    yield "longest-common-substring", "[a,b]", "s => -str:len(@s)", 1, longest_common, pairs
     yield "dijkstra", "graph", "v => item(@dist,@v)", 1, distances, list(graphs())
 
 

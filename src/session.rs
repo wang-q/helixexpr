@@ -576,7 +576,7 @@ mod tests {
 
     #[test]
     fn optimized_rebind_keeps_prepared_code_even_after_a_failed_bind() {
-        let expr = parse("@n+len(upper('abc'))").unwrap();
+        let expr = parse("@n+str:len(upper('abc'))").unwrap();
         let mut session = Session::new(&expr, &["n"], &[]).unwrap().optimized();
         let terms = session.program.code.layout.terms.clone();
         assert!(terms.iter().any(|t| t.folded.get().is_some()));

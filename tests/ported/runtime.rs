@@ -580,7 +580,9 @@ fn test_eval_string_functions() {
         "hello"
     );
     assert_eq!(
-        eval_expr("len(\"hello\")", &row, None).unwrap().to_string(),
+        eval_expr("str:len(\"hello\")", &row, None)
+            .unwrap()
+            .to_string(),
         "5"
     );
     assert_eq!(
@@ -654,7 +656,7 @@ fn test_eval_sort_by() {
     let row: Vec<String> = vec![];
 
     let result = eval_expr(
-        "sort_by([\"cherry\", \"apple\", \"pear\"], s => len(@s))",
+        "sort_by([\"cherry\", \"apple\", \"pear\"], s => str:len(@s))",
         &row,
         None,
     )

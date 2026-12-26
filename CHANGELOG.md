@@ -4,6 +4,17 @@
 
 ### Expressions
 
+- **Breaking change**. `len(x)` now counts the outer items of `list(x)`.
+  `null` and `[]` count as zero. Lists keep every position, including
+  `null` elements. All other values count as one, including the empty
+  string and functions. Use `str:len(s)` or `char_len(s)` for Unicode
+  scalar counts, `str:len(str(n))` for formatted numbers and `count(xs)`
+  to require a list.
+- Call built-ins by short or qualified name. `len` can still be overridden
+  by a host. `std:len` always selects the built-in. Pass fixed-arity
+  functions by full name, as in `map([-2,3],std:abs)` and
+  `sort_by(@words,str:len)`. Use a lambda for `if`, `default`, `fmt`
+  and variadic functions.
 - **Breaking change**. Six built-ins now take exactly two positional
   arguments. Write `range(0,n)` for `range(n)` and `n | range(0,_)` for
   `n | range()`. Name the former third argument with `step=` for `range`
@@ -36,6 +47,13 @@
 
 ### Rust library
 
+- **Breaking change** for exhaustive matches on `ast::Expr`. Handle
+  `FunctionRef(String)` for a qualified function value. Direct calls and
+  pipe targets keep the qualified name in the existing call variants.
+- `builtin_arity` and `builtin_named_arguments` accept qualified names.
+  The `std:` and `str:` namespaces are reserved for built-ins. Hosts can
+  register their own qualified names. Function values retain the resolved
+  signature and use the invoking host for external calls.
 - **Breaking change**. `ast::parse` preserves named arguments on any call,
   including calls with unknown function or option names. It still rejects
   duplicate names and positional arguments after options. For static
@@ -44,7 +62,7 @@
   `options: vec![]` for a positional-only lambda. Match with `..` or visit
   each `(name, default)` in order. Calls preserve `Expr::NamedArgument`.
 - `builtin_arity` counts positional arguments. Use `builtin_named_arguments`
-  to query the accepted options. Existing host registrations still take
+  to query the accepted options. Existing short host names still take
   precedence and retain their own positional ranges and option names.
 - `Function` and `Closure` expose `option_names`, `call_with_options` and
   `call_detailed_with_options`. Existing call methods use the defaults.

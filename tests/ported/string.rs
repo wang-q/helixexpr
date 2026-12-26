@@ -27,7 +27,7 @@ fn test_lower() {
 #[test]
 fn test_len() {
     assert_eq!(
-        call("len", &[Value::Text("hello".into())]).unwrap(),
+        call("str:len", &[Value::Text("hello".into())]).unwrap(),
         Value::Int(5)
     );
     // Null returns 0
@@ -194,8 +194,8 @@ fn test_len_null() {
 
 #[test]
 fn test_len_non_string() {
-    assert_eq!(call("len", &[Value::Int(12345)]).unwrap(), Value::Int(5));
-    assert_eq!(call("len", &[Value::Bool(true)]).unwrap(), Value::Int(4));
+    assert_eq!(call("len", &[Value::Int(12345)]).unwrap(), Value::Int(1));
+    assert_eq!(call("len", &[Value::Bool(true)]).unwrap(), Value::Int(1));
 }
 
 #[test]

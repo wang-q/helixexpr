@@ -644,7 +644,7 @@ fn host_override_uses_its_own_signature_for_an_array_function(source: &str) {
 #[test]
 fn scan_keeps_accumulators_without_rebuilding_them() {
     check(
-        "map(scan([1,2,3],0,(a,x)=>fmt('%(:180000)',@x)),s=>len(@s))",
+        "map(scan([1,2,3],0,(a,x)=>fmt('%(:180000)',@x)),s=>str:len(@s))",
         List([Int(180000), Int(180000), Int(180000)].into()),
     );
 }

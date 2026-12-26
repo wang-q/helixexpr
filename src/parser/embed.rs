@@ -207,7 +207,8 @@ impl<'s> Source<'s> {
     /// a host decision at ambiguous punctuation. The predicate receives the byte
     /// of a possible continuation after a complete outer operand. Return true to
     /// leave that token to the host. It cannot cut a nested argument, grouping,
-    /// array or block, or discard an incomplete right operand.
+    /// array or block, or discard an incomplete right operand. In
+    /// `str:len(@s):30` only the second colon can be a host delimiter.
     ///
     ///     use helixexpr::embed::Source;
     ///     let input = "@angle:20";

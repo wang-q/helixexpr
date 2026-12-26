@@ -126,7 +126,9 @@ pub enum Expr {
         name: String,
         value: Box<Expr>,
     },
-    /// Function call: func(arg1, arg2)
+    /// A qualified registered function used as a value, e.g. `std:abs`.
+    FunctionRef(String),
+    /// A short or qualified call, e.g. `abs(-2)` or `std:abs(-2)`.
     Call {
         name: String,
         args: Vec<Expr>,

@@ -51,7 +51,7 @@ fn first_use<S, T>(name: &str, prepare: impl Fn() -> S, run: impl Fn(&mut S) -> 
 }
 
 fn preparation() {
-    let src = "@n as @x; @x + len(upper('some fixed text')) as @total";
+    let src = "@n as @x; @x + str:len(upper('some fixed text')) as @total";
     let names = ["n"];
     let values = [Int(1)];
     let tree = parse(src).unwrap();
@@ -93,7 +93,7 @@ fn rows() {
         let fields = vec![b"7".as_slice(); width];
         for (label, src, expected) in [
             ("one", "@1+1", 8),
-            ("whole", "len(@0)", 2 * width as i64 - 1),
+            ("whole", "str:len(@0)", 2 * width as i64 - 1),
         ] {
             let tree = parse(src).unwrap();
             let mut session = Session::new_with_width(&tree, &[], width, &[]).unwrap();
@@ -249,7 +249,7 @@ fn sequences() {
         ("split/scalars", "count(split(@x,''))", &unicode, 8000),
         (
             "text/middle",
-            "len(substr(@x,1000,length=4700))",
+            "str:len(substr(@x,1000,length=4700))",
             &unicode,
             4700,
         ),
@@ -302,10 +302,10 @@ fn main() {
             Text("hello world suffix".into()),
         ),
         ("func_call_trim", "trim(@3)", Text("hello world".into())),
-        ("func_call_len", "len(@3)", Int(11)),
+        ("func_call_len", "str:len(@3)", Int(11)),
         ("comparison", "@1 > @5", Bool(true)),
         ("logical_short_circuit", "@1 > 0 and @5 < 100", Bool(true)),
-        ("pipe_simple", "@3 | trim() | len()", Int(11)),
+        ("pipe_simple", "@3 | trim() | str:len()", Int(11)),
         (
             "list_literal",
             "[@1,@2,@3]",

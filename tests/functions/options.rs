@@ -51,6 +51,27 @@ fn named_only(
     assert_eq!(&overridden[error.span], key);
 }
 
+#[test_case("range", "0,3", "step", "2", List([Int(0),Int(1),Int(2)].into()))]
+#[test_case("regex_extract", "'x42','x([0-9]+)'", "group", "1", Text("x42".into()))]
+#[test_case("slice", "[1,2,3],1", "end", "2", List([Int(2),Int(3)].into()))]
+#[test_case("substr", "'中a😀',1", "length", "1", Text("a😀".into()))]
+#[test_case("truncate", "'abcdef',4", "suffix", "'…'", Text("a...".into()))]
+#[test_case("window", "[1,2,3],2", "step", "2", List([List([Int(1),Int(2)].into()), List([Int(2),Int(3)].into())].into()))]
+fn registered_value_distinguishes_omission_from_explicit_null(
+    name: &str,
+    args: &str,
+    key: &str,
+    value: &str,
+    omitted: Value,
+) {
+    let full = format!("std:{name}");
+    for target in [full.clone(), format!("first([{full}])")] {
+        let calls = format!("{target} as @f; @f({args},{key}={value}); ");
+        check(&format!("{calls}@f({args})"), omitted.clone());
+        fails_on(&format!("{calls}@f({args},{key}=null)"), Eval, Type, &full);
+    }
+}
+
 #[test_case("range(4)")]
 #[test_case("4 | range()")]
 #[test_case("4 | range(_)")]

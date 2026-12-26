@@ -55,7 +55,7 @@ fn reading_a_text_value_has_fixed_cost(source: &str, count: i64) {
     check(&source.replace("TEXT", &"a".repeat(1000)), Int(count));
 }
 
-#[test_case("len"; "length")]
+#[test_case("str:len"; "qualified text length")]
 #[test_case("char_len"; "character length")]
 fn cached_lengths_are_independent_of_the_source_of_text(function: &str) {
     let text = "a中😀".repeat(333) + "b";

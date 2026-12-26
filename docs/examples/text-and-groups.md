@@ -170,7 +170,7 @@ range(len(@chars), 0, step=-1)
 ((words,width) =>
   reduce(@words, ["",[]], ([line,lines],word) =>
     if(is_empty(@line), [@word,@lines],
-      if(len(@line)+1+len(@word) <= @width,
+      if(str:len(@line)+1+str:len(@word) <= @width,
         [join([@line,@word]," "),@lines],
         [@word,concat(@lines,[@line])]))) ) as @wrap;
 [@wrap(split("Rosetta Code examples show how a small set of functions can express useful algorithms."," "),20),

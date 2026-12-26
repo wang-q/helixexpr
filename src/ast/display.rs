@@ -96,6 +96,7 @@ impl Printer {
             Expr::String(s) => self.string(s),
             Expr::Bool(b) => write!(self.text, "{b}").unwrap(),
             Expr::Null => self.text.push_str("null"),
+            Expr::FunctionRef(name) => self.name(name),
             Expr::List(items) => self.delimited('[', items, ']'),
             Expr::Field(base, key) => {
                 self.expr(base, End, Postfix);
@@ -125,9 +126,10 @@ impl Printer {
                 self.expr(right, right_min, next);
             }
             Expr::Apply { callee, args } => {
-                // (@f)(x) is a suffix application, @f(x) a named call.
+                // Preserve suffix applications such as (@f)(x) and (std:abs)(x).
                 match callee.as_ref() {
                     Expr::ColumnRef(_)
+                    | Expr::FunctionRef(_)
                     | Expr::Variable(_)
                     | Expr::GlobalVar(_)
                     | Expr::LambdaParam(_) => self.group(callee),
@@ -290,7 +292,7 @@ impl Printer {
 
     fn call(&mut self, name: &str, args: &[Expr]) {
         self.name(name);
-        if name == "q" {
+        if name == "q" || name.ends_with(":q") {
             // A contiguous q( starts a text literal.
             self.text.push(' ');
         }

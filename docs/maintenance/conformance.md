@@ -39,6 +39,7 @@
 | [12 复合语句](../spec/evaluation.md#复合语句) | [语法扩展](tva.md#复合语句) | [语法树与显示](../../tests/syntax/blocks.rs)、[词法作用域与额度](../../tests/language/blocks.rs)、[闭包与会话](../../tests/hosts/blocks.rs)、[执行顺序](../../tests/conformance/evaluation.rs) | 内外分号、局部遮蔽、短路、管道占位、静态检查、跨行保存和首次错误 |
 | [13 字段函数管道](../spec/functions.md#调用字段中的函数) | [语法扩展](tva.md#字段函数管道) | [分组和显示](../../tests/syntax/field_pipe.rs)、[调用顺序](../../tests/conformance/evaluation.rs)、[库调用](../../tests/hosts/imports.rs)、[宿主边界](../../tests/hosts/embedding.rs) | 路径和实参的归属、占位符、字段与调用的错误位置、跨文件调用栈 |
 | [14 命名选项](../spec/functions.md#声明命名选项) | [位置数量和选项名](tva.md#命名选项) | [语法树](../../tests/syntax/options.rs)、[内置签名](../../tests/functions/options.rs)、[默认表达式](../../tests/language/options.rs)、[宿主调用](../../tests/hosts/named_arguments.rs) | 默认值作用域、显式空值、回调与管道、静态与动态诊断 |
+| [15 函数全名与计数](../spec/functions.md#注册函数的全名) | [第 22 项与全名](tva.md#函数全名与计数) | [语法树](../../tests/syntax/namespaces.rs)、[注册表遍历](../../tests/functions/dispatch.rs)、[项数与字符数](../../tests/functions/namespaces.rs)、[宿主和嵌入](../../tests/hosts/namespaces.rs) | 直接调用、函数值、同名覆盖、取项与文本长度、逐项截取和错误范围 |
 
 ## 反查实现
 
@@ -61,7 +62,7 @@
 
 以 HelixExpr `778a3ad` 为改动前的基线，已确认[统一两处额度检查](migration.md#接近求值上限的调用)。
 
-- [格式化用例](../spec/cases.md#09-资源限制)中的 `len(fmt("%(:999996)中中",0))` 在 TVA `5cd509f` 触发 panic，原 hxe 返回 999998。现在按完整结果的字节数检查，在 `4..7` 报 `Limit`。
+- `len(fmt("%(:999996)中中",0))` 在 TVA `5cd509f` 触发 panic，原 hxe 返回 999998。改为按完整结果的字节数检查后在 `4..7` 报 `Limit`。现版[格式化用例](../spec/cases.md#09-资源限制)用 `str:len` 数字符，`fmt` 的报错范围相应变为 `8..11`。
 - 从 Rust 调用 `x=>nth(@x,1)`，数组中依次放入 100 万字节的文本和整数 42。原 `Closure` 返回 42，`Function` 报 `Limit`。现在两者都在 `3..6` 报 `Limit`。[函数值测试](../../tests/functions/function_values.rs)另查捕获、调用和宿主回调顺序。
 
 在 `5318e44`，下面两项普通求值都报 `Limit`，`optimized()` 却只按实际消耗复用常量，跳过了对剩余额度的检查。
@@ -73,7 +74,7 @@
 | `len(fmt("%(:.999997)","a"))` | 1 | 1 | 精度超限，`Limit` 在 `4..7` |
 | `fmt("%(:999991)",0);regex_replace("a","a","$0")` | 格式化时 panic | `"a"` | 替换展开前额度不足，`Limit` 在 `20..33` |
 
-现版还计入扫描模板的工作量。`fmt("%(:999991)",0)` 本身已在 `0..3` 超限。
+表中保留当时的源码和范围。现版用 `str:len` 时第一行的 `Limit` 位于 `8..11`。现版还计入扫描模板的工作量，`fmt("%(:999991)",0)` 本身已在 `0..3` 超限。
 [核验表](../spec/cases.md#09-资源限制)保留原输入，并用宽度 999974 和 999975 分别验证正则替换的成功和失败。
 [工作量测试](../../tests/language/work.rs)用同一组输入检查普通求值、优化求值和详细诊断的超限位置。
 [共享值测试](../../tests/hosts/sharing.rs)另查跨行载入与新输入的区别，重复引用同一值时仍按逻辑大小检查宿主传参和会话容量。

@@ -477,7 +477,7 @@ impl<'a> Call<'a> {
                 let body = &terms[local.lambda.body];
                 let slot = local.item.slot;
                 let result = if local.item.list.is_some()
-                    || !terms.parameters[local.lambda.index].options.is_empty()
+                    || terms.parameters[local.lambda.index].needs_option_setup()
                 {
                     local
                         .item

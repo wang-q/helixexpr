@@ -3,7 +3,7 @@
 [接入指南](README.md) · [注册自己的函数](#宿主调用) · [位置参数范围](#让宿主函数接受不同数量的参数) · [命名参数](#宿主的命名参数) · [调用函数值](#调用函数值) · [详细诊断](#定位回调和定义源码) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
 
 只需要内置函数时使用 `parse`。要让表达式调用 Rust 代码，注册函数名并提供回调。
-反过来，Rust 拿到表达式返回的匿名函数后也能继续调用它。
+反过来，Rust 也能调用表达式返回的匿名函数或[按全名取得的函数](../spec/functions.md#注册函数的全名)。
 
 ## 宿主调用
 
@@ -70,6 +70,28 @@ fn main() {
 对其他名字，`registry` 返回 `None`，求值器会继续查内置函数。要避免意外覆盖原有函数，应用可以先用 `builtin_arity(name)` 查看内置签名。开发版新增了 [`list(x)`](../functions/collections.md#list)，已有同名宿主函数仍优先。若应用拒绝注册与内置函数重名的函数，升级时需检查这个名字。
 每处调用只查询一次签名，示例中的两个 `shift` 会分别查询。`if` 和 `default` 的答复还影响[实参中绑定的可见范围](README.md#在绑定前查看引用)。
 需要开放标准环境中的部分函数时，见[只启用输出函数](#只启用输出函数)。
+
+### 注册可传递的函数
+
+短名由宿主优先解析。`std:` 和 `str:` 保留给内置函数，解析这些全名时不查询宿主的签名或选项。例如宿主覆盖 `len` 后，脚本仍可用 `std:len` 数项，用 `str:len` 数字符。`builtin_arity` 和 `builtin_named_arguments` 都接受内置函数的全名。
+
+要把 Rust 函数直接传给 `map`，在其他名字空间显式注册固定签名。下面的 `app:shift` 接受一个位置参数。解析只查询一次 `app:shift`，执行时每项调用一次。短名 `shift` 需要另行注册。
+
+```rust
+use helixexpr::{parse_with_functions, Kind, Value::{Int, List}};
+
+fn main() {
+    let expr = parse_with_functions("map([1,2],app:shift)", &[("app:shift", 1)]).unwrap();
+    let program = expr.bind(&[]).unwrap();
+    let result = program.eval_with(&[], &mut |name, args| match (name, args) {
+        ("app:shift", [Int(n)]) => n.checked_add(3).map(Int).ok_or(Kind::Overflow),
+        _ => Err(Kind::Type),
+    });
+    assert_eq!(result, Ok(Some(List([Int(4), Int(5)].into()))));
+}
+```
+
+全名在定义处选定实现种类和签名。宿主函数值传到另一段程序后，由实际调用方提供实现。没有提供时，在定义处的全名报 `UnknownName`。传递 `std:abs` 等内置函数值时，调用方注册的同名函数不参与选择。只有短名或位置参数数量可变时，用 `x=>shift(@x)` 这类转发函数给出固定签名。
 
 ### 宿主的命名参数
 
@@ -139,7 +161,7 @@ fn main() {
 }
 ```
 
-结果表达式是一元 Lambda 或直接指向它的普通局部名字，且调用期间能保留 `Program` 时，也可以通过 `capture` 取得借用程序的 `Closure`。
+结果表达式是一元 Lambda、一元注册函数全名或直接指向它们的普通局部名字，且调用期间能保留 `Program` 时，也可以通过 `capture` 取得借用程序的 `Closure`。
 `Function::call`、`Closure::call` 和宿主回调成功时始终返回一个 `Value`。只有[整段程序](README.md#判断程序有没有返回值)可以没有返回值。
 例如 `(x=>@x+1) as @f; @f` 可以用 `capture`。末尾再加分号就没有可取出的函数，`capture` 直接报 `Type`。通过条件、容器或跨行变量取得的函数要用 `eval`，直接 `capture` 会报 `Type`。
 `Closure::call` 直接接受一个值。下例用同一个程序创建两个闭包，各自保留自己的偏移量。

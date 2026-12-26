@@ -14,6 +14,7 @@ mod dispatch;
 mod formatting;
 mod function_values;
 mod higher_order;
+mod namespaces;
 mod options;
 mod regex;
 mod sequences;

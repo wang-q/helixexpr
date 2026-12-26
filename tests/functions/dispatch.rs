@@ -11,20 +11,43 @@ use test_case::test_case;
 macro_rules! examples {
     ($($name:literal, [$($arg:literal),*], $expected:expr;)+) => {
         #[test]
-        fn one_example_per_documented_builtin() {
+        fn one_example_per_default_namespace_builtin() {
             // The library checks the index against the complete registry.
             let documented: Vec<_> = include_str!("../../docs/functions/README.md")
                 .lines()
                 .filter_map(|line| line.strip_prefix("| [`")?.split_once('(').map(|s| s.0))
-                .filter(|name| builtin_arity(name).is_some())
+                .filter(|name| !name.contains(':') && builtin_arity(name).is_some())
                 .collect();
             assert_eq!(documented, [$($name),+]);
         }
 
         $(#[test_case($name, &[$($arg),*], $expected; $name)])+
         fn call_and_pipe_positions(name: &str, args: &[&str], expected: Value) {
-            for source in calls(name, args) {
+            let full = format!("std:{name}");
+            assert_eq!(builtin_arity(&full), builtin_arity(name));
+            assert_eq!(
+                helixexpr::builtin_named_arguments(&full),
+                helixexpr::builtin_named_arguments(name)
+            );
+            for source in calls(name, args).into_iter().chain(calls(&full, args)) {
                 ast::parse(&source).expect(&source);
+                check(&source, expected.clone());
+            }
+        }
+
+        $(#[test_case($name, &[$($arg),*], $expected; $name)])+
+        fn qualified_value(name: &str, args: &[&str], expected: Value) {
+            let full = format!("std:{name}");
+            let arity = builtin_arity(name).unwrap();
+            if arity.start() != arity.end() || matches!(name, "if" | "default" | "fmt") {
+                fails_at(&full, Check, Kind::Type, 0..full.len());
+                return;
+            }
+            let args = args.join(",");
+            for source in [
+                format!("{full} as @f; @f({args})"),
+                format!("first([{full}])({args})"),
+            ] {
                 check(&source, expected.clone());
             }
         }
@@ -199,7 +222,7 @@ examples! {
     "item", ["[3,4]","-1"], Int(4);
     "join", ["[1,null,3]","'/'"], Text("1//3".into());
     "last", ["[3,2]"], Int(2);
-    "len", ["'中A'"], Int(2);
+    "len", ["[1,null]"], Int(2);
     "list", ["'中😀'"], List([Text("中😀".into())].into());
     "ln", ["1"], Float(0.);
     "log10", ["100"], Float(2.);

@@ -27,7 +27,22 @@ assert.deepEqual(colors("seq(3) @q(2) q (1) q(4)"),
 assert.deepEqual(colors('@"x//y" + 1.2e-3 + @价格2'),
   [["var", '@"x//y"'], ["num", "1.2e-3"], ["var", "@价格2"]]);
 assert.deepEqual(colors("q(中\\\\) // end"), [["text", "q(中\\\\)"], ["comment", "// end"]]);
-assert.deepEqual(evaluate(wasm, raw + " | len()"), {type:"Int", value:"7"});
+assert.deepEqual(evaluate(wasm, raw + " | len()"), {type:"Int", value:"1"});
+assert.deepEqual(evaluate(wasm, raw + " | str:len()"), {type:"Int", value:"7"});
+assert.deepEqual(colors("map([-2],std:abs) | std:len()"), [
+  ["word", "map"], ["num", "2"], ["word", "std:abs"], ["word", "std:len"]
+]);
+assert.deepEqual(colors("@str:len('上海')"), [
+  ["var", "@str"], ["word", "len"], ["text", "'上海'"]
+]);
+assert.deepEqual(colors("@r:ops:len() @r : ops : len"), [
+  ["var", "@r"], ["word", "len"], ["var", "@r"]
+]);
+assert.deepEqual(colors("str : len, std // note\n : abs, lib:q(a)"), [
+  ["word", "str : len"], ["word", "std"], ["comment", "// note"],
+  ["word", "abs"], ["text", "q(a)"]
+]);
+assert.deepEqual(evaluate(wasm, "map(['上海',2],str:len)"), {error:"Type", start:13, end:20});
 assert.deepEqual(evaluate(wasm, "q(😀(文))"), {error:"Syntax", start:4, end:5});
 assert.deepEqual(evaluate(wasm, "1++2"), {error:"Syntax", start:1, end:3});
 assert.deepEqual(evaluate(wasm, "'😀'--2"), {error:"Syntax", start:4, end:6});
@@ -491,7 +506,8 @@ for (const [source, section] of [
   ['item([1, 2, 3], 1)', "functions/collections.md#itemnth-和-replace_nth"],
   ['slice([10,20,30],-3,end=-1)', "functions/sequences.md#slice"],
   ['substr("abcdef",-3)', "functions/sequences.md#substr"],
-  ['len("中文")', "functions/sequences.md#lencount-和-char_len"],
+  ['str:len("中文")', "functions/sequences.md#lencount-和-char_len"],
+  ['std:abs(-2)', "functions/numbers.md#absceilfloorround-和-sqrt"],
   ['zip([1,2],[3])', "functions/collections.md#zip"],
   ['collect_by([1,"1",1],x=>@x)', "functions/higher-order.md#collect_by"],
   ['sin(0)', "functions/numbers.md#三角函数"],
@@ -768,8 +784,12 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 103);
+assert.equal(functions.length, 104);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
+const qualified = functions.map(f => f.qualified).filter(Boolean);
+assert.equal(qualified.length, 96);
+assert.ok(qualified.includes("std:abs(x)"));
+assert.ok(!qualified.some(name => name.startsWith("std:print(") || name.startsWith("std:str:")));
 assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
   .map(f => [f.signature, f.result]), [["substr(s, start, length=…)", "文本"]]);
 for (const {signature, section} of functions) {
@@ -783,7 +803,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 227);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 231);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 function evaluateExample(id, source) {
   const result = evaluate(wasm, source);

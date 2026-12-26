@@ -859,7 +859,7 @@ fn test_len_with_null() {
 #[test]
 fn test_len_scalar_dispatch() {
     let result = call("len", &[Value::Int(123)]);
-    assert_eq!(result, Ok(Value::Int(3)));
+    assert_eq!(result, Ok(Value::Int(1)));
 }
 
 #[test]

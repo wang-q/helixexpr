@@ -114,8 +114,8 @@ def matrix_group(group, *, historical=False):
             ("asc", "AGCT" * 2500), ("uni", "µä中😃" * 1200), ("tiny", "alpha1"),
             ("esc", 'abc"' + r"\ABC"), ("c1", "µ\u0081à"), ("quotes", '"\\' * 3000),
         ]:
-            yield rows(name, 320 if len(value) > 80 else 48_000, "len(str([@1]))", value + "\n")
-        yield rows("many-small", 2300, "len(str(map(range(0,60),i=>@1)))")
+            yield rows(name, 320 if len(value) > 80 else 48_000, "char_len(str([@1]))", value + "\n")
+        yield rows("many-small", 2300, "char_len(str(map(range(0,60),i=>@1)))")
         yield rows("nested", 15_000, "[@1,[@1,@2],@1]")
         yield table("diamonds", "[[@cut,@color,@clarity],@price]")
     elif group == "pattern":
@@ -164,11 +164,11 @@ def matrix_group(group, *, historical=False):
         for name, value in [("asc", "ACGT" * 4000), ("uni", "中😄Ωa" * 2000), ("tiny", "alpha1234")]:
             for op, source in [
                 ("subleft", "substr(@1,2,length=3)"), ("subright", "substr(@1,-5,length=3)"),
-                ("end", "drop(@1,-5)"), ("take", "len(take(@1,-6))"),
-                ("full", "len(substr(@1,0))"), ("truncate", "truncate(@1,7)"),
+                ("end", "drop(@1,-5)"), ("take", "char_len(take(@1,-6))"),
+                ("full", "char_len(substr(@1,0))"), ("truncate", "truncate(@1,7)"),
             ]:
                 yield rows(f"{name}-{op}", 70_000 if name == "tiny" else 280, source, value + "\n")
-        yield rows("middle", 480, "len(substr(@1,1000,length=4700))", "中😄Ωa" * 2000 + "\n")
+        yield rows("middle", 480, "char_len(substr(@1,1000,length=4700))", "中😄Ωa" * 2000 + "\n")
         yield table("diamonds", "[substr(@cut,-2),take(@clarity,1),drop(@clarity,1)]")
     elif group == "text":
         yield table("one", "@cut")
@@ -182,7 +182,7 @@ def matrix_group(group, *, historical=False):
             ("word", "abcd"), ("uni", "中文ß"), ("long", "rna" * 1000),
             ("mid", "medium-sized-phrase-32-chars-000"),
         ]:
-            yield rows(name, 55_000 if len(value) < 40 else 1450, "[len(@1),@1,@1]", value + "\n")
+            yield rows(name, 55_000 if len(value) < 40 else 1450, "[char_len(@1),@1,@1]", value + "\n")
         row = ",".join(["abc"] * 100) + "\n"
         yield rows("segments", 2200, "split(@1,',')", row)
         yield rows("split-count", 2200, "len(split(@1,','))", row)
@@ -226,8 +226,8 @@ def matrix_group(group, *, historical=False):
         for name, n, source in [
             ("short", 75_000, "concat('a',@1,@2)"),
             ("mixed", 48_000, "join([@1,true,null,@2],'~')"),
-            ("ints", 1600, "len(join(range(0,500),','))"),
-            ("float", 1300, "len(join(map(range(0,100),i=>@i/3.0),','))"),
+            ("ints", 1600, "char_len(join(range(0,500),','))"),
+            ("float", 1300, "char_len(join(map(range(0,100),i=>@i/3.0),','))"),
             ("20fields", 24_000, f"fmt('{slots}',@1)"),
             ("20words", 32_000, f"fmt('{slots}',@3)"),
             ("plain", 70_000, "concat(@3,@3,@3,@3)"),
@@ -240,7 +240,7 @@ def matrix_group(group, *, historical=False):
             ("miss", "zzz", "abc"), ("same", "GA", "GA"), ("lengthen", "GA", "CATAT"),
             ("shorten", "GAT", "A"), ("once", "GG", "A"), ("needle", "T", "C"), ("empty", "", "2"),
         ]:
-            yield rows(name, 850, f"len(replace(@1,'{pattern}','{value}'))", "GATC" * 1700 + "GG\n")
+            yield rows(name, 850, f"char_len(replace(@1,'{pattern}','{value}'))", "GATC" * 1700 + "GG\n")
         yield table("diamonds", "replace(@cut,'Very ','')")
     else:
         raise ValueError(f"Unknown matrix group {group!r}")
@@ -381,11 +381,11 @@ def heap_cases():
     yield Case("frame/arithmetic", "@1+2", group=b"3\n", repeats=4000, expected=b"5\n")
     yield Case("frame/column", "@1", group=b"3\n", repeats=4000, expected=b"3\n")
     for name, source, data, expected in [
-        ("ascii", "len(str([@1]))", b"ACGT" * 80_000, 320004),
-        ("unicode", "len(str([@1]))", "é中".encode("utf-8") * 90_000, 180004),
-        ("control-at-tail", "len(str([@1]))", b"ACGT" * 80_000 + b"\rrest", 320010),
-        ("one-long-at-depth", "len(str(" + "[" * 20 + "@1" + "]" * 20 + "))", b"ACGT" * 70_000, 280042),
-        ("two-long", "len(str([@1,@1]))", b"ACGT" * 26_000, 208007),
-        ("dense", "len(str([@1]))", b'a"b' * 67_000, 268004),
+        ("ascii", "char_len(str([@1]))", b"ACGT" * 80_000, 320004),
+        ("unicode", "char_len(str([@1]))", "é中".encode("utf-8") * 90_000, 180004),
+        ("control-at-tail", "char_len(str([@1]))", b"ACGT" * 80_000 + b"\rrest", 320010),
+        ("one-long-at-depth", "char_len(str(" + "[" * 20 + "@1" + "]" * 20 + "))", b"ACGT" * 70_000, 280042),
+        ("two-long", "char_len(str([@1,@1]))", b"ACGT" * 26_000, 208007),
+        ("dense", "char_len(str([@1]))", b'a"b' * 67_000, 268004),
     ]:
         yield Case(f"quote/{name}", source, group=data + b"\n", expected=f"{expected}\n".encode())

@@ -180,7 +180,7 @@ fn failures_preserve_the_first_diagnostic_and_do_not_replay_calls() {
     }
 }
 
-#[test_case(r#"len(fmt("%(:999974)中中",0))"#; "last unit of work")]
+#[test_case(r#"str:len(fmt("%(:999974)中中",0))"#; "last unit of work")]
 #[test_case("reduce(range(0,96),null,(a,x)=>[@a])"; "maximum array depth")]
 fn exporting_a_slot_does_not_wrap_or_reevaluate_its_value(source: &str) {
     let expected = parse(source)
@@ -201,7 +201,7 @@ fn exporting_a_slot_does_not_wrap_or_reevaluate_its_value(source: &str) {
 
 #[test]
 fn only_visible_functions_need_capture_budget() {
-    let source = r#"len(fmt("%(:999974)中中",0)); (n => @n) as @f;"#;
+    let source = r#"str:len(fmt("%(:999974)中中",0)); (n => @n) as @f;"#;
     let p = parse(source)
         .unwrap()
         .with_source_id("boundary")
@@ -215,7 +215,7 @@ fn only_visible_functions_need_capture_budget() {
         assert_eq!(err.limit_reason, Some(LimitReason::Work));
         assert_eq!(&source[err.error.span], "n");
     }
-    let step = r#"(n => @n) as @f; len(fmt("%(:999974)中中",0)) as @f;"#;
+    let step = r#"(n => @n) as @f; str:len(fmt("%(:999974)中中",0)) as @f;"#;
     let p = parse(step).unwrap().bind(&[]).unwrap();
     assert_eq!(p.eval_bindings(&[]).unwrap().bindings["f"], Int(999976));
 }

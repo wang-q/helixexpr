@@ -53,12 +53,12 @@ fn no_evaluation_during_inspection_or_without_records() {
 #[test]
 fn once_uses_empty_row_and_joint_budget() {
     let d = Directory::new("once");
-    d.write("lib", "len(fmt('%(:600000)',0))");
+    d.write("lib", "str:len(fmt('%(:600000)',0))");
     let out = run(&[
         "--imports",
         d.root(),
         "-E",
-        "import('lib') as @a; [len(@0),@a]",
+        "import('lib') as @a; [str:len(@0),@a]",
     ]);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(out.stdout, b"0\t600000\n");
@@ -66,12 +66,12 @@ fn once_uses_empty_row_and_joint_budget() {
         "--imports",
         d.root(),
         "-E",
-        "import('lib') as @a; len(fmt('%(:600000)',0))",
+        "import('lib') as @a; str:len(fmt('%(:600000)',0))",
     ]);
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("Limit at bytes 25..28"),
+        String::from_utf8_lossy(&out.stderr).contains("Limit at bytes 29..32"),
         "{out:?}"
     );
 }
