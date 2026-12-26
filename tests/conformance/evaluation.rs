@@ -121,6 +121,12 @@ use test_case::test_case;
 #[test_case("window([emit(5),emit(6),emit(7)],emit(1),step=emit(2)) | map(w=>emit(first(@w)))", List([Int(5),Int(7)].into()), vec![5,6,7,1,2,5,7]; "named step evaluated once after input and width")]
 #[test_case("window(null,emit(1),step=emit(2)) | map(emit(3))", Null, vec![1,2,3]; "missing input evaluates named step before callback")]
 #[test_case("emit(2) | window([1,2,3,4,5], 3, step=_)", List([List([Int(1),Int(2),Int(3)].into()),List([Int(3),Int(4),Int(5)].into())].into()), vec![2]; "named step placeholder reuses the pipe input once")]
+#[test_case("[['f',(x,y)=>emit(@x-@y)]] as @m; emit(1) | @m:f(emit(2))", Int(-1), vec![1,2,-1]; "field pipe implicit receiver")]
+#[test_case("[['f',(x,y)=>emit(@x-@y)]] as @m; emit(1) | @m:f(emit(2),_)", Int(1), vec![1,2,1]; "field pipe explicit receiver")]
+#[test_case("[['f',(x,y)=>emit(@x+@y)]] as @m; emit(1) | @m:f(_,_)", Int(2), vec![1,2]; "field pipe shared receiver")]
+#[test_case("[['f',(x,y)=>@x-@y]] as @m; emit(7) | @m:f(emit(2) | @m:f(_,emit(1)))", Int(6), vec![7,2,1]; "inner field pipe owns its placeholder")]
+#[test_case("[['f',(x,y)=>@x+@y]] as @m; [emit(1) | @m:f(emit(2) as @m),@m]", List([Int(3),Int(2)].into()), vec![1,2]; "field target precedes rebinding argument")]
+#[test_case("[['f',x=>emit(@x)]] as @m; if(false,emit(1) | @m:f(),2)", Int(2), vec![]; "unselected field pipe")]
 fn events(source: &str, expected: Value, order: Vec<i64>) {
     check_events(source, Ok(Some(expected)), &order);
 }
@@ -522,6 +528,8 @@ fn format_position_is_checked_at_evaluation(position: u128, kind: Kind) {
 // Use the same dynamically selected field for every call. A bad target
 // must fail before explicit arguments, even when a pipe supplies one.
 #[test_case("@m:f(emit(2),emit(3))", "(emit(2)", &[]; "direct field")]
+#[test_case("emit(1) | @m:f(emit(2))", "(emit(2)", &[1]; "implicit field pipe")]
+#[test_case("emit(1) | @m:f(emit(2),_)", "(emit(2)", &[1]; "explicit field pipe")]
 #[test_case("@m:f as @f; @f(emit(2),emit(3))", "@f", &[]; "bound field")]
 #[test_case("@m:f as @f; emit(1) | @f(emit(2))", "@f", &[1]; "implicit pipe")]
 #[test_case("@m:f as @f; emit(1) | @f(emit(2),_)", "@f", &[1]; "explicit pipe")]
@@ -556,4 +564,12 @@ fn invalid_field_call_order(body: &str, marker: &str, events: &[i64]) {
 fn callback_selection_is_observable(body: &str, expected: Value, order: &[i64]) {
     let source = format!("[['f',0],['g',x=>emit(@x)]] as @m; {body}");
     check_events(&source, Ok(Some(expected)), order);
+}
+
+#[test_case("1 as @m; int('坏') | @m:键(emit(2))",Kind::Type,"int",&[]; "receiver fails first")]
+#[test_case("1 as @m; emit(1) | @m:键(emit(2))",Kind::Type,"键",&[1]; "field fails after receiver")]
+#[test_case("[] as @m; emit(1) | @m:外:内(emit(2),_)",Kind::Type,"内",&[1]; "missing intermediate record")]
+#[test_case("[['f',(x,y)=>emit(3)]] as @m; emit(1) | @m:f(item([],0))",Kind::Bounds,"item",&[1]; "argument fails before body")]
+fn field_pipe_first_error(source: &str, kind: Kind, token: &str, order: &[i64]) {
+    check_event_error(source, kind, token, order);
 }

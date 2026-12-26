@@ -46,6 +46,7 @@
   },
   "Pipelines": {
     "calls": "Function calls and pipes",
+    "field-pipe": "Pipe into a stored function",
     "bind": "Bind in a pipeline",
     "pipeline": "Filter and map",
     "label-distances": "Label distances"

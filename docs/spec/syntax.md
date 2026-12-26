@@ -148,7 +148,7 @@ Statement  = Expression ";" ;
 Compound   = "{" Program "}" ;
 Expression = Or { Pipe } [ "as" Target { Pipe } ] ;
 Target     = NamedRef | "[" NamedRef { "," NamedRef } "]" ;
-Pipe       = "|" (Identifier | Reference) Arguments ;
+Pipe       = "|" (Identifier | Reference { ":" Field }) Arguments ;
 Or         = And { "or" And } ;
 And        = Relation { "and" Relation } ;
 Relation   = Sum [ Compare Sum ] ;
@@ -220,8 +220,10 @@ Placeholder = "_" ;
 
 ### 管道和绑定
 
-管道右侧只允许一个写明实参列表的调用。何时插入首参由[管道的占位符](functions.md#管道)决定。`1 | abs() | str()` 有效。
-要对整个管道结果施加更高优先级的操作，写 `(1 | abs()) + 1` 或 `(@rows | first()):price`。
+管道右侧只允许一个写明实参列表的调用。目标可以是裸函数名、引用，或从引用出发连续取[字段](functions.md#调用字段中的函数)，如 `1 | abs()`、`1 | @f()`、`1 | @lib:units:"to mm"()`。何时插入首参由[管道的占位符](functions.md#管道)决定。
+`1 | @lib:f` 缺少实参括号。`1 | @lib:f()()` 多了一次调用。要调用管道的结果，先分组，写 `(1 | @lib:f())()`。
+同样，要对整个管道结果做算术或取字段，写 `(1 | abs()) + 1` 或 `(@rows | first()):price`。
+
 `as` 后写一个名字 `@x`，或一组按位置绑定的名字 `[@x,@y]`。每个名字都要带 `@`，不能用列号或引号名字。
 同一次绑定中第二次出现同名目标时报 `Duplicate`，范围包含它的 `@`。再次绑定可以遮蔽旧值。
 同一层表达式只能有一次 `as`，之后还能接管道。要再次绑定，可以用圆括号分组、用花括号限定范围或另起一条语句。

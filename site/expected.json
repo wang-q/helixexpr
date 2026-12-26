@@ -22,6 +22,7 @@
   "integer-mean": 0.5,
   "format-id": "中文 001 001",
   "stored-functions": [11,[21,22]],
+  "field-pipe": [5,-5],
   "sample-ids": ["003", null, "012"],
   "utc": ["2024-02-29", "2024-03-01"],
   "decode": ["abc", true, "900150983cd24fb0d6963f7d28e17f72"],

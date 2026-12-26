@@ -168,6 +168,15 @@ pub enum PipeRight {
     /// Function call with placeholder: func(_, arg2)
     /// The placeholder _ is replaced with the pipe's left value
     CallWithPlaceholder { name: String, args: Vec<Expr> },
+    /// Call a function stored in a field, as in `2 | @m:ops:add(1)`.
+    /// The callee is a chain of [Expr::Field] nodes rooted at a reference.
+    /// Only written arguments are stored. If `has_placeholder` is false,
+    /// the pipe supplies an additional first argument.
+    Apply {
+        callee: Box<Expr>,
+        args: Vec<Expr>,
+        has_placeholder: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]

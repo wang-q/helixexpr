@@ -3,7 +3,7 @@ use helixexpr::{ast, parse_with_registry, parse_with_result_ast, standard};
 
 struct Generator {
     seed: u64,
-    blocks: bool,
+    forms: usize,
 }
 impl Generator {
     fn n(&mut self, m: usize) -> usize {
@@ -70,7 +70,7 @@ impl Generator {
             "x", "q", "and", "'a\\n'", "\"中\"", "__x", "'2'", "''", "'a\"b'",
         ]);
         let name = self.choose(&["x", "x", "a", "__x", "q", "中", "z"]);
-        match self.n(if self.blocks { 36 } else { 32 }) {
+        match self.n(self.forms) {
             0 => format!("{a} {op} {b}"),
             1..=4 => format!("({a}) {op} ({b})"),
             5 => format!("{prefix}({a})"),
@@ -103,19 +103,27 @@ impl Generator {
             32 => format!("{{ {a} }}"),
             33 => format!("{{ {a}; {b}; }}"),
             34 => format!("{{ ({a}) as @{name}; {b} }}"),
-            _ => format!("map([{a}], {name} => {{ {b}; @{name} }})"),
+            35 => format!("map([{a}], {name} => {{ {b}; @{name} }})"),
+            36 => format!("({a}) | @{name}:{key}({b})"),
+            37 => format!("({a}) | @'a b':{key}:_({b},_)"),
+            38 => format!("({a}) | @中:x({b} | @{name}:f(_),_)"),
+            _ => format!("(({a}) | @1:{key}(_,_))({b})"),
         }
     }
 }
 fn main() {
     let mut rng = Generator {
         seed: 19910605,
-        blocks: false,
+        forms: 32,
     };
     let (mut accepted, mut rejected, mut formatted) = (0, 0, 0);
-    // Preserve the original seeded corpus, then mix blocks into expressions.
-    for i in 0..240_000 {
-        rng.blocks = i >= 180_000;
+    // Keep the previous seeded samples intact when extending the grammar.
+    for i in 0..300_000 {
+        rng.forms = match i {
+            0..180_000 => 32,
+            180_000..240_000 => 36,
+            _ => 40,
+        };
         let mut source = rng.expr(2 + i % 4);
         match rng.n(5) {
             0 => source = format!("1 as @x; {source}"),

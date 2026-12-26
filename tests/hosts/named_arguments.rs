@@ -163,6 +163,7 @@ fn prefixes_and_segments_keep_byte_ranges_and_stop_on_the_first_error() {
 #[test_case("1 | record(size=_)",Kind::Arity,"record"; "no implicit input with placeholder")]
 #[test_case("1 | record(2,size=3)",Kind::Arity,"record"; "implicit counts once")]
 #[test_case("record(0,size=3",Kind::Syntax,""; "truncated list")]
+#[test_case("1 | @m:record(size=2)",Kind::Syntax,"size"; "host options are not field options")]
 fn errors_point_at_the_offending_token(code: &str, kind: Kind, token: &str) {
     let text = format!("'中'; {code}");
     let at = text.rfind(token).unwrap();
@@ -242,5 +243,18 @@ fn syntax_preserves_names_and_value_grouping_without_enabling_calls() {
             document(s).program_with_result_ast(registry).expect_err(s),
             err
         );
+    }
+}
+
+#[test]
+fn field_pipe_bypasses_the_host_with_the_same_name() {
+    let text = "[['record',(x,y)=>@x-@y]] as @m; 5 | @m:record(3)";
+    let p = document(text)
+        .program_with_registry(registry)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for p in [&p, &p.optimized()] {
+        assert_eq!(p.eval(&[]), Ok(Some(Int(2))));
     }
 }

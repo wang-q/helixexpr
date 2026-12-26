@@ -40,6 +40,7 @@ fn grouping_preserves_tree(source: &str, grouped: &str, expected: i64) {
 #[test_case("not 1 or true", "(not 1) or true", Bool(true), "not (1 or true)", Bool(false); "logical negation ends before or")]
 #[test_case("true or false and false", "true or (false and false)", Bool(true), "(true or false) and false", Bool(false); "mixed logical operators")]
 #[test_case("[1,6] | map(x=>@x-3 | abs()) | sum()", "([1,6] | map(x=>((@x-3) | abs()))) | sum()", Int(5), "[1,6] | map(x=>@x-(3 | abs())) | sum()", Int(1); "pipe inside lambda body")]
+#[test_case("[['f',x=>@x*2]] as @m; 5-8 | @m:f()", "[['f',x=>@x*2]] as @m; (5-8) | @m:f()", Int(-6), "[['f',x=>@x*2]] as @m; 5-(8 | @m:f())", Int(-11); "whole difference enters a field pipe")]
 fn moving_parentheses_changes_result(
     plain: &str,
     explicit: &str,
@@ -253,6 +254,7 @@ fn nearest_pipe(source: &str, inner: usize, explicit: bool, result: i64) {
     let (args, has_placeholder) = match *right {
         PipeRight::Call { args, .. } => (args, false),
         PipeRight::CallWithPlaceholder { args, .. } => (args, true),
+        PipeRight::Apply { .. } => panic!("expected a named pipe target"),
     };
     assert_eq!(has_placeholder, explicit);
     let Expr::Pipe { right, .. } = &args[inner] else {

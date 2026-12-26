@@ -32,7 +32,7 @@ import("scale.hxe") as @make;
 [["triple", x => @x * @factor], ["unit", "mm"]]
 ```
 
-入口也能读 `@units:unit`，但看不到库内的 `@factor`。函数仍能读到它定义时捕获的值。
+也可以把数据放在前面，写 `4 | @units:triple()`。[字段函数管道](functions.md#调用字段中的函数)直接调用库里的闭包。入口能读 `@units:unit`，但看不到库内的 `@factor`。函数仍能读到它定义时捕获的值。
 
 | 库的完整正文 | 导入结果 |
 | --- | --- |

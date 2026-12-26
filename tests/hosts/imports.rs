@@ -798,6 +798,16 @@ fn session_profile_separates_initialization_from_entry_work() {
 
 const FIELD_PATH: &str = include_str!("../../examples/library/field_path.hxe");
 
+fn path_visits(work: &WorkBudget, name: &str) -> usize {
+    work.sites()
+        .filter(|s| {
+            s.source_id.as_deref() == Some("field_path.hxe")
+                && &FIELD_PATH[s.span.clone()] == name
+        })
+        .map(|s| s.visits)
+        .sum()
+}
+
 fn with_example(
     entry: &str,
     files: &[(&str, &str)],
@@ -877,17 +887,8 @@ fn field_path_validates_once_and_stops_at_each_rows_first_miss() {
                     [empty.clone(), empty, Value::List([Int(0)].into())].into()
                 ))
             );
-            let visits = |name: &str| {
-                work.sites()
-                    .filter(|s| {
-                        s.source_id.as_deref() == Some("field_path.hxe")
-                            && &FIELD_PATH[s.span.clone()] == name
-                    })
-                    .map(|s| s.visits)
-                    .sum::<usize>()
-            };
-            assert_eq!(visits("is_string"), 3);
-            assert_eq!(visits("assoc"), 1 + 2 + 3);
+            assert_eq!(path_visits(&work, "is_string"), 3);
+            assert_eq!(path_visits(&work, "assoc"), 1 + 2 + 3);
         },
     );
 }
@@ -1050,14 +1051,7 @@ fn latest_field_stops_after_first_present_value(
                     .eval_detailed_in(values, &mut |_, _| unreachable!(), &mut work)
                     .unwrap();
                 assert_eq!(result, Some(Value::Text(expected.into())));
-                let visits = work
-                    .sites()
-                    .filter(|s| {
-                        s.source_id.as_deref() == Some("field_path.hxe")
-                            && &FIELD_PATH[s.span.clone()] == "assoc"
-                    })
-                    .map(|s| s.visits)
-                    .sum::<usize>();
+                let visits = path_visits(&work, "assoc");
                 assert_eq!(visits, reads);
             },
         );
@@ -1113,4 +1107,102 @@ fn batching_field_updates_preserves_the_last_present_value() {
             },
         );
     }
+}
+
+const FIELD_HISTORY: &str = include_str!("../../examples/library/field_history.hxe");
+const HISTORY_LIBRARIES: &[(&str, &str)] = &[
+    ("field_path.hxe", FIELD_PATH),
+    ("field_history.hxe", FIELD_HISTORY),
+];
+
+#[test_case("is_null(@history([0]))", "true"; "bad path rejects the whole interface")]
+#[test_case("@a:values(@rows)", "[null,[],[3,4]]"; "preserve every present value")]
+#[test_case("@a:latest(@rows)", "[[3,4]]"; "latest value stays wrapped")]
+#[test_case("@a:latest([])", "[]"; "empty history")]
+#[test_case("@a:latest([[],[]])", "[]"; "missing throughout")]
+#[test_case("@a:through(@rows,x=>is_null(@x))", "[null]"; "first explicit clear")]
+#[test_case("@a:through(@rows,x=>is_list(@x))", "[null,[]]"; "first list even when empty")]
+#[test_case("@a:values as @all; @rows | @all()", "[null,[],[3,4]]"; "bound pipe target")]
+#[test_case("map([@rows,[]],@a:latest)", "[[[3,4]],[]]"; "callback supplied by a library")]
+#[test_case("0 as @get; [@a:latest(@rows),@b:latest(@rows),@a:latest(@rows)]", "[[[3,4]],[false],[[3,4]]]"; "separate closures with a private reader")]
+#[test_case("@rows | @a:values()", "[null,[],[3,4]]"; "field pipe")]
+#[test_case("@rows | @a:through(x=>is_list(@x))", "[null,[]]"; "stop at first list in field pipe")]
+#[test_case("(x=>is_null(@x)) | @a:through(@rows,_)", "[null]"; "pipe the predicate")]
+#[test_case("[['city',@b]] as @ops; @rows | @ops:city:latest()", "[false]"; "nested interface")]
+fn field_history_interface(body: &str, expected: &str) {
+    let entry = format!(
+        "import('field_history.hxe') as @history;
+        @history(['a']) as @a; @history(['b']) as @b;
+        [[['a',null]], [], [['a',[]]], [['a',[3,4]]], [['b',false]]] as @rows;
+        str({{ {body} }})"
+    );
+    with_example(&entry, HISTORY_LIBRARIES, |program, values| {
+        assert_eq!(program.eval(values), Ok(Some(Value::Text(expected.into()))));
+    });
+}
+
+#[test_case("@a:through(@rows,x=>true)", Some("[null]"); "stop inside library")]
+#[test_case("flat_map(@rows,@get) | take_until(x=>true)", Some("[null]"); "stop inside caller")]
+#[test_case("@a:values(@rows) | take_until(x=>true)", None; "returning all values reads the bad tail")]
+#[test_case("@a:through(@rows,x=>false)", None; "no early match reads the bad tail")]
+#[test_case("@rows | @a:through(x=>true)", Some("[null]"); "field pipe stops inside library")]
+#[test_case("@rows | @a:values() | take_until(x=>true)", None; "field pipe cannot stop after returning")]
+fn field_history_stop_location(body: &str, expected: Option<&str>) {
+    let entry = format!(
+        "import('field_history.hxe') as @history;
+        import('field_path.hxe') as @reader;
+        @history(['a']) as @a; @reader(['a']) as @get;
+        [[],[['a',null]],'坏'] as @rows; str({body})"
+    );
+    with_example(&entry, HISTORY_LIBRARIES, |program, values| {
+        let mut work = WorkBudget::profiled();
+        let result =
+            program.eval_detailed_in(values, &mut |_, _| unreachable!(), &mut work);
+        let visits = path_visits(&work, "assoc");
+        match expected {
+            Some(value) => {
+                assert_eq!(result.unwrap(), Some(Value::Text(value.into())));
+                assert_eq!(visits, 2);
+            }
+            None => {
+                let err = result.unwrap_err();
+                assert_eq!(err.source_id.as_deref(), Some("field_path.hxe"));
+                assert_eq!(err.error.kind, Kind::Type);
+                assert_eq!(&FIELD_PATH[err.error.span], "assoc");
+                assert_eq!(visits, 3);
+                assert!(err.frames.iter().any(
+                    |frame| frame.source_id.as_deref() == Some("field_history.hxe")
+                ));
+                let caller = err.frames.last().unwrap();
+                assert_eq!(caller.source_id.as_deref(), Some("main"));
+                assert_eq!(&entry[caller.span.clone()], "(");
+            }
+        }
+    });
+}
+
+#[test_case("@a:through(@rows,x=>int(@x))"; "direct")]
+#[test_case("@rows | @a:through(x=>int(@x))"; "field pipe")]
+#[test_case("(x=>int(@x)) | @a:through(@rows,_)"; "predicate pipe")]
+fn field_history_predicate_error_crosses_both_file_boundaries(body: &str) {
+    let entry = format!(
+        "import('field_history.hxe') as @history;
+        @history(['a']) as @a; [[['a','坏']],'bad tail'] as @rows; {body}"
+    );
+    with_example(&entry, HISTORY_LIBRARIES, |program, values| {
+        let err = program.eval_detailed(values).unwrap_err();
+        assert_eq!(err.source_id.as_deref(), Some("main"));
+        assert_eq!(err.error.kind, Kind::Type);
+        let at = entry.find("int(").unwrap();
+        assert_eq!(err.error.span, at..at + 3);
+        let [stop, caller] = &err.frames[..] else {
+            panic!("{err:?}")
+        };
+        assert_eq!(stop.source_id.as_deref(), Some("field_history.hxe"));
+        let at = FIELD_HISTORY.find("take_until").unwrap();
+        assert_eq!(stop.span, at..at + 10);
+        assert_eq!(caller.source_id.as_deref(), Some("main"));
+        let at = entry.find(":through(").unwrap() + 8;
+        assert_eq!(caller.span, at..at + 1);
+    });
 }

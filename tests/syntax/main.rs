@@ -22,6 +22,7 @@ mod destructuring;
 mod diagnostics;
 mod display;
 mod expr;
+mod field_pipe;
 mod grouping;
 mod lambda;
 mod literal;

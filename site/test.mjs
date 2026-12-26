@@ -555,6 +555,7 @@ for (const [id, section] of [
   ["named-start", "spec/evaluation.md#绑定与分号"],
   ["map-positions", "spec/functions.md#lambda-参数"],
   ["keep-distances", "spec/functions.md#管道"],
+  ["field-pipe", "spec/functions.md#调用字段中的函数"],
   ["label-distances", "spec/README.md#读懂一条管道"],
   ["distance-rows", "spec/rows.md#表格输入"],
 ]) assert.equal(catalog.find(e => e.id === id).section, section, id);

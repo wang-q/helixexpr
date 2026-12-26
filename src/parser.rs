@@ -487,10 +487,19 @@ impl<'s, 'f> Reader<'s, 'f> {
         self.registry.and_then(|lookup| lookup(name))
     }
 
+    // The colon has already been consumed.
+    fn field(&mut self, base: Id) -> Result<Id, Error> {
+        let key = embed::field_key(self.word()).ok_or_else(|| self.err(Kind::Syntax))?;
+        let span = self.span();
+        self.compose(1, &span, |tree| tree.field(key))?;
+        self.i += 1;
+        self.emit(Node::Field(base, key.into()), span)
+    }
+
     fn call(
         &mut self,
         name: &'s str,
-        span: Range<usize>,
+        mut span: Range<usize>,
         pipe_input: Option<Id>,
         depth: usize,
     ) -> Result<Id, Error> {
@@ -502,8 +511,21 @@ impl<'s, 'f> Reader<'s, 'f> {
         }
         // Arguments may shadow the callee for subsequent expressions.
         let scope = self.scope.len();
+        let field_pipe =
+            pipe_input.is_some() && name.starts_with('@') && self.word() == ":";
         let value = if name.starts_with('@') {
-            Some(self.reference(name, span.clone(), scope, false)?)
+            let mut id = self.reference(name, span.clone(), scope, field_pipe)?;
+            if field_pipe {
+                // The target is incomplete until its argument list. In
+                // particular, an embedded host cannot split this path.
+                while self.word() == ":" {
+                    self.i += 1;
+                    id = self.field(id)?;
+                }
+                // As for a postfix application, diagnose the call at '('.
+                span = self.span();
+            }
+            Some(id)
         } else {
             None
         };
@@ -576,13 +598,15 @@ impl<'s, 'f> Reader<'s, 'f> {
             pipe_input.is_some(),
         )?;
         let pipe = pipe_input.map(|_| std::mem::replace(&mut self.pipe, outer));
-        self.compose(count, &span, |tree| {
-            tree.call(
-                name,
-                count,
-                pipe.map(|p| matches!(p, Pipe::Explicit { .. })),
-            )
-        })?;
+        let explicit = pipe.map(|p| matches!(p, Pipe::Explicit { .. }));
+        if field_pipe && let Some(has_placeholder) = explicit {
+            // Count already includes the left operand, but not the field tree.
+            self.compose(count + 1, &span, |tree| {
+                tree.pipe_apply(count - 1, has_placeholder)
+            })?;
+        } else {
+            self.compose(count, &span, |tree| tree.call(name, count, explicit))?;
+        }
         if self.registry.is_none() {
             return Ok(0);
         }
@@ -1205,14 +1229,7 @@ impl<'s, 'f> Reader<'s, 'f> {
                     let node = self.apply_node(left, &at, args, false)?;
                     self.emit(node, at)?
                 }
-                Operator::Field => {
-                    let key = embed::field_key(self.word())
-                        .ok_or_else(|| self.err(Kind::Syntax))?;
-                    self.compose(1, &self.span(), |tree| tree.field(key))?;
-                    let id = self.emit(Node::Field(left, key.into()), self.span())?;
-                    self.i += 1;
-                    id
-                }
+                Operator::Field => self.field(left)?,
                 Operator::Pipe => {
                     let name = self.word();
                     let loc = self.span();

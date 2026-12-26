@@ -156,6 +156,8 @@ Rust 宿主调用 `eval_row` 或 `Program`、`Session` 的求值方法时，把�
 
 [复合语句](../spec/evaluation.md#复合语句)使用 `Expr::Compound(body)`。穷举匹配 `Expr` 的宿主要处理这个分支，按[程序结构](../host/README.md#不执行脚本也能取得列名)递归访问 `body`。`{ 1; }` 在外层有值，求值得到 `Ok(Some(Value::Null))`。只有块外也加分号，整个程序才没有返回值。
 
+[字段函数管道](../spec/functions.md#调用字段中的函数)新增 `ast::PipeRight::Apply`，穷举匹配的宿主需遍历[目标字段和实参](../host/README.md#不执行脚本也能取得列名)。在旧版上可把 `a | @m:f(b)` 写成 `{ a as @v; @m:f(@v,b) }`，其中 `@v` 选用不与已有引用冲突的新名字。若 `a` 会引入块外还要使用的绑定，将两步直接写在外层。
+
 ### 位置与数量要求整数值
 
 数组下标、切片两端、文本长度和分组大小遇到小数部分都报 `Domain`。保留早期 HelixExpr 的向零截断时，在对应实参上显式调用 `int`，例如把 `take(@xs,@n)` 改成 `take(@xs,int(@n))`。

@@ -13,6 +13,17 @@
   `builtin_arity` for name conflicts should account for the new name.
 - `reverse` now accepts strings that previously raised `Type`. It reverses
   Unicode scalar values and preserves the empty string.
+- Pipe a value into a function stored in a field, including nested fields.
+  Use `@rows` as the first argument in `@rows | @lib:stats:mean()` or use
+  `_` to choose its position. The left operand runs once before field lookup.
+
+### Rust library
+
+- **Breaking change** for exhaustive matches on `ast::PipeRight`. Handle
+  `Apply { callee, args, has_placeholder }` by visiting the field expression
+  and the written arguments. When `has_placeholder` is false, the pipeline
+  supplies an extra first argument. Existing named and reference calls keep
+  their `Call` or `CallWithPlaceholder` representation.
 
 ## 0.1.7 - 2026-12-26
 

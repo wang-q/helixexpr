@@ -172,6 +172,11 @@ row sessions, custom functions, diagnostics and shared values.
 If you match `ast::Expr` exhaustively, handle `Expr::Compound(body)`
 for braced programs and `Expr::NamedArgument { name, value }` for named arguments.
 
+In the development version you can [pipe into a function stored in a field](docs/spec/functions.md#调用字段中的函数),
+as in `[["inc", x => @x+1]] as @ops; 2 | @ops:inc()`. This returns `3`.
+Exhaustive matches on `ast::PipeRight` now need an `Apply` arm. Visit both
+the field expression in `callee` and the written `args`.
+
 ## Documentation
 
 [Documentation index](docs/README.md) · [Online manual](https://wang-q.github.io/helixexpr/library.html#manual)

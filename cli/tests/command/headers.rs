@@ -674,3 +674,14 @@ fn a_preceding_statement_over_the_written_depth_limit_still_runs() {
     assert_eq!(out.stderr, b"1\n");
     assert_eq!(out.stdout, b"7\n7\n");
 }
+
+#[test]
+fn field_pipe_headers_keep_quoted_keys_in_one_column() {
+    let expr = "[['列\\t名',x=>@x+1]] as @m; [@a | @m:'列\t名'(),@a | @m:'列\t名'(_)]";
+    let out = piped(&["-HE", expr], b"a\n1\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        "@a | @m:\"列\\t名\"()\t@a | @m:\"列\\t名\"(_)\n2\t2\n".as_bytes()
+    );
+}

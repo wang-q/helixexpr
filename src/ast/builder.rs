@@ -154,6 +154,23 @@ impl Builder {
         }
     }
 
+    pub fn pipe_apply(&mut self, count: usize, has_placeholder: bool) -> Expr {
+        let args = self.arguments(count);
+        let callee = Box::new(self.pop());
+        self.pipe(PipeRight::Apply {
+            callee,
+            args,
+            has_placeholder,
+        })
+    }
+
+    fn pipe(&mut self, right: PipeRight) -> Expr {
+        Expr::Pipe {
+            left: Box::new(self.pop()),
+            right: Box::new(right),
+        }
+    }
+
     pub fn call(&mut self, name: &str, count: usize, pipe: Option<bool>) -> Expr {
         let args = self.arguments(count - usize::from(pipe.is_some()));
         if let Some(explicit) = pipe {
@@ -163,10 +180,7 @@ impl Builder {
             } else {
                 PipeRight::Call { name, args }
             };
-            Expr::Pipe {
-                left: Box::new(self.pop()),
-                right: Box::new(right),
-            }
+            self.pipe(right)
         } else if name == "[" {
             Expr::List(args)
         } else {

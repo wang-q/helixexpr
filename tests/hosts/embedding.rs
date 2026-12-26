@@ -526,3 +526,44 @@ fn observing_an_intermediate_function_preserves_the_programs_last_unit_of_work()
         }
     }
 }
+
+#[test_case("2 | @库:转换:加(3)", 5; "implicit")]
+#[test_case("2 | @库:转换:加(_,3)", 5; "placeholder")]
+#[test_case("2 | @库:转换:加(_,_)", 4; "shared receiver")]
+fn field_pipe_in_a_host_slot(body: &str, expected: i64) {
+    let library = parse("[['转换',[['加',(x,y)=>@x+@y]]]]")
+        .unwrap()
+        .bind(&[])
+        .unwrap()
+        .eval(&[])
+        .unwrap()
+        .unwrap();
+    let input = format!("图形 ({body}:30)");
+    let start = "图形 (".len();
+    let mut seen = vec![];
+    let (expr, end) = Source::new(&input)
+        .prefix_in(
+            start,
+            |_| None,
+            |_| panic!("field is not a host call"),
+            |at| {
+                seen.push(at);
+                input[at..].starts_with(':')
+            },
+        )
+        .unwrap();
+    assert_eq!(end, start + body.len());
+    assert_eq!(seen, [input.find('|').unwrap(), end]);
+    let refs = expr.references();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(&input[refs[0].span.clone()], "@库");
+    for expr in [expr, parse(body).unwrap()] {
+        let p = expr.bind(&["库"]).unwrap();
+        for p in [&p, &p.optimized()] {
+            assert_eq!(
+                p.eval(std::slice::from_ref(&library)),
+                Ok(Some(Int(expected)))
+            );
+        }
+    }
+}

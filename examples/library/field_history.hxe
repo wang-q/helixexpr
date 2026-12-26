@@ -1,0 +1,11 @@
+import("field_path.hxe") as @reader;
+
+// Rows run from oldest to newest. Stop on emitted values, including null.
+path => {
+    @reader(@path) as @get;
+    if(is_null(@get), null, [
+        ["values", rows => flat_map(@rows, @get)],
+        ["through", (rows,stop) => flat_map(@rows, @get) | take_until(@stop)],
+        ["latest", rows => reverse(@rows) | flat_map(@get) | take_until(x => true)]
+    ])
+}

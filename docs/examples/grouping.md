@@ -212,3 +212,25 @@ $ hxe --imports examples/library -E 'import("field_path.hxe") as @reader; @reade
 ```
 
 每批只需保留最后一次命中的结果。整批都缺键时保留 `[]`，合并时沿用上一批。只有更新先后已经确定时才能这样合并，交换两批会改变谁覆盖谁。
+
+### 把历史查询放进一个库
+
+要反复查同一字段，可以用[历史查询库](../../examples/library/field_history.hxe)先选好路径。它导入上面的路径查询库，只检查一次路径。传入有效路径后得到三个函数，共用同一个字段读取方法。
+
+```console
+$ hxe --imports examples/library -E 'import("field_history.hxe") as @history; @history(["point"]) as @point; [[["point",[1,2]]],[],[["point",null]],[["point",[]]]] as @rows; [@rows | @point:values(), @rows | @point:through(x=>is_null(@x)), @rows | @point:latest()] | str()'
+[[[1,2],null,[]],[[1,2],null],[[]]]
+```
+
+- `values` 按时间先后收集全部填写过的值。
+- `through` 每找到一个值就调用一次传入的函数，首次返回真时保留这一项并停止。这里读到明确清空的 `null` 就停。
+- `latest` 从末尾往回查，结果 `[[]]` 表示最后一次填了空数组。没有一条填写过时得到 `[]`。
+
+停止的位置会影响错误检查。下面的第一条记录已经清空了坐标，第二条格式错误。把停止条件传给库，只需查第一条。
+
+```console
+$ hxe --imports examples/library -E 'import("field_history.hxe") as @history; @history(["point"]) as @point; [[["point",null]],"坏"] | @point:through(x=>is_null(@x)) | str()'
+[null]
+```
+
+如果每条记录都必须有效，先用 `@rows | @point:values()`，再接 `| take_until(x=>is_null(@x))`。库返回前会检查第二条，在路径查询库的 `assoc` 报 `Type`。这两种写法都遵循[管道的逐项处理规则](../spec/functions.md#逐项处理与截取)。

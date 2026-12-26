@@ -142,12 +142,19 @@ impl Printer {
             }
             Expr::Call { name, args } => self.call(name, args),
             Expr::Pipe { left, right } => {
-                let (PipeRight::Call { name, args }
-                | PipeRight::CallWithPlaceholder { name, args }) = right.as_ref();
                 self.expr(left, End, Pipeline);
                 self.text.push_str(" | ");
                 let outer = std::mem::replace(&mut self.in_pipe, true);
-                self.call(name, args);
+                match right.as_ref() {
+                    PipeRight::Call { name, args }
+                    | PipeRight::CallWithPlaceholder { name, args } => {
+                        self.call(name, args)
+                    }
+                    PipeRight::Apply { callee, args, .. } => {
+                        self.expr(callee, End, Postfix);
+                        self.delimited('(', args, ')');
+                    }
+                }
                 self.in_pipe = outer;
             }
             Expr::Bind { expr, target } => {
