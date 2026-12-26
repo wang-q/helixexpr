@@ -26,9 +26,9 @@
 | `date:format(t, format)` | datetime、文本 → 文本 | 按 UTC 输出，保留现有格式说明符及输出上限 |
 | `date:now()` | 无参数 → datetime | 仅在标准环境启用时读取当前 UTC 时刻。取函数值不读钟，每次真正调用才读取 |
 
-`date:` 已说明处理对象，成员名用 `parse` 和 `format` 表示转换方向，不再另设 `date:strptime`、`date:strftime` 两组同义名。四项都使用固定位置参数，均可用全名传值。`format` 是必填位置参数。没有可选位置参数，也不引入格式猜测、隐式 `str` 转换或数组广播。前三项遇到类型不符（含 `null`）报 `Type`，无效日期、格式或偏移量报 `Domain`。需要保留空值时显式写 `if(is_null(@s),null,date:from_rfc3339(@s))`。
+`date:` 已说明处理对象，成员名用 `parse` 和 `format` 表示转换方向，不再另设 `date:strptime`、`date:strftime` 两组同义名。四项都使用固定位置参数，均可用全名传值。`format` 是必填位置参数。`date:now` 固定为零个位置参数且不接受命名选项，宿主注册时也应保持该签名。没有可选位置参数，也不引入格式猜测、隐式 `str` 转换或数组广播。前三项遇到类型不符（含 `null`）报 `Type`，无效日期、格式或偏移量报 `Domain`。需要保留空值时显式写 `if(is_null(@s),null,date:from_rfc3339(@s))`。
 
-保留 `Value::DateTime(chrono::DateTime<chrono::Utc>)` 和 `type(@t)` 的结果 `"datetime"`。输入的原始偏移量与当地日期要单独保留。`str`、`fmt`、`len`、比较符、排序和分组沿用通用规则。此次不增加日期运算符、值类型和依赖。
+保留 `Value::DateTime(chrono::DateTime<chrono::Utc>)` 和 `type(@t)` 的结果 `"datetime"`。换算到 UTC 后不保留输入的原始偏移量与当地日期；需要时在转换前保存原字段或原文本。`str`、`fmt`、`len`、比较符、排序和分组沿用通用规则。此次不增加日期运算符、值类型和依赖。
 
 **为什么暂不拆 `min` 和 `max`？** 两者对整组候选值执行同一种聚合，展开一层数组、跳过 `null`，再按已有顺序取极值。时间与数值混用报 `Type`。两个时间值本身已支持顺序比较，取最早与最晚时刻沿用[已确认的极值规则](../functions/numbers.md#min-和-max)。本轮不增设 `date:min`、`date:max` 或比较函数。
 
@@ -64,7 +64,7 @@
 
 - 原先由 `strptime`、`now` 产生的时间值，更新生产者的名字后直接交给 `date:format`。Rust 传入的时间值也可直接使用。
 - 文本列走 `date:from_rfc3339` 或已知格式的 `date:parse`。批量处理时先解析一次，再用时间值排序、分组和显示。
-- 混合输入只求值一次，绑定为 `@v`，在数据入口写 `if(is_string(@v),date:from_rfc3339(@v),@v)`。作为函数值传递的 `std:strftime` 若原来接收文本，可改为 `(s,f)=>date:format(date:from_rfc3339(@s),@f)`。
+- 混合输入只求值一次，绑定为 `@v`，在数据入口写 `if(is_string(@v),date:from_rfc3339(@v),@v)`。作为函数值传递的 `std:strftime` 若原来只接收文本，可改为 `(s,f)=>date:format(date:from_rfc3339(@s),@f)`；若同时接收时间值和文本，写成 `(v,f)=>if(is_string(@v),date:format(date:from_rfc3339(@v),@f),date:format(@v,@f))`。
 
 **有副作用时检查求值顺序。** 实测 `strftime("broken",print("%Y"))` 先写出 `%Y` 和换行，再报 `Domain`。改成 `date:format(date:from_rfc3339("broken"),print("%Y"))` 后，内层失败，预期没有输出。`strftime("broken",int("bad"))` 原来报 `Type 18..21`，嵌套改写后先报 `Domain`。
 
@@ -83,11 +83,11 @@
 
 执行前先搜宿主注册表、允许列表、缓存的脚本文本和生成器。`date:` 当前可以自由注册，D 会影响整个前缀。若有冲突，先迁出宿主自有名字，再切换库版本。旧短名移除后，宿主提供的同名函数仍按原注册规则解析。
 
-- 在四个拟用名字中，`builtin_arity` 只报告三个纯函数，旧短名和对应的 `std:` 写法均返回 `None`。`standard::arity("date:now")` 为 `Some(0..=0)`，`standard::arity("now")` 为 `None`。`std:now` 一直不可用。
+- 迁移后，在四个拟用名字中，`builtin_arity` 只报告三个纯函数，旧短名和对应的 `std:` 写法均返回 `None`（基线旧短名和 `std:` 写法仍返回 `Some(2..=2)`）。`standard::arity("date:now")` 为 `Some(0..=0)`，`standard::arity("now")` 为 `None`。`std:now` 一直不可用。
 - `date:now` 是精确匹配的宿主入口。未注册时 `parse("date:now()")` 仍报 `UnknownName 0..8`，也不能取得函数值。注册后允许注入固定时钟。`date:` 其余名字均不查询宿主签名或选项，未知成员报 `UnknownName`。
 - 沿用现有调用、管道和 `FunctionRef` 语法树，不改公开枚举。`ast::parse` 已能读 `date:parse("0","%s")`。将残缺的 `date:` 与 `str:` 对齐，`Syntax` 从 `0..4` 移至 `5..5`。`@date:parse` 继续表示字段访问。
 
-**已验证到哪一步。** 在基线的临时宿主注册表中只声明拟用签名，调用、管道、函数值和第七节的完整示例均能解析并绑定。`Source::prefix_in` 能在 `date:parse(@s,"%+"):30` 的第二个冒号前停下，`sequence_with` 允许跨段绑定并调用 `@read`。这项检查只覆盖现有语法和签名检查，内置分派、时钟权限和运行结果留待实现后验收。
+**已验证到哪一步。** 在基线的临时宿主注册表中声明第一轮的拟用签名和第七节示例用到的候选字段签名，调用、管道、函数值和第七节的完整示例均能解析并绑定；这些临时声明不代表第七节进入第一轮范围。`Source::prefix_in` 能在 `date:parse(@s,"%+"):30` 的第二个冒号前停下，`sequence_with` 允许跨段绑定并调用 `@read`。这项检查只覆盖现有语法和签名检查，内置分派、时钟权限和运行结果留待实现后验收。
 
 ## 五、执行顺序
 
@@ -108,7 +108,7 @@
 
 | 范围 | 需要完成的工作 |
 | --- | --- |
-| [规范用例](../spec/cases.md)与 TVA | 当前命中 10 条规范用例、60 条通用回归、9 条按行回归。逐条区分时间值、文本、错误输入和函数引用。保留原组号、顺序和原测试名。修改 `tests/fixtures/tva_cases.rs`、`tva_rows.rs` 后生成入口，不手改 `*_entries.rs` |
+| [规范用例](../spec/cases.md)与 TVA | 当前命中 10 条规范用例、60 条通用回归、9 条按行回归；`cli/tests/tva_cli/cli_expr_docs_functions.rs` 另有 `now()` 与两条 `strptime`/`strftime` 用例。逐条区分时间值、文本、错误输入和函数引用。保留原组号、顺序和原测试名。修改 `tests/fixtures/tva_cases.rs`、`tva_rows.rs` 后生成入口，不手改 `*_entries.rs`。同批更新 `tests/ported/datetime.rs`、`tests/functions/builtins.rs`、`tests/hosts/inspection.rs`、`tests/syntax/postfix.rs`、`tests/language/limits.rs`、`tests/functions/formatting.rs` 等其余旧名测试 |
 | 手册与发布说明 | 签名只登记在[函数索引](../functions/README.md)的内置和标准环境两张表。更新日期、环境、极值、运算符、调用、静态检查、宿主接入、CLI、示例和速查。核对 README、Rustdoc 和 CHANGELOG。同步修订[维护目录](../maintenance/README.md)中关于日期函数仍属 `std` 的迁移说明，在[兼容性决定](../maintenance/tva.md#已确认)保留旧编号和决定依据 |
 | 在线演示 | 迁移 `utc`、`environment`、`last-fridays` 和 `quick-a39ca6d875`、`quick-00742b1915`、`quick-840e5f2e96`。用 `tools/pages.py` 的 `published_ids` 保存旧链接。核对 `site/expected.json` 与 `site/test.mjs`，检查索引、高亮及错误选区。按 A 至 D，签名总数从 118 变成 119，其中 112 个内置、7 个环境函数，自动列出的 `std:` 全名从 78 减至 76 |
 | 对照和性能工具 | 查 `tools/bench_cases.py`、`bench_rows.py`、`bench_keys.py`、`probes/keys/rosetta.py` 和 `compare_tva.py`。按被测版本选脚本，TVA 端保留旧写法，区分解析成本与已解析时刻的格式化成本。宿主语言的 `Date.now()`、`SystemTime::now()` 保持原样 |
@@ -147,13 +147,13 @@ cargo run --locked --bin hxe -- -HE 'date:format(date:from_rfc3339(@time_hour),"
 
 ### 回归命令
 
-先适配 `tools/probes/dates.rs`。`tools/check_eval.py` 把同一个探针复制到两个提交，探针可根据 `builtin_arity("date:parse")` 选择写法。对 `'前🦊'; strptime(@data,@fmt)` 和新写法分别断言错误范围 `11..19` 和 `11..21`，再对照错误类别和完整成功值。基线实跑 63,896 组，616 组成功、63,280 组失败，须逐项相符。
+先适配 `tools/probes/dates.rs`。`tools/check_eval.py` 把同一个探针复制到两个提交并逐字节比较 transcript。探针根据 `builtin_arity("date:parse")` 在 `strptime(@data,@fmt)` 与 `date:parse(@data,@fmt)` 之间选择写法，失败时在 transcript 中只写错误类别，成功时写完整值，使改名造成的调用处 span 变化不进入比较；普通与优化程序各写一行。另对 `'前🦊'; strptime(@data,@fmt)` 和新写法分别断言完整错误范围 `11..19` 和 `11..21`。基线实跑 63,896 组，616 组成功、63,280 组失败，须逐项相符。探针仍只覆盖解析入口；`strftime` 文本重载拆分为 `date:from_rfc3339` 与 `date:format` 的边界对照放在 `tests/functions/datetime.rs`。
 
 ```sh
 UPDATE_SPEC_ENTRIES=1 cargo test --locked -p helixexpr --test conformance entry_list_matches_fixtures
 UPDATE_TVA_ENTRIES=1 cargo test --locked -p helixexpr --test tva_cases --test tva_rows entry_list_matches_fixtures
 cargo test --locked --test conformance --test tva_cases --test tva_rows
-cargo test --locked --test syntax --test functions --test hosts --test language --test command --test handbook
+cargo test --locked --test syntax --test functions --test hosts --test language --test command --test tva_cli --test handbook
 cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked
