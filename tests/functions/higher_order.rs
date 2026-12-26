@@ -38,6 +38,26 @@ fn flat_map_skips_missing_keys_and_keeps_each_present_value_as_one_item(body: &s
     check(&format!("flat_map({rows},r=>{body})"), expected);
 }
 
+const FETCH_PATH: &str = "((r,path)=>reduce(@path,[@r],(xs,k)=>flat_map(@xs, \
+    x=>assoc(default(@x,[]),@k) | list() | drop(1)))) as @fetch";
+
+#[test_case("[]", "['address','city']", ints(&[]); "missing address")]
+#[test_case("[['address',null]]", "['address','city']", ints(&[]); "null address")]
+#[test_case("[['address',[]]]", "['address','city']", ints(&[]); "missing city")]
+#[test_case("[['address',[['city',null]]]]", "['address','city']", List([Null].into()); "null city")]
+#[test_case("[['address',[['pt',[1,2]]]]]", "['address','pt']", List([ints(&[1,2])].into()); "coordinate pair")]
+#[test_case("[]", "[]", List([ints(&[])].into()); "empty path keeps the root")]
+fn fetch_path_preserves_the_terminal_value(row: &str, path: &str, expected: Value) {
+    check(&format!("{FETCH_PATH}; @fetch({row},{path})"), expected);
+}
+
+#[test]
+fn fetch_path_rejects_a_malformed_address() {
+    let source =
+        format!("{FETCH_PATH}; @fetch([['address','oops']],['address','city'])");
+    fails_on(&source, Eval, Type, "assoc");
+}
+
 #[test_case("take_until([],x=>int('bad'))", ints(&[]); "empty input")]
 #[test_case("take_until(null,0)", Null; "missing input")]
 #[test_case("take_until([3,1],x=>@x>=3)", ints(&[3]); "first item is the stop")]

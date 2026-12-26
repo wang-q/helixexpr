@@ -38,6 +38,9 @@ use test_case::test_case;
     r=>assoc(@r,'qty') | if(is_null(_),emit(1),last(_)))",
     List([Null,Int(1),Int(0),List([].into()),List([Int(1),Int(2)].into())].into()),
     vec![3,1]; "piped pair keeps present values and fills only a missing key")]
+#[test_case("reduce([1,2],[[]],(xs,k)=>{emit(@k); flat_map(@xs, \
+    x=>assoc(@x,str(emit(@k+10))) | list() | drop(1))})",
+    List([].into()), vec![1,11,2]; "a miss skips later lookups but the fold continues")]
 #[test_case("lookup(default(null,[]),str(emit(1))) | default(emit(2))",
     Int(2), vec![1,2]; "empty record still evaluates the key")]
 #[test_case("null | if(is_null(_),null,lookup(_,str(emit(1)))) | default(emit(2))",
