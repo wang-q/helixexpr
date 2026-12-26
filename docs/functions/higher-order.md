@@ -44,6 +44,15 @@ $ hxe -E 'flat_map([1,2],x=>[@x,@x]) | str()'
 [1,1,2,2]
 ```
 
+从一批记录里提取坐标 `pt`，只跳过缺键的记录。已填写的 `null`、空数组和坐标对都要各占一项。
+
+```console
+$ hxe -E 'str(flat_map([[],[["pt",null]],[["pt",[]]],[["pt",[1,2]]]],r=>assoc(@r,"pt") | list() | drop(1)))'
+[null,[],[1,2]]
+```
+
+[assoc](../spec/values.md#重名键和缺键) 查不到键时返回 `null`，[list](collections.md#list) 把它转成 `[]`，[drop(1)](sequences.md#take-和-drop) 后仍是 `[]`。查到键时，`list` 保留整对字段，去掉键就剩一项。例如 `["pt",[1,2]]` 变成 `[[1,2]]`，`flat_map` 展开外层后，坐标仍是一个数组。
+
 ### filter 和 filter_index
 
 `filter` 保留满足条件的原元素，包括重复项。`filter_index` 返回相应的原下标，从 0 开始计。

@@ -30,6 +30,14 @@ fn descending_range_matches_a_saved_list(call: &str, expected: Value) {
     }
 }
 
+#[test_case("assoc(@r,'pt') | list() | drop(1)"; "drop the key")]
+#[test_case("assoc(@r,'pt') | if(is_null(_),[],[last(_)])"; "wrap the value")]
+fn flat_map_skips_missing_keys_and_keeps_each_present_value_as_one_item(body: &str) {
+    let rows = "[[],[['pt',null],['pt',9]],[['pt',[]]],[['pt',[1,2]]],[['pt',0]]]";
+    let expected = List([Null, ints(&[]), ints(&[1, 2]), Int(0)].into());
+    check(&format!("flat_map({rows},r=>{body})"), expected);
+}
+
 #[test_case("take_until([],x=>int('bad'))", ints(&[]); "empty input")]
 #[test_case("take_until(null,0)", Null; "missing input")]
 #[test_case("take_until([3,1],x=>@x>=3)", ints(&[3]); "first item is the stop")]

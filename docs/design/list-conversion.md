@@ -95,9 +95,11 @@ $ hxe -E 'str(zip(["a","b","c"],flatten([1,[],3])))'
 [关联列表](../spec/values.md#重名键和缺键)允许字段值为任意值。`lookup` 适合直接读值。`assoc` 命中时给出整对，未命中时给出 `null`，因此能单独判断键是否存在。下面的 `@fetch` 是脚本里的匿名函数。
 
 ```console
-$ hxe -E '((r,k)=>assoc(@r,@k) | if(is_null(_),[],[last(_)])) as @fetch; [[],[["x",null]],[["x",[]]],[["x",[1,2]]]] as @rows; str([map(@rows,r=>@fetch(@r,"x")),flat_map(@rows,r=>@fetch(@r,"x"))])'
+$ hxe -E '((r,k)=>assoc(@r,@k) | list() | drop(1)) as @fetch; [[],[["x",null]],[["x",[]]],[["x",[1,2]]]] as @rows; str([map(@rows,r=>@fetch(@r,"x")),flat_map(@rows,r=>@fetch(@r,"x"))])'
 [[[],[null],[[]],[[1,2]]],[null,[],[1,2]]]
 ```
+
+[去掉键](../functions/higher-order.md#flat_map)利用了键值对的固定长度。缺键时从空数组去掉一项仍为空，命中时去掉键恰好剩一项。对合法记录，这与显式写 `assoc(@r,@k) | if(is_null(_),[],[last(_)])` 得到的值相同。
 
 第一组用 `map` 保留每行的位置。第二组用 `flat_map` 只省略缺键的行，命中的 `null`、空数组和坐标对仍各占一项。若把回调改为 `list(@r:x)`，第二组会变成 `[1,2]`，连坐标对也拆开了。
 
