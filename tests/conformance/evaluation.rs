@@ -38,6 +38,10 @@ use test_case::test_case;
     r=>assoc(@r,'qty') | if(is_null(_),emit(1),last(_)))",
     List([Null,Int(1),Int(0),List([].into()),List([Int(1),Int(2)].into())].into()),
     vec![3,1]; "piped pair keeps present values and fills only a missing key")]
+#[test_case("filter([1,2],x=>emit(@x)>0) | map(x=>emit(10+@x))",
+    List([Int(11),Int(12)].into()), vec![1,2,11,12]; "filter completes before map")]
+#[test_case("flat_map([1,2],x=>if(emit(@x)>0,emit(10+@x),[]))",
+    List([Int(11),Int(12)].into()), vec![1,11,2,12]; "flat map interleaves test and output")]
 #[test_case("reduce([1,2],[[]],(xs,k)=>{emit(@k); flat_map(@xs, \
     x=>assoc(@x,str(emit(@k+10))) | list() | drop(1))})",
     List([].into()), vec![1,11,2]; "a miss skips later lookups but the fold continues")]
@@ -429,6 +433,10 @@ fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
 #[test_case("all([2,1,0],x=>if(emit(@x)==1,int('bad'),@x))", Kind::Type,"int",vec![2,1]; "all stops at error before a false value")]
 #[test_case("all([emit(0),int('bad')],x=>emit(1))", Kind::Type,"int",vec![0]; "all cannot skip construction of the input array")]
 #[test_case("any(emit(1),emit(2))", Kind::Type,"any",vec![1,2]; "any checks input type after arguments")]
+#[test_case("filter([1,2],x=>if(emit(@x)==2,item([],0),true)) | map(x=>int('bad'))",
+    Kind::Bounds, "item", vec![1,2]; "later predicate fails before any mapping")]
+#[test_case("flat_map([1,2],x=>if(if(emit(@x)==2,item([],0),true),int('bad'),[]))",
+    Kind::Type, "int", vec![1]; "first mapping fails before later predicate")]
 fn higher_order_call_stops_at_first_error(
     source: &str,
     kind: Kind,

@@ -74,3 +74,35 @@ fn syntax_round_trip(src: &str) {
     let tree = helixexpr::ast::parse(src).unwrap();
     assert_eq!(helixexpr::ast::parse(&tree.format()).unwrap(), tree);
 }
+
+#[test_case("zip(@x,@y) | map([x,y]=>if(is_null(@x) or is_null(@y),null,@y-@x))", true; "keep positions")]
+#[test_case("zip(@x,@y) | map([x,y]=>if(is_null(@x) or is_null(@y),null,@y-@x)) | filter(v=>not is_null(@v))", false; "filter changes")]
+#[test_case("zip(@x,@y) | flat_map([x,y]=>if(is_null(@x) or is_null(@y),[],@y-@x))", false; "omit incomplete pairs")]
+#[test_case("zip(@x,@y) | filter([x,y]=>not (is_null(@x) or is_null(@y))) | map([x,y]=>@y-@x)", false; "filter pairs")]
+fn paired_differences_preserve_row_identity(source: &str, keep_positions: bool) {
+    let p = parse(source).unwrap().bind(&["x", "y"]).unwrap();
+    let optimized = p.optimized();
+    // Independent missing masks include columns of equal length with different gaps.
+    for n in 0..=4 {
+        for mask in 0..(1u32 << (2 * n)) {
+            let mut left = Vec::new();
+            let mut right = Vec::new();
+            let mut differences = Vec::new();
+            for i in 0..n {
+                let gaps = (mask >> (2 * i)) & 3;
+                left.push(if gaps & 1 == 0 { Int(i) } else { Null });
+                right.push(if gaps & 2 == 0 { Int(3 * i - 2) } else { Null });
+                if gaps == 0 {
+                    differences.push(Int(2 * i - 2));
+                } else if keep_positions {
+                    differences.push(Null);
+                }
+            }
+            let inputs = [List(left.into()), List(right.into())];
+            let expected = Ok(Some(List(differences.into())));
+            for program in [&p, &optimized] {
+                assert_eq!(program.eval(&inputs), expected, "{inputs:?}");
+            }
+        }
+    }
+}

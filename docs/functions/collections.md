@@ -141,6 +141,13 @@ $ hxe -E 'zip([1,2],[3,null],[4,5,6]) | last()'
 2		5
 ```
 
+多列来自同一张表时，[先配对再删空](../examples/flights.md#按列计算时保留原行号)。两列各缺一个值，删空后长度相同，留下的记录也可能不同。下面只有第三行两项都齐全。
+
+```console
+$ hxe -E 'zip([1,null,3],[null,2,5]) | flat_map([x,y]=>if(is_null(@x) or is_null(@y),[],@y-@x)) | str()'
+[2]
+```
+
 直接把 `zip` 传给 `map` 等数组回调函数，或用 `len`、`count`、`is_empty`、`first`、`last` 查询时，可以按需生成每行。只取首行也要先检查[全部配对的工作量](../spec/diagnostics.md#工作量和容量)和结果深度。
 
 ### grouped

@@ -209,6 +209,7 @@ test "$("$prefix/bin/hxe" --version)" = "hxe $version"
 ```sh
 cargo run --locked --release --example expr_eval
 cargo run --locked --release --example expr_eval -- layout
+cargo run --locked --release --example expr_eval -- missing
 cargo build --locked --release --bin hxe
 python3 tools/bench_rows.py
 ```
@@ -217,6 +218,8 @@ python3 tools/bench_rows.py
 `row` 输入已经拆成字段，分别引用第一列和整行。`regex` 对比固定布局和每行在两三列之间切换。`callbacks` 用 1、10、100 个元素比较直接回调、动态选择函数、创建闭包、创建后调用和单独调用已有闭包。`format` 对比字面量和动态模板。
 `members` 用分别解析的程序测名单首次求值、重复命中首项和未命中。`range` 分开测首项命中、末项命中、先绑定再查找和只读长度。
 另用绑定输入对照区间展开、数组拼接、切分和 Unicode 切片。先核对普通与优化程序的结果，再计普通程序的求值时间，不含输入生成和绑定。
+
+[`missing` 专项](../../examples/expr_eval/missing.rs)核对[航班配对和嵌套字段查找](../design/list-conversion.md#先配对还是先删空)。它比较普通程序与优化程序的结果和求值工作量，输出不含耗时。
 
 [`layout` 专项](../../examples/expr_eval/layout.rs)把小规模输入和容易出现重复扫描的大规模输入放在一起。`scope` 对照读取最近绑定和读取外部名字。`headers` 只测绑定，分别用窄表、重复读首列和查找宽表靠后的多列作对照。
 `fold` 测新程序首轮折叠，条件分别由字面量和输入提供。`seeds` 只测逐行求值，对照有无只读初值及有无更新。造数据、建会话和核对预期均在相应计时之外。

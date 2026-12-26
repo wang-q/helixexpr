@@ -42,6 +42,7 @@ transcript_pages!(
     "examples/totals",
     "examples/grouping",
     "examples/files",
+    "examples/flights",
     "examples/text-and-groups",
     "examples/conditionals-and-output",
     "examples/stepwise-algorithms",

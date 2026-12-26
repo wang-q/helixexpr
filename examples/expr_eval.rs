@@ -10,6 +10,8 @@ use std::{
 
 #[path = "expr_eval/layout.rs"]
 mod layout;
+#[path = "expr_eval/missing.rs"]
+mod missing;
 
 fn report(name: &str, elapsed: Duration, count: usize) {
     println!(
@@ -277,9 +279,10 @@ fn templates() {
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("layout") {
-        layout::run();
-        return;
+    match std::env::args().nth(1).as_deref() {
+        Some("layout") => return layout::run(),
+        Some("missing") => return missing::compare(),
+        _ => {}
     }
     let headers = ["id", "value", "name", "active", "count"];
     let row = ["100", "3.14", "hello world", "true", "42"];
