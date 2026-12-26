@@ -415,3 +415,25 @@ fn nested_values_from_the_host_check_depth_before_size_and_leave_the_session_reu
         assert_eq!(session.get("__n"), Some(&Int(1)));
     }
 }
+
+#[test]
+fn list_evaluates_once_and_reuses_array_storage() {
+    let p = parse_with_functions("list(make())", &[("make", 0)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    let array = List([Int(1), Null].into());
+    for program in [&p, &p.optimized()] {
+        let mut calls = 0;
+        let result = program
+            .eval_with(&[], &mut |_, _| {
+                calls += 1;
+                Ok(array.clone())
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(calls, 1);
+        assert_eq!(result, array);
+        assert!(same_storage(&array, &result));
+    }
+}

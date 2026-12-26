@@ -232,3 +232,18 @@ fn cloned_source_ids_merge_reparsed_sites() {
     }
     assert_eq!(work.sites().map(|s| s.visits).collect::<Vec<_>>(), [2]);
 }
+
+#[test]
+fn list_conversion_charges_only_new_positions() {
+    for (source, cost) in [("list(null)", 2), ("list(7)", 3), ("list([1,2])", 6)] {
+        let p = parse(source).unwrap().bind(&[]).unwrap();
+        for program in [&p, &p.optimized()] {
+            let mut work = WorkBudget::default();
+            let start = work.remaining();
+            program
+                .eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work)
+                .unwrap();
+            assert_eq!(start - work.remaining(), cost, "{source}");
+        }
+    }
+}

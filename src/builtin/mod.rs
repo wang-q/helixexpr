@@ -70,6 +70,7 @@ builtins! {
     IsString => "is_string", 1..=1;
     IsList => "is_list", 1..=1;
     IsEmpty => "is_empty", 1..=1;
+    ToList => "list", 1..=1;
 
     // Numeric conversion, calculation and aggregation.
     Int => "int", 1..=1;
@@ -263,6 +264,14 @@ impl Builtin {
             Self::IsString => Ok(Bool(matches!(args[0], Text(_)))),
             Self::IsList => Ok(Bool(matches!(args[0], List(_)))),
             Self::IsEmpty => sequences::is_empty(&args[0]),
+            Self::ToList => match std::mem::replace(&mut args[0], Null) {
+                Null => Ok(List([].into())),
+                list @ List(_) => Ok(list),
+                value => {
+                    budget.spend(1)?;
+                    Ok(List([value].into()))
+                }
+            },
             Self::Int => numeric::convert(Conversion::Integer, &args[0], budget),
             Self::Float => numeric::convert(Conversion::Float, &args[0], budget),
             Self::Ceil => numeric::convert(Conversion::Ceil, &args[0], budget),

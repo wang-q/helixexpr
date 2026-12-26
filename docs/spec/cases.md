@@ -339,6 +339,10 @@
 | `take_until([1,null,2],x=>is_null(@x))==[1,null]` | 结果 | bool | `true` |
 | `take_until(null,1)` | 结果 | null | `null` |
 | `take_until([],1)` | 求值 | Type | `0..10` |
+| `list(null)==[]` | 结果 | bool | `true` |
+| `list("中😀")==["中😀"]` | 结果 | bool | `true` |
+| `list(list([null,[1]]))==[null,[1]]` | 结果 | bool | `true` |
+| `list(int("中"))` | 求值 | Type | `5..8` |
 
 ## 08 错误
 

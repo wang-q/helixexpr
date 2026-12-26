@@ -13,7 +13,7 @@
 | 测量、查找或截取文本和数组 | [长度和空值](sequences.md#长度和空值)、[查子串或数组成员](sequences.md#contains)、[按终点或长度截取](sequences.md#位置与数量) |
 | 清理文本、提取内容或生成标签 | [大小写与替换](text.md#文本处理)、[正则表达式](regex.md#正则表达式)、[拆分和拼接](sequences.md#拆分和拼接)、[格式化](fmt.md)、[编码和摘要](text.md#编码和摘要) |
 | 计算日期和时间 | [解析、比较与显示](datetime.md)、[读取当前时间](datetime.md#读取当前时间) |
-| 生成数组，取一项或合并多组数据 | [生成序列](collections.md#范围生成)、[按下标取值](collections.md#数组操作)、[按键取值](../spec/values.md#关联列表)、[组合和分组](collections.md#修改和组合数组)、[空数组和缺失的数组](collections.md#数组与空值) |
+| 生成数组，取一项或合并多组数据 | [转为数组](collections.md#list)、[生成序列](collections.md#范围生成)、[按下标取值](collections.md#数组操作)、[按键取值](../spec/values.md#关联列表)、[组合和分组](collections.md#修改和组合数组)、[空数组和缺失的数组](collections.md#数组与空值) |
 | 按出现次序分析一组数据 | [统计频次](collections.md#frequency)、[切分连续段](higher-order.md#chunk_by)、[滑动窗口](collections.md#window)、[按文本键分组](higher-order.md#group_by)、[按多列分组](higher-order.md#collect_by) |
 | 判断是否有元素满足条件，或是否全部满足 | [any 和 all](higher-order.md#any-和-all) |
 | 按条件取开头的一段，或在累计值到达目标时停止 | [take_while](higher-order.md#take_while-和-partition)、[take_until](higher-order.md#take_until) |
@@ -22,7 +22,7 @@
 
 ## 内置函数
 
-核心提供以下 95 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
+核心提供以下 96 个函数。`?` 标记可选参数，`...` 表示列出的必需参数之后还可继续传参。
 例如 `substr(s, start, length?)` 接受两个或三个参数，`zip(xs, ys, ...)` 至少需要两个。
 两张签名表和各项链接中的函数规则都是[语言规范](../spec/README.md#适用范围)的一部分。返回列给出常规类型，空值和错误等特殊情况见各项链接。
 
@@ -73,6 +73,7 @@
 | [`join(xs, separator)`](sequences.md#join) | 文本 | 在相邻项之间插入分隔符 |
 | [`last(xs)`](collections.md#first-和-last) | 值 | 最后一项，空数组返回 `null` |
 | [`len(x)`](sequences.md#lencount-和-char_len) | 整数 | 数组计元素，标量按文本计字符，空值为 0 |
+| [`list(x)`](collections.md#list) | 数组 | 空值转为空数组，数组原样返回，其他值各包成一项 |
 | [`ln(x)`](numbers.md#幂和对数) | 浮点 | 自然对数 |
 | [`log10(x)`](numbers.md#幂和对数) | 浮点 | 以 10 为底的对数 |
 | [`lookup(xs, key)`](../spec/values.md#关联列表) | 值 | 第一对匹配的值，缺键返回 `null` |

@@ -181,6 +181,7 @@ examples! {
     "join", ["[1,null,3]","'/'"], Text("1//3".into());
     "last", ["[3,2]"], Int(2);
     "len", ["'中A'"], Int(2);
+    "list", ["'中😀'"], List([Text("中😀".into())].into());
     "ln", ["1"], Float(0.);
     "log10", ["100"], Float(2.);
     "lookup", ["[['x',3],['x',4]]","'x'"], Int(3);

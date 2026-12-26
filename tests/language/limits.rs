@@ -161,6 +161,7 @@ fn full_traversals_stop_before_expanding_shared_values(tail: &str, token: &str) 
     fails_at(&source, Eval, Limit, at..at + token.len());
 }
 
+#[test_case("reduce(range(95),null,(a,x)=>[@a]) as @deep; list(()=>@deep)", "list"; "list wraps a closure at maximum depth")]
 #[test_case("reduce(range(97),null,(a,x)=>[@a])", "["; "grow one level per iteration")]
 #[test_case("scan(range(96),null,(a,x)=>[@a])", "scan"; "scan adds a result level")]
 #[test_case("collect_by(reduce(range(96),null,(a,x)=>[@a]),x=>1)", "collect_by"; "groups add two result levels")]

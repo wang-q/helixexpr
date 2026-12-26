@@ -468,3 +468,16 @@ fn floating_range_endpoints(source: &str, expected: Value) {
 fn floating_range_domain(source: &str) {
     fails_at_call(source, Eval, Domain);
 }
+
+#[test_case("count(list(reduce(range(96),null,(a,x)=>[@a])))", Int(1); "reuse at maximum depth")]
+#[test_case("list(null)", List([].into()); "missing")]
+#[test_case("list([])", List([].into()); "empty list")]
+#[test_case("list(list([null,[1]]))", List([Null,List([Int(1)].into())].into()); "preserve nested positions")]
+#[test_case("list(false)", List([Bool(false)].into()); "false")]
+#[test_case("list(0)", List([Int(0)].into()); "zero")]
+#[test_case("list('')", List([Text("".into())].into()); "empty field")]
+#[test_case("type(first(list(x=>1%false)))", Text("lambda".into()); "unevaluated function")]
+#[test_case("3 as @list; list(x=>@x+@list) as @fs; 9 as @list; first(@fs)(2)", Int(5); "closure capture")]
+fn explicit_list_conversion(source: &str, expected: Value) {
+    check(source, expected);
+}

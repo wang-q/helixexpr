@@ -70,6 +70,8 @@ datetime	lambda	false	true	false	true	true
 三项在[条件判断](operators.md#真假)中都为假。[`is_empty`](../functions/sequences.md#is_empty) 对这三项都返回真，对数值 0 和布尔值 `false` 返回假。
 数组里只要有一个元素，即使是 `null`，数组也不再为空。见[怎样区分数组缺失、数组为空和首项为空](../functions/collections.md#数组与空值)。
 
+需要把缺失值当作零项时，显式调用 [`list(x)`](../functions/collections.md#list)。`list(null)` 得 `[]`，`list("")` 得 `[""]`，`list([null])` 保留这一项。
+
 再加一项 `"null"`。它是含有四个字母的非空文本，在条件中为真。用 `type` 和 `is_null` 检查每一项。
 
 ```console
