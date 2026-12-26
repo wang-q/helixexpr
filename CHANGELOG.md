@@ -2,6 +2,12 @@
 
 ## Unreleased - ReleaseDate
 
+### Rust library
+
+- Use `WorkBudget::remaining()` before and after a call to measure evaluation
+  work charged, even when the call fails. The reading excludes the separate
+  allowance for intermediate segment observations.
+
 ## 0.1.6 - 2026-12-25
 
 ### Rust library

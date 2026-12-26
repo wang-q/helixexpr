@@ -53,10 +53,15 @@ fn failed_calls_still_charge_work_and_segments_stop_at_first_error() {
         .bind(&[])
         .unwrap();
     let mut work = WorkBudget::default();
+    let before = work.remaining();
     let err = first
         .eval_segments_in(&[], &mut |_, _| unreachable!(), &mut work, |_| panic!())
         .unwrap_err();
     assert_eq!(err.error.kind, Kind::Type);
+    assert_eq!(err.error.span, 15..18);
+    let after = work.remaining();
+    assert!(after > 0);
+    assert!(before - after >= 600_000);
     let mut calls = 0;
     let mut parts = 0;
     let err = p
