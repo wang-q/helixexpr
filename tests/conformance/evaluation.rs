@@ -34,6 +34,10 @@ use test_case::test_case;
 #[test_case("map([[['qty',null],['qty',emit(3)]],[],[['qty',0]]], \
     r=>if(is_null(assoc(@r,'qty') as @hit),emit(1),last(@hit)))",
     List([Null,Int(1),Int(0)].into()), vec![3,1]; "only a missing key evaluates the fallback")]
+#[test_case("map([[['qty',null],['qty',emit(3)]],[],[['qty',0]],[['qty',[]]],[['qty',[1,2]]]], \
+    r=>assoc(@r,'qty') | if(is_null(_),emit(1),last(_)))",
+    List([Null,Int(1),Int(0),List([].into()),List([Int(1),Int(2)].into())].into()),
+    vec![3,1]; "piped pair keeps present values and fills only a missing key")]
 #[test_case("lookup(default(null,[]),str(emit(1))) | default(emit(2))",
     Int(2), vec![1,2]; "empty record still evaluates the key")]
 #[test_case("null | if(is_null(_),null,lookup(_,str(emit(1)))) | default(emit(2))",

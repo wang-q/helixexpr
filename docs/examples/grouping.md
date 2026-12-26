@@ -104,11 +104,11 @@ hxe 默认[把最外层的每一项写成一列](../cli/output.md#输出文本�
 ] as @orders;
 @orders | map(r => [
   @r:id,
-  if(is_null(assoc(@r,"qty") as @hit), 1, last(@hit))
+  assoc(@r,"qty") | if(is_null(_), 1, last(_))
 ])
 ```
 
-结果是 `[["A",1],["B",null],["C",0],["D",5]]`。只有 A 缺少数量。改用 `default(@r:qty,1)`，B 的 `null` 也会[变成 1](../spec/operators.md#选择备用值)，C 仍为 0。
+结果是 `[["A",1],["B",null],["C",0],["D",5]]`。只有 A 缺少数量。B 的查找结果是 `["qty",null]`，整对字段存在，`last(_)` 取出其中的 `null`。改用 `default(@r:qty,1)`，B 的 `null` 也会[变成 1](../spec/operators.md#选择备用值)，C 仍为 0。
 
 D 有两项数量，按键查到第一项 5。如果需要先找出重名字段，可以统计每个字段名出现的次数，只留下次数大于 1 的项。
 
