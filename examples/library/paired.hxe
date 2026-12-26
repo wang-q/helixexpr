@@ -1,0 +1,5 @@
+// A missing pair contributes no item. A computed value always contributes one.
+(left, right, f) => if(count(@left) == count(@right),
+    zip(@left, @right) | map([x,y] =>
+        if(is_null(@x) or is_null(@y), [], [@f(@x, @y)])),
+    null)

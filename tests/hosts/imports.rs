@@ -798,8 +798,12 @@ fn session_profile_separates_initialization_from_entry_work() {
 
 const FIELD_PATH: &str = include_str!("../../examples/library/field_path.hxe");
 
-fn with_field_reader(entry: &str, check: impl Fn(&helixexpr::Program<'_>, &[Value])) {
-    let g = graph(entry, &[("field_path.hxe", FIELD_PATH)], Limits::default()).unwrap();
+fn with_example(
+    entry: &str,
+    file: (&str, &str),
+    check: impl Fn(&helixexpr::Program<'_>, &[Value]),
+) {
+    let g = graph(entry, &[file], Limits::default()).unwrap();
     let values = g
         .check(|_| None, |_| None)
         .unwrap()
@@ -824,7 +828,7 @@ fn with_field_reader(entry: &str, check: impl Fn(&helixexpr::Program<'_>, &[Valu
 #[test_case("@make(['a','b']) as @get; flat_map([[],[['a',null]],[['a',[]]],[['a',[['b',null]]]],[['a',[['b',[1,2]]]]]],@get)", "[null,[1,2]]"; "drop only misses")]
 fn field_path_example(body: &str, expected: &str) {
     let entry = format!("import('field_path.hxe') as @make; str({{ {body} }})");
-    with_field_reader(&entry, |program, values| {
+    with_example(&entry, ("field_path.hxe", FIELD_PATH), |program, values| {
         assert_eq!(program.eval(values), Ok(Some(Value::Text(expected.into()))));
     });
 }
@@ -835,7 +839,7 @@ fn field_path_errors_point_into_the_library(row: &str) {
     let entry = format!(
         "import('field_path.hxe') as @make; @make(['a','b']) as @get; @get({row})"
     );
-    with_field_reader(&entry, |program, values| {
+    with_example(&entry, ("field_path.hxe", FIELD_PATH), |program, values| {
         let err = program.eval_detailed(values).unwrap_err();
         assert_eq!(err.source_id.as_deref(), Some("field_path.hxe"));
         assert_eq!(err.error.kind, Kind::Type);
@@ -850,7 +854,7 @@ fn field_path_errors_point_into_the_library(row: &str) {
 fn field_path_validates_once_and_stops_at_each_rows_first_miss() {
     let entry = "import('field_path.hxe') as @make; \
         map([[],[['a',[]]],[['a',[['b',[['c',0]]]]]]],@make(['a','b','c']))";
-    with_field_reader(entry, |program, values| {
+    with_example(entry, ("field_path.hxe", FIELD_PATH), |program, values| {
         let mut work = WorkBudget::profiled();
         let result = program
             .eval_detailed_in(values, &mut |_, _| unreachable!(), &mut work)
@@ -873,5 +877,52 @@ fn field_path_validates_once_and_stops_at_each_rows_first_miss() {
         };
         assert_eq!(visits("is_string"), 3);
         assert_eq!(visits("assoc"), 1 + 2 + 3);
+    });
+}
+
+const PAIRS: (&str, &str) = (
+    "paired.hxe",
+    include_str!("../../examples/library/paired.hxe"),
+);
+
+#[test_case("@pair([],[],(x,y)=>1)", "[]"; "empty columns")]
+#[test_case("is_null(@pair([1,2],[3],(x,y)=>int('bad')))", "true"; "unequal columns skip the callback")]
+#[test_case("is_null(@pair([],[1],(x,y)=>0))", "true"; "longer right column")]
+#[test_case("@pair([1,null,3],[null,2,5],(x,y)=>@y-@x)", "[[],[],[2]]"; "different gaps")]
+#[test_case("@pair([null,0],[1,2],(x,y)=>null)", "[[],[null]]"; "null result is present")]
+#[test_case("flatten(@pair([false,'',[]],[0,0,0],(x,y)=>@x))", "[false,\"\",[]]"; "false values and empty list")]
+#[test_case("2 as @scale; @pair([1,2],[3,4],(x,y)=>[@x,@scale*@y]) | flatten()", "[[1,6],[2,8]]"; "preserve coordinates")]
+fn paired_example(body: &str, expected: &str) {
+    let entry = format!("import('paired.hxe') as @pair; str({{ {body} }})");
+    with_example(&entry, PAIRS, |program, values| {
+        assert_eq!(program.eval(values), Ok(Some(Value::Text(expected.into()))));
+    });
+}
+
+#[test_case("null,[]"; "null column")]
+#[test_case("[],'bad'"; "text column")]
+fn paired_validates_columns(columns: &str) {
+    let entry = format!("import('paired.hxe') as @pair; @pair({columns},(x,y)=>@x)");
+    with_example(&entry, PAIRS, |program, values| {
+        let err = program.eval_detailed(values).unwrap_err();
+        assert_eq!(err.source_id.as_deref(), Some(PAIRS.0));
+        assert_eq!(err.error.kind, Kind::Type);
+        assert_eq!(&PAIRS.1[err.error.span], "count");
+    });
+}
+
+#[test]
+fn paired_callback_failure_points_back_to_the_entry() {
+    let entry =
+        "import('paired.hxe') as @pair; '中'; @pair([null,1],[2,'bad'],(x,y)=>int(@y))";
+    with_example(entry, PAIRS, |program, values| {
+        let err = program.eval_detailed(values).unwrap_err();
+        assert_eq!(err.source_id.as_deref(), Some("main"));
+        assert_eq!(err.error.kind, Kind::Type);
+        let start = entry.find("int").unwrap();
+        assert_eq!(err.error.span, start..start + 3);
+        let caller = &err.frames[0];
+        assert_eq!(caller.source_id.as_deref(), Some(PAIRS.0));
+        assert_eq!(&PAIRS.1[caller.span.clone()], "@f");
     });
 }

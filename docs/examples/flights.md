@@ -80,3 +80,25 @@ $ hxe -E 'zip([105,-5,-4],[125,null,24]) | flat_map([d,a]=>if(is_null(@d) or is_
 要把结果写回原表，选第一种。只想收集完整记录的差值，选第二种。若先从到达列删除空项，第三班的 24 就会配上第二班的 −5，算出 29。正确和错误的配对都能给出两个数字，核对行数发现不了这个错误。
 
 在整月记录中，按原行计算有 26,398 个有效差值，9,185 个大于零。计算平均变化时可以直接对包含空项的数组调用 [`mean`](../functions/numbers.md#数值与缺省值)。用 `default` 把空项补成零会把另外 606 班也计入分母。
+
+### 区分缺少输入和计算结果为空
+
+如果回调本身可能返回 `null`，直接筛掉所有空值就无法知道哪些航班参与了计算。在仓库根目录用 [paired.hxe](../../examples/library/paired.hxe) 试一下。这里约定延误没有变化时返回 `null`。
+
+```console
+$ hxe --imports examples/library -E 'import("paired.hxe") as @pair; @pair([105,-5,-4],[125,null,-4],(d,a)=>if(@a==@d,null,@a-@d)) as @s; str([@s,flatten(@s)])'
+[[[20],[],[null]],[20,null]]
+```
+
+这里把第三班的到达延误改成了 −4。第二班缺少输入，留下 `[]`。第三班参与了计算，留下 `[null]`。用 `flatten` 去掉外面一层，第三班的结果仍在。回调返回坐标数组时也会保留整个坐标。
+
+下面用 `print` 查看调用顺序。两列在不同位置缺值，只有第二、第四对执行回调。绑定一次后，既可以用 `first` 按原位置写回，也可以只收集参与计算的结果。写回时两种空值都会显示为 `null`。
+
+```console
+$ hxe --imports examples/library -E 'import("paired.hxe") as @pair; @pair([null,0,3,9],[2,0,null,12],(d,a)=>print(@a-@d)) as @s; str([map(@s,x=>first(@x)),flatten(@s)])'
+0
+3
+[[null,0,null,3],[0,3]]
+```
+
+两列都必须是数组。长度不同时库返回整个 `null`，不会调用回调。长度不确定时先用 `is_null(@s)` 检查。两个空数组配对得到 `[]`。等长也要保证两列沿用相同的行序。

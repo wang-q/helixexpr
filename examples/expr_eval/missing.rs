@@ -116,6 +116,57 @@ fn flight_columns() {
         "zip(@dep,@arr) | map([d,a]=>if(is_null(@d) or is_null(@a),null,@a-@d))";
     run("keep positions", aligned, &values(&rows));
     let observed = values(&changes);
+    run(
+        "direct both",
+        &format!("{aligned} as @s; [@s,filter(@s,x=>not is_null(@x))]"),
+        &List([values(&rows), observed.clone()].into()),
+    );
+    let slots = List(
+        rows.iter()
+            .map(|d| List(d.iter().copied().map(Int).collect::<Vec<_>>().into()))
+            .collect::<Vec<_>>()
+            .into(),
+    );
+    let unchanged = changes.iter().filter(|d| **d == Some(0)).count();
+    println!("unchanged delays: {unchanged}");
+    let nonzero = values(
+        &changes
+            .iter()
+            .map(|x| x.filter(|d| *d != 0))
+            .collect::<Vec<_>>(),
+    );
+    for (label, body, expected) in [
+        ("paired slots", "@lib(@dep,@arr,(d,a)=>@a-@d)", &slots),
+        (
+            "paired both",
+            "@lib(@dep,@arr,(d,a)=>@a-@d) as @s; [map(@s,x=>first(@x)),flatten(@s)]",
+            &List([values(&rows), observed.clone()].into()),
+        ),
+        (
+            "paired aligned",
+            "@lib(@dep,@arr,(d,a)=>@a-@d) | map(x=>first(@x))",
+            &values(&rows),
+        ),
+        (
+            "paired observed",
+            "@lib(@dep,@arr,(d,a)=>@a-@d) | flatten()",
+            &observed,
+        ),
+        (
+            "paired nullable",
+            "@lib(@dep,@arr,(d,a)=>if(@a==@d,null,@a-@d)) | flatten()",
+            &nonzero,
+        ),
+    ] {
+        measure_import(
+            label,
+            ("paired.hxe", include_str!("../library/paired.hxe")),
+            body,
+            &["dep", "arr"],
+            &inputs,
+            expected,
+        );
+    }
     let sum = changes.iter().flatten().sum::<i64>() as f64;
     run(
         "map then filter",
@@ -213,19 +264,34 @@ fn imported_path(inputs: &[Value], expected: &Value) {
         ("imported fold", FOLD),
         ("imported scan", include_str!("../library/field_path.hxe")),
     ] {
-        measure_reader(label, library, inputs, expected);
+        measure_import(
+            label,
+            ("field_path.hxe", library),
+            "map(@rows,@lib(@path))",
+            &["rows", "path"],
+            inputs,
+            expected,
+        );
     }
 }
 
-fn measure_reader(label: &str, library: &str, inputs: &[Value], expected: &Value) {
+fn measure_import(
+    label: &str,
+    (file, library): (&str, &str),
+    body: &str,
+    names: &[&str],
+    inputs: &[Value],
+    expected: &Value,
+) {
     use helixexpr::imports::{Graph, Limits};
+    let entry = format!("import('{file}') as @lib; {body}");
     let graph = Graph::load(
         "main",
-        "import('field_path.hxe') as @make; map(@rows,@make(@path))",
+        &entry,
         Limits::default(),
         |_, path| Ok(path.to_owned()),
         |id| {
-            assert_eq!(id, "field_path.hxe");
+            assert_eq!(id, file);
             Ok(library.to_owned())
         },
     )
@@ -237,7 +303,9 @@ fn measure_reader(label: &str, library: &str, inputs: &[Value], expected: &Value
         .initialize(&mut |_, _| unreachable!(), &mut work)
         .unwrap();
     let (expr, _) = graph.entry_program(|_| None, |_| None).unwrap();
-    let p = expr.bind(&["make", "rows", "path"]).unwrap();
+    let mut bindings = vec!["lib"];
+    bindings.extend_from_slice(names);
+    let p = expr.bind(&bindings).unwrap();
     values.extend_from_slice(inputs);
     check_work(label, &p, &values, expected);
 }
