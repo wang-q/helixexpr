@@ -185,13 +185,13 @@ fn test_parse_column_ref_quoted_name() {
 
 #[test]
 fn test_parse_pipe_expression() {
-    let result = parse("\"hello\" | upper()");
+    let result = parse("\"hello\" | str:upper()");
     assert!(result.is_ok());
 }
 
 #[test]
 fn test_parse_pipe_with_placeholder() {
-    let result = parse("\"hello world\" | substr(_, 0, length=5)");
+    let result = parse("\"hello world\" | str:substr(_, 0, length=5)");
     assert!(result.is_ok());
 }
 
@@ -297,7 +297,7 @@ fn test_parse_if_expression() {
 
 #[test]
 fn test_parse_nested_function_calls() {
-    let result = parse("upper(trim(\" hello \"))");
+    let result = parse("str:upper(str:trim(\" hello \"))");
     assert!(result.is_ok());
 }
 

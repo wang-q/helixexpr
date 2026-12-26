@@ -53,7 +53,7 @@ $ hxe -E '[1 + +2,1 - -2,join([1,2],""),type(join([1,2],""))]'
 | --- | --- |
 | `1/0`、`1%0` | 现在分别得到 `Inf`、`NaN`。需要拦截时检查除数，或用 [is_finite](../spec/values.md#非有限浮点数) 检查结果 |
 | `5 == 5.0` | 从假变为真。[数值比较](../spec/operators.md#比较)保留大整数的低位，复查筛选条件 |
-| `len("中文")` | 现在整段文本算 1 项。要数两个字，写 `str:len("中文")`。TVA 曾按字节返回 6。[文本长度](../functions/sequences.md#lencount-和-char_len)按 Unicode 标量计数 |
+| `len("中文")` | 现在整段文本算 1 项。要数两个字，写 `str:len("中文")`。TVA 曾按字节返回 6。[文本长度](../functions/sequences.md#lencount-和-strlen)按 Unicode 标量计数 |
 | `nth([10,20,30],1.7)` | 从 30 改为报 `Domain`。为保留第 3 项，写 `nth([10,20,30],round(1.7))`。其他操作见[原版对照](tva.md#位置与数量要求整数值) |
 | `nth(null,null)`、`grouped(null,0)`、`join(null,1)` | [数组缺失时仍检查其他参数](../functions/collections.md#数组与空值)。修正参数，或在允许缺失时用 `if(is_null(@xs),null,nth(@xs,@i))` 跳过整个调用 |
 | `unique([1,"1",1.0])` | 从 `[1]` 变为 `[1,"1"]`。[去重和查找](../functions/collections.md#去重和查找)区分文本与数值 |
@@ -67,7 +67,7 @@ $ hxe -E '[1 + +2,1 - -2,join([1,2],""),type(join([1,2],""))]'
 `fmt("%(@1)")` 现在读转换后的第一列。下例依次输出转换值、补足三位的编号和[保留原始位数的编号](../examples/fields.md#保留编号开头的零)。`@0` 取整行。
 
 ```console
-$ hxe -r 007,3 -r 0007,4 -E '[fmt("%(@1)"),fmt("%(@1:03)"),first(split(@0,"\t"))]'
+$ hxe -r 007,3 -r 0007,4 -E '[fmt("%(@1)"),fmt("%(@1:03)"),first(str:split(@0,"\t"))]'
 7	007	007
 7	007	0007
 ```
@@ -132,7 +132,7 @@ $ hxe -E '(x=>@x*2) as @f; @f(3)'
 
 | 旧写法 | `ec6ab4a` | 现版 | 保留原来要算的量 |
 | --- | --- | --- | --- |
-| `len("上海")`、`len("")` | 2、0 | 1、1 | 数字符用 `str:len(@s)` 或 `char_len(@s)` |
+| `len("上海")`、`len("")` | 2、0 | 1、1 | 数字符用 `str:len(@s)` |
 | `len(123)`、`len(true)` | 3、4 | 1、1 | 数显示字符用 `str:len(str(@x))` |
 | `len(x=>@x)` | `Type` | 1 | 若只允许文本，用 `str:len(@s)` 拒绝函数 |
 
@@ -168,9 +168,44 @@ printf 'code\n003\n上海\n' | hxe -H --text-column @code -E '[len(@code),str:le
 HelixExpr 0.1.7 的 `reverse("上海")` 也报 `Type`。原来的 `join(reverse(split(@s,"")),"")` 可简写为 `str:reverse(@s)`。
 Rust 的 `Value::concat` 同步改为连接数组，略过任一侧的 `Value::Null`。原来的文本拼接和数值拼接都会返回 `Kind::Type`。宿主可用 `format!` 组装文本。
 
+### 字符串库的全名和文本参数
+
+从 `93c970e` 升级时，先换函数名，再检查实参类型。下表中每个短名和原来的 `std:` 全名都要换。未自行注册同名函数时，旧名在检查阶段报 `UnknownName`，即使调用在未选分支中也是如此。
+
+| 原来的名字 | 现行写法 |
+| --- | --- |
+| `trim`、`upper`、`lower`、`wordcount` | 加 `str:`，如 `@s \| str:trim() \| str:upper()` |
+| `starts_with`、`ends_with`、`replace`、`split` | 加 `str:`，如 `str:split(@s,",")` |
+| `substr`、`truncate` | 加 `str:`，保留 `length=` 和 `suffix=` |
+| `regex_match`、`regex_extract`、`regex_replace` | 加 `str:`，保留 `group=` |
+| `base64`、`unbase64`、`md5`、`sha256` | 加 `str:`，如 `str:sha256(@s)` |
+| `char_len` | 合入 `str:len`，例如 `map(@xs,str:len)`。没有 `str:char_len` |
+
+函数值 `map(@xs,std:upper)` 改为 `map(@xs,str:upper)`。宿主按同一全名查询[签名](../host/functions.md#调用函数值)。用 `as @clean` 等显式名字固定[输出列名](../cli/output.md#表头怎样生成)，自动生成的列名会包含 `str:`。
+`str(x)`、`join`、`fmt`、`strptime` 和 `strftime` 仍在 `std`，调用和参数规则不变。
+
+`str:upper`、`str:lower` 和 `str:trim` 对所有非文本值都报 `Type`，包括 `null`。逐列检查字段推断。要保留编号的前导零，使用 [`--text-column`](../cli/input.md#字段转换) 在读入时[保留文本](../examples/fields.md#保留编号开头的零)。
+
+| 原输入 | 原结果 | 只换名字 | 保留原结果的写法 |
+| --- | --- | --- | --- |
+| `upper(true)` | `"TRUE"` | `Type` | `str:upper(str(true))` |
+| `trim(123)` | `"123"` | `Type` | `str:trim(str(123))` |
+| `lower(null)` | `null` | `Type` | `if(is_null(@s),null,str:lower(@s))`，这里 `@s` 为 `null` |
+
+如果空字段应显示为空文本，可先转成 `str(null)`。若需要检查数据类型，直接调用对应的文本函数，让不符合预期的输入在调用处报错。
+
+```console
+$ hxe -E 'str:upper(true)'
+hxe: Type at bytes 0..9
+$ hxe -E 'str:upper(str(true))'
+TRUE
+$ hxe -E 'null as @s; is_null(if(is_null(@s),null,str:lower(@s)))'
+true
+```
+
 ### 固定位置参数和命名选项
 
-以下六个内置函数都需要两个位置参数。第三个位置参数会在函数名处报 `Arity`。原有的两个位置参数调用不受影响。
+以下六个内置函数都需要两个位置参数。按现名调用时，第三个位置参数会在函数名处报 `Arity`。原有的两个位置参数调用只需核对[文本函数的全名](#字符串库的全名和文本参数)。
 
 | 旧调用 | 改写 |
 | --- | --- |
@@ -178,9 +213,9 @@ Rust 的 `Value::concat` 同步改为连接数组，略过任一侧的 `Value::N
 | `range(1,8,2)`、`1 \| range(8,2)` | `range(1,8,step=2)`、`1 \| range(8,step=2)` |
 | `window(@xs,3,2)` | `window(@xs,3,step=2)` |
 | `slice(@xs,1,3)` | `slice(@xs,1,end=3)` |
-| `substr(@s,1,3)` | `substr(@s,1,length=3)` |
-| `truncate(@s,8,"…")` | `truncate(@s,8,suffix="…")` |
-| `regex_extract(@s,"id([0-9]+)",1)` | `regex_extract(@s,"id([0-9]+)",group=1)` |
+| `substr(@s,1,3)` | `str:substr(@s,1,length=3)` |
+| `truncate(@s,8,"…")` | `str:truncate(@s,8,suffix="…")` |
+| `regex_extract(@s,"id([0-9]+)",1)` | `str:regex_extract(@s,"id([0-9]+)",group=1)` |
 
 单参 `range` 补起点后，每次求值多读一个字面量。贴近额度时核对[工作量](../spec/diagnostics.md#工作量和容量)。改写也会改变自动列名，需要稳定列名时用 `as @name`。既有 `step=` 调用仍有效。混用第三个位置参数和 `step=` 以前报 `Duplicate`，现在报 `Arity`。
 
@@ -192,7 +227,7 @@ Rust 宿主构造 `ast::Expr::Lambda` 时补 `options: vec![]`。模式匹配可
 
 ### 点号调用
 
-TVA 和早期 HelixExpr 允许 `@x.pow(2)`。现在应写 `pow(@x,2)` 或 `@x | pow(2)`。连续处理可以把 `@name.trim().upper()` 写成 `@name | trim() | upper()`。
+TVA 和早期 HelixExpr 允许 `@x.pow(2)`。现在应写 `pow(@x,2)` 或 `@x | pow(2)`。连续处理可以把 `@name.trim().upper()` 写成 `@name | str:trim() | str:upper()`。
 
 改写前先看原来传给函数的是哪一段。旧版 `-1.abs()` 先对 1 取绝对值，再取负。要保留 −1，写 `-abs(1)`。旧版 `(-1).abs()` 对负数取绝对值，改为 `abs(-1)` 或 `-1 | abs()`。
 
@@ -319,7 +354,7 @@ $ hxe -E 'q(1+\(2\))'
 
 把文本或数组先绑定再读取，不再为相同内容反复付出复制成本。现在每次扫描、构造或重排都会计入[工作量](../spec/diagnostics.md#工作量和容量)。
 
-- 回调反复对同一文本分词时，把 `map(@xs,i=>wordcount(@s))` 改成 `wordcount(@s) as @n; map(@xs,i=>@n)`。先确认输入非空，或允许提前执行分词。
+- 回调反复对同一文本分词时，把 `map(@xs,i=>str:wordcount(@s))` 改成 `str:wordcount(@s) as @n; map(@xs,i=>@n)`。先确认输入非空，或允许提前执行分词。
 - 要按降序生成序列，直接指定起点、终点和负步长，省去一次重排。
 - 循环中不断给累计值套一层数组，会在构造第 97 层时超限。若只需收集各步结果，改用 `map` 或 `scan` 保存并列的项。
 

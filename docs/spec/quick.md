@@ -53,7 +53,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `list([null])` | List | `[null]` |
 | `list("")` | List | `[""]` |
 | `list("上海")` | List | `["上海"]` |
-| `split("上海","")` | List | `["上", "海"]` |
+| `str:split("上海","")` | List | `["上", "海"]` |
 
 ### [类型判断](values.md#类型判断)
 
@@ -188,11 +188,11 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
-| `"hello" \| upper()` | Text | `"HELLO"` |
-| `"  hello  " \| trim() \| upper()` | Text | `"HELLO"` |
+| `"hello" \| str:upper()` | Text | `"HELLO"` |
+| `"  hello  " \| str:trim() \| str:upper()` | Text | `"HELLO"` |
 | `2 \| pow(3,_)` | Float | `9.0` |
 | `2 \| max(_+1,_*3)` | Int | `6` |
-| `"abc" \| first([upper(_)])` | Text | `"ABC"` |
+| `"abc" \| first([str:upper(_)])` | Text | `"ABC"` |
 | `10 \| max(2 \| pow(_,_))` | Int | `10` |
 | `"中😀" \| str:reverse()` | Text | `"😀中"` |
 | `[1, 2, 3] \| reverse()` | List | `[3, 2, 1]` |
@@ -242,31 +242,31 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
-| `trim("  hello  ")` | Text | `"hello"` |
-| `upper("hello")` | Text | `"HELLO"` |
-| `lower("WORLD")` | Text | `"world"` |
+| `str:trim("  hello  ")` | Text | `"hello"` |
+| `str:upper("hello")` | Text | `"HELLO"` |
+| `str:lower("WORLD")` | Text | `"world"` |
 | `str:len("hello")` | Int | `5` |
 | `str:len("中文")` | Int | `2` |
 | `str:contains("中文","文")` | Bool | `true` |
-| `starts_with("sample.tsv","sample")` | Bool | `true` |
-| `ends_with("sample.tsv",".tsv")` | Bool | `true` |
-| `replace("a,b,c",",","/")` | Text | `"a/b/c"` |
-| `wordcount("中文　English")` | Int | `2` |
-| `char_len("中😀")` | Int | `2` |
+| `str:starts_with("sample.tsv","sample")` | Bool | `true` |
+| `str:ends_with("sample.tsv",".tsv")` | Bool | `true` |
+| `str:replace("a,b,c",",","/")` | Text | `"a/b/c"` |
+| `str:wordcount("中文　English")` | Int | `2` |
+| `str:len("中😀")` | Int | `2` |
 
 ### [截取和拆分](../functions/sequences.md#位置与数量)
 
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
-| `substr("a中😀b",1,length=2)` | Text | `"中😀"` |
-| `substr("abcdef",-3)` | Text | `"def"` |
-| `substr("a中😀b",-3.0,length=-1.0)` | Text | `"中😀"` |
-| `truncate("中文示例",3,suffix="…")` | Text | `"中文…"` |
+| `str:substr("a中😀b",1,length=2)` | Text | `"中😀"` |
+| `str:substr("abcdef",-3)` | Text | `"def"` |
+| `str:substr("a中😀b",-3.0,length=-1.0)` | Text | `"中😀"` |
+| `str:truncate("中文示例",3,suffix="…")` | Text | `"中文…"` |
 | `str:take("中😀文",-2)` | Text | `"中"` |
 | `str:drop("中😀文",-2)` | Text | `"😀文"` |
-| `split("1,2,3", ",")` | List | `["1", "2", "3"]` |
-| `split("1,2,3", ",") \| join("-")` | Text | `"1-2-3"` |
-| `len(split("a,b,c", ","))` | Int | `3` |
+| `str:split("1,2,3", ",")` | List | `["1", "2", "3"]` |
+| `str:split("1,2,3", ",") \| join("-")` | Text | `"1-2-3"` |
+| `len(str:split("a,b,c", ","))` | Int | `3` |
 
 ### [连接](../functions/sequences.md#拆分和拼接)
 
@@ -284,19 +284,19 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
-| `regex_match("id42","^id[0-9]+$")` | Bool | `true` |
-| `regex_extract("id42","id([0-9]+)",group=1)` | Text | `"42"` |
-| `regex_extract("id","[0-9]+")` | Null | `null` |
-| `regex_replace("r12","([0-9]+)","<$1>")` | Text | `"r<12>"` |
+| `str:regex_match("id42","^id[0-9]+$")` | Bool | `true` |
+| `str:regex_extract("id42","id([0-9]+)",group=1)` | Text | `"42"` |
+| `str:regex_extract("id","[0-9]+")` | Null | `null` |
+| `str:regex_replace("r12","([0-9]+)","<$1>")` | Text | `"r<12>"` |
 
 ### [编码与摘要](../functions/text.md#编码和摘要)
 
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
-| `base64("中文")` | Text | `"5Lit5paH"` |
-| `unbase64("5Lit5paH")` | Text | `"中文"` |
-| `md5("abc")` | Text | `"900150983cd24fb0d6963f7d28e17f72"` |
-| `sha256("abc")` | Text | `"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"` |
+| `str:base64("中文")` | Text | `"5Lit5paH"` |
+| `str:unbase64("5Lit5paH")` | Text | `"中文"` |
+| `str:md5("abc")` | Text | `"900150983cd24fb0d6963f7d28e17f72"` |
+| `str:sha256("abc")` | Text | `"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"` |
 
 ### [日期与时区](../functions/datetime.md#日期时间)
 
@@ -415,7 +415,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `[["x",1],["x",2]]:x` | Int | `1` |
 | `assoc([["x",null]],"x")` | List | `["x", null]` |
 | `assoc([["x",null]],"y")` | Null | `null` |
-| `lookup([["x",2]],lower("X"))` | Int | `2` |
+| `lookup([["x",2]],str:lower("X"))` | Int | `2` |
 
 ### [映射与筛选](../functions/higher-order.md#高阶函数)
 
@@ -447,4 +447,4 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `sort(["10",2,"1",null,true])` | List | `[null, true, 2, "1", "10"]` |
 | `sort([[1,10],[],[1,2],[1]])` | List | `[[], [1], [1, 2], [1, 10]]` |
 | `sort_by([[3, "c"], [1, "a"], [2, "b"]], r => first(@r))` | List | `[[1, "a"], [2, "b"], [3, "c"]]` |
-| `sort_by(["Banana", "apple", "Cherry"], s => lower(@s))` | List | `["apple", "Banana", "Cherry"]` |
+| `sort_by(["Banana", "apple", "Cherry"], s => str:lower(@s))` | List | `["apple", "Banana", "Cherry"]` |

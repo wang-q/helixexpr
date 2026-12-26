@@ -49,6 +49,8 @@ fn host_overrides_short_names_but_never_reserved_namespaces() {
 }
 
 #[test_case("std:missing")]
+#[test_case("std:upper('a')")]
+#[test_case("std:regex_extract")]
 #[test_case("str:abs(3)")]
 #[test_case("std:env('X')")]
 fn reserved_names_cannot_be_supplied_by_hosts(source: &str) {
@@ -63,6 +65,10 @@ fn reserved_names_cannot_be_supplied_by_hosts(source: &str) {
 }
 
 #[test_case("str:len('上海')", Int(2); "call")]
+#[test_case("str:upper('ß')", Text("SS".into()); "uppercase expansion")]
+#[test_case("str:regex_extract('a12','a(.*)',group=1)", Text("12".into()); "regex option")]
+#[test_case("str:substr('中😀文',1,length=1)", Text("😀".into()); "substring option")]
+#[test_case("str:truncate('中文',1,suffix='…')", Text("…".into()); "truncate option")]
 #[test_case("map(['上海'],str:len)", List([Int(2)].into()); "reference")]
 #[test_case("'上海' | str:len(_)", Int(2); "pipe")]
 #[test_case("str:concat('上','海') | str:reverse()", Text("海上".into()); "two text calls")]

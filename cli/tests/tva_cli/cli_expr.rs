@@ -67,7 +67,7 @@ fn test_expr_string_function() {
         "--row",
         "  alice  ",
         "-E",
-        "upper(trim(@name))",
+        "str:upper(str:trim(@name))",
     ]);
     assert!(
         stdout.contains("ALICE"),
@@ -183,7 +183,7 @@ fn test_expr_with_real_file_function_call() {
     let (stdout, _) = run(&[
         "-H",
         "-E",
-        "upper(@NAME)",
+        "str:upper(@NAME)",
         "tests/data/expr/us_rent_income.tsv",
     ]);
     assert!(
@@ -198,7 +198,7 @@ fn test_expr_with_real_file_pipe_operator() {
     let (stdout, _) = run(&[
         "-H",
         "-E",
-        "@NAME | lower()",
+        "@NAME | str:lower()",
         "tests/data/expr/us_rent_income.tsv",
     ]);
     assert!(
@@ -307,14 +307,14 @@ fn test_expr_list_expansion_header_with_as() {
     assert_eq!(header_parts[1], "v");
 }
 
-#[test_case("'hello' | upper()", "HELLO" ; "single_arg_without_underscore")]
-#[test_case("'hello' | upper(_)", "HELLO" ; "single_arg_with_underscore")]
-#[test_case("'hello' | replace(replace(_, 'l', 'L'), 'o', 'O')", "heLLO" ; "multiple_underscores")]
-#[test_case("'hello' | substr(_, 1, length=2)", "el" ; "multi_arg_with_underscore")]
-#[test_case("'hello' | print(substr(_, 1, length=2))", "el" ; "nested_with_underscore")]
-#[test_case("'hello' | upper() | substr(_, 1, length=3)", "ELL" ; "chained_with_underscore")]
-#[test_case("'hello' | replace(_, 'l', 'L')", "heLLo" ; "underscore_in_position")]
-#[test_case("'hello world' | substr(_, 0, length=5)", "hello" ; "underscore_multiple_args")]
+#[test_case("'hello' | str:upper()", "HELLO" ; "single_arg_without_underscore")]
+#[test_case("'hello' | str:upper(_)", "HELLO" ; "single_arg_with_underscore")]
+#[test_case("'hello' | str:replace(str:replace(_, 'l', 'L'), 'o', 'O')", "heLLO" ; "multiple_underscores")]
+#[test_case("'hello' | str:substr(_, 1, length=2)", "el" ; "multi_arg_with_underscore")]
+#[test_case("'hello' | print(str:substr(_, 1, length=2))", "el" ; "nested_with_underscore")]
+#[test_case("'hello' | str:upper() | str:substr(_, 1, length=3)", "ELL" ; "chained_with_underscore")]
+#[test_case("'hello' | str:replace(_, 'l', 'L')", "heLLo" ; "underscore_in_position")]
+#[test_case("'hello world' | str:substr(_, 0, length=5)", "hello" ; "underscore_multiple_args")]
 fn test_expr_underscore_placeholder(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -333,7 +333,7 @@ fn test_expr_underscore_placeholder_with_data() {
         "--row",
         "alice",
         "-E",
-        "@name | upper(_)",
+        "@name | str:upper(_)",
     ]);
     assert!(
         stdout.contains("ALICE"),
@@ -347,7 +347,7 @@ fn test_expr_underscore_placeholder_with_file() {
     let (stdout, _) = run(&[
         "-H",
         "-E",
-        "@NAME | lower(_)",
+        "@NAME | str:lower(_)",
         "tests/data/expr/us_rent_income.tsv",
     ]);
     assert!(
@@ -359,7 +359,7 @@ fn test_expr_underscore_placeholder_with_file() {
 
 #[test]
 fn test_expr_split_join_require_underscore() {
-    let (stdout, _) = run(&["-E", "'a,b,c' | split(_, ',') | join(_, '-')"]);
+    let (stdout, _) = run(&["-E", "'a,b,c' | str:split(_, ',') | join(_, '-')"]);
     assert!(
         stdout.contains("a-b-c"),
         "Expected 'a-b-c' in stdout, got: {}",
@@ -369,12 +369,12 @@ fn test_expr_split_join_require_underscore() {
 
 #[test]
 fn test_expr_multi_arg_function_without_underscore_inserts_input() {
-    assert_eq!(run(&["-E", "'hello' | substr(1, length=2)"]).0, "el\n");
+    assert_eq!(run(&["-E", "'hello' | str:substr(1, length=2)"]).0, "el\n");
 }
 
 #[test]
 fn test_expr_split_without_underscore_inserts_input() {
-    assert_eq!(run(&["-E", "'a,b,c' | split(',')"]).0, "a\tb\tc\n");
+    assert_eq!(run(&["-E", "'a,b,c' | str:split(',')"]).0, "a\tb\tc\n");
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn test_expr_bind_with_pipe() {
 
 #[test]
 fn test_expr_bind_with_pipe_chained() {
-    let (stdout, _) = run(&["-E", "'hello' as @s | upper() | str:len()"]);
+    let (stdout, _) = run(&["-E", "'hello' as @s | str:upper() | str:len()"]);
     assert!(
         stdout.contains("5"),
         "Expected '5' in stdout, got: {}",
@@ -524,7 +524,7 @@ fn test_expr_from_file_long_flag() {
         std::thread::current().id()
     ));
     let mut expr_file = std::fs::File::create_new(&path).unwrap();
-    writeln!(expr_file, "@name | upper()").unwrap();
+    writeln!(expr_file, "@name | str:upper()").unwrap();
     drop(expr_file);
     let expr_path = path.to_str().unwrap();
 

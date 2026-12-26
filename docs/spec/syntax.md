@@ -240,7 +240,7 @@ Placeholder = "_" ;
 第一条命令把两个调用从左到右串起来。第二条给整个管道的结果加一，去掉括号就会在 `+` 处报 `Syntax`。
 
 ```console
-$ hxe -E '"  abc " | trim() | upper()'
+$ hxe -E '"  abc " | str:trim() | str:upper()'
 ABC
 $ hxe -E '(-2 | abs()) + 1'
 3

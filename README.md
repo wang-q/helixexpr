@@ -162,14 +162,21 @@ under a qualified name outside `std:` and `str:`.
 
 `len(x)` and `std:len(x)` now count the outer items of `list(x)`.
 Both `null` and `[]` count as zero. A string, including `""`, counts as one.
-To count Unicode scalar values, use `str:len("上海")` or `char_len("上海")`.
-Both return `2`. Use `count(xs)` to require an actual list.
+Use `str:len("上海")` to count Unicode scalar values (2) and `count(xs)`
+to require an actual list.
 
 Use `take`, `drop`, `reverse`, `contains` and `concat` for lists. Use their
 `str:` counterparts for strings. For example, `reverse(["上海","北京"])`
 reorders the cities and `map(["上海","北京"],str:reverse)` reverses the
 characters in each name. `is_empty("")` is false because the string counts
 as one item. `str:is_empty("")` is true.
+
+[String functions](docs/functions/text.md) require the `str:` prefix in calls,
+pipelines and function values. For example, `" a,b " | str:trim() | str:split(",")`
+returns `["a","b"]`. Use `map(["a","b"],str:upper)` to uppercase each item.
+Text arguments must be strings, including for `str:trim`, `str:upper` and
+`str:lower`. Convert explicitly with `str:upper(str(true))` to get `"TRUE"`.
+Value conversion (`str`), list joining (`join`) and formatting (`fmt`) stay in `std`.
 
 Built-ins and lambdas can take [named options](docs/spec/functions.md#声明命名选项).
 For example, `((x, factor=2) => @x * @factor) as @scale; 3 | @scale(factor=4)`
@@ -179,8 +186,8 @@ expose `option_names()`, `call_with_options` and `call_detailed_with_options`.
 
 When [upgrading scripts](docs/maintenance/migration.md#固定位置参数和命名选项),
 use `range(0,n)` to count from zero. Pass the former third argument by name
-in `range` and `window` (`step`), `slice` (`end`), `substr` (`length`),
-`truncate` (`suffix`) and `regex_extract` (`group`). Inspect these signatures
+in `range` and `window` (`step`), `slice` (`end`), `str:substr` (`length`),
+`str:truncate` (`suffix`) and `str:regex_extract` (`group`). Inspect these signatures
 with `builtin_arity` and `builtin_named_arguments`.
 
 `ast::parse` preserves [named arguments](docs/host/functions.md#宿主的命名参数)

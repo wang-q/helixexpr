@@ -169,7 +169,7 @@ fn truncate_charges_the_utf8_prefix_before_the_suffix(
     used: usize,
     succeeds: bool,
 ) {
-    let source = "truncate('中a😀aaaaaaa',5,suffix='中')";
+    let source = "str:truncate('中a😀aaaaaaa',5,suffix='中')";
     let p = script(source).bind(&[]).unwrap();
     for q in [&p, &p.optimized()] {
         let result = if succeeds {
@@ -178,7 +178,7 @@ fn truncate_charges_the_utf8_prefix_before_the_suffix(
             Err(DetailedError {
                 error: Error {
                     kind: Kind::Limit,
-                    span: 0..8,
+                    span: 0..12,
                 },
                 source_id: Some("work".into()),
                 frames: vec![],
@@ -258,11 +258,11 @@ fn range_before_short_circuit(
 #[test_case("contains([],event(4))", 4+1+1+1, Bool(false), vec![Int(4)]; "empty list still evaluates the target")]
 #[test_case("4 as @x; @x+@x", 1+3, Int(8), vec![]; "two reads of one local slot")]
 #[test_case("event(4) as @x; @x>0", 3+3, Bool(true), vec![Int(4)]; "local and literal after a host call")]
-#[test_case("regex_extract('中','(中)',group=0)", 4+5+3+3, Text("中".into()), vec![]; "whole match")]
-#[test_case("regex_extract('中','(中)',group=2)", 4+5+3, Null, vec![]; "absent capture still scans")]
-#[test_case("regex_replace('中a中','中','b')", 4+3+7+1+2+3, Text("bab".into()), vec![]; "literal replacement")]
-#[test_case("regex_match(event('中'),event('中'))", 5+4+4+3+3, Bool(true), vec![Text("中".into()),Text("中".into())]; "dynamic pattern")]
-#[test_case("regex_extract(event('a'),event('(a)'),group=event(1))", 7+2+4+1+3+1+1, Text("a".into()), vec![Text("a".into()),Text("(a)".into()),Int(1)]; "three regex arguments in order")]
+#[test_case("str:regex_extract('中','(中)',group=0)", 4+5+3+3, Text("中".into()), vec![]; "whole match")]
+#[test_case("str:regex_extract('中','(中)',group=2)", 4+5+3, Null, vec![]; "absent capture still scans")]
+#[test_case("str:regex_replace('中a中','中','b')", 4+3+7+1+2+3, Text("bab".into()), vec![]; "literal replacement")]
+#[test_case("str:regex_match(event('中'),event('中'))", 5+4+4+3+3, Bool(true), vec![Text("中".into()),Text("中".into())]; "dynamic pattern")]
+#[test_case("str:regex_extract(event('a'),event('(a)'),group=event(1))", 7+2+4+1+3+1+1, Text("a".into()), vec![Text("a".into()),Text("(a)".into()),Int(1)]; "three regex arguments in order")]
 #[test_case("str:concat(event('a'),event('b'),event('c'),event('d'))", 9+4*2+4, Text("abcd".into()), vec![Text("a".into()),Text("b".into()),Text("c".into()),Text("d".into())]; "variadic arguments in order")]
 #[test_case("len(range(0,event(4)))", 5+1+4, Int(4), vec![Int(4)]; "consume the range length")]
 #[test_case("len(x=>event(@x))", 1, Int(1), vec![]; "count known lambda without capture")]
@@ -281,15 +281,15 @@ fn range_before_short_circuit(
 #[test_case("map([0,1,2],x=>@x)", 5+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "materialized array callback")]
 #[test_case("filter(range(0,3),x=>true)", 4+3+3*3, List([Int(0),Int(1),Int(2)].into()), vec![]; "constant predicate still visits each index")]
 #[test_case("sum(range(5,-2,step=-2))", 5+2+4+4, Int(8), vec![]; "materialize before aggregating")]
-#[test_case("len(split('中,😀,',','))", 4+10+4+5+1, Int(3), vec![]; "trailing empty field")]
-#[test_case("substr('中a😀',1,length=2)", 4+8+5, Text("a😀".into()), vec![]; "substring scans bytes and charges only the selected output")]
-#[test_case("substr('中a😀',0)", 3+8+8, Text("中a😀".into()), vec![]; "full substring retains its output charge")]
-#[test_case("substr('中a😀',9)", 3+8, Text("".into()), vec![]; "empty substring still charges for the scan")]
-#[test_case("first(split('中😀',''))", 4+7+4+5, Text("中".into()), vec![]; "first pays for the tail")]
-#[test_case("split('中😀','') | count()", 4+7+4+5, Int(2), vec![]; "scalar count through a pipe")]
-#[test_case("last(split(event('a,b'),event(',')))", 6+4+2+4+4, Text("b".into()), vec![Text("a,b".into()),Text(",".into())]; "text and delimiter once in order")]
+#[test_case("len(str:split('中,😀,',','))", 4+10+4+5+1, Int(3), vec![]; "trailing empty field")]
+#[test_case("str:substr('中a😀',1,length=2)", 4+8+5, Text("a😀".into()), vec![]; "substring scans bytes and charges only the selected output")]
+#[test_case("str:substr('中a😀',0)", 3+8+8, Text("中a😀".into()), vec![]; "full substring retains its output charge")]
+#[test_case("str:substr('中a😀',9)", 3+8, Text("".into()), vec![]; "empty substring still charges for the scan")]
+#[test_case("first(str:split('中😀',''))", 4+7+4+5, Text("中".into()), vec![]; "first pays for the tail")]
+#[test_case("str:split('中😀','') | count()", 4+7+4+5, Int(2), vec![]; "scalar count through a pipe")]
+#[test_case("last(str:split(event('a,b'),event(',')))", 6+4+2+4+4, Text("b".into()), vec![Text("a,b".into()),Text(",".into())]; "text and delimiter once in order")]
 #[test_case("concat(null,[1,2])", 5+2+2, List([Int(1),Int(2)].into()), vec![]; "missing first array does not change the copy charge")]
-#[test_case("first(split(str:concat('',''),','))", 6+1+1, Text("".into()), vec![]; "empty result of text concatenation still splits once")]
+#[test_case("first(str:split(str:concat('',''),','))", 6+1+1, Text("".into()), vec![]; "empty result of text concatenation still splits once")]
 #[test_case("len(concat([1,2],null,[3,4,5]))", 2+5+1+7+5, Int(5), vec![]; "null between arrays")]
 #[test_case("[['中',1],['中',2]]:中", 1+3+2*5+2+3, Int(1), vec![]; "first key still checks every pair")]
 #[test_case("reduce(range(0,2),event(5),(a,x)=>event(@x))", 4+2+3+2*(1+3), Int(1), vec![Int(5),Int(0),Int(1)]; "seed and steps in order")]
@@ -388,12 +388,12 @@ fn nested_callbacks_record_each_visit_to_the_same_host_site() {
 
 // A failed charge leaves earlier charges intact. In particular a query
 // selecting the first field must still charge later, unselected fields.
-#[test_case("first(split('中,😀',','))", 12, 4, 6..11; "scan before the first field")]
+#[test_case("first(str:split('中,😀',','))", 12, 4, 6..15; "scan before the first field")]
 #[test_case("first(window([1,2,3],2))", 15, 10, 6..12; "all overlapping slots charged together")]
 #[test_case("first(zip([1,2],[3,4]))", 17, 12, 6..9; "all zipped slots charged together")]
-#[test_case("first(split('中,😀',','))", 16, 13, 6..11; "incomplete first field")]
-#[test_case("first(split('中,😀',','))", 21, 17, 6..11; "incomplete last field")]
-#[test_case("len(split('中😀',''))", 19, 15, 4..9; "incomplete last scalar")]
+#[test_case("first(str:split('中,😀',','))", 16, 13, 6..15; "incomplete first field")]
+#[test_case("first(str:split('中,😀',','))", 21, 17, 6..15; "incomplete last field")]
+#[test_case("len(str:split('中😀',''))", 19, 15, 4..13; "incomplete last scalar")]
 #[test_case("concat([1,2],null,[3,4,5])", 15, 14, 0..6; "incomplete first array")]
 #[test_case("concat([1,2],null,[3,4,5])", 18, 16, 0..6; "incomplete final array")]
 #[test_case("[1,2] as [@x,@y]", 7, 6, 9..16; "binding must pay for both items")]
@@ -535,7 +535,7 @@ fn check_replay(
 
 #[test]
 fn rebind_uses_the_new_pattern_and_charges_it_on_each_visit() {
-    let source = "map(['a','b'],x=>regex_match(@x,@p))";
+    let source = "map(['a','b'],x=>str:regex_match(@x,@p))";
     let expr = script(source);
     let left = expr.bind(&["p", "unused"]).unwrap();
     let right = expr.bind(&["unused", "p"]).unwrap().optimized();
@@ -552,12 +552,12 @@ fn rebind_uses_the_new_pattern_and_charges_it_on_each_visit() {
         };
         assert_eq!(observe(program, &inputs, work), expected);
         let failure = observe(program, &inputs, work - 2).result.unwrap_err();
-        let start = source.find("regex_match").unwrap();
+        let start = source.find("str:regex_match").unwrap();
         assert_eq!(
             failure.error,
             Error {
                 kind: Kind::Limit,
-                span: start..start + 11
+                span: start..start + "str:regex_match".len()
             }
         );
         assert_eq!(failure.frames[0].callback.as_ref().unwrap().index, 1);
@@ -597,7 +597,7 @@ fn eager_operands_enter_left_to_right(limit: usize, span: std::ops::Range<usize>
 #[test_case("contains([0],0)", 10..11; "cached list element")]
 #[test_case("first(range(0,1))", 12..13; "range endpoint")]
 #[test_case("first(window([1],1))", 14..15; "window input element")]
-#[test_case("first(split('中',','))", 12..17; "split source")]
+#[test_case("first(str:split('中',','))", 16..21; "split source")]
 #[test_case("all(range(0,1),x=>true)", 10..11; "range before callback")]
 #[test_case("1+2", 0..1; "folded binary operands")]
 fn warmed_calls_keep_depth_errors_at_the_original_child(
@@ -631,10 +631,10 @@ fn warmed_calls_keep_depth_errors_at_the_original_child(
     }
 }
 
-#[test_case("map([1,2],x=>regex_match('a',@p))", false; "completed")]
-#[test_case("any([1,2],x=>regex_match('a',@p))", false; "short circuit")]
-#[test_case("map([1,2],x=>regex_match('a',@p) and int('bad'))", true; "callback error")]
-#[test_case("map([1,2],x=>regex_extract('a',@p,group=-1))", true; "invalid group")]
+#[test_case("map([1,2],x=>str:regex_match('a',@p))", false; "completed")]
+#[test_case("any([1,2],x=>str:regex_match('a',@p))", false; "short circuit")]
+#[test_case("map([1,2],x=>str:regex_match('a',@p) and int('bad'))", true; "callback error")]
+#[test_case("map([1,2],x=>str:regex_extract('a',@p,group=-1))", true; "invalid group")]
 fn traversal_releases_the_input_pattern(source: &str, fails: bool) {
     let p = script(source).bind(&["p"]).unwrap();
     let mut state = EvalState::new(256);

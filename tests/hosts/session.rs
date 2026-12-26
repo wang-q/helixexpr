@@ -42,16 +42,19 @@ fn binding_inside_the_result_list_is_local_to_the_row() {
 #[test]
 fn sharing_a_value_is_cheap_but_scanning_it_can_roll_back_a_row() {
     let source = format!(
-        r#""{}" as @s; @1 as @__last; len(map(range(0,@1),i=>if(@2,wordcount(@s),@s)))"#,
+        r#""{}" as @s; @1 as @__last; len(map(range(0,@1),i=>if(@2,str:wordcount(@s),@s)))"#,
         "a".repeat(1000)
     );
-    let at = source.find("wordcount").unwrap();
+    let at = source.find("str:wordcount").unwrap();
     let expr = parse(&source).unwrap();
     let session = || Session::new(&expr, &["count", "scan"], &[]).unwrap();
     for mut s in [session(), session().optimized()] {
         assert_eq!(s.eval_fields(&[b"1002", b"0"], 1, "f"), Ok(Some(Int(1002))));
         let err = s.eval_fields(&[b"1001", b"1"], 2, "f").unwrap_err();
-        assert_eq!((err.kind, err.span), (Kind::Limit, at..at + 9));
+        assert_eq!(
+            (err.kind, err.span),
+            (Kind::Limit, at..at + "str:wordcount".len())
+        );
         assert_eq!(s.get("__last"), Some(&Int(1002)));
         assert_eq!(s.eval_fields(&[b"2", b"1"], 3, "f"), Ok(Some(Int(2))));
         assert_eq!(s.get("__last"), Some(&Int(2)));

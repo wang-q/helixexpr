@@ -96,13 +96,13 @@ hxe: UnknownName at bytes 16..21
 正则和日期函数用全名取出再调用，或先绑定到普通局部名字，仍检查调用处写出的字面量。通过变量、`_` 或计算结果传入的模式和格式按动态值处理。
 
 ```console
-$ hxe --inspect -E 'std:regex_match as @f; @f("中","[")'
+$ hxe --inspect -E 'str:regex_match as @f; @f("中","[")'
 warning regex literal: Domain at bytes 32..35
 $ hxe --inspect -E '(std:strptime)("x","%Z")'
 warning date literal: Domain at bytes 19..23 (strptime cannot parse time zone names with %Z)
-$ hxe --inspect -E 'if(true,1,regex_match("x","["))'
-warning regex literal: Domain at bytes 26..29
-$ hxe -E 'if(true,1,regex_match("x","["))'
+$ hxe --inspect -E 'if(true,1,str:regex_match("x","["))'
+warning regex literal: Domain at bytes 30..33
+$ hxe -E 'if(true,1,str:regex_match("x","["))'
 1
 $ hxe --inspect -E 'fmt("%(",1)'
 warning fmt literal: Syntax at bytes 4..8 (Missing ')' to close the fmt placeholder at template byte 0)

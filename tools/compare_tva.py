@@ -334,9 +334,23 @@ def boundaries():
             ["-H", f"-E={expr}", "stdin"], data,
             expected=((0, output, None, b""), (1, b"", None, "syntax")),
         )
-    for expr in ["-abs(1)", "abs(-1)", "-1 | abs()", "upper(trim(@x))",
-                 "@x | trim() | upper()", "0.25 | abs()"]:
+    for expr in ["-abs(1)", "abs(-1)", "-1 | abs()", "0.25 | abs()"]:
         yield Case(["-H", f"-E={expr}", "stdin"], data)
+    for old, new in [
+        ("upper(trim(@x))", "str:upper(str:trim(@x))"),
+        ("@x | trim() | upper()", "@x | str:trim() | str:upper()"),
+    ]:
+        yield Case(
+            ["-H", f"-E={old}", "stdin"], data,
+            hxe_args=["-H", f"-E={new}", "stdin"],
+            expected=label_difference(old.encode(), new.encode(), b"ABC\n"),
+        )
+    for expr, previous in [("upper(true)", b"TRUE\n"), ("trim(123)", b"123\n"),
+                           ("lower(null)", b"null\n")]:
+        yield Case(
+            ["-E", expr], hxe_args=["-E", "str:" + expr],
+            expected=((0, previous, None, b""), (1, b"", None, "type")),
+        )
     yield Case(["-E", "1 as @x; @x+1"])
     for expr, stdout in [("1 as @x; @x+1;", b""), ("null;", b""), ("print(42);", b"42\n")]:
         yield Case(
@@ -364,13 +378,13 @@ def boundaries():
     ]:
         yield Case(
             ["-E", f'regex_extract("ab","(a)(b)",{group})'],
-            hxe_args=["-E", f'regex_extract("ab","(a)(b)",group={group})'],
+            hxe_args=["-E", f'str:regex_extract("ab","(a)(b)",group={group})'],
             expected=((0, previous, None, b""), (1, b"", None, kind)),
         )
     for group in ("0", "1.0"):
         yield Case(
             ["-E", f'regex_extract("ab","(a)(b)",{group})'],
-            hxe_args=["-E", f'regex_extract("ab","(a)(b)",group={group})'],
+            hxe_args=["-E", f'str:regex_extract("ab","(a)(b)",group={group})'],
         )
     for expr in ('fmt("%(",1)', 'fmt("a%z",1)'):
         yield Case(
@@ -468,14 +482,16 @@ def boundaries():
         yield Case(["-E", f"type({expr})"])
     yield Case(["-E", 'nth(null,int("bad"))'])
     data = b"A\tok,good\t1\nB\t\t\nC\tlast\t0\n"
-    setup = 'if(is_null(@2),null,split(@2,",")) as @xs; '
-    yield Case(
-        ["-E", setup + "[@1,type(nth(@xs,@3))]", "stdin"],
-        data,
-        expected=((0, b"A\tstring\nB\tnull\nC\tstring\n", None, b""),
-                  (1, b"A\tstring\n", None, "type")),
-    )
-    yield Case(["-E", setup + "[@1,type(if(is_null(@xs),null,nth(@xs,@3)))]", "stdin"], data)
+    for body, expected in [
+        ("[@1,type(nth(@xs,@3))]", ((0, b"A\tstring\nB\tnull\nC\tstring\n", None, b""),
+                                    (1, b"A\tstring\n", None, "type"))),
+        ("[@1,type(if(is_null(@xs),null,nth(@xs,@3)))]", None),
+    ]:
+        yield Case(
+            ["-E", 'if(is_null(@2),null,split(@2,",")) as @xs; ' + body, "stdin"], data,
+            hxe_args=["-E", 'if(is_null(@2),null,str:split(@2,",")) as @xs; ' + body, "stdin"],
+            expected=expected,
+        )
     for name in ("__index", "__file", "__sum", "__x"):
         for quote in ("'", '"'):
             expr = f"@{quote}{name}{quote}"

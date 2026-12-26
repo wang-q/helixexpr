@@ -77,8 +77,8 @@ fn resolve_column_references() {
         ("@1", Int(4)),
         ("@a+1", Int(5)),
         ("-@a", Int(-4)),
-        ("trim(@b)", Text("ab".into())),
-        ("@b | trim(_)", Text("ab".into())),
+        ("str:trim(@b)", Text("ab".into())),
+        ("@b | str:trim(_)", Text("ab".into())),
         ("[@a,@1]", List([Int(4), Int(4)].into())),
     ] {
         assert_eq!(evaluate(src, &row, &["a", "b"]), Ok(expected), "{src}");
@@ -103,9 +103,9 @@ fn resolve_columns_in_scopes() {
 fn resolve_columns_in_pipes() {
     let row = [Text("4\t ab ".into()), Int(4), Text(" ab ".into())];
     for (src, expected) in [
-        ("@b | trim()", Text("ab".into())),
-        ("@b | replace(_,'a','A')", Text(" Ab ".into())),
-        ("@b | upper(trim(_))", Text("AB".into())),
+        ("@b | str:trim()", Text("ab".into())),
+        ("@b | str:replace(_,'a','A')", Text(" Ab ".into())),
+        ("@b | str:upper(str:trim(_))", Text("AB".into())),
         ("@b | fmt('%()-%()',@a,_)", Text("4- ab ".into())),
     ] {
         assert_eq!(evaluate(src, &row, &["a", "b"]), Ok(expected), "{src}");
@@ -126,7 +126,7 @@ fn reject_bare_names() {
     for (src, k) in [
         ("a", Kind::Syntax),
         ("a+1", Kind::Syntax),
-        ("trim(b)", Kind::Syntax),
+        ("str:trim(b)", Kind::Syntax),
     ] {
         assert_eq!(evaluate(src, &row, &["a", "b"]), Err(k), "{src}");
     }
@@ -179,7 +179,11 @@ fn fold_numeric_boundaries() {
 
 #[test]
 fn fold_keeps_dynamic_arguments() {
-    let p = parse("trim(@x)").unwrap().bind(&["x"]).unwrap().optimized();
+    let p = parse("str:trim(@x)")
+        .unwrap()
+        .bind(&["x"])
+        .unwrap()
+        .optimized();
     for text in [" a ", " b "] {
         assert_eq!(
             p.eval(&[Text(text.into())]),
@@ -191,16 +195,19 @@ fn fold_keeps_dynamic_arguments() {
 #[test]
 fn pipe_chaining() {
     for (src, want) in [
-        ("'hello' | substr(_,1,length=2)", "el"),
-        ("'hello' | upper() | substr(_,1,length=3)", "ELL"),
-        ("'hello' | replace(_,'l','L') | replace(_,'o','O')", "heLLO"),
+        ("'hello' | str:substr(_,1,length=2)", "el"),
+        ("'hello' | str:upper() | str:substr(_,1,length=3)", "ELL"),
+        (
+            "'hello' | str:replace(_,'l','L') | str:replace(_,'o','O')",
+            "heLLO",
+        ),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(Text(want.into())), "{src}");
     }
     for (src, expected) in [
-        ("'hello' | upper()", Text("HELLO".into())),
+        ("'hello' | str:upper()", Text("HELLO".into())),
         (
-            "'hello' | upper() | replace(_, 'L', 'X')",
+            "'hello' | str:upper() | str:replace(_, 'L', 'X')",
             Text("HEXXO".into()),
         ),
     ] {
@@ -236,9 +243,9 @@ fn pipe_in_nested_operations() {
 fn placeholder_in_nested_calls() {
     for (src, expected) in [
         ("'x' | fmt('%()',fmt('%()',_))", Text("x".into())),
-        ("'x' | fmt('%()',upper(_))", Text("X".into())),
+        ("'x' | fmt('%()',str:upper(_))", Text("X".into())),
         (
-            "'e' | first([replace('hello',_,'a')])",
+            "'e' | first([str:replace('hello',_,'a')])",
             Text("hallo".into()),
         ),
     ] {
@@ -566,8 +573,8 @@ fn list_expressions() {
 #[test]
 fn calls_on_named_fields() {
     check_row(&[
-        ("upper(trim(@name))", Text("HELLO".into())),
-        ("replace(@name,'h','H')", Text(" Hello ".into())),
+        ("str:upper(str:trim(@name))", Text("HELLO".into())),
+        ("str:replace(@name,'h','H')", Text(" Hello ".into())),
     ]);
 }
 
@@ -598,8 +605,8 @@ fn function_calls() {
 #[test]
 fn pipe_arguments() {
     check_row(&[
-        ("@2 | trim() | upper()", Text("HELLO".into())),
-        ("@name | replace(_, 'h','H')", Text(" Hello ".into())),
+        ("@2 | str:trim() | str:upper()", Text("HELLO".into())),
+        ("@name | str:replace(_, 'h','H')", Text(" Hello ".into())),
     ]);
 }
 

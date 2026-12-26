@@ -100,10 +100,10 @@ $ hxe -r 010,1e2,null, -E 'str([@1,@2,@3,@4])'
 
 整数越界也取决于[处理阶段](diagnostics.md#失败阶段)。`9223372036854775808` 作为不带引号的整数在语法阶段报 `Overflow`，作为被引用的表格字段在输入准备阶段报错。文本 `"9223372036854775808"` 本身合法，对它调用 `int` 才会在求值阶段报 `Overflow`。
 
-一笔订单有商品编号 `001`、数量 `5` 和单价 `12.50`。`split` 返回三个文本，保留编号，只转换参与计算的两项。
+一笔订单有商品编号 `001`、数量 `5` 和单价 `12.50`。`str:split` 返回三个文本，保留编号，只转换参与计算的两项。
 
 ```console
-$ hxe -E 'split("001,5,12.50",",") as @fields; [first(@fields),int(item(@fields,1)) * float(last(@fields))]'
+$ hxe -E 'str:split("001,5,12.50",",") as @fields; [first(@fields),int(item(@fields,1)) * float(last(@fields))]'
 001	62.5
 ```
 

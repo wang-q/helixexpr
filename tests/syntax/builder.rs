@@ -383,11 +383,11 @@ fn test_parse_variable_bind() {
 
 #[test]
 fn test_parse_pipe() {
-    // @name | trim() | upper() should parse as ((@name | trim()) | upper())
-    let expr = parse("@name | trim() | upper()").unwrap();
+    // @name | str:trim() | str:upper() should parse as ((@name | str:trim()) | str:upper())
+    let expr = parse("@name | str:trim() | str:upper()").unwrap();
     match expr {
         Expr::Pipe { left, right } => {
-            // left should be (@name | trim())
+            // left should be (@name | str:trim())
             match *left {
                 Expr::Pipe {
                     left: inner_left,
@@ -397,15 +397,15 @@ fn test_parse_pipe() {
                         matches!(*inner_left, Expr::ColumnRef(ColumnRef::Name(s)) if s == "name")
                     );
                     match *inner_right {
-                        PipeRight::Call { name, .. } => assert_eq!(name, "trim"),
+                        PipeRight::Call { name, .. } => assert_eq!(name, "str:trim"),
                         _ => panic!("Expected Call pipe right for trim"),
                     }
                 }
                 _ => panic!("Expected nested Pipe expression for left side"),
             }
-            // right should be upper()
+            // right should be str:upper()
             match *right {
-                PipeRight::Call { name, .. } => assert_eq!(name, "upper"),
+                PipeRight::Call { name, .. } => assert_eq!(name, "str:upper"),
                 _ => panic!("Expected Call pipe right for upper"),
             }
         }
@@ -429,11 +429,11 @@ fn placeholder_in_a_list_marks_the_enclosing_pipe_call() {
 
 #[test]
 fn test_parse_pipe_with_placeholder() {
-    let expr = parse("@desc | substr(_, 0, length=50)").unwrap();
+    let expr = parse("@desc | str:substr(_, 0, length=50)").unwrap();
     match expr {
         Expr::Pipe { right, .. } => match *right {
             PipeRight::CallWithPlaceholder { name, .. } => {
-                assert_eq!(name, "substr")
+                assert_eq!(name, "str:substr")
             }
             _ => panic!("Expected CallWithPlaceholder"),
         },
@@ -500,10 +500,10 @@ fn quoted_callee_preserves_the_name_delimiters() {
 #[test]
 fn test_parse_function_call() {
     // Basic function call
-    let expr = parse("trim(@name)").unwrap();
+    let expr = parse("str:trim(@name)").unwrap();
     match expr {
         Expr::Call { name, args } => {
-            assert_eq!(name, "trim");
+            assert_eq!(name, "str:trim");
             assert_eq!(args.len(), 1);
         }
         _ => panic!("Expected Call expression"),
@@ -524,10 +524,10 @@ fn test_parse_function_call_no_args() {
 
 #[test]
 fn test_parse_function_call_multiple_args() {
-    let expr = parse("substr(@name, 0, length=5)").unwrap();
+    let expr = parse("str:substr(@name, 0, length=5)").unwrap();
     match expr {
         Expr::Call { name, args } => {
-            assert_eq!(name, "substr");
+            assert_eq!(name, "str:substr");
             assert_eq!(args.len(), 3);
         }
         _ => panic!("Expected Call with multiple args"),

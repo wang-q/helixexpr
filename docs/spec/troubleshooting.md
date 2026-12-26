@@ -114,15 +114,15 @@ string	[null]
 先去掉出错的那一步和后面的计算，观察前一步的结果。用 `str` 可以在 hxe 中看到数组结构和文本引号。
 
 ```console
-$ hxe -E '"8,13,N/A" | split(",") | map(x => int(@x)) | sum()'
-hxe: Type at bytes 35..38 (Cannot convert the text argument to an integer)
-$ hxe -E '"8,13,N/A" | split(",") | str()'
+$ hxe -E '"8,13,N/A" | str:split(",") | map(x => int(@x)) | sum()'
+hxe: Type at bytes 39..42 (Cannot convert the text argument to an integer)
+$ hxe -E '"8,13,N/A" | str:split(",") | str()'
 ["8","13","N/A"]
-$ hxe -E '"8,13,N/A" | split(",") | filter(x => @x ne "N/A") | map(x => int(@x)) | sum()'
+$ hxe -E '"8,13,N/A" | str:split(",") | filter(x => @x ne "N/A") | map(x => int(@x)) | sum()'
 21
 ```
 
-`split` 产生三个文本，前两个可转为整数，第三个不行。先排除约定的缺失标记，再转换求和，可以让其他拼写错误继续报错。
+`str:split` 产生三个文本，前两个可转为整数，第三个不行。先排除约定的缺失标记，再转换求和，可以让其他拼写错误继续报错。
 
 ## 输出与错误
 
@@ -165,7 +165,7 @@ hxe: <inline>:1: Bounds at bytes 10..12
 ```console
 $ hxe -E '42 + 3.14'
 45.14
-$ hxe -E '"hello" | upper()'
+$ hxe -E '"hello" | str:upper()'
 HELLO
 $ hxe -E 'map([1,2,3,4,5], x => @x * @x)'
 1	4	9	16	25
@@ -249,7 +249,7 @@ $ hxe -E 'sum(range(1,101))'
 | `Syntax` | `@01`、`1 +` 或 `1;;` | 列号写 `@1`，列名为 01 时写 `@"01"`。补齐操作数或删去多余的[分号](syntax.md#多步计算和注释) |
 | `UnknownName` | 函数或选项名拼错、缺少列名或读不到变量 | 查[函数名与选项名](../functions/README.md)和[作用域](evaluation.md#引入绑定)。Rust 默认没有[标准环境](../host/functions.md#注册标准环境) |
 | `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](rows.md#跨行变量)保存计数 |
-| `Arity` | `substr("a")` 少了起点，`window(@xs,size=2)` 少了宽度，或管道已传入一个参数 | 按[签名](functions.md#调用约定)只数位置参数，计入[管道传值](functions.md#管道)。宽度写成 `window(@xs,2)` |
+| `Arity` | `str:substr("a")` 少了起点，`window(@xs,size=2)` 少了宽度，或管道已传入一个参数 | 按[签名](functions.md#调用约定)只数位置参数，计入[管道传值](functions.md#管道)。宽度写成 `window(@xs,2)` |
 | `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](../cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](../functions/collections.md#itemnth-和-replace_nth) |
 | `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](values.md#类型判断) 看输入。数字文本可先转成数值，拼接文本用 [str:concat](../functions/sequences.md#concat) |
 | `Domain` | `range(0,3,step=0)` 的步长为零，或日期与格式不符 | 改用[非零步长](../functions/collections.md#范围生成)，核对[时间格式](../functions/datetime.md#从文本读出时刻) |

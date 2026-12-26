@@ -82,9 +82,9 @@ map(range(0,@n), r =>
 给定规范的大写罗马数字，计算它的整数值。参考 [Python 的相邻比较法](https://rosettacode.org/wiki/Roman_numerals/Decode#Python)，当前符号比右邻小时减去它，否则加上它。这里只按相邻数值计算，不检查罗马数字的书写规则。例如 `IM` 会算成 `999`，但不是规范写法。输入应由 `I`、`V`、`X`、`L`、`C`、`D`、`M` 组成，并符合常见的减法规则。
 
 ```helixexpr
-zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
+zip(str:split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
 ["IV", "LVIII", "MCMXCIV", "IM"]
-  | map(s => split(@s, "") | map(ch => lookup(@values, @ch)))
+  | map(s => str:split(@s, "") | map(ch => lookup(@values, @ch)))
   | map(xs => concat(@xs, [0])
       | window(2)
       | map([v,next] => if(@v < @next, -@v, @v))
@@ -137,9 +137,9 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
 ```helixexpr
 ((lo, hi) => concat(range(@lo, @hi), [@hi])) as @closed;
 (s => if(@s eq "", [],
-    regex_replace(@s, "([0-9])-", "$1:")
-      | split(",")
-      | map(part => split(@part, ":") | map(n => int(@n)))
+    str:regex_replace(@s, "([0-9])-", "$1:")
+      | str:split(",")
+      | map(part => str:split(@part, ":") | map(n => int(@n)))
       | flat_map(ns => @closed(first(@ns), last(@ns))))) as @expand;
 
 [@expand("-6,-3--1,3-5,7-11,14,15,17-20"), @expand("5-3")]

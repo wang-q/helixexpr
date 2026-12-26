@@ -37,7 +37,10 @@ fn list_properties(source: &str) {
 
 #[test]
 fn utf8_round_trip() {
-    let p = parse("unbase64(base64(@s))").unwrap().bind(&["s"]).unwrap();
+    let p = parse("str:unbase64(str:base64(@s))")
+        .unwrap()
+        .bind(&["s"])
+        .unwrap();
     let opt = p.optimized();
     for n in (0..=0x10ffff).step_by(997).filter_map(char::from_u32) {
         let input = [Text(format!("🙂{n}\0中").into())];

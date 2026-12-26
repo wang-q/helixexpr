@@ -64,7 +64,7 @@
 下面两条命令先保存再使用中间结果。第三条省去分号，把刚保存的数组继续交给 `len`。
 
 ```console
-$ hxe -n name -r John_Smith -E '@name | split("_") as @parts; str:concat(first(@parts),".",last(@parts))'
+$ hxe -n name -r John_Smith -E '@name | str:split("_") as @parts; str:concat(first(@parts),".",last(@parts))'
 John.Smith
 $ hxe -n price,qty,discount -r 100,5,0.1 -E '@price * @qty as @subtotal; @subtotal * (1 - @discount)'
 450
@@ -107,11 +107,11 @@ $ hxe -E '[1,2,3] as @list | len()'
 块只有在求值到达它时才执行。`map([], { print(1); x => @x })` 会在取得回调时打印一次，`map([], x => { print(1); @x })` 没有调用回调，也就没有输出。下面每次回调都先去掉空白，只有第二次会执行 `int` 和平方运算。用 `str` 可以看到第一项保留的 `null`。
 
 ```console
-$ hxe -E 'map([" NA "," 3 "],raw=>{ trim(@raw) as @s; if(@s eq "NA",null,{ int(@s) as @n; @n*@n }) }) | str()'
+$ hxe -E 'map([" NA "," 3 "],raw=>{ str:trim(@raw) as @s; if(@s eq "NA",null,{ int(@s) as @n; @n*@n }) }) | str()'
 [null,9]
 ```
 
-`@s` 在条件和两个分支中都可见，`@n` 只在计算平方的块内可见。若把 `trim(@raw) as @s` 放进条件自己的块，分支就读不到这个绑定。
+`@s` 在条件和两个分支中都可见，`@n` 只在计算平方的块内可见。若把 `str:trim(@raw) as @s` 放进条件自己的块，分支就读不到这个绑定。
 未执行的块也要通过[语法、调用和名称检查](#为什么没选中的分支也会报错)。参见[复合语句用例](cases.md#12-复合语句)。
 
 ### 定长数组解构

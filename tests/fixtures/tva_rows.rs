@@ -32,7 +32,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("-5", Ok(Int(-5))),
             ("10 % 3", Ok(Int(1))),
             ("unknown(1)", Err((UnknownName, 0..7))),
-            ("trim()", Err((Arity, 0..4))),
+            ("str:trim()", Err((Arity, 0..8))),
             ("unknown()", Err((UnknownName, 0..7))),
             ("2 + 3 * 4", Ok(Int(14))),
             ("(2 + 3) * 4", Ok(Int(20))),
@@ -69,13 +69,13 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("is_list([1, 2, 3])", Ok(Bool(true))),
             ("max(1, 5, 3)", Ok(Int(5))),
             ("min(1, 5, 3)", Ok(Int(1))),
-            ("lower(\"WORLD\")", Ok(Text("world".into()))),
-            ("substr(\"hello\", 0, length=3)", Ok(Text("hel".into()))),
+            ("str:lower(\"WORLD\")", Ok(Text("world".into()))),
+            ("str:substr(\"hello\", 0, length=3)", Ok(Text("hel".into()))),
             ("default(null, \"fallback\")", Ok(Text("fallback".into()))),
             ("default(\"value\", \"fallback\")", Ok(Text("value".into()))),
             ("[1, 2, 3] | join(_, \",\")", Ok(Text("1,2,3".into()))),
             (
-                "\"a,b,c\" | split(_, \",\") | reverse()",
+                "\"a,b,c\" | str:split(_, \",\") | reverse()",
                 Ok(List(
                     [Text("c".into()), Text("b".into()), Text("a".into())].into(),
                 )),
@@ -125,26 +125,35 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
                 Ok(List([Int(2), Int(3), Int(4)].into())),
             ),
             ("str:contains(\"hello world\", \"world\")", Ok(Bool(true))),
-            ("starts_with(\"hello world\", \"hello\")", Ok(Bool(true))),
-            ("starts_with(\"hello world\", \"world\")", Ok(Bool(false))),
-            ("ends_with(\"hello world\", \"world\")", Ok(Bool(true))),
-            ("ends_with(\"hello world\", \"hello\")", Ok(Bool(false))),
             (
-                "replace(\"hello world\", \"world\", \"Rust\")",
+                "str:starts_with(\"hello world\", \"hello\")",
+                Ok(Bool(true)),
+            ),
+            (
+                "str:starts_with(\"hello world\", \"world\")",
+                Ok(Bool(false)),
+            ),
+            ("str:ends_with(\"hello world\", \"world\")", Ok(Bool(true))),
+            ("str:ends_with(\"hello world\", \"hello\")", Ok(Bool(false))),
+            (
+                "str:replace(\"hello world\", \"world\", \"Rust\")",
                 Ok(Text("hello Rust".into())),
             ),
-            ("truncate(\"hello world\", 8)", Ok(Text("hello...".into()))),
-            ("wordcount(\"hello world\")", Ok(Int(2))),
-            ("wordcount(\"one two three four\")", Ok(Int(4))),
+            (
+                "str:truncate(\"hello world\", 8)",
+                Ok(Text("hello...".into())),
+            ),
+            ("str:wordcount(\"hello world\")", Ok(Int(2))),
+            ("str:wordcount(\"one two three four\")", Ok(Int(4))),
             ("nth([1, 2, 3], 0)", Ok(Int(1))),
             ("nth([1, 2, 3], 1)", Ok(Int(2))),
             ("nth([1, 2, 3], 2)", Ok(Int(3))),
             ("type([1, 2, 3])", Ok(Text("list".into()))),
             ("is_numeric(\"hello\")", Ok(Bool(false))),
-            ("char_len(\"hello\")", Ok(Int(5))),
-            ("char_len(\"你好\")", Ok(Int(2))),
+            ("str:len(\"hello\")", Ok(Int(5))),
+            ("str:len(\"你好\")", Ok(Int(2))),
             (
-                "\"hello\" | split(_, \"\") | reverse() | join(_, \"\")",
+                "\"hello\" | str:split(_, \"\") | reverse() | join(_, \"\")",
                 Ok(Text("olleh".into())),
             ),
             ("unknown_func()", Err((UnknownName, 0..12))),
@@ -238,9 +247,9 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
                 Ok(List([Int(2), Int(4), Int(6)].into())),
             ),
             ("\"hello\\tworld\"", Ok(Text("hello\tworld".into()))),
-            ("\"hello\" | upper()", Ok(Text("HELLO".into()))),
+            ("\"hello\" | str:upper()", Ok(Text("HELLO".into()))),
             (
-                "\"hello world\" | substr(_, 0, length=5)",
+                "\"hello world\" | str:substr(_, 0, length=5)",
                 Ok(Text("hello".into())),
             ),
             ("reduce([1,2,3], 0, (acc, x) => @acc + @x)", Ok(Int(6))),
@@ -253,7 +262,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
                     [Int(1), Text("hello".into()), Bool(true), Null].into(),
                 )),
             ),
-            ("upper(trim(\" hello \"))", Ok(Text("HELLO".into()))),
+            ("str:upper(str:trim(\" hello \"))", Ok(Text("HELLO".into()))),
             ("1 + 2 // this is a comment", Ok(Int(3))),
             ("q(It's a \"test\")", Ok(Text("It's a \"test\"".into()))),
             ("1 + * 2", Err((Syntax, 4..5))),
@@ -360,7 +369,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("is_list(1,2)", Err((Arity, 0..7))),
             ("is_bool()", Err((Arity, 0..7))),
             ("is_bool(1,2)", Err((Arity, 0..7))),
-            ("trim(' hello ')", Ok(Text("hello".into()))),
+            ("str:trim(' hello ')", Ok(Text("hello".into()))),
             ("abs(-42)", Ok(Int(42))),
             ("min(5,3,8)", Ok(Int(3))),
             ("max(5,3,8)", Ok(Int(8))),
@@ -620,12 +629,12 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
     group(
         &[],
         &[Text("  hello  ".into()), Text("  hello  ".into())],
-        &[("upper(trim(@1))", Ok(Text("HELLO".into())))],
+        &[("str:upper(str:trim(@1))", Ok(Text("HELLO".into())))],
     );
     group(
         &["name"],
         &[Text("  alice  ".into()), Text("  alice  ".into())],
-        &[("upper(trim(@name))", Ok(Text("ALICE".into())))],
+        &[("str:upper(str:trim(@name))", Ok(Text("ALICE".into())))],
     );
     group(
         &["a", "b"],
@@ -635,7 +644,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
     group(
         &["name"],
         &[Text("  hello  ".into()), Text("  hello  ".into())],
-        &[("@name | trim() | upper()", Ok(Text("HELLO".into())))],
+        &[("@name | str:trim() | str:upper()", Ok(Text("HELLO".into())))],
     );
     group(
         &[],
@@ -654,7 +663,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
         &[],
         &[Text("1,2,3,4,5".into()), Text("1,2,3,4,5".into())],
         &[(
-            "@1 | split(_,\",\") | map(_, x => int(@x) * 2) | filter(_, x => @x > 4) | join(_,\"-\")",
+            "@1 | str:split(_,\",\") | map(_, x => int(@x) * 2) | filter(_, x => @x > 4) | join(_,\"-\")",
             Ok(Text("6-8-10".into())),
         )],
     );
@@ -679,18 +688,21 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
     group(
         &["desc"],
         &[Text("abcdef".into()), Text("abcdef".into())],
-        &[("@desc | substr(_, 0, length=50)", Ok(Text("abcdef".into())))],
+        &[(
+            "@desc | str:substr(_, 0, length=50)",
+            Ok(Text("abcdef".into())),
+        )],
     );
     group(
         &["name"],
         &[Text("  Alice  ".into()), Text("  Alice  ".into())],
         &[
-            ("trim(@name)", Ok(Text("Alice".into()))),
-            ("substr(@name, 0, length=5)", Ok(Text("  Ali".into()))),
+            ("str:trim(@name)", Ok(Text("Alice".into()))),
+            ("str:substr(@name, 0, length=5)", Ok(Text("  Ali".into()))),
             ("@name.upper()", Err((Syntax, 5..6))),
             ("\"hello\".concat(@name)", Err((Syntax, 7..8))),
             (
-                "substr(@name, 1 + 2, length=3 * 4)",
+                "str:substr(@name, 1 + 2, length=3 * 4)",
                 Ok(Text("lice  ".into())),
             ),
             ("@name.trim().upper()", Err((Syntax, 5..6))),
@@ -843,15 +855,21 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
         &[],
         &[Text("".into())],
         &[
-            ("upper(\"hello\")", Ok(Text("HELLO".into()))),
-            ("replace(\"hello\", \"l\", \"x\")", Ok(Text("hexxo".into()))),
-            ("\"hello\" | upper() | str:len()", Ok(Int(5))),
-            ("\"hello\" | upper() | trim() | str:len()", Ok(Int(5))),
+            ("str:upper(\"hello\")", Ok(Text("HELLO".into()))),
+            (
+                "str:replace(\"hello\", \"l\", \"x\")",
+                Ok(Text("hexxo".into())),
+            ),
+            ("\"hello\" | str:upper() | str:len()", Ok(Int(5))),
+            (
+                "\"hello\" | str:upper() | str:trim() | str:len()",
+                Ok(Int(5)),
+            ),
             ("[1, 2, 3] | len()", Ok(Int(3))),
             ("to_string(1 + 2)", Err((UnknownName, 0..9))),
-            ("'abc' | first([upper(_)])", Ok(Text("ABC".into()))),
+            ("'abc' | first([str:upper(_)])", Ok(Text("ABC".into()))),
             (
-                "'abc' | first([replace(_,'b',_)])",
+                "'abc' | first([str:replace(_,'b',_)])",
                 Ok(Text("aabcc".into())),
             ),
             ("abs(1+2)", Ok(Int(3))),
@@ -862,14 +880,14 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
         &["name"],
         &[Text("  Alice  ".into()), Text("  Alice  ".into())],
         &[
-            ("upper(@name)", Ok(Text("  ALICE  ".into()))),
+            ("str:upper(@name)", Ok(Text("  ALICE  ".into()))),
             (
                 "str:concat(\"hello\",@name)",
                 Ok(Text("hello  Alice  ".into())),
             ),
-            ("@name | trim() | upper()", Ok(Text("ALICE".into()))),
-            ("@name | trim()", Ok(Text("Alice".into()))),
-            ("@name | substr(0, length=5)", Ok(Text("  Ali".into()))),
+            ("@name | str:trim() | str:upper()", Ok(Text("ALICE".into()))),
+            ("@name | str:trim()", Ok(Text("Alice".into()))),
+            ("@name | str:substr(0, length=5)", Ok(Text("  Ali".into()))),
         ],
     );
     group(

@@ -7,7 +7,7 @@ use std::{
     io::{BufWriter, Write},
 };
 
-fn eval(p: &Program<'_>, limit: usize, inputs: &[Value]) -> String {
+fn eval(p: &Program<'_>, limit: usize, inputs: &[Value], prefixes: &[usize]) -> String {
     let mut remaining = limit;
     let mut calls = Vec::new();
     let mut host = |name: &str, args: &[Value]| {
@@ -21,12 +21,30 @@ fn eval(p: &Program<'_>, limit: usize, inputs: &[Value]) -> String {
             _ => Err(Kind::UnknownName),
         }
     };
-    let r = EvalState::detailed(&p.code, |state| {
+    let mut r = EvalState::detailed(&p.code, |state| {
         state.remaining = limit;
         let result = p.eval_in(inputs, &mut host, state);
         remaining = state.remaining;
         result
     });
+    // Compare diagnostics at the byte offsets of the qualified scripts.
+    // In older snapshots and host calls, only the prefix is missing.
+    if let Err(detail) = &mut r {
+        let widen = |span: &mut std::ops::Range<usize>| {
+            for &pos in prefixes {
+                if span.start > pos {
+                    span.start += "str:".len();
+                }
+                if span.end > pos {
+                    span.end += "str:".len();
+                }
+            }
+        };
+        widen(&mut detail.error.span);
+        for frame in &mut detail.frames {
+            widen(&mut frame.span);
+        }
+    }
     format!("{} {r:?} {calls:?}", limit - remaining)
 }
 
@@ -62,9 +80,9 @@ fn compare_work_and_host_events() {
             ("[x=>@x]", "1"),
             ("@a", "@b"),
         ] {
-            cases.push(format!("{op}(split({s},{d}))"));
-            cases.push(format!("split({s},{d}) | {op}()"));
-            cases.push(format!("if(false,{op}(split({s},{d})),event(0))"));
+            cases.push(format!("{op}(str:split({s},{d}))"));
+            cases.push(format!("str:split({s},{d}) | {op}()"));
+            cases.push(format!("if(false,{op}(str:split({s},{d})),event(0))"));
         }
     }
     for op in ["sum", "mean", "min", "max"] {
@@ -140,21 +158,21 @@ fn compare_work_and_host_events() {
         "concat([1,2],[],[3]) as @c; [@c,concat(@c,@c)]",
         "scan(range(0,8),[],(a,i)=>concat(@a,[event(@i)]))",
         "reduce(range(0,8),[],(a,i)=>concat(@a,[event(@i)]))",
-        "if(event(true),regex_match('a','a'),regex_match('a','a'))",
-        "[regex_match('a','a'),regex_extract('a','a'),regex_replace('a','a','b')]",
-        "if(false,regex_match('a','('),regex_extract('a','('))",
-        "if(false,regex_match('a','('),regex_match('b','('))",
-        "regex_match(event('a'),'('); regex_match(event('b'),'(')",
-        "split('a,,b',',') as @s; [len(@s),@s]",
-        "first(split(concat('',''),','))",
-        "event('aaa') | split('aa') | last()",
-        "len(split('a,b,c',',') as @s);@s",
-        "len(split('a,b,c',',')) as @n; event(@n)",
-        "event('中'); len(split('a,b,c',','))",
+        "if(event(true),str:regex_match('a','a'),str:regex_match('a','a'))",
+        "[str:regex_match('a','a'),str:regex_extract('a','a'),str:regex_replace('a','a','b')]",
+        "if(false,str:regex_match('a','('),str:regex_extract('a','('))",
+        "if(false,str:regex_match('a','('),str:regex_match('b','('))",
+        "str:regex_match(event('a'),'('); str:regex_match(event('b'),'(')",
+        "str:split('a,,b',',') as @s; [len(@s),@s]",
+        "first(str:split(concat('',''),','))",
+        "event('aaa') | str:split('aa') | last()",
+        "len(str:split('a,b,c',',') as @s);@s",
+        "len(str:split('a,b,c',',')) as @n; event(@n)",
+        "event('中'); len(str:split('a,b,c',','))",
         "event('中'); min(range(1,7))",
-        "map(['a','b','a,b',''],x=>event(last(split(@x,','))))",
-        "len(split('abc' as @s, @s))",
-        "map(['a','b','a,b',''],x=>len(split(event(@x),event(','))))",
+        "map(['a','b','a,b',''],x=>event(last(str:split(@x,','))))",
+        "len(str:split('abc' as @s, @s))",
+        "map(['a','b','a,b',''],x=>len(str:split(event(@x),event(','))))",
     ] {
         cases.push(s.into());
     }
@@ -205,12 +223,13 @@ fn compare_work_and_host_events() {
         "[{list}] as @a; @a:'26'; concat([['26',999]],@a) as @b; @b:'26'"
     ));
     let positional_step = crate::builtin_arity("range").unwrap().contains(&3);
+    let short_text = crate::builtin_arity("str:split").is_none();
     let mut count = 0usize;
     for (ix, src) in cases.iter().enumerate() {
         writeln!(input_file, "{src:?}").unwrap();
         for overridden in [false, true] {
             if overridden
-                && !["range(", "split(", "concat(", "regex_"]
+                && !["range(", "str:split(", "concat(", "regex_"]
                     .iter()
                     .any(|s| src.contains(s))
             {
@@ -222,6 +241,17 @@ fn compare_work_and_host_events() {
             let src = if (overridden || positional_step) && src.contains(",step=") {
                 positional = src.replace(",step=", ",     ");
                 &positional
+            } else {
+                src
+            };
+            // Reserved names always select a built-in. Exercise host calls
+            // through their short names even when the built-in has moved.
+            let mut prefixes = Vec::new();
+            let short;
+            let src = if overridden || short_text {
+                prefixes.extend(src.match_indices("str:").map(|(pos, _)| pos));
+                short = src.replace("str:", "");
+                &short
             } else {
                 src
             };
@@ -253,8 +283,8 @@ fn compare_work_and_host_events() {
                 999_990, 999_996, 999_997, 999_998, 999_999,
             ]);
             for limit in sample {
-                let result = eval(&plain, limit, &inputs);
-                let second = eval(&optimized, limit, &inputs);
+                let result = eval(&plain, limit, &inputs, &prefixes);
+                let second = eval(&optimized, limit, &inputs, &prefixes);
                 assert_eq!(result, second, "{src} with {limit}, override {overridden}");
                 writeln!(file, "{ix} {overridden} {limit} {result}").unwrap();
                 count += 1;

@@ -116,11 +116,11 @@ fn test_format_binary() {
 
 #[test]
 fn test_format_call() {
-    let call = Expr::call("upper", vec![Expr::col_name("name")]);
-    assert_eq!(call.format(), "upper(@name)");
+    let call = Expr::call("str:upper", vec![Expr::col_name("name")]);
+    assert_eq!(call.format(), "str:upper(@name)");
 
     let call_multi = Expr::call(
-        "substr",
+        "str:substr",
         vec![
             Expr::col_name("name"),
             Expr::int(0),
@@ -130,17 +130,23 @@ fn test_format_call() {
             },
         ],
     );
-    assert_eq!(call_multi.format(), "substr(@name, 0, length=5)");
+    assert_eq!(call_multi.format(), "str:substr(@name, 0, length=5)");
 }
 
 #[test]
 fn call_and_pipe_headers() {
     for (source, header) in [
-        ("@name | trim()", "@name | trim()"),
-        ("@name | substr(0)", "@name | substr(0)"),
-        ("@name | substr(0,length=5)", "@name | substr(0, length=5)"),
-        ("@name | trim() | upper()", "@name | trim() | upper()"),
-        ("upper(trim(@name))", "upper(trim(@name))"),
+        ("@name | str:trim()", "@name | str:trim()"),
+        ("@name | str:substr(0)", "@name | str:substr(0)"),
+        (
+            "@name | str:substr(0,length=5)",
+            "@name | str:substr(0, length=5)",
+        ),
+        (
+            "@name | str:trim() | str:upper()",
+            "@name | str:trim() | str:upper()",
+        ),
+        ("str:upper(str:trim(@name))", "str:upper(str:trim(@name))"),
     ] {
         let tree = parse(source).unwrap();
         assert_eq!(tree.format(), header);
@@ -156,16 +162,16 @@ fn test_format_pipe() {
     let pipe = Expr::Pipe {
         left: Box::new(Expr::col_name("name")),
         right: Box::new(PipeRight::Call {
-            name: "upper".to_string(),
+            name: "str:upper".to_string(),
             args: vec![],
         }),
     };
-    assert_eq!(pipe.format(), "@name | upper()");
+    assert_eq!(pipe.format(), "@name | str:upper()");
 
     let pipe_with_placeholder = Expr::Pipe {
         left: Box::new(Expr::col_name("name")),
         right: Box::new(PipeRight::CallWithPlaceholder {
-            name: "substr".to_string(),
+            name: "str:substr".to_string(),
             args: vec![
                 Expr::Underscore,
                 Expr::int(0),
@@ -178,7 +184,7 @@ fn test_format_pipe() {
     };
     assert_eq!(
         pipe_with_placeholder.format(),
-        "@name | substr(_, 0, length=5)"
+        "@name | str:substr(_, 0, length=5)"
     );
 }
 
@@ -385,12 +391,12 @@ fn test_lambda_param_format() {
 fn test_pipe_right_variants() {
     // Test PipeRight::Call
     let pipe_call = PipeRight::Call {
-        name: "upper".to_string(),
+        name: "str:upper".to_string(),
         args: vec![],
     };
     match pipe_call {
         PipeRight::Call { name, args } => {
-            assert_eq!(name, "upper");
+            assert_eq!(name, "str:upper");
             assert!(args.is_empty());
         }
         _ => panic!("Expected PipeRight::Call"),
@@ -398,12 +404,12 @@ fn test_pipe_right_variants() {
 
     // Test PipeRight::CallWithPlaceholder
     let pipe_placeholder = PipeRight::CallWithPlaceholder {
-        name: "substr".to_string(),
+        name: "str:substr".to_string(),
         args: vec![Expr::int(0), Expr::int(5)],
     };
     match pipe_placeholder {
         PipeRight::CallWithPlaceholder { name, args } => {
-            assert_eq!(name, "substr");
+            assert_eq!(name, "str:substr");
             assert_eq!(args.len(), 2);
         }
         _ => panic!("Expected PipeRight::CallWithPlaceholder"),
@@ -462,7 +468,7 @@ fn test_call_with_no_args() {
 #[test]
 fn test_call_with_many_args() {
     let call = Expr::call(
-        "substr",
+        "str:substr",
         vec![
             Expr::col_name("text"),
             Expr::int(0),
@@ -470,7 +476,7 @@ fn test_call_with_many_args() {
             Expr::bool(true),
         ],
     );
-    assert_eq!(call.format(), "substr(@text, 0, 10, true)");
+    assert_eq!(call.format(), "str:substr(@text, 0, 10, true)");
 }
 
 #[test]
@@ -649,13 +655,13 @@ fn test_bind_with_pipe() {
         expr: Box::new(Expr::Pipe {
             left: Box::new(Expr::col_name("name")),
             right: Box::new(PipeRight::Call {
-                name: "trim".to_string(),
+                name: "str:trim".to_string(),
                 args: vec![],
             }),
         }),
         target: Pattern::Name("clean_name".to_string()),
     };
-    assert_eq!(bind.format(), "@name | trim() as @clean_name");
+    assert_eq!(bind.format(), "@name | str:trim() as @clean_name");
 }
 
 #[test]
@@ -702,15 +708,15 @@ fn test_binary_op_equality() {
 #[test]
 fn test_pipe_right_equality() {
     let call1 = PipeRight::Call {
-        name: "upper".to_string(),
+        name: "str:upper".to_string(),
         args: vec![],
     };
     let call2 = PipeRight::Call {
-        name: "upper".to_string(),
+        name: "str:upper".to_string(),
         args: vec![],
     };
     let call3 = PipeRight::Call {
-        name: "lower".to_string(),
+        name: "str:lower".to_string(),
         args: vec![],
     };
 
@@ -788,22 +794,22 @@ fn test_lambda_no_params() {
 
 #[test]
 fn test_complex_pipe_chain() {
-    // Test chained pipes: @name | upper() | trim()
+    // Test chained pipes: @name | str:upper() | str:trim()
     let inner_pipe = Expr::Pipe {
         left: Box::new(Expr::col_name("name")),
         right: Box::new(PipeRight::Call {
-            name: "upper".to_string(),
+            name: "str:upper".to_string(),
             args: vec![],
         }),
     };
     let outer_pipe = Expr::Pipe {
         left: Box::new(inner_pipe),
         right: Box::new(PipeRight::Call {
-            name: "trim".to_string(),
+            name: "str:trim".to_string(),
             args: vec![],
         }),
     };
-    assert_eq!(outer_pipe.format(), "@name | upper() | trim()");
+    assert_eq!(outer_pipe.format(), "@name | str:upper() | str:trim()");
 }
 
 #[test]
@@ -888,8 +894,8 @@ fn test_header_name_with_other_exprs() {
     let binary = Expr::binary(BinaryOp::Add, Expr::col_name("a"), Expr::col_name("b"));
     assert_eq!(binary.header_name(&[]), "@a + @b");
 
-    let call = Expr::call("upper", vec![Expr::col_name("name")]);
-    assert_eq!(call.header_name(&[]), "upper(@name)");
+    let call = Expr::call("str:upper", vec![Expr::col_name("name")]);
+    assert_eq!(call.header_name(&[]), "str:upper(@name)");
 }
 
 #[test]

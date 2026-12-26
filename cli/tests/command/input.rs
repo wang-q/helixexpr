@@ -111,10 +111,10 @@ fn empty_and_variable_width_inputs() {
         piped(&["--mode", "mutate", "-E", "1"], b"").status.code(),
         Some(1)
     );
-    let out = piped(&["-H", "-E", "split(@1,',') as @parts"], b"x\na\nb,c\n");
+    let out = piped(&["-H", "-E", "str:split(@1,',') as @parts"], b"x\na\nb,c\n");
     assert!(out.status.success());
     assert_eq!(out.stdout, b"parts\na\nb\tc\n");
-    let out = piped(&["-E", "split(@1,',')"], b"a\nb,c\n");
+    let out = piped(&["-E", "str:split(@1,',')"], b"a\nb,c\n");
     assert_eq!(out.stdout, b"a\nb\tc\n");
 }
 
@@ -181,7 +181,7 @@ fn long_record_across_a_read_boundary(cutoff: usize) {
         "--text-column",
         "@id",
         "-E",
-        "[@id as @code,char_len(@text) as @scalars,substr(@text,-1) as @last,\
+        "[@id as @code,str:len(@text) as @scalars,str:substr(@text,-1) as @last,\
           is_null(@tail) as @empty,@__index as @i]",
         path.to_str().unwrap(),
     ]);

@@ -139,7 +139,7 @@ mod concurrent {
             .collect::<Vec<_>>()
             .join(",");
         let source = format!(
-            "[contains([{keys}],@n),filter_index(['1','2','3','4'],x=>regex_match(@x,@p))]"
+            "[contains([{keys}],@n),filter_index(['1','2','3','4'],x=>str:regex_match(@x,@p))]"
         );
         let expr = parse(&source).unwrap();
         together(|id| {
@@ -161,7 +161,7 @@ mod concurrent {
 
     #[test]
     fn first_optimization_shares_only_script_data_across_workers() {
-        let src = "if(@ok,[upper('shared'),fmt('id=%()',@v)],int(@v))";
+        let src = "if(@ok,[str:upper('shared'),fmt('id=%()',@v)],int(@v))";
         let tree = parse(src).unwrap();
         let prepared = std::sync::OnceLock::new();
         together(|id| {
@@ -198,9 +198,9 @@ mod concurrent {
 
     #[test]
     fn cached_patterns_keep_matches_and_errors_local_to_each_evaluation() {
-        let src = "probe(@id) as @v; [regex_extract(@s,'^([0-9]+):',group=1),\
-                   if(@fail,regex_match(@s,'('),true),@v]";
-        let at = src.find("regex_match").unwrap();
+        let src = "probe(@id) as @v; [str:regex_extract(@s,'^([0-9]+):',group=1),\
+                   if(@fail,str:regex_match(@s,'('),true),@v]";
+        let at = src.find("str:regex_match").unwrap();
         for optimize in [false, true] {
             // A fresh program lets all workers start with a cold pattern cache.
             let mut p = parse_with_functions(src, &[("probe", 1)])
@@ -225,7 +225,7 @@ mod concurrent {
                             actual,
                             Err(Error {
                                 kind: Kind::Domain,
-                                span: at..at + 11
+                                span: at..at + "str:regex_match".len()
                             })
                         );
                     } else {
@@ -298,7 +298,7 @@ mod concurrent {
 #[test]
 fn constant_replay_is_opt_in_across_independent_layouts_and_labels() {
     use helixexpr::{Value, parse};
-    let expr = parse("if(@ok,upper('same'),int(@value))").unwrap();
+    let expr = parse("if(@ok,str:upper('same'),int(@value))").unwrap();
     let first = expr
         .clone()
         .with_source_id("a")
@@ -327,6 +327,6 @@ fn constant_replay_is_opt_in_across_independent_layouts_and_labels() {
     ] {
         let detail = program.eval_detailed(&args).unwrap_err();
         assert_eq!(detail.source_id.as_deref(), Some(label));
-        assert_eq!((detail.error.kind, detail.error.span), (Kind::Type, 21..24));
+        assert_eq!((detail.error.kind, detail.error.span), (Kind::Type, 25..28));
     }
 }

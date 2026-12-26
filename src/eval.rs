@@ -1252,14 +1252,14 @@ mod folding {
     use super::*;
     use test_case::test_case;
 
-    #[test_case("split('a,b',',')", false; "skip split arrays")]
+    #[test_case("str:split('a,b',',')", false; "skip split arrays")]
     #[test_case("range(0,4)", false; "skip range arrays")]
-    #[test_case("upper('a')", true; "ordinary text operation")]
-    #[test_case("regex_extract('a','(a)')", true; "constant regex capture")]
+    #[test_case("str:upper('a')", true; "ordinary text operation")]
+    #[test_case("str:regex_extract('a','(a)')", true; "constant regex capture")]
     #[test_case("fmt('%(:03)',1)", true; "fixed width")]
     #[test_case("fmt('%(:.42)','a')", false; "precision larger than output")]
-    #[test_case("regex_replace('a','a','b')", true; "literal replacement")]
-    #[test_case("regex_replace('a','a','$0')", false; "capture expansion bound")]
+    #[test_case("str:regex_replace('a','a','b')", true; "literal replacement")]
+    #[test_case("str:regex_replace('a','a','$0')", false; "capture expansion bound")]
     #[test_case("fmt(str:concat('%','()'),1)", true; "constant computed template")]
     #[test_case("'%(:03)' | fmt(1)", true; "piped literal template")]
     #[test_case("fmt('%%(@x)')", true; "escaped capture marker")]
@@ -1290,14 +1290,14 @@ mod folding {
         }
     }
 
-    #[test_case("default(false,regex_match('中','('))", false; "default keeps false")]
-    #[test_case("if(false,regex_match('中','('),true)", true; "false if branch")]
-    #[test_case("if(true,false,regex_match('中','('))", false; "true if branch")]
-    #[test_case("true or regex_match('中','(')", true; "short circuit or")]
-    #[test_case("false and regex_match('中','(')", false; "short circuit and")]
-    #[test_case("if('',regex_match('中','('),true)", true; "falsy text")]
-    #[test_case("false | if(regex_match('中','('),true)", true; "piped condition")]
-    #[test_case("map([0],x=>if(false,regex_match('中','('),@x))==[0]", true; "callback body")]
+    #[test_case("default(false,str:regex_match('中','('))", false; "default keeps false")]
+    #[test_case("if(false,str:regex_match('中','('),true)", true; "false if branch")]
+    #[test_case("if(true,false,str:regex_match('中','('))", false; "true if branch")]
+    #[test_case("true or str:regex_match('中','(')", true; "short circuit or")]
+    #[test_case("false and str:regex_match('中','(')", false; "short circuit and")]
+    #[test_case("if('',str:regex_match('中','('),true)", true; "falsy text")]
+    #[test_case("false | if(str:regex_match('中','('),true)", true; "piped condition")]
+    #[test_case("map([0],x=>if(false,str:regex_match('中','('),@x))==[0]", true; "callback body")]
     fn literal_branches_skip_preparation_but_keep_inspection(
         source: &str,
         expected: bool,
@@ -1323,7 +1323,7 @@ mod folding {
     #[test]
     fn other_occurrences_keep_shared_lambda_reachable() {
         let expr =
-            parse("(x=>regex_match('x','x')) as @f; if(false,@f(1),@f(2))").unwrap();
+            parse("(x=>str:regex_match('x','x')) as @f; if(false,@f(1),@f(2))").unwrap();
         let pattern = expr
             .terms
             .iter()
@@ -1338,7 +1338,7 @@ mod folding {
     #[test]
     fn host_or_dynamic_condition_keeps_both_arguments_reachable() {
         let expr = crate::parse_with_functions(
-            "if(false,regex_match('a','a'),false)",
+            "if(false,str:regex_match('a','a'),false)",
             &[("if", 3)],
         )
         .unwrap();
@@ -1362,7 +1362,8 @@ mod folding {
             Ok(Some(Value::Bool(true)))
         );
 
-        let expr = parse("if(@live,regex_match('a','a'),regex_match('b','b'))").unwrap();
+        let expr = parse("if(@live,str:regex_match('a','a'),str:regex_match('b','b'))")
+            .unwrap();
         let p = expr.bind(&["live"]).unwrap().optimized();
         let patterns = expr.terms.iter().filter_map(|t| t.node.literal_pattern());
         let states: Vec<_> = patterns

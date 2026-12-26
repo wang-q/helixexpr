@@ -63,7 +63,7 @@ fn daily_counts_changes_and_seven_day_means() {
         days.push(day);
     }
     let input = days.join(",") + "\n";
-    let source = "split(@1,',') as @days; \
+    let source = "str:split(@1,',') as @days; \
         frequency(@days) | map(p=>last(@p)) as @daily; \
         chunk_by(@days,d=>@d) | map(g=>count(@g)) as @runs; \
         concat([@daily==@runs], @daily, \
@@ -129,8 +129,8 @@ fn first_week_route_totals(group: &str, first_seen: bool) {
     // Only the alternatives need to recover the airport pair from a member.
     let source = format!(
         "(rows=>[take(first(@rows),2),@rows]) as @with_key; \
-         split(@1,',') as @origins; \
-         zip(@origins,split(@2,','),split(@3,','),range(0,count(@origins))) | {group} \
+         str:split(@1,',') as @origins; \
+         zip(@origins,str:split(@2,','),str:split(@3,','),range(0,count(@origins))) | {group} \
          | map(g=>[first(@g),map(last(@g),r=>int(item(@r,2))) | sum(),map(last(@g),r=>last(@r))])"
     );
     let out = super::piped(&["-E", &source], input.as_bytes());

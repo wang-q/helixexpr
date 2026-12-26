@@ -23,7 +23,7 @@ concat([[]], range(0,len(@xs))
 [sum(@best), @best]
 
 // longest-common-substring
-split(@a, "") as @chars;
+str:split(@a, "") as @chars;
 range(1, len(@chars) + 1)
   | flat_map(n => range(0,len(@chars) - @n + 1)
       | map(i => join(slice(@chars, @i, end=@i + @n), "")))

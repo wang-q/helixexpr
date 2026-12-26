@@ -8,9 +8,9 @@ fn registered(name: &str) -> bool {
 #[test]
 fn test_string_functions_registered() {
     let string_funcs = [
-        "trim",
-        "upper",
-        "lower",
+        "str:trim",
+        "str:upper",
+        "str:lower",
         "len",
         "str:len",
         "str:is_empty",
@@ -19,14 +19,13 @@ fn test_string_functions_registered() {
         "str:reverse",
         "str:concat",
         "str:contains",
-        "substr",
-        "split",
-        "starts_with",
-        "ends_with",
-        "replace",
-        "truncate",
-        "wordcount",
-        "char_len",
+        "str:substr",
+        "str:split",
+        "str:starts_with",
+        "str:ends_with",
+        "str:replace",
+        "str:truncate",
+        "str:wordcount",
     ];
     for func in &string_funcs {
         assert!(
@@ -88,10 +87,10 @@ fn test_list_functions_registered() {
 }
 #[test]
 fn test_hash_functions_registered() {
-    assert!(registered("md5"));
-    assert!(registered("sha256"));
-    assert!(registered("base64"));
-    assert!(registered("unbase64"));
+    assert!(registered("str:md5"));
+    assert!(registered("str:sha256"));
+    assert!(registered("str:base64"));
+    assert!(registered("str:unbase64"));
 }
 #[test]
 fn test_datetime_functions_registered() {
@@ -109,9 +108,9 @@ fn test_meta_functions_registered() {
 }
 #[test]
 fn test_regex_functions_registered() {
-    assert!(registered("regex_match"));
-    assert!(registered("regex_extract"));
-    assert!(registered("regex_replace"));
+    assert!(registered("str:regex_match"));
+    assert!(registered("str:regex_extract"));
+    assert!(registered("str:regex_replace"));
 }
 #[test]
 fn test_io_functions_registered() {
@@ -120,12 +119,12 @@ fn test_io_functions_registered() {
 }
 #[test]
 fn test_call_trim() {
-    let result = call("trim", &[Value::Text("  hello  ".into())]).unwrap();
+    let result = call("str:trim", &[Value::Text("  hello  ".into())]).unwrap();
     assert_eq!(result, Value::Text("hello".into()));
 }
 #[test]
 fn test_call_upper() {
-    let result = call("upper", &[Value::Text("hello".into())]).unwrap();
+    let result = call("str:upper", &[Value::Text("hello".into())]).unwrap();
     assert_eq!(result, Value::Text("HELLO".into()));
 }
 #[test]
@@ -169,7 +168,7 @@ fn test_call_type() {
 }
 #[test]
 fn test_call_md5() {
-    let result = call("md5", &[Value::Text("hello".into())]).unwrap();
+    let result = call("str:md5", &[Value::Text("hello".into())]).unwrap();
     assert_eq!(
         result,
         Value::Text("5d41402abc4b2a76b9719d911017c592".into())
@@ -303,7 +302,7 @@ fn test_registry_register() {
 #[test]
 fn test_wrong_arity() {
     for (name, arity) in [
-        ("trim", 1..=1),
+        ("str:trim", 1..=1),
         ("slice", 2..=2),
         ("zip", 2..=usize::MAX),
         ("range", 2..=2),
@@ -329,10 +328,12 @@ fn test_unknown_function() {
 }
 #[test]
 fn host_registry_is_scoped_to_the_parse() {
-    assert_eq!(builtin_arity("trim"), Some(1..=1));
+    assert_eq!(builtin_arity("trim"), None);
+    assert_eq!(builtin_arity("len"), Some(1..=1));
     assert_eq!(builtin_arity("now"), None);
     let signatures = [
         ("trim", 0..=0),
+        ("len", 0..=0),
         ("custom", 2..=4),
         ("append", 1..=usize::MAX),
     ];
@@ -344,6 +345,7 @@ fn host_registry_is_scoped_to_the_parse() {
     };
     for (src, count) in [
         ("trim()", 0),
+        ("len()", 0),
         ("custom(1,2)", 2),
         ("custom(1,2,3,4)", 4),
         ("append(1,2,3)", 3),
@@ -354,12 +356,19 @@ fn host_registry_is_scoped_to_the_parse() {
             Ok(Some(Value::Int(count)))
         );
     }
-    for src in ["custom(1)", "custom(1,2,3,4,5)", "trim(1)", "append()"] {
+    for src in [
+        "custom(1)",
+        "custom(1,2,3,4,5)",
+        "trim(1)",
+        "len(1)",
+        "append()",
+    ] {
         assert_eq!(
             parse_with_registry(src, lookup).unwrap_err().kind,
             Kind::Arity
         );
     }
-    assert_eq!(parse("trim()").unwrap_err().kind, Kind::Arity);
+    assert_eq!(parse("trim()").unwrap_err().kind, Kind::UnknownName);
+    assert_eq!(parse("len()").unwrap_err().kind, Kind::Arity);
     assert_eq!(parse("custom(1,2)").unwrap_err().kind, Kind::UnknownName);
 }

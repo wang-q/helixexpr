@@ -51,7 +51,7 @@ fn first_use<S, T>(name: &str, prepare: impl Fn() -> S, run: impl Fn(&mut S) -> 
 }
 
 fn preparation() {
-    let src = "@n as @x; @x + str:len(upper('some fixed text')) as @total";
+    let src = "@n as @x; @x + str:len(str:upper('some fixed text')) as @total";
     let names = ["n"];
     let values = [Int(1)];
     let tree = parse(src).unwrap();
@@ -103,7 +103,7 @@ fn rows() {
         }
     }
 
-    let src = "regex_match(@2,'^[a-z]+[0-9]+$')";
+    let src = "str:regex_match(@2,'^[a-z]+[0-9]+$')";
     let fields: &[&[u8]] = &[b"42", b"abc123", b"extra"];
     let tree = parse(src).unwrap();
     let mut session = Session::new_with_width(&tree, &[], 2, &[]).unwrap();
@@ -244,12 +244,17 @@ fn sequences() {
             &numbers,
             1002,
         ),
-        ("split/direct", "len(split(@x,','))", &parts, 128),
-        ("split/saved", "split(@x,',') as @a; len(@a)", &parts, 128),
-        ("split/scalars", "count(split(@x,''))", &unicode, 8000),
+        ("split/direct", "len(str:split(@x,','))", &parts, 128),
+        (
+            "split/saved",
+            "str:split(@x,',') as @a; len(@a)",
+            &parts,
+            128,
+        ),
+        ("split/scalars", "count(str:split(@x,''))", &unicode, 8000),
         (
             "text/middle",
-            "str:len(substr(@x,1000,length=4700))",
+            "str:len(str:substr(@x,1000,length=4700))",
             &unicode,
             4700,
         ),
@@ -301,17 +306,17 @@ fn main() {
             "str:concat(@3,' suffix')",
             Text("hello world suffix".into()),
         ),
-        ("func_call_trim", "trim(@3)", Text("hello world".into())),
+        ("func_call_trim", "str:trim(@3)", Text("hello world".into())),
         ("func_call_len", "str:len(@3)", Int(11)),
         ("comparison", "@1 > @5", Bool(true)),
         ("logical_short_circuit", "@1 > 0 and @5 < 100", Bool(true)),
-        ("pipe_simple", "@3 | trim() | str:len()", Int(11)),
+        ("pipe_simple", "@3 | str:trim() | str:len()", Int(11)),
         (
             "list_literal",
             "[@1,@2,@3]",
             List([Int(100), Float(314. / 100.), Text("hello world".into())].into()),
         ),
-        ("pipe_trim", "@3 | trim()", Text("hello world".into())),
+        ("pipe_trim", "@3 | str:trim()", Text("hello world".into())),
         ("variable_bind", "@1+@5 as @total; @total*2", Int(284)),
         ("constant_folded", "2+3*4-5", Int(9)),
         ("constant_folded_mixed", "@1+100*2", Int(300)),
@@ -356,7 +361,7 @@ fn main() {
         parse_with_functions("scale(@1)", black_box(&[("scale", 1)])).unwrap()
     });
     measure("function_registry/registry_lookup", || {
-        builtin_arity(black_box("trim")).unwrap()
+        builtin_arity(black_box("str:trim")).unwrap()
     });
     let name = parse("@id").unwrap();
     let resolved = name.bind_row(&headers, &[]).unwrap();

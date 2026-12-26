@@ -69,7 +69,7 @@ $ hxe -E '[sin_deg(90),cos(0),tan(0)]'
 [count(@a), sum(@a), mean(@a), min(@a), max(@a)]
 ```
 
-这次得到 `[5, 15, 3.75, 1, 9]`。[计数](sequences.md#lencount-和-char_len)仍包括空值，其他四个函数跳过它，所以均值是 15 除以 4。
+这次得到 `[5, 15, 3.75, 1, 9]`。[计数](sequences.md#lencount-和-strlen)仍包括空值，其他四个函数跳过它，所以均值是 15 除以 4。
 
 | 输入 | `count`、`sum`、`mean` | `min`、`max` |
 | --- | --- | --- |

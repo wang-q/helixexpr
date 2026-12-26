@@ -28,7 +28,18 @@ S001 = 10
 S007 = 6
 ```
 
-省略 `--text-column` 时，`@1` 已经是整数，`str(@1)` 只能得到 `"1"`。
+[清理文本](../functions/text.md#文本参数的类型)前也要先检查读入类型。编号 `007` 默认读成整数 7。直接调用 `str:trim` 会报 `Type`，再转回文本也找不回开头的零。
+
+```console
+$ hxe -n code -r 007 -E 'str:trim(@code)'
+hxe: <inline>:1: Type at bytes 0..8
+$ hxe -n code -r 007 -E 'str:trim(str(@code))'
+7
+$ hxe -n code -r 007 --text-column @code -E 'str:trim(@code)'
+007
+```
+
+`--text-column` 仍把空字段读成 `null`。如果希望空字段得到空文本，写 `str:trim(default(@code,""))`。
 如果只要求把编号补足三位，可以直接用 [`fmt("S%(:03)",@1)`](../functions/fmt.md#格式说明符)。
 
 ## 只填空字段，保留零
@@ -71,7 +82,7 @@ $ hxe -r 12 -r NA -E 'if(@1 == "NA",null,int(@1))'
 可以只读取整行，再用 [`nth`](../functions/collections.md#itemnth-和-replace_nth) 尝试取第二项。这种做法要求字段本身不含制表符，因为 `@0` 会用制表符重连所有字段。下面先看每行缺了什么。
 
 ```console
-$ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields; nth(@fields,1) as @v; [first(@fields),if(is_null(@v),"missing",if(@v == "","empty",@v))]'
+$ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'str:split(@0,"\t") as @fields; nth(@fields,1) as @v; [first(@fields),if(is_null(@v),"missing",if(@v == "","empty",@v))]'
 001	0
 002	empty
 003	missing
@@ -79,12 +90,12 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields;
 005	12
 ```
 
-`split` 保留末尾空项。`002,` 的第二项是 `""`，`003` 的第二项不存在，`nth` 返回 `null`。
+`str:split` 保留末尾空项。`002,` 的第二项是 `""`，`003` 的第二项不存在，`nth` 返回 `null`。
 如果三种缺失都要显示为 `NA`，先用 `default` 将缺列补成空文本，再用 [`str:is_empty`](../functions/sequences.md#is_empty) 判断空字段，单独判断 `"NA"`。
 本例的数量是整数。需要保留小数时，把 `int` 换成 `float`。
 
 ```console
-$ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields; default(nth(@fields,1),"") as @v; [first(@fields),if(str:is_empty(@v) or @v == "NA","NA",int(@v))]'
+$ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'str:split(@0,"\t") as @fields; default(nth(@fields,1),"") as @v; [first(@fields),if(str:is_empty(@v) or @v == "NA","NA",int(@v))]'
 001	0
 002	NA
 003	NA
@@ -96,7 +107,7 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields;
 
 ```helixexpr
 ["001,0","002,","003","004,NA","005,12"]
-  | map(line => split(@line,","))
+  | map(line => str:split(@line,","))
   | map(row => [first(@row),
       if(str:is_empty(default(nth(@row,1),"") as @v) or @v == "NA",null,int(@v))])
 ```
@@ -114,9 +125,9 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields;
 
 ```helixexpr
 (s => if(str:is_empty(default(@s,"")) or @s == "NA", ["missing",null],
-  if(not regex_match(@s, "\\A[+-]?[0-9]+\\z"), ["format",null], {
-    regex_replace(@s, "\\A[+-]?0*", "") as @digits;
-    if(starts_with(@s, "-"), "9223372036854775808", "9223372036854775807") as @limit;
+  if(not str:regex_match(@s, "\\A[+-]?[0-9]+\\z"), ["format",null], {
+    str:regex_replace(@s, "\\A[+-]?0*", "") as @digits;
+    if(str:starts_with(@s, "-"), "9223372036854775808", "9223372036854775807") as @limit;
     if(str:len(@digits) > 19 or (str:len(@digits) == 19 and @digits gt @limit),
       ["range",null], ["ok",int(@s)])
   }))) as @cents;
@@ -156,7 +167,7 @@ $ hxe -n name,name,email -r A,B, -E 'zip(["name","name","email"],[@1,@2,@3]) as 
 满分必须大于零，得分和满分都必须是有限数。任一条件不成立就写 `NA`。
 
 ```console
-$ hxe -r 001,8,10 -r 007,0,10 -r 009,,0 -r 011,NA,10 -r 013,5,0 -E 'is_finite(@2) and is_finite(@3) and @3 > 0 as @ok; [first(split(@0,"\t")),if(@ok,fmt("%(:.1)%%",100*@2/@3),"NA")]'
+$ hxe -r 001,8,10 -r 007,0,10 -r 009,,0 -r 011,NA,10 -r 013,5,0 -E 'is_finite(@2) and is_finite(@3) and @3 > 0 as @ok; [first(str:split(@0,"\t")),if(@ok,fmt("%(:.1)%%",100*@2/@3),"NA")]'
 001	80.0%
 007	0.0%
 009	NA

@@ -8,7 +8,7 @@
 | --- | --- |
 | 一个元素 | [`first` 和 `last`](#first-和-last) 取首尾，[`item` 和 `nth`](#itemnth-和-replace_nth) 按下标取值 |
 | 按键读取的字段 | [`@r:key`、`lookup` 和 `assoc`](../spec/values.md#关联列表) |
-| 元素个数或一段子数组 | [`count` 和 `len`](sequences.md#lencount-和-char_len)、[`slice`](sequences.md#slice)、[`take` 和 `drop`](sequences.md#take-和-drop) |
+| 元素个数或一段子数组 | [`count` 和 `len`](sequences.md#lencount-和-strlen)、[`slice`](sequences.md#slice)、[`take` 和 `drop`](sequences.md#take-和-drop) |
 | 新的分组 | [`grouped`](#grouped) 按固定长度分组，[`window`](#window) 取滑动窗口，[`zip`](#zip) 按下标配对，[`flatten`](#flatten-和-reverse) 展开一层 |
 | 不同的值或出现次数 | [`unique`](#去重和查找) 去重，[`frequency`](#frequency) 统计频次 |
 | 选出的几项或一个总值 | [映射、筛选、排序和归约](higher-order.md)、[统计](numbers.md#数值与缺省值) |
@@ -24,10 +24,10 @@
 | `[null,[1]]` | `[null,[1]]` | `[[null,[1]]]` |
 | 其他非数组值，如 `0`、`false`、`""` | 分别为 `[0]`、`[false]`、`[""]` | 同左 |
 
-数组原样返回。函数也能作为一项，包装时不执行函数体。文本整体占一项，逐字处理用 [`split`](sequences.md#split)。
+数组原样返回。函数也能作为一项，包装时不执行函数体。文本整体占一项，逐字处理用 [`str:split`](sequences.md#strsplit)。
 
 ```console
-$ hxe -E 'str([list("上海"),split("上海",""),list(""),list(null)])'
+$ hxe -E 'str([list("上海"),str:split("上海",""),list(""),list(null)])'
 [["上海"],["上","海"],[""],[]]
 $ hxe -E 'str(map([null,3,-1,[],[-1,2,3]],d=>@d | list() | filter(x=>@x>0) | map(x=>@x*2) | sum()))'
 [0,6,0,0,10]
@@ -73,10 +73,10 @@ S000/S001/S002/S003
 ### first 和 last
 
 `first` 和 `last` 分别取数组的首尾元素。空数组和 `null` 输入都返回 `null`。
-直接传入文本（包括空文本）报 `Type`。取首尾字符可用 [`substr`](sequences.md#substr)。
+直接传入文本（包括空文本）报 `Type`。取首尾字符可用 [`str:substr`](sequences.md#strsubstr)。
 
 ```console
-$ hxe -E 'str([first(["中😀"]),substr("中😀",0,length=1),substr("中😀",-1)])'
+$ hxe -E 'str([first(["中😀"]),str:substr("中😀",0,length=1),str:substr("中😀",-1)])'
 ["中😀","中","😀"]
 ```
 
@@ -239,7 +239,7 @@ $ hxe -E 'map([null,[],[null]],xs=>[is_null(@xs),len(@xs),first(@xs),reverse(@xs
 [true,0,null,null]	[false,0,null,[]]	[false,1,null,[null]]
 ```
 
-最后一项是翻转后的数组，三种输入仍然可辨。要让缺失的数组报错，用 [`count` 计数](sequences.md#lencount-和-char_len)。
+最后一项是翻转后的数组，三种输入仍然可辨。要让缺失的数组报错，用 [`count` 计数](sequences.md#lencount-和-strlen)。
 需要按键读取时，[`assoc` 和 `lookup`](../spec/values.md#关联列表) 接受空数组，拒绝 `null`。
 数组中的空值是否参与计算，见[数值统计](numbers.md#数值与缺省值)和[高阶函数的回调](higher-order.md#实参和回调何时执行)。
 

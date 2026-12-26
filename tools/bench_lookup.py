@@ -16,11 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 FLIGHTS = ROOT / "docs/data/nyc-flights-2013-01.tsv"
 BATCH = (ROOT / "tools/probes/storage/lookup-batch.hxe").read_text(encoding="utf-8")
 GROUPS = """
-split(@1, ",") as @origins;
-zip(range(0,count(@origins)), @origins, split(@2, ","))
+str:split(@1, ",") as @origins;
+zip(range(0,count(@origins)), @origins, str:split(@2, ","))
   | group_by([i,o,d] => str:concat(@o, "/", @d))
   | map([route,rows] => [@route, map(@rows, [i,o,d] => @i)]) as @routes;
-split(@3, ",") as @queries;
+str:split(@3, ",") as @queries;
 """
 BINARY = """
 sort_by(@routes, [key,rows] => @key) as @ordered;
@@ -68,9 +68,9 @@ def flight_cases():
 
 def synthetic_cases():
     setup = """
-split(@1, ",") as @keys;
+str:split(@1, ",") as @keys;
 zip(@keys, range(0,count(@keys))) as @routes;
-split(@2, ",") as @queries;
+str:split(@2, ",") as @queries;
 """
     rng = random.Random(4023)
     for keys, count in ((256, 256), (1024, 128), (4096, 48)):

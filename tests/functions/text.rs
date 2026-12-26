@@ -11,7 +11,7 @@ use test_case::test_case;
 #[test_case("\u{180e}\u{200b}\u{200c}\u{200d}\u{2060}\u{feff}", false; "invisible format characters")]
 #[test_case("\0\u{1c}\u{1d}\u{1e}\u{1f}\u{7f}", false; "other ASCII controls")]
 fn whitespace_agrees_at_the_edges_and_between_words(chars: &str, whitespace: bool) {
-    let p = parse("[trim(@s),wordcount(@s),char_len(trim(@s))]")
+    let p = parse("[str:trim(@s),str:wordcount(@s),str:len(str:trim(@s))]")
         .unwrap()
         .bind(&["s"])
         .unwrap();
@@ -42,7 +42,7 @@ fn whitespace_agrees_at_the_edges_and_between_words(chars: &str, whitespace: boo
 #[test_case("a中😀e\u{301}\0"; "one to four bytes with combining mark and NUL")]
 #[test_case("👩\u{200d}💻\r\n🇨🇳"; "joined emoji CRLF and regional indicators")]
 fn cuts_and_substrings_select_original_scalars(s: &str) {
-    let source = "split(@s,'') as @xs; [substr(@s,@i,length=@n),str:take(@s,@i),str:drop(@s,@i),\
+    let source = "str:split(@s,'') as @xs; [str:substr(@s,@i,length=@n),str:take(@s,@i),str:drop(@s,@i),\
         join(take(@xs,@i),''),join(drop(@xs,@i),''),join(slice(@xs,@i,end=@n),'')]";
     let p = parse(source).unwrap().bind(&["s", "i", "n"]).unwrap();
     let optimized = p.optimized();
@@ -88,11 +88,11 @@ fn cuts_and_substrings_select_original_scalars(s: &str) {
     }
 }
 
-#[test_case("split('😀a😀😀b😀','😀')", &["","a","","b",""]; "astral delimiter and empty fields")]
-#[test_case("split('a中中中中b中','中中')", &["a","","b中"]; "adjacent multiscalar delimiters")]
-#[test_case("split('e\u{301}éé','é')", &["e\u{301}","",""]; "no canonical normalization")]
-#[test_case("split('a\0b\0\0','\0')", &["a","b","",""]; "embedded NUL delimiter")]
-#[test_case("split('a.*b.c*','.*')", &["a","b.c*"]; "regex metacharacters are literal")]
+#[test_case("str:split('😀a😀😀b😀','😀')", &["","a","","b",""]; "astral delimiter and empty fields")]
+#[test_case("str:split('a中中中中b中','中中')", &["a","","b中"]; "adjacent multiscalar delimiters")]
+#[test_case("str:split('e\u{301}éé','é')", &["e\u{301}","",""]; "no canonical normalization")]
+#[test_case("str:split('a\0b\0\0','\0')", &["a","b","",""]; "embedded NUL delimiter")]
+#[test_case("str:split('a.*b.c*','.*')", &["a","b.c*"]; "regex metacharacters are literal")]
 fn split_literal_delimiters(source: &str, parts: &[&str]) {
     check(
         source,
@@ -118,12 +118,12 @@ fn split_queries_across_call_forms(s: &str, d: &str, parts: &[&str]) {
         ("last", parts.last().map_or(Null, field)),
     ] {
         for source in [
-            format!("{query}(split(@s,@d))"),
-            format!("split(@s,@d) | {query}()"),
-            format!("split(@s,@d) | {query}(_)"),
-            format!("split(@s,@d) as @a; {query}(@a)"),
-            format!("(a=>{query}(@a))(split(@s,@d))"),
-            format!("(x=>{query}(split(@x,@d)))(@s)"),
+            format!("{query}(str:split(@s,@d))"),
+            format!("str:split(@s,@d) | {query}()"),
+            format!("str:split(@s,@d) | {query}(_)"),
+            format!("str:split(@s,@d) as @a; {query}(@a)"),
+            format!("(a=>{query}(@a))(str:split(@s,@d))"),
+            format!("(x=>{query}(str:split(@x,@d)))(@s)"),
         ] {
             let p = parse(&source).unwrap().bind(&["s", "d"]).unwrap();
             for program in [&p, &p.optimized()] {
@@ -137,12 +137,10 @@ fn split_queries_across_call_forms(s: &str, d: &str, parts: &[&str]) {
     }
 }
 
-#[test_case("split", 2; "producer overridden")]
-#[test_case("last", 1; "consumer overridden")]
-fn split_queries_respect_the_resolved_host(name: &str, arity: usize) {
-    let expr =
-        helixexpr::parse_with_functions("last(split('a,b',','))", &[(name, arity)])
-            .unwrap();
+#[test_case("last(split('a,b',','))", "split", 2; "short name supplied by host")]
+#[test_case("last(str:split('a,b',','))", "last", 1; "consumer overridden")]
+fn split_queries_respect_the_resolved_host(source: &str, name: &str, arity: usize) {
+    let expr = helixexpr::parse_with_functions(source, &[(name, arity)]).unwrap();
     let p = expr.bind(&[]).unwrap();
     for program in [&p, &p.optimized()] {
         let mut calls = 0;

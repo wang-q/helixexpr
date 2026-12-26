@@ -75,6 +75,8 @@ fn main() {
 
 短名由宿主优先解析。`std:` 和 `str:` 保留给内置函数，解析这些全名时不查询宿主的签名或选项。例如宿主覆盖 `len` 后，脚本仍可用 `std:len` 数项，用 `str:len` 数字符。`builtin_arity` 和 `builtin_named_arguments` 都接受内置函数的全名。
 
+字符串库必须按全名查签名。`builtin_arity("str:substr")` 返回 `Some(2..=2)`，`builtin_named_arguments("str:substr")` 给出 `length`。两项查询传入 `"substr"` 或 `"std:substr"` 都得 `None`。宿主若自行注册短名 `substr`，只能用宿主声明的签名，`str:substr` 仍按内置规则执行。
+
 要把 Rust 函数直接传给 `map`，在其他名字空间显式注册固定签名。下面的 `app:shift` 接受一个位置参数。解析只查询一次 `app:shift`，执行时每项调用一次。短名 `shift` 需要另行注册。
 
 ```rust

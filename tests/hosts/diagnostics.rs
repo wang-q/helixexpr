@@ -397,7 +397,7 @@ fn effects_happen_once_before_a_callback_fails() {
 #[test_case("'中'; range(0,1000001);",LimitReason::Work,7..12; "terminated step exceeds work budget")]
 #[test_case("fmt('%(:999996)中中',0)",LimitReason::Work,0..3; "formatter runs out of space")]
 #[test_case("fmt('%(:.65536)',1.0)",LimitReason::Precision,0..3; "independent float precision limit")]
-#[test_case("regex_match('x','a{1000000}')",LimitReason::RegexSize,0..11; "regex compiler size limit")]
+#[test_case("str:regex_match('x','a{1000000}')",LimitReason::RegexSize,0..15; "regex compiler size limit")]
 #[test_case("len(fmt('%(:999984)',0)); len(fmt('%(:03)',1))",LimitReason::Work,34..42; "replay stops at the template literal")]
 #[test_case("len(fmt('%(:999983)',0)); len(fmt('%(:03)',1))",LimitReason::Work,43..44; "replay stops at the format argument")]
 #[test_case("len(fmt('%(:999982)',0)); len(fmt('%(:03)',1))",LimitReason::Work,30..33; "replay reaches the renderer")]

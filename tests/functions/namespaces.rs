@@ -5,6 +5,58 @@ use crate::{
 use helixexpr::{Kind::*, Value::*, builtin_arity, builtin_named_arguments, parse};
 use test_case::test_case;
 
+#[test_case("upper")]
+#[test_case("lower")]
+#[test_case("trim")]
+#[test_case("wordcount")]
+#[test_case("starts_with")]
+#[test_case("ends_with")]
+#[test_case("replace")]
+#[test_case("split")]
+#[test_case("substr")]
+#[test_case("truncate")]
+#[test_case("regex_match")]
+#[test_case("regex_extract")]
+#[test_case("regex_replace")]
+#[test_case("base64")]
+#[test_case("unbase64")]
+#[test_case("md5")]
+#[test_case("sha256")]
+#[test_case("char_len")]
+fn former_text_names_are_no_longer_builtins(name: &str) {
+    for old in [name.to_owned(), format!("std:{name}")] {
+        assert_eq!(builtin_arity(&old), None);
+        assert_eq!(builtin_named_arguments(&old), None);
+        fails_on(
+            &format!("if(false,{old}('中'),7)"),
+            Check,
+            UnknownName,
+            &old,
+        );
+    }
+    let target = format!("std:{name}");
+    fails_on(&format!("map([], {target})"), Check, UnknownName, &target);
+}
+
+#[test_case("true"; "boolean")]
+#[test_case("123"; "integer")]
+#[test_case("-3.5"; "float")]
+#[test_case("null"; "missing")]
+#[test_case("strptime('2000-01-01 00:00:00','%F %T')"; "datetime")]
+#[test_case("[1]"; "list")]
+#[test_case("std:abs"; "function")]
+fn text_cleanup_checks_function_values_only_when_called(value: &str) {
+    for name in ["str:upper", "str:lower", "str:trim"] {
+        for expression in [
+            format!("map(['abc',{value}],{name})"),
+            format!("{name} as @f; @f({value})"),
+        ] {
+            fails_on(&expression, Eval, Type, name);
+        }
+        check(&format!("if(false,{name}({value}),7)"), Int(7));
+    }
+}
+
 #[test_case("null", 0; "missing")]
 #[test_case("[]", 0; "empty list")]
 #[test_case("[null]", 1; "missing element")]
@@ -91,6 +143,9 @@ fn calls_and_values(source: &str, expected: helixexpr::Value) {
 #[test_case("str:concat", Type, "str:concat"; "variadic text operation")]
 #[test_case("false and str:concat()", Arity, "str:concat"; "nonempty argument list")]
 #[test_case("std:print('x')", UnknownName, "std:print"; "no implicit environment")]
+#[test_case("str:char_len('中')", UnknownName, "str:char_len"; "use str len")]
+#[test_case("str:join([],',')", UnknownName, "str:join"; "join belongs to std")]
+#[test_case("str:fmt('')", UnknownName, "str:fmt"; "fmt belongs to std")]
 fn check_registered_names(source: &str, kind: helixexpr::Kind, token: &str) {
     fails_on(source, Check, kind, token);
 }
@@ -128,7 +183,7 @@ fn bound_reference_retains_its_static_signature() {
 #[test_case("str:concat('a',42)", "str:concat"; "no implicit numeric formatting")]
 #[test_case("str:is_empty([])", "str:is_empty"; "no empty list")]
 #[test_case("str:is_empty(null)", "str:is_empty"; "no missing string")]
-#[test_case("str:is_empty(split('', ''))", "str:is_empty"; "no split query optimization")]
+#[test_case("str:is_empty(str:split('', ''))", "str:is_empty"; "no split query optimization")]
 fn runtime_type_checks(source: &str, token: &str) {
     fails_on(source, Eval, Type, token);
 }

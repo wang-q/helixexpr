@@ -199,42 +199,42 @@ fn aggregate_element_errors(source: &str, token: &str) {
     fails_on(source, Eval, Type, token);
 }
 
-#[test_case("split(12,'2')"; "split input")]
-#[test_case("split('12',2)"; "split separator")]
+#[test_case("str:split(12,'2')"; "split input")]
+#[test_case("str:split('12',2)"; "split separator")]
 #[test_case("join([1,2],3)"; "join separator")]
-#[test_case("starts_with('123',1)"; "prefix")]
-#[test_case("starts_with(123,'1')"; "prefix input")]
-#[test_case("ends_with('123',3)"; "suffix")]
-#[test_case("ends_with(123,'3')"; "suffix input")]
-#[test_case("replace(123,'2','x')"; "replace input")]
-#[test_case("replace('123',2,'x')"; "replace pattern")]
-#[test_case("replace('123','2',3)"; "replacement")]
-#[test_case("substr(123,1,length=1)"; "substring input")]
-#[test_case("truncate(123,2)"; "truncate input")]
-#[test_case("truncate('abcd',2,suffix=3)"; "truncate suffix")]
-#[test_case("char_len(123)"; "character count")]
-#[test_case("wordcount(null)"; "word count")]
+#[test_case("str:starts_with('123',1)"; "prefix")]
+#[test_case("str:starts_with(123,'1')"; "prefix input")]
+#[test_case("str:ends_with('123',3)"; "suffix")]
+#[test_case("str:ends_with(123,'3')"; "suffix input")]
+#[test_case("str:replace(123,'2','x')"; "replace input")]
+#[test_case("str:replace('123',2,'x')"; "replace pattern")]
+#[test_case("str:replace('123','2',3)"; "replacement")]
+#[test_case("str:substr(123,1,length=1)"; "substring input")]
+#[test_case("str:truncate(123,2)"; "truncate input")]
+#[test_case("str:truncate('abcd',2,suffix=3)"; "truncate suffix")]
+#[test_case("str:len(123)"; "character count")]
+#[test_case("str:wordcount(null)"; "word count")]
 fn requires_text(source: &str) {
     fails_at_call(source, Eval, Type);
 }
 
-#[test_case("md5('abc')", "900150983cd24fb0d6963f7d28e17f72"; "md5 digest")]
+#[test_case("str:md5('abc')", "900150983cd24fb0d6963f7d28e17f72"; "md5 digest")]
 #[test_case(
-    "sha256('abc')",
+    "str:sha256('abc')",
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     "sha256 digest"
 )]
-#[test_case("base64('中文')", "5Lit5paH"; "base64 unicode")]
-#[test_case("unbase64('5Lit5paH')", "中文"; "unbase64 unicode")]
-#[test_case("regex_extract('中文123','[0-9]+')", "123"; "regex_extract entire match")]
-#[test_case("regex_extract('r12','r([0-9]+)',group=1)", "12"; "regex_extract capture")]
+#[test_case("str:base64('中文')", "5Lit5paH"; "base64 unicode")]
+#[test_case("str:unbase64('5Lit5paH')", "中文"; "unbase64 unicode")]
+#[test_case("str:regex_extract('中文123','[0-9]+')", "123"; "regex_extract entire match")]
+#[test_case("str:regex_extract('r12','r([0-9]+)',group=1)", "12"; "regex_extract capture")]
 #[test_case(
-    "regex_replace('x12y34','([0-9]+)','<$1>')",
+    "str:regex_replace('x12y34','([0-9]+)','<$1>')",
     "x<12>y<34>";
     "regex_replace numbered capture"
 )]
 #[test_case(
-    "regex_replace('ab','(?P<n>.)','${n}-$n-$$')",
+    "str:regex_replace('ab','(?P<n>.)','${n}-$n-$$')",
     "a-a-$b-b-$";
     "regex_replace named capture and literal dollar"
 )]
@@ -242,19 +242,19 @@ fn text_codecs_and_patterns(source: &str, expected: &str) {
     check(source, Text(expected.into()));
 }
 
-#[test_case("regex_match('中文','^中')", Bool(true); "regex_match unicode prefix")]
-#[test_case("regex_extract('a','b')", Null; "regex_extract no match")]
-#[test_case("regex_extract('a','(b)?a',group=1)", Null; "regex_extract unmatched optional capture")]
-#[test_case("regex_extract('a','a',group=4)", Null; "regex_extract missing capture")]
-#[test_case(r"regex_extract('a12','\d+')", Text("12".into()); "regex_extract escaped digits")]
-#[test_case("if(false,regex_match('a','['),true)", Bool(true); "unused invalid regex")]
+#[test_case("str:regex_match('中文','^中')", Bool(true); "regex_match unicode prefix")]
+#[test_case("str:regex_extract('a','b')", Null; "regex_extract no match")]
+#[test_case("str:regex_extract('a','(b)?a',group=1)", Null; "regex_extract unmatched optional capture")]
+#[test_case("str:regex_extract('a','a',group=4)", Null; "regex_extract missing capture")]
+#[test_case(r"str:regex_extract('a12','\d+')", Text("12".into()); "regex_extract escaped digits")]
+#[test_case("if(false,str:regex_match('a','['),true)", Bool(true); "unused invalid regex")]
 #[test_case(
-    "map(['x','y'],p=>regex_match('xx',@p))",
+    "map(['x','y'],p=>str:regex_match('xx',@p))",
     List([Bool(true), Bool(false)].into());
     "map changing patterns"
 )]
 #[test_case(
-    "filter(['x','y','xx'],v=>regex_match(@v,'^x+$'))",
+    "filter(['x','y','xx'],v=>str:regex_match(@v,'^x+$'))",
     List([Text("x".into()), Text("xx".into())].into());
     "filter repeated pattern"
 )]
@@ -262,41 +262,41 @@ fn regex_results(source: &str, expected: Value) {
     check(source, expected);
 }
 
-#[test_case("regex_match('a','[')", Domain, "regex_match"; "regex_match invalid pattern")]
-#[test_case("regex_match(1,2)", Type, "regex_match"; "regex_match numbers")]
+#[test_case("str:regex_match('a','[')", Domain, "str:regex_match"; "regex_match invalid pattern")]
+#[test_case("str:regex_match(1,2)", Type, "str:regex_match"; "regex_match numbers")]
 #[test_case(
-    "regex_extract('x','.',group=-1)",
-    Bounds, "regex_extract";
+    "str:regex_extract('x','.',group=-1)",
+    Bounds, "str:regex_extract";
     "regex_extract negative capture"
 )]
 #[test_case(
-    "regex_extract('x','.',group=-0.5)",
-    Domain, "regex_extract";
+    "str:regex_extract('x','.',group=-0.5)",
+    Domain, "str:regex_extract";
     "regex_extract negative fractional capture"
 )]
 #[test_case(
-    "regex_extract('z','(a)',group=0.5)",
-    Domain, "regex_extract";
+    "str:regex_extract('z','(a)',group=0.5)",
+    Domain, "str:regex_extract";
     "regex_extract checks capture even on no match"
 )]
 #[test_case(
-    "regex_extract('x','.',group=1e30)",
-    Overflow, "regex_extract";
+    "str:regex_extract('x','.',group=1e30)",
+    Overflow, "str:regex_extract";
     "regex_extract capture overflow"
 )]
 #[test_case(
-    "regex_replace(join(range(0,2000),''),'',join(range(0,2000),''))",
+    "str:regex_replace(join(range(0,2000),''),'',join(range(0,2000),''))",
     Limit,
-    "regex_replace";
+    "str:regex_replace";
     "regex_replace output budget"
 )]
-#[test_case("unbase64('!')", Domain, "unbase64"; "unbase64 invalid alphabet")]
-#[test_case("unbase64('/w==')", Domain, "unbase64"; "unbase64 invalid utf8")]
-#[test_case("md5(1)", Type, "md5"; "md5 number")]
-#[test_case("base64(null)", Type, "base64"; "base64 null")]
-#[test_case("regex_extract('x','[',group=-1)", Domain, "regex_extract"; "invalid pattern precedes negative group")]
-#[test_case("regex_replace('x','[',7)", Domain, "regex_replace"; "invalid pattern precedes template type")]
-#[test_case("regex_replace('x','x',7)", Type, "regex_replace"; "nontext template after valid pattern")]
+#[test_case("str:unbase64('!')", Domain, "str:unbase64"; "unbase64 invalid alphabet")]
+#[test_case("str:unbase64('/w==')", Domain, "str:unbase64"; "unbase64 invalid utf8")]
+#[test_case("str:md5(1)", Type, "str:md5"; "md5 number")]
+#[test_case("str:base64(null)", Type, "str:base64"; "base64 null")]
+#[test_case("str:regex_extract('x','[',group=-1)", Domain, "str:regex_extract"; "invalid pattern precedes negative group")]
+#[test_case("str:regex_replace('x','[',7)", Domain, "str:regex_replace"; "invalid pattern precedes template type")]
+#[test_case("str:regex_replace('x','x',7)", Type, "str:regex_replace"; "nontext template after valid pattern")]
 fn codec_and_pattern_errors(source: &str, kind: Kind, token: &str) {
     fails_on(source, Eval, kind, token);
 }
@@ -320,14 +320,14 @@ fn codec_and_pattern_errors(source: &str, kind: Kind, token: &str) {
 #[test_case(Null, Err(Type); "null")]
 fn regex_capture_group_from_column(group: Value, expected: Result<Value, Kind>) {
     for source in [
-        "'前'; regex_extract('中😀','(中)(😀)',group=@g)",
-        "'前'; @g | regex_extract('中😀','(中)(😀)',group=_)",
-        "'前'; '中😀' | regex_extract('(中)(😀)',group=@g)",
+        "'前'; str:regex_extract('中😀','(中)(😀)',group=@g)",
+        "'前'; @g | str:regex_extract('中😀','(中)(😀)',group=_)",
+        "'前'; '中😀' | str:regex_extract('(中)(😀)',group=@g)",
     ] {
-        let start = source.find("regex_extract").unwrap();
+        let start = source.find("str:regex_extract").unwrap();
         let expected = expected.clone().map(Some).map_err(|kind| Error {
             kind,
-            span: start..start + "regex_extract".len(),
+            span: start..start + "str:regex_extract".len(),
         });
         let program = parse(source).unwrap().bind(&["g"]).unwrap();
         let inputs = std::slice::from_ref(&group);
@@ -636,7 +636,7 @@ fn template_row_input_indices() {
 #[test_case("2 | map([1,2],x=>@x+_)", List([Int(3), Int(4)].into()); "map captures pipe input")]
 #[test_case("2 | max(_,3 | min(_,4))", Int(3); "nested explicit pipes")]
 #[test_case("[1,2] | join(',')", Text("1,2".into()); "join implicit input")]
-#[test_case("'abc' | first([upper(_)])", Text("ABC".into()); "call on placeholder")]
+#[test_case("'abc' | first([str:upper(_)])", Text("ABC".into()); "call on placeholder")]
 #[test_case("10 | max(2 | pow(_,_))", Int(10); "outer implicit input")]
 #[test_case("2 | pow(3 | max(_,4),_)", Float(16.); "restore outer placeholder")]
 fn pipe_positions(source: &str, expected: Value) {
@@ -686,9 +686,9 @@ fn branch_and_pipeline_errors(source: &str, stage: Stage, kind: Kind, token: &st
 }
 
 #[test_case("1 | pow(2,3)", "pow"; "pow implicit input")]
-#[test_case("truncate('abc',1,'!','?')", "truncate"; "truncate extra argument")]
+#[test_case("str:truncate('abc',1,'!','?')", "str:truncate"; "truncate extra argument")]
 #[test_case("[1,2] | slice(0,1,2)", "slice"; "slice piped input")]
-#[test_case("'ab' | regex_extract('(a)',1,2)", "regex_extract"; "regex_extract piped input")]
+#[test_case("'ab' | str:regex_extract('(a)',1,2)", "str:regex_extract"; "regex_extract piped input")]
 #[test_case("if(true,1,map([],(a,b)=>@a))", "map"; "map callback in unused branch")]
 #[test_case("map(null,(a,b)=>@a)", "map"; "map callback on null")]
 #[test_case("(x=>@x) as @f; null | reduce(0,@f)", "reduce"; "reduce named callback on null")]

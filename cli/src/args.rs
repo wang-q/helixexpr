@@ -340,7 +340,7 @@ Each semicolon ends a statement and discards its value.
 A final top-level expression without a semicolon supplies the result.
 Print without a result: print(@1);
 Functions: if(@1 > 0, @1, 0), map([1,2], x => @x * 2)
-Pipeline: @1 | upper()
+Pipeline: @1 | str:upper()
 Environment: version(), platform(), now(), cwd(), env("HOME")
 Output: print(@1), eprint(@1)
 Only run trusted scripts. See docs/spec/README.md for the language rules and examples."#;
@@ -370,7 +370,7 @@ Examples:
   hxe -HaE '@price * @qty as @total' sales.tsv.gz
   hxe -fE '@2 > 5' stdin
   hxe -m e -E '@0' -r a,b
-  hxe -HuE 'upper(@name) as @name' names.tsv
+  hxe -HuE 'str:upper(@name) as @name' names.tsv
   hxe -c script.hxe
   hxe --inspect -n price,qty -E '@price * @qty'
   hxe script.hxe stdin

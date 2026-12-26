@@ -4,20 +4,19 @@ use crate::{
     Kind, LimitReason, SharedText, Value,
     Value::{Bool, Int, List, Null, Text},
     diagnostic::EvalState,
-    value::{exact_index, output_text, scalar_text},
+    value::{exact_index, output_text},
 };
 
-pub(super) fn map_scalar(
+pub(super) fn map_text(
     input: &Value,
     op: fn(&str) -> String,
     budget: &mut EvalState,
 ) -> Result<Value, Kind> {
-    if input.is_null() {
-        return Ok(Null);
-    }
-    let text = scalar_text(input)?;
+    let Text(text) = input else {
+        return Err(Kind::Type);
+    };
     budget.spend(text.len())?;
-    budget.output(op(&text))
+    budget.output(op(text.as_str()))
 }
 
 pub(super) fn trim(s: &str) -> String {

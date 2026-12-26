@@ -91,9 +91,9 @@ fn source_order_and_binding_order_can_differ() {
 
 #[test]
 fn literal_pattern_warnings_preserve_source_order_and_spans() {
-    let source = r#"[regex_match("","["), "x" | regex_extract("("), regex_replace("x","[",""), regex_match("","ok")]"#;
+    let source = r#"[str:regex_match("","["), "x" | str:regex_extract("("), str:regex_replace("x","[",""), str:regex_match("","ok")]"#;
     let expr = parse(source).unwrap();
-    let warnings = [16..19, 42..45, 66..69].map(|span| Error {
+    let warnings = [20..23, 50..53, 78..81].map(|span| Error {
         kind: Kind::Domain,
         span,
     });
@@ -103,7 +103,7 @@ fn literal_pattern_warnings_preserve_source_order_and_spans() {
             p.eval(&[]),
             Err(Error {
                 kind: Kind::Domain,
-                span: 1..12
+                span: 1..16
             })
         );
     }
@@ -111,12 +111,12 @@ fn literal_pattern_warnings_preserve_source_order_and_spans() {
 
 #[test]
 fn inspection_leaves_invalid_patterns_lazy() {
-    let expr = parse(r#"if(true,1,regex_match("x","["))"#).unwrap();
+    let expr = parse(r#"if(true,1,str:regex_match("x","["))"#).unwrap();
     assert_eq!(
         expr.regex_warnings(),
         [Error {
             kind: Kind::Domain,
-            span: 26..29
+            span: 30..33
         }]
     );
     let p = expr.bind(&[]).unwrap();
@@ -126,19 +126,19 @@ fn inspection_leaves_invalid_patterns_lazy() {
 
 #[test]
 fn oversized_literal_pattern_warns_about_the_limit() {
-    let expr = parse(r#"regex_match("x","a{1000000}")"#).unwrap();
+    let expr = parse(r#"str:regex_match("x","a{1000000}")"#).unwrap();
     assert_eq!(
         expr.regex_warnings(),
         [Error {
             kind: Kind::Limit,
-            span: 16..28
+            span: 20..32
         }]
     );
 }
 
 #[test]
 fn inspect_only_builtin_calls_with_literal_patterns() {
-    let source = r#"regex_match("x","["); regex_extract("x",str:concat("[","")); regex_replace("x",@pattern,"")"#;
+    let source = r#"regex_match("x","["); str:regex_extract("x",str:concat("[","")); str:regex_replace("x",@pattern,"")"#;
     let expr =
         parse_with_registry(source, |name| (name == "regex_match").then_some(2..=2))
             .unwrap();
@@ -148,10 +148,10 @@ fn inspect_only_builtin_calls_with_literal_patterns() {
     assert_eq!(refs[1].kind, Name("pattern"));
 }
 
-#[test_case("(std:regex_match)('中','[')", "'['", Kind::Domain; "postfix")]
-#[test_case("std:regex_extract as @f; '中' | @f('(',group=0)", "'('", Kind::Domain; "alias with group")]
-#[test_case("std:regex_replace as @f; 'x' | @f(_,'[','')", "'['", Kind::Domain; "explicit pipe")]
-#[test_case("std:regex_match as @f; @f as @g; @g('','a{1000000}')", "'a{1000000}'", Kind::Limit; "alias of alias and limit")]
+#[test_case("(str:regex_match)('中','[')", "'['", Kind::Domain; "postfix")]
+#[test_case("str:regex_extract as @f; '中' | @f('(',group=0)", "'('", Kind::Domain; "alias with group")]
+#[test_case("str:regex_replace as @f; 'x' | @f(_,'[','')", "'['", Kind::Domain; "explicit pipe")]
+#[test_case("str:regex_match as @f; @f as @g; @g('','a{1000000}')", "'a{1000000}'", Kind::Limit; "alias of alias and limit")]
 fn regex_warnings_use_the_literal_at_the_call_site(
     source: &str,
     literal: &str,
@@ -168,13 +168,13 @@ fn regex_warnings_use_the_literal_at_the_call_site(
     );
 }
 
-#[test_case("std:regex_match as @f; '[' | @f('x',_)"; "placeholder pattern")]
+#[test_case("str:regex_match as @f; '[' | @f('x',_)"; "placeholder pattern")]
 #[test_case("std:strptime as @f; '%Z' | @f('x',_)"; "placeholder format")]
-#[test_case("'[' as @p; (std:regex_match)('x',@p)"; "bound text")]
-#[test_case("first([std:regex_match])('x','[')"; "selected target")]
+#[test_case("'[' as @p; (str:regex_match)('x',@p)"; "bound text")]
+#[test_case("first([str:regex_match])('x','[')"; "selected target")]
 #[test_case("std:strftime as @__f; @__f(0,'%Q')"; "session target")]
-#[test_case("std:regex_match as @f; ((x,y)=>false) as @f; @f('x','[')"; "shadowed target")]
-#[test_case("((x,y)=>regex_match(@x,@y))('x','[')"; "user forwarding function")]
+#[test_case("str:regex_match as @f; ((x,y)=>false) as @f; @f('x','[')"; "shadowed target")]
+#[test_case("((x,y)=>str:regex_match(@x,@y))('x','[')"; "user forwarding function")]
 #[test_case("((x,y)=>strptime(@x,@y))('x','%Z')"; "user forwarding date function")]
 #[test_case("other:regex_match as @f; @f('x','['); (other:strptime)('x','%Z')"; "qualified host functions")]
 fn inspecting_function_values_does_not_evaluate_or_infer_arguments(source: &str) {
@@ -187,7 +187,7 @@ fn inspecting_function_values_does_not_evaluate_or_infer_arguments(source: &str)
 
 #[test]
 fn known_builtins_keep_distinct_literal_warnings_even_with_host_overrides() {
-    let source = "std:regex_match as @f; regex_match('','['); @f('','('); std:regex_match('','['); @f('','(')";
+    let source = "str:regex_match as @f; regex_match('','['); @f('','('); str:regex_match('','['); @f('','(')";
     let expr =
         parse_with_registry(source, |name| (name == "regex_match").then_some(2..=2))
             .unwrap();
@@ -418,7 +418,7 @@ fn format_warning_does_not_change_first_runtime_error_or_call_order() {
     assert_print_before_type_error(expr, 18..21);
 }
 
-#[test_case("std:regex_match as @m; @m([print(7),int('bad')],'[')", 1, 0; "regex")]
+#[test_case("str:regex_match as @m; @m([print(7),int('bad')],'[')", 1, 0; "regex")]
 #[test_case("std:strptime as @m; @m([print(7),int('bad')],'%Z')", 0, 1; "date")]
 fn inspecting_an_alias_preserves_argument_effects_and_the_first_runtime_error(
     source: &str,

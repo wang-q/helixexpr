@@ -146,21 +146,22 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 }
 
 fn strings(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
-    check("trim(null)", Ok(Null));
-    check("upper(null)", Ok(Null));
-    check("lower(null)", Ok(Null));
-    check("trim(123)", Ok(Text("123".into())));
-    check("trim(true)", Ok(Text("true".into())));
-    check("upper(123)", Ok(Text("123".into())));
-    check("lower(123)", Ok(Text("123".into())));
+    // Text cleanup no longer formats scalars or propagates null.
+    check("str:trim(null)", Err(Type));
+    check("str:upper(null)", Err(Type));
+    check("str:lower(null)", Err(Type));
+    check("str:trim(123)", Err(Type));
+    check("str:trim(true)", Err(Type));
+    check("str:upper(123)", Err(Type));
+    check("str:lower(123)", Err(Type));
     check("str:contains(\"hello world\", \"foo\")", Ok(Bool(false)));
-    check("starts_with(\"hello\", \"lo\")", Ok(Bool(false)));
-    check("ends_with(\"hello\", \"he\")", Ok(Bool(false)));
-    check("wordcount(\"hello\")", Ok(Int(1)));
-    check("char_len(\"\")", Ok(Int(0)));
-    check("trim(\"  hello  \")", Ok(Text("hello".into())));
-    check("upper(\"hello\")", Ok(Text("HELLO".into())));
-    check("lower(\"HELLO\")", Ok(Text("hello".into())));
+    check("str:starts_with(\"hello\", \"lo\")", Ok(Bool(false)));
+    check("str:ends_with(\"hello\", \"he\")", Ok(Bool(false)));
+    check("str:wordcount(\"hello\")", Ok(Int(1)));
+    check("str:len(\"\")", Ok(Int(0)));
+    check("str:trim(\"  hello  \")", Ok(Text("hello".into())));
+    check("str:upper(\"hello\")", Ok(Text("HELLO".into())));
+    check("str:lower(\"HELLO\")", Ok(Text("hello".into())));
     check("str:len(\"hello\")", Ok(Int(5)));
     check("str:is_empty(\"\")", Ok(Bool(true)));
     check("str:is_empty(\"hello\")", Ok(Bool(false)));
@@ -318,18 +319,18 @@ fn runtime(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("2 ** 3", Ok(Int(8))); // tva: Ok(Float(8.0))
     check("5 <= 5", Ok(Bool(true)));
     check("5 >= 5", Ok(Bool(true)));
-    check("'  hello  ' | trim()", Ok(Text("hello".into())));
+    check("'  hello  ' | str:trim()", Ok(Text("hello".into())));
     check(
-        "'hello world' | replace(_,'world','Rust')",
+        "'hello world' | str:replace(_,'world','Rust')",
         Ok(Text("hello Rust".into())),
     );
     check("[1,2,3] | join(_,',')", Ok(Text("1,2,3".into())));
-    check("'hello' | upper(_)", Ok(Text("HELLO".into())));
-    check("'hello' | replace(_,'l','L')", Ok(Text("heLLo".into())));
-    check("'hello' | substr(_,1,length=2)", Ok(Text("el".into())));
-    check("'hello' | upper()", Ok(Text("HELLO".into())));
+    check("'hello' | str:upper(_)", Ok(Text("HELLO".into())));
+    check("'hello' | str:replace(_,'l','L')", Ok(Text("heLLo".into())));
+    check("'hello' | str:substr(_,1,length=2)", Ok(Text("el".into())));
+    check("'hello' | str:upper()", Ok(Text("HELLO".into())));
     check(
-        "'hello' as @s; @s | substr(_,1,length=2)",
+        "'hello' as @s; @s | str:substr(_,1,length=2)",
         Ok(Text("el".into())),
     );
     check("5 | first([_ + 10])", Ok(Int(15)));
@@ -465,46 +466,49 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 
 fn hashes(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     for (source, output) in [
-        ("md5('hello')", "5d41402abc4b2a76b9719d911017c592"),
-        ("md5('')", "d41d8cd98f00b204e9800998ecf8427e"),
+        ("str:md5('hello')", "5d41402abc4b2a76b9719d911017c592"),
+        ("str:md5('')", "d41d8cd98f00b204e9800998ecf8427e"),
         (
-            "md5('The quick brown fox jumps over the lazy dog')",
+            "str:md5('The quick brown fox jumps over the lazy dog')",
             "9e107d9d372bb6826bd81d3542a419d6",
         ),
-        ("md5('你好世界')", "65396ee4aad0b4f17aacd1c6112ee364"),
+        ("str:md5('你好世界')", "65396ee4aad0b4f17aacd1c6112ee364"),
         (
-            "sha256('hello')",
+            "str:sha256('hello')",
             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
         ),
         (
-            "sha256('')",
+            "str:sha256('')",
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         ),
         (
-            "sha256('The quick brown fox jumps over the lazy dog')",
+            "str:sha256('The quick brown fox jumps over the lazy dog')",
             "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592",
         ),
-        ("base64('hello')", "aGVsbG8="),
-        ("base64('')", ""),
-        ("base64('Hello, World! @#$%')", "SGVsbG8sIFdvcmxkISBAIyQl"),
-        ("base64('你好')", "5L2g5aW9"),
+        ("str:base64('hello')", "aGVsbG8="),
+        ("str:base64('')", ""),
         (
-            "unbase64(base64('Line 1\nLine 2\nLine 3'))",
+            "str:base64('Hello, World! @#$%')",
+            "SGVsbG8sIFdvcmxkISBAIyQl",
+        ),
+        ("str:base64('你好')", "5L2g5aW9"),
+        (
+            "str:unbase64(str:base64('Line 1\nLine 2\nLine 3'))",
             "Line 1\nLine 2\nLine 3",
         ),
-        ("unbase64('aGVsbG8=')", "hello"),
-        ("unbase64(base64('test 123'))", "test 123"),
-        ("unbase64('')", ""),
+        ("str:unbase64('aGVsbG8=')", "hello"),
+        ("str:unbase64(str:base64('test 123'))", "test 123"),
+        ("str:unbase64('')", ""),
     ] {
         check(source, Ok(Text(output.into())));
     }
     for input in ["not-valid-base64!!!", "aGVsbG8@", "/w=="] {
-        check(&format!("unbase64('{input}')"), Err(Domain));
+        check(&format!("str:unbase64('{input}')"), Err(Domain));
     }
     for source in [
-        "md5('test') eq md5('test')",
-        "sha256('test') eq sha256('test')",
-        "md5('test1') ne md5('test2')",
+        "str:md5('test') eq str:md5('test')",
+        "str:sha256('test') eq str:sha256('test')",
+        "str:md5('test1') ne str:md5('test2')",
     ] {
         check(source, Ok(Bool(true)));
     }
@@ -528,38 +532,47 @@ fn regex(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("line1\nline2\nline3", "(?m)^line2$", true),
     ] {
         check(
-            &format!("regex_match('{input}','{pattern}')"),
+            &format!("str:regex_match('{input}','{pattern}')"),
             Ok(Bool(expected)),
         );
     }
     for (source, output) in [
-        (r"regex_extract('hello 123 world','\d+')", "123"),
-        (r"regex_extract('hello 123 world','(\d+)',group=1)", "123"),
+        (r"str:regex_extract('hello 123 world','\d+')", "123"),
         (
-            r"regex_extract('Call me at 123-456-7890','(\d{3}-\d{3}-\d{4})')",
+            r"str:regex_extract('hello 123 world','(\d+)',group=1)",
+            "123",
+        ),
+        (
+            r"str:regex_extract('Call me at 123-456-7890','(\d{3}-\d{3}-\d{4})')",
             "123-456-7890",
         ),
         (
-            r"regex_replace('hello 123 world 456','\d+','XXX')",
+            r"str:regex_replace('hello 123 world 456','\d+','XXX')",
             "hello XXX world XXX",
         ),
         (
-            "regex_replace('hello world','(world)','$1!')",
+            "str:regex_replace('hello world','(world)','$1!')",
             "hello world!",
         ),
-        (r"regex_replace('hello world','\d+','XXX')", "hello world"),
-        ("regex_replace('ab','','-')", "-a-b-"),
         (
-            r"regex_replace('hello 123 world 456','\d+','')",
+            r"str:regex_replace('hello world','\d+','XXX')",
+            "hello world",
+        ),
+        ("str:regex_replace('ab','','-')", "-a-b-"),
+        (
+            r"str:regex_replace('hello 123 world 456','\d+','')",
             "hello  world ",
         ),
         (
-            "regex_replace('hello world','(world)','[$1]')",
+            "str:regex_replace('hello world','(world)','[$1]')",
             "hello [world]",
         ),
-        ("regex_replace('hello world','world','$$100')", "hello $100"),
         (
-            "regex_replace('hello world','(?<name>world)','$name')",
+            "str:regex_replace('hello world','world','$$100')",
+            "hello $100",
+        ),
+        (
+            "str:regex_replace('hello world','(?<name>world)','$name')",
             "hello world",
         ),
     ] {
@@ -568,35 +581,35 @@ fn regex(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     let pattern = r"(\d{4})-(\d{2})-(\d{2})";
     for (i, output) in ["2024-03-15", "2024", "03", "15"].iter().enumerate() {
         check(
-            &format!("regex_extract('Date: 2024-03-15','{pattern}',group={i})"),
+            &format!("str:regex_extract('Date: 2024-03-15','{pattern}',group={i})"),
             Ok(Text(output.to_string().into())),
         );
     }
     for source in [
-        r"regex_extract('hello world','\d+')",
-        r"regex_extract('hello 123','(\d+)',group=5)",
-        r"regex_extract('','\d+')",
+        r"str:regex_extract('hello world','\d+')",
+        r"str:regex_extract('hello 123','(\d+)',group=5)",
+        r"str:regex_extract('','\d+')",
     ] {
         check(source, Ok(Null));
     }
     for source in [
-        "regex_match('hello','[invalid')",
-        "regex_extract('hello','[invalid')",
-        "regex_replace('hello','[invalid','replacement')",
+        "str:regex_match('hello','[invalid')",
+        "str:regex_extract('hello','[invalid')",
+        "str:regex_replace('hello','[invalid','replacement')",
     ] {
         check(source, Err(Domain));
     }
     check(
-        r"regex_extract('hello 123','(\d+)',group='group')",
+        r"str:regex_extract('hello 123','(\d+)',group='group')",
         Err(Type),
     );
     check(
-        r"regex_extract('hello 123 world','(\d+)',group=1.0)",
+        r"str:regex_extract('hello 123 world','(\d+)',group=1.0)",
         Ok(Text("123".into())),
     );
     // D02: group numbers must have integer values.
-    check("regex_extract('abc','(a)(b)',group=1.49)", Err(Domain));
-    check("regex_extract('abc','(a)(b)',group=1.5)", Err(Domain));
+    check("str:regex_extract('abc','(a)(b)',group=1.49)", Err(Domain));
+    check("str:regex_extract('abc','(a)(b)',group=1.5)", Err(Domain));
 }
 
 fn dates(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
@@ -804,22 +817,22 @@ fn conditions(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 
 fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     for (source, out) in [
-        ("trim('  hello  ')", "hello"),
-        ("upper('hello')", "HELLO"),
-        ("lower('HELLO')", "hello"),
-        ("substr('hello world',0,length=5)", "hello"),
-        ("substr('hello',10,length=5)", ""),
-        ("substr('hello',3,length=10)", "lo"),
-        ("replace('hello world','world','rust')", "hello rust"),
-        ("replace('hello world','foo','bar')", "hello world"),
-        ("truncate('hello world',8)", "hello..."),
-        ("truncate('hello world',8,suffix='>>')", "hello >>"),
-        ("truncate('hi',10)", "hi"),
-        ("truncate('hello world',8.0)", "hello..."),
+        ("str:trim('  hello  ')", "hello"),
+        ("str:upper('hello')", "HELLO"),
+        ("str:lower('HELLO')", "hello"),
+        ("str:substr('hello world',0,length=5)", "hello"),
+        ("str:substr('hello',10,length=5)", ""),
+        ("str:substr('hello',3,length=10)", "lo"),
+        ("str:replace('hello world','world','rust')", "hello rust"),
+        ("str:replace('hello world','foo','bar')", "hello world"),
+        ("str:truncate('hello world',8)", "hello..."),
+        ("str:truncate('hello world',8,suffix='>>')", "hello >>"),
+        ("str:truncate('hi',10)", "hi"),
+        ("str:truncate('hello world',8.0)", "hello..."),
     ] {
         check(source, Ok(Text(out.into())));
     }
-    check("truncate('hello world',8.7)", Err(Domain));
+    check("str:truncate('hello world',8.7)", Err(Domain));
     check("str:take('hello',2.5)", Err(Domain));
     check("str:take('hello',-1)", Ok(Text("hell".into())));
     check("str:drop('hello',2.5)", Err(Domain));
@@ -836,33 +849,33 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("str:len(str(12345))", 5),
         ("str:len(str(true))", 4),
         ("str:len('中文')", 2),
-        ("wordcount('hello world foo bar')", 4),
-        ("wordcount('   multiple   spaces   ')", 2),
-        ("wordcount('')", 0),
-        ("char_len('hello')", 5),
-        ("char_len('你好世界')", 4),
+        ("str:wordcount('hello world foo bar')", 4),
+        ("str:wordcount('   multiple   spaces   ')", 2),
+        ("str:wordcount('')", 0),
+        ("str:len('hello')", 5),
+        ("str:len('你好世界')", 4),
     ] {
         check(source, Ok(Int(n)));
     }
     for source in [
         "str:contains('hello world','world')",
-        "starts_with('hello','he')",
-        "ends_with('hello','lo')",
+        "str:starts_with('hello','he')",
+        "str:ends_with('hello','lo')",
     ] {
         check(source, Ok(Bool(true)));
     }
     check(
-        "split('a,b,c',',')",
+        "str:split('a,b,c',',')",
         Ok(List(
             [Text("a".into()), Text("b".into()), Text("c".into())].into(),
         )),
     );
     check(
-        "split('',',')",
+        "str:split('',',')",
         Ok(List([Text(String::new().into())].into())),
     );
     for source in [
-        "truncate('hello','5')",
+        "str:truncate('hello','5')",
         "str:take('hello','2')",
         "str:drop('hello','2')",
     ] {

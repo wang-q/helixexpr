@@ -206,14 +206,14 @@ mod tests {
         assert_eq!(streamed, direct);
     }
 
-    #[test_case("len(split(@s,@d))", true; "direct length")]
-    #[test_case("split(@s,@d) | count()", true; "implicit pipe")]
-    #[test_case("@s | split(@d) | is_empty()", true; "two implicit pipes")]
-    #[test_case("split(@s,@d) | first(_)", false; "placeholder binds the array")]
-    #[test_case("split(@s,@d) as @a; last(@a)", false; "local binding")]
-    #[test_case("(a=>last(@a))(split(@s,@d))", false; "array passed to a function")]
-    #[test_case("(x=>first(split(@x,@d)))(@s)", true; "direct use inside a function")]
-    #[test_case("split(@s,@d)", false; "full result")]
+    #[test_case("len(str:split(@s,@d))", true; "direct length")]
+    #[test_case("str:split(@s,@d) | count()", true; "implicit pipe")]
+    #[test_case("@s | str:split(@d) | is_empty()", true; "two implicit pipes")]
+    #[test_case("str:split(@s,@d) | first(_)", false; "placeholder binds the array")]
+    #[test_case("str:split(@s,@d) as @a; last(@a)", false; "local binding")]
+    #[test_case("(a=>last(@a))(str:split(@s,@d))", false; "array passed to a function")]
+    #[test_case("(x=>first(str:split(@x,@d)))(@s)", true; "direct use inside a function")]
+    #[test_case("str:split(@s,@d)", false; "full result")]
     fn only_direct_builtin_split_queries_skip_array_construction(
         source: &str,
         direct: bool,

@@ -89,7 +89,7 @@ concat([@seed], @rows)
 
 ```helixexpr
 ["", "[[]][]", "][", "[[]"]
-  | map(s => split(@s, "")
+  | map(s => str:split(@s, "")
       | map(ch => if(@ch == "[", 1, -1))
       | scan(0, (n, step) => @n + @step)
       | take_until(n => @n < 0))
@@ -104,7 +104,7 @@ concat([@seed], @rows)
 若只需要最终判断，可以用 `reduce` 只保留当前深度和是否曾经越过左边界，不保存每一步的深度数组。这仍会检查全部字符，适合省去轨迹，不会在第一个错误字符处停止。
 
 ```console
-$ hxe -E '["", "[[]][]", "][", "[[]"] | map(s => ((state) => first(@state) == 0 and last(@state))(reduce(split(@s, ""), [0, true], ([depth, valid], ch) => ((next) => [@next, @valid and @next >= 0])(@depth + if(@ch == "[", 1, -1)))) | str())'
+$ hxe -E '["", "[[]][]", "][", "[[]"] | map(s => ((state) => first(@state) == 0 and last(@state))(reduce(str:split(@s, ""), [0, true], ([depth, valid], ch) => ((next) => [@next, @valid and @next >= 0])(@depth + if(@ch == "[", 1, -1)))) | str())'
 true	true	false	false
 ```
 
@@ -134,7 +134,7 @@ true	true	false	false
       | concat([@start], _))
   | last()) as @distance;
 
-["kitten", "sitting"] | map(s => split(@s, "")) as [@xs,@ys];
+["kitten", "sitting"] | map(s => str:split(@s, "")) as [@xs,@ys];
 @distance(@xs, @ys)
 ```
 
@@ -150,14 +150,14 @@ true	true	false	false
 
 [zip](../functions/collections.md#zip) 把目标字符、左上格和正上格排在一起。左边一格来自 `scan` 的上一步。以 `k` 和 `s` 为例，从左边插入和从上面删除都要 2 步，从左上角替换只要 1 步，因此这一格填 1。下一对字符都是 `i`，直接沿用左上格的 1，`ki` 到 `si` 仍只需一步。
 
-算到完整表格的右下角，`kitten` 到 `sitting` 的距离是 3。把 `k` 换成 `s`，把 `e` 换成 `i`，末尾再加 `g` 即可。这里按 [Unicode 标量](../functions/sequences.md#split)比较，`"中😀"` 到 `"中😄"` 只要替换一次。
+算到完整表格的右下角，`kitten` 到 `sitting` 的距离是 3。把 `k` 换成 `s`，把 `e` 换成 `i`，末尾再加 `g` 即可。这里按 [Unicode 标量](../functions/sequences.md#strsplit)比较，`"中😀"` 到 `"中😄"` 只要替换一次。
 
 ### [Parsing/RPN calculator algorithm](https://wang-q.github.io/helixexpr/#rpn-calculator)
 
 计算题目给出的后缀表达式 `3 4 2 * 1 5 - 2 3 ^ ^ / +`。[JavaScript 实现](https://rosettacode.org/wiki/Parsing/RPN_calculator_algorithm#JavaScript)用栈求值。这里把每个 token 和处理后的栈配对输出。输入约定为以空格分隔的整数和二元运算符，且每一步都有足够操作数、结束时栈里恰好有一个值。示例没有做这些校验，非法 token、栈下溢或整数运算溢出会报错；浮点运算可能得到无穷或 NaN，示例不会把它们转成计算器级错误。
 
 ```helixexpr
-"3 4 2 * 1 5 - 2 3 ^ ^ / +" | split(" ") as @tokens;
+"3 4 2 * 1 5 - 2 3 ^ ^ / +" | str:split(" ") as @tokens;
 @tokens
   | scan([], (stack, token) =>
       if(contains(["+", "-", "*", "/", "^"], @token),
@@ -176,7 +176,7 @@ zip(@tokens, @states)
 下面先检查 token 是否为十进制整数文本或受支持的运算符，再追踪栈深度。每个运算符消费两个值并放回一个值，所以深度减一。它能拒绝非法 token、栈下溢和最终留有多个值的输入。
 
 ```console
-$ hxe -E '["+", "-", "*", "/", "^"] as @ops; map(["3 4 +", "3 +", "1 2", "x 2 +"], s => { split(@s, " ") as @tokens; all(@tokens, t => contains(@ops, @t) or regex_match(@t, "\\A-?[0-9]+\\z")) and { reduce(@tokens, [0, true], ([depth, valid], t) => [if(contains(@ops, @t), @depth - 1, @depth + 1), @valid and (not contains(@ops, @t) or @depth >= 2)]) as [@depth, @valid]; @depth == 1 and @valid } })'
+$ hxe -E '["+", "-", "*", "/", "^"] as @ops; map(["3 4 +", "3 +", "1 2", "x 2 +"], s => { str:split(@s, " ") as @tokens; all(@tokens, t => contains(@ops, @t) or str:regex_match(@t, "\\A-?[0-9]+\\z")) and { reduce(@tokens, [0, true], ([depth, valid], t) => [if(contains(@ops, @t), @depth - 1, @depth + 1), @valid and (not contains(@ops, @t) or @depth >= 2)]) as [@depth, @valid]; @depth == 1 and @valid } })'
 true	false	false	false
 ```
 

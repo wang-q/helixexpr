@@ -435,7 +435,7 @@ fn numeric_ordering_rejects_text() {
 #[test_case("str:drop('中😀文',-1.0)", Text("文".into()); "drop negative integer valued float")]
 #[test_case("take([1,2],-5)", List([].into()); "take before start")]
 #[test_case("drop([1,2],-5)", List([Int(1), Int(2)].into()); "drop before start")]
-#[test_case("truncate('中文本',1.0,suffix='')", Text("中".into()); "truncate integer valued float")]
+#[test_case("str:truncate('中文本',1.0,suffix='')", Text("中".into()); "truncate integer valued float")]
 #[test_case(
     "grouped([1,2],1.0)",
     List([List([Int(1)].into()), List([Int(2)].into())].into());
@@ -468,7 +468,7 @@ fn sequence_boundaries(source: &str, expected: Value) {
 #[test_case("window('abc',0)", Type; "window validates input before width")]
 #[test_case("window(range(0,131071),65536)", Limit; "window cost exceeds 32 bits")]
 #[test_case("frequency('abc')", Type; "frequency requires an array")]
-#[test_case("truncate('abc',-1)", Bounds; "truncate negative width")]
+#[test_case("str:truncate('abc',-1)", Bounds; "truncate negative width")]
 #[test_case("range(0,Inf)", Domain; "range infinite end")]
 #[test_case("range(0,1,step=1e-30)", Limit; "range too many fractional steps")]
 #[test_case("range(1e20,2e20,step=1)", Domain; "range step too small to advance")]

@@ -153,7 +153,7 @@ fn list_bindings_do_not_select_a_column(source: &str) {
 #[test]
 fn a_single_outer_name_can_replace_a_column_with_multiple_fields() {
     let out = piped(
-        &["-HuE", "(split(@row,',') as [@a,@b]) as @row"],
+        &["-HuE", "(str:split(@row,',') as [@a,@b]) as @row"],
         b"row\tz\n1,2\t3\n",
     );
     assert_eq!(out.status.code(), Some(0), "{out:?}");

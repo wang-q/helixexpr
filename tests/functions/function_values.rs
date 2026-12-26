@@ -284,7 +284,7 @@ fn explicit_function_text(expr: &str, expected: &str) {
 #[test_case("@f < @f", "<"; "numeric comparison")]
 #[test_case("@f lt @f", "lt"; "text comparison")]
 #[test_case("int(@f)", "int"; "int")]
-#[test_case("upper(@f)", "upper"; "upper")]
+#[test_case("str:upper(@f)", "str:upper"; "upper")]
 #[test_case("str:concat('x=',@f)", "str:concat"; "concat")]
 #[test_case("join([@f],',')", "join"; "join")]
 #[test_case("fmt('%()',@f)", "fmt"; "fmt argument")]

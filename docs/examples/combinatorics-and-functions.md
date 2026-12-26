@@ -177,7 +177,7 @@ range(0,2)
              map(reverse(@codes), code => join(["1",@code], ""))))
   | last() as @gray;
 ((code) =>
-  scan(split(@code,""), [0,[]], ([previous,bits],bit) =>
+  scan(str:split(@code,""), [0,[]], ([previous,bits],bit) =>
     [(int(@previous)+int(@bit))%2,
      concat(@bits,[str((int(@previous)+int(@bit))%2)])])
     | last() | last() | join("")) as @decode;

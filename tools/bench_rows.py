@@ -37,18 +37,18 @@ def sequences():
     yield "concat/scan", 490, row, b"90\n", [
         "-E", "len(scan(range(0,90),[],(a,i)=>concat(@a,[@i])))"]
     pieces = b"a,b,c,d,e,f\n"
-    yield "split/direct", 18_000, pieces, b"6\n", ["-E", "len(split(@1,','))"]
+    yield "split/direct", 18_000, pieces, b"6\n", ["-E", "len(str:split(@1,','))"]
     yield "split/saved", 18_000, pieces, b"6\n", [
-        "-E", "split(@1,',') as @v; len(@v)"]
-    yield "split/output", 14_000, pieces, b"a\tb\tc\td\te\tf\n", ["-E", "split(@1,',')"]
+        "-E", "str:split(@1,',') as @v; len(@v)"]
+    yield "split/output", 14_000, pieces, b"a\tb\tc\td\te\tf\n", ["-E", "str:split(@1,',')"]
     yield "split/count", 4000, b"abc1," * 127 + b"abc1\n", b"128\n", [
-        "-E", "len(split(@1,','))"]
+        "-E", "len(str:split(@1,','))"]
     yield "split/last", 220, b"abc1," * 4095 + b"last\n", b"last\n", [
-        "-E", "last(split(@1,','))"]
+        "-E", "last(str:split(@1,','))"]
     yield "split/scalars", 1800, "Aé中🦊".encode() * 150 + b"\n", b"600\n", [
-        "-E", "len(split(@1,''))"]
+        "-E", "len(str:split(@1,''))"]
     yield "control/unicode", 480, "中😄Ωa".encode() * 2000 + b"\n", b"4700\n", [
-        "-E", "char_len(substr(@1,1000,length=4700))"]
+        "-E", "str:len(str:substr(@1,1000,length=4700))"]
     yield "control/text", 75_000, b"42\t-123.5\tword\n", b"a42-123.5\n", [
         "-E", "str:concat('a',str(@1),str(@2))"]
     date = b"2026-03-12T09:21:43+07:00\t%Y-%m-%dT%H:%M:%S%:z\t86400\n"
@@ -63,7 +63,7 @@ def cases():
     wide = short[:-1] + b"\t7" * 1022 + b"\n"
     for width, row, n in [(2, short, 160_000), (64, medium, 50_000), (1024, wide, 16_000)]:
         yield f"column/{width}", n, row, b"43\n", ["-E", "@1+1"]
-    yield "whole/1024", 3500, wide, f"{len(wide)-1}\n".encode(), ["-E", "char_len(@0)"]
+    yield "whole/1024", 3500, wide, f"{len(wide)-1}\n".encode(), ["-E", "str:len(@0)"]
     yield "retain/1024", 14_000, wide, wide, ["-fE", "@1==42"]
     yield "discard/1024", 14_000, wide, b"", ["-fE", "@1!=42"]
     bad = short[:-1] + b"\t7" * 1020 + b"\t\xff\t\n"
@@ -73,17 +73,17 @@ def cases():
     yield "invalid/whole", 3500, bad, decoded, ["-E", "@0"]
     pattern = b"^[a-z]+[0-9]+$"
     three = short[:-1] + b"\t" + pattern + b"\n"
-    literal = ["-E", f"regex_match(@2,'{pattern.decode()}')"]
+    literal = ["-E", f"str:regex_match(@2,'{pattern.decode()}')"]
     yield "regex/fixed", 14_000, short, b"true\n", literal
     yield "regex/rebind", 7000, short + three, b"true\ntrue\n", literal
-    yield "regex/dynamic", 14_000, three, b"true\n", ["-E", "regex_match(@2,@3)"]
+    yield "regex/dynamic", 14_000, three, b"true\n", ["-E", "str:regex_match(@2,@3)"]
     yield "regex/whole", 72_000, short, b"abc123\n", [
-        "-E", "regex_extract(@2,'([a-z]+)([0-9]+)')"]
+        "-E", "str:regex_extract(@2,'([a-z]+)([0-9]+)')"]
     yield "regex/replace", 72_000, short, b"X\n", [
-        "-E", "regex_replace(@2,'([a-z]+)([0-9]+)','X')"]
+        "-E", "str:regex_replace(@2,'([a-z]+)([0-9]+)','X')"]
     labels = b",".join([b"abc12", b"xyz", b"def99", b"465"] * 6)
     yield "regex/traversal", 520, labels + b"\t" + pattern + b"\n", b"12\n", [
-        "-E", "len(filter(split(@1,','),x=>regex_match(@x,@2)))"]
+        "-E", "len(filter(str:split(@1,','),x=>str:regex_match(@x,@2)))"]
     yield "filter/simple", 170_000, short, short, ["-fE", "@1>0"]
     yield "filter/members", 90_000, short, short, [
         "-fE", "contains(['abc123','xyz','foo'],@2)"]
@@ -118,6 +118,14 @@ def source_replacements(exe):
         replacements.extend((f",{name}=", ",") for name in ("step", "length", "end"))
     if not accepts("str:take('abc',1)", b"a\n"):
         replacements.extend((f"str:{name}(", f"{name}(") for name in ("take", "drop", "concat"))
+    if not accepts("str:upper('a')", b"A\n"):
+        # Keep regex literal spans identical in --inspect output.
+        replacements.extend((f"str:{name}(", f"    {name}(") for name in (
+            "regex_extract", "regex_match", "regex_replace", "replace", "split",
+            "substr", "truncate", "upper",
+        ))
+    if not accepts("str:len('ab')", b"2\n"):
+        replacements.append(("str:len(", "char_len("))
     return replacements
 
 

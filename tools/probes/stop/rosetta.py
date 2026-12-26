@@ -166,7 +166,7 @@ def main():
 
     bracket_fold = """
       s => {
-        @FOLD(split(@s,""), [0,0],
+        @FOLD(str:split(@s,""), [0,0],
           ([depth,n],ch) => [@depth + if(@ch=="[",1,-1), @n+1],
           [depth,n] => @depth>=0) as [@d,@k];
         [@d==0,@k]
@@ -212,7 +212,7 @@ def main():
     check_batches(current, "script brackets", brackets_in, brackets, bracket_fold.replace("@FOLD", "@fold"), FOLD)
     check_batches(current, "built-in brackets", brackets_in, brackets, """
       s => {
-        split(@s,"") | map(ch=>if(@ch=="[",1,-1)) | scan(0,(n,step)=>@n+@step)
+        str:split(@s,"") | map(ch=>if(@ch=="[",1,-1)) | scan(0,(n,step)=>@n+@step)
           | take_until(n=>@n<0) as @depth;
         [is_empty(@depth) or last(@depth)==0, count(@depth)]
       }

@@ -122,7 +122,7 @@ $ hxe --imports examples/library -E 'import("sample_stats.hxe") as @stats; [1,nu
 hxe -HE 'print(@arr_delay);' docs/data/nyc-flights-2013-01.tsv |
     paste -sd, - |
     hxe --imports examples/library -E 'import("sample_stats.hxe") as @stats;
-        split(@1,",") | map(x => if(@x eq "", null, int(@x)))
+        str:split(@1,",") | map(x => if(@x eq "", null, int(@x)))
           | window(10, step=10) | map(@stats:summary) as @groups;
         [count(@groups), count(filter(@groups, [n,avg] => @n == 0)),
          first(@groups), last(@groups)]' stdin

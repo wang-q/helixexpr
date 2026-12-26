@@ -198,13 +198,13 @@ fn float_literal_labels_do_not_change_numeric_fields() {
 #[test_case::test_case(&["--header-hash1"], b"# comment\nx\na\n"; "after comments")]
 fn controls_in_labels_do_not_create_rows_or_fields(flags: &[&str], data: &[u8]) {
     let source =
-        r#"[replace(@x,"\n",""),str:len("\t"),str:len("\r"),str:len("\n") as @n]"#;
+        r#"[str:replace(@x,"\n",""),str:len("\t"),str:len("\r"),str:len("\n") as @n]"#;
     let args = [flags, &["-E", source]].concat();
     let out = piped(&args, data);
     assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
     assert_eq!(
         out.stdout,
-        b"replace(@x, \"\\n\", \"\")\tstr:len(\"\\t\")\tstr:len(\"\\r\")\tn\na\t1\t1\t1\n"
+        b"str:replace(@x, \"\\n\", \"\")\tstr:len(\"\\t\")\tstr:len(\"\\r\")\tn\na\t1\t1\t1\n"
     );
 
     let next = piped(&["-HE", "[@__index as @row,@1 as @value,@n]"], &out.stdout);
@@ -602,7 +602,7 @@ fn only_the_result_expression_needs_an_output_tree() {
 #[test_case::test_case("-HsE", b"row\n20,2\n", "price\tqty\n20\t2\n"; "skip null")]
 #[test_case::test_case("-HfE", b"row\n20,2\n", "row\n20,2\n"; "filter retains input")]
 fn named_array_fields(flag: &str, rows: &[u8], expected: &str) {
-    let out = piped(&[flag, "split(@row,',') as [@price,@qty]"], rows);
+    let out = piped(&[flag, "str:split(@row,',') as [@price,@qty]"], rows);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(out.stderr.is_empty());
     assert_eq!(out.stdout, expected.as_bytes());

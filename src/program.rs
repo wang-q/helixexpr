@@ -726,8 +726,8 @@ mod tests {
 
     #[test]
     fn only_evaluated_literal_patterns_are_shared_across_bindings() {
-        let expr =
-            parse("if(@ok,regex_match(@s,'[0-9]+'),regex_match(@s,'('))").unwrap();
+        let expr = parse("if(@ok,str:regex_match(@s,'[0-9]+'),str:regex_match(@s,'('))")
+            .unwrap();
         let mut patterns = expr
             .terms
             .iter()
@@ -759,7 +759,7 @@ mod tests {
             assert!(Arc::ptr_eq(&p.code.layout.terms, &expr.terms));
             let err = p.eval(&[Text("a".into()), Bool(false)]).unwrap_err();
             assert_eq!(err.kind, Kind::Domain);
-            assert_eq!(&expr.source[err.span], "regex_match");
+            assert_eq!(&expr.source[err.span], "str:regex_match");
             assert!(matches!(bad.get(), Some(Err(Kind::Domain))));
         }
     }
@@ -797,7 +797,7 @@ mod tests {
     #[test]
     fn dynamic_and_shadowed_patterns_are_not_cached() {
         for expr in [
-            parse("regex_match(@s,@pattern)").unwrap(),
+            parse("str:regex_match(@s,@pattern)").unwrap(),
             parse_with_functions("regex_match(@s,'(')", &[("regex_match", 2)]).unwrap(),
         ] {
             assert!(

@@ -8,9 +8,9 @@ import {indexFunctions, indexManual, inlineMarkup, manualLink, resolveChapter, t
 
 const wasm = await WebAssembly.compile(await readFile(process.argv[2]));
 const colors = source => Array.from(highlights(source), token => [token.kind, token.text]);
-const commentedCall = '" a " | trim // ignore (\n // next\n()';
+const commentedCall = '" a " | str:trim // ignore (\n // next\n()';
 assert.deepEqual(colors(commentedCall), [
-  ["text", '" a "'], ["word", "trim"], ["comment", "// ignore ("], ["comment", "// next"]
+  ["text", '" a "'], ["word", "str:trim"], ["comment", "// ignore ("], ["comment", "// next"]
 ]);
 assert.deepEqual(evaluate(wasm, commentedCall), {type:"Text", value:'"a"'});
 assert.deepEqual(colors("trim // ("), [["comment", "// ("]]);
@@ -140,9 +140,9 @@ assert.equal(evaluate(wasm, "[1%0, 1.0%0, 0%0, 5%2, 5.0%2]").value, "[NaN, NaN, 
 assert.equal(evaluate(wasm, "[1/0,-1/0,sqrt(-1)]").value,"[Inf, -Inf, NaN]");
 assert.equal(evaluate(wasm, "[item([1,2],-1.0),nth([1,2],2/2),slice([1,2],-2,end=-1),replace_nth([1,2],-1,3)]").value, "[2, 2, [1], [1, 3]]");
 assert.deepEqual(evaluate(wasm, "'中'; nth([1,2],0.9)"), {error:"Domain", start:5, end:8});
-assert.deepEqual(evaluate(wasm, "substr('a中😀b',-3,length=-1.9)"), {error:"Domain", start:0, end:6});
-assert.equal(evaluate(wasm, "substr('a中😀b',-3.0,length=-1.0)").value, '"中😀"');
-assert.equal(evaluate(wasm, "substr('abc',-1)").value, '"c"');
+assert.deepEqual(evaluate(wasm, "str:substr('a中😀b',-3,length=-1.9)"), {error:"Domain", start:0, end:10});
+assert.equal(evaluate(wasm, "str:substr('a中😀b',-3.0,length=-1.0)").value, '"中😀"');
+assert.equal(evaluate(wasm, "str:substr('abc',-1)").value, '"c"');
 assert.deepEqual(evaluate(wasm, "[take(null,2),take(null,-1),drop(null,2),contains([null],null),str:contains('null','ul')]"), {
   type:"List", value:"[null, null, null, true, true]"
 });
@@ -160,6 +160,13 @@ assert.deepEqual(evaluate(wasm, "[concat(null,[1]),concat(null,null),str:concat(
   type:"List", value:'[[1], [], "a2"]'
 });
 assert.deepEqual(evaluate(wasm, "reverse('上海')"), {error:"Type", start:0, end:7});
+assert.deepEqual(evaluate(wasm, "upper(true)"), {error:"UnknownName", start:0, end:5});
+assert.deepEqual(evaluate(wasm, "map([],std:upper)"), {error:"UnknownName", start:7, end:16});
+assert.deepEqual(evaluate(wasm, "'中😀'; str:upper(true)"), {error:"Type", start:7, end:16});
+assert.deepEqual(evaluate(wasm, "map([null],str:lower)"), {error:"Type", start:11, end:20});
+assert.deepEqual(evaluate(wasm, "str:trim(123)"), {error:"Type", start:0, end:8});
+assert.deepEqual(evaluate(wasm, "map(['ß',str(true)],str:upper) | std:join(',')"),
+  {type:"Text", value:'"SS,TRUE"'});
 assert.deepEqual(evaluate(wasm, "str:concat('a',null)"), {error:"Type", start:0, end:10});
 assert.deepEqual(evaluate(wasm, "😀"), {error:"Syntax", start:0, end:2});
 assert.deepEqual(evaluate(wasm, "\uFEFF1"), {error:"Syntax", start:0, end:1});
@@ -220,14 +227,14 @@ assert.equal(evaluate(wasm, "(a=>(x=>@a+@x)) as @make; @make(10)(5)").value, "15
 assert.equal(evaluate(wasm, "[['f',x=>@x*2]] as @r; @r:f(3)").value, "6");
 // Reading an immutable value and measuring its length do not scan it again.
 const text = "a".repeat(1000);
-for (const body of ['"' + text + '"', "@s", "char_len(@s)", "len(@s)"]) {
+for (const body of ['"' + text + '"', "@s", "str:len(@s)", "len(@s)"]) {
   const code = '"' + text + '" as @s; len(map(range(0,1001),i=>' + body + '))';
   assert.deepEqual(evaluate(wasm, code), {type:"Int", value:"1001"});
 }
 for (const body of ['"' + text + '"', "@s"]) {
   const prefix = '"' + text + '" as @s; len(map(range(0,1001),i=>';
-  assert.deepEqual(evaluate(wasm, prefix + "wordcount(" + body + ")))"),
-    {error:"Limit", start:prefix.length, end:prefix.length + 9});
+  assert.deepEqual(evaluate(wasm, prefix + "str:wordcount(" + body + ")))"),
+    {error:"Limit", start:prefix.length, end:prefix.length + 13});
 }
 
 // Count UTF-8 bytes of the displayed value, including escapes and list punctuation.
@@ -521,13 +528,13 @@ for (const [source, section] of [
   ['false or false', "spec/operators.md#条件选择与短路"],
   ['str:concat("count: ",str(42))', "functions/sequences.md#concat"],
   ['join([1,2,3],"")', "functions/sequences.md#join"],
-  ['split("1,2,3", ",")', "functions/sequences.md#split"],
+  ['str:split("1,2,3", ",")', "functions/sequences.md#strsplit"],
   ['item([1, 2, 3], 1)', "functions/collections.md#itemnth-和-replace_nth"],
   ['slice([10,20,30],-3,end=-1)', "functions/sequences.md#slice"],
-  ['substr("abcdef",-3)', "functions/sequences.md#substr"],
+  ['str:substr("abcdef",-3)', "functions/sequences.md#strsubstr"],
   ['str:is_empty("")', "functions/sequences.md#is_empty"],
   ['str:take("中😀文",-2)', "functions/sequences.md#take-和-drop"],
-  ['str:len("中文")', "functions/sequences.md#lencount-和-char_len"],
+  ['str:len("中文")', "functions/sequences.md#lencount-和-strlen"],
   ['std:abs(-2)', "functions/numbers.md#absceilfloorround-和-sqrt"],
   ['zip([1,2],[3])', "functions/collections.md#zip"],
   ['collect_by([1,"1",1],x=>@x)', "functions/higher-order.md#collect_by"],
@@ -699,8 +706,15 @@ for (const [bookmark, target] of [
   ["language/variables.md#跨行变量", "spec/rows.md#跨行变量"],
   ["functions/collections.md#取值和组合", "functions/collections.md#数组操作"],
   ["functions/collections.md#用分隔符拼接", "functions/sequences.md#join"],
-  ["functions/text.md#substr", "functions/sequences.md#substr"],
-  ["expr/text.md#split", "functions/sequences.md#split"],
+  ["functions/sequences.md#lencount-和-char_len", "functions/sequences.md#lencount-和-strlen"],
+  ["functions/text.md#trimupper-和-lower", "functions/text.md#strtrimstrupper-和-strlower"],
+  ["functions/text.md#wordcount", "functions/text.md#strwordcount"],
+  ["functions/text.md#starts_withends_with-和-replace", "functions/text.md#strstarts_withstrends_with-和-strreplace"],
+  ["functions/sequences.md#substr", "functions/sequences.md#strsubstr"],
+  ["functions/sequences.md#split", "functions/sequences.md#strsplit"],
+  ["functions/sequences.md#truncate", "functions/sequences.md#strtruncate"],
+  ["functions/text.md#substr", "functions/sequences.md#strsubstr"],
+  ["expr/text.md#split", "functions/sequences.md#strsplit"],
   ["expr/collections.md#位置与数量", "functions/sequences.md#位置与数量"],
   ["spec/functions.md#位置与数量", "functions/sequences.md#位置与数量"],
   ["LANGUAGE.md", "spec/README.md#读懂一条管道"],
@@ -805,16 +819,21 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 110);
+assert.equal(functions.length, 109);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
-assert.equal(qualified.length, 96);
+assert.equal(qualified.length, 78);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => f.signature.split("(")[0]),
-  ["str:concat", "str:contains", "str:drop", "str:is_empty", "str:len", "str:reverse", "str:take"]);
+  ["str:base64", "str:concat", "str:contains", "str:drop", "str:ends_with", "str:is_empty",
+    "str:len", "str:lower", "str:md5", "str:regex_extract", "str:regex_match", "str:regex_replace",
+    "str:replace", "str:reverse", "str:sha256", "str:split", "str:starts_with", "str:substr",
+    "str:take", "str:trim", "str:truncate", "str:unbase64", "str:upper", "str:wordcount"]);
 assert.ok(qualified.includes("std:abs(x)"));
+assert.ok(qualified.some(name => name.startsWith("std:join(")));
+assert.ok(qualified.some(name => name.startsWith("std:fmt(")));
 assert.ok(!qualified.some(name => name.startsWith("std:print(") || name.startsWith("std:str:")));
-assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
-  .map(f => [f.signature, f.result]), [["substr(s, start, length=…)", "文本"]]);
+assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#strsubstr")
+  .map(f => [f.signature, f.result]), [["str:substr(s, start, length=…)", "文本"]]);
 for (const {signature, section} of functions) {
   assert.ok(destinations.has(section), signature + " → " + section);
   const {sections} = chapters.get(section.split("#")[0]);

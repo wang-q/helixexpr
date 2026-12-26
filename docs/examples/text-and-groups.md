@@ -11,21 +11,21 @@
 
 ```helixexpr
 "The  quick brown fox jumps over the lazy dog the quick brown fox"
-  | lower()
-  | split(" ")
+  | str:lower()
+  | str:split(" ")
   | filter(word => not str:is_empty(@word))
   | frequency()
   | sort_by([word,n] => [-@n, @word])
 ```
 
-`lower` 让开头的 `The` 和后面的 `the` 一起计数。`The` 后面有两个空格，`split(" ")` 会在这里产生一个空串，`filter` 将它去掉。
+`str:lower` 让开头的 `The` 和后面的 `the` 一起计数。`The` 后面有两个空格，`str:split(" ")` 会在这里产生一个空串，`filter` 将它去掉。
 
 [frequency](../functions/collections.md#frequency) 按首次出现顺序返回每个词和它的频数。[数组形参](../spec/functions.md#数组形参) `[word,n]` 拆开每一对。排序键的第一项是频数的相反数，第二项是单词。结果为 `[["the",3],["brown",2],["fox",2],["quick",2],["dog",1],["jumps",1],["lazy",1],["over",1]]`。
 
 只取前三项并逐行输出时，也可以给统计结果排两次序。先用 `sort` 按每对的首项排列单词，再利用 `sort_by` 的稳定性保留同频词的顺序。两次排序都只处理八个不同的词。
 
 ```console
-$ hxe -E '"the quick brown fox jumps over the lazy dog the quick brown fox" | split(" ") | frequency() | sort() | sort_by(p=>-last(@p)) | take(3) | map(p => join(@p,": ")) | join("\n")'
+$ hxe -E '"the quick brown fox jumps over the lazy dog the quick brown fox" | str:split(" ") | frequency() | sort() | sort_by(p=>-last(@p)) | take(3) | map(p => join(@p,": ")) | join("\n")'
 the: 3
 brown: 2
 fox: 2
@@ -37,7 +37,7 @@ fox: 2
 
 ```helixexpr
 ["eat", "stop", "tea", "tan", "pots", "ate", "ant", "post", "bat"]
-  | collect_by(word => split(@word, "") | sort())
+  | collect_by(word => str:split(@word, "") | sort())
   | map(pair => last(@pair)) as @groups;
 map(@groups, g => count(@g)) | max() as @size;
 filter(@groups, g => count(@g) == @size)
@@ -56,7 +56,7 @@ filter(@groups, g => count(@g) == @size)
 把连续相同的字符记成一对「字符、次数」，再还原原文。[Haskell 示例](https://rosettacode.org/wiki/Run-length_encoding#Haskell)用 `group` 找出连续段。这里用 [chunk_by](../functions/higher-order.md#chunk_by) 按字符切段。
 
 ```helixexpr
-split("AAABBA", "")
+str:split("AAABBA", "")
   | chunk_by(c => @c)
   | map(group => [first(@group), count(@group)]) as @runs;
 @runs
@@ -77,18 +77,18 @@ split("AAABBA", "")
 
 ```helixexpr
 "A man, a plan, a canal: Panama"
-  | lower()
-  | regex_replace("[^a-z0-9]", "")
-  | split("") as @chars;
+  | str:lower()
+  | str:regex_replace("[^a-z0-9]", "")
+  | str:split("") as @chars;
 @chars == reverse(@chars)
 ```
 
-去掉空格和标点后得到 `amanaplanacanalpanama`。`split("")` 把它拆成字符数组，[`==`](../spec/operators.md#比较) 逐项比较原数组和反转后的数组，结果为 `true`。如果输入只有标点，两边都是空数组，结果也为 `true`。
+去掉空格和标点后得到 `amanaplanacanalpanama`。`str:split("")` 把它拆成字符数组，[`==`](../spec/operators.md#比较) 逐项比较原数组和反转后的数组，结果为 `true`。如果输入只有标点，两边都是空数组，结果也为 `true`。
 
 也可以先拆开文本，再用 `filter` 保留字母和数字。下面的 `"A1, a2"` 变成 `a1a2`，首尾字符不同。
 
 ```console
-$ hxe -E '"A1, a2" | lower() | split("") | filter(c => (@c ge "a" and @c le "z") or (@c ge "0" and @c le "9")) as @chars; @chars == reverse(@chars)'
+$ hxe -E '"A1, a2" | str:lower() | str:split("") | filter(c => (@c ge "a" and @c le "z") or (@c ge "0" and @c le "9")) as @chars; @chars == reverse(@chars)'
 false
 ```
 
@@ -97,10 +97,10 @@ false
 一句话是否用到了全部 26 个英文字母？[Python 示例](https://rosettacode.org/wiki/Pangram_checker#Python)检查字母表是否为句中字母集合的子集。这里用 `all` 逐个检查字母。
 
 ```helixexpr
-split("abcdefghijklmnopqrstuvwxyz", "") as @letters;
+str:split("abcdefghijklmnopqrstuvwxyz", "") as @letters;
 ["The quick brown fox jumps over the lazy dog.",
  "The quick brown fox jumps over the lazy cat."]
-  | map(line => lower(@line))
+  | map(line => str:lower(@line))
   | map(line => all(@letters, ch => str:contains(@line, @ch)))
 ```
 
@@ -113,7 +113,7 @@ split("abcdefghijklmnopqrstuvwxyz", "") as @letters;
 ```helixexpr
 "thisisatest" as @a;
 "testing123testing" as @b;
-split(@a, "") as @chars;
+str:split(@a, "") as @chars;
 range(len(@chars), 0, step=-1)
   | flat_map(n => range(0,len(@chars) - @n + 1)
       | map(i => join(slice(@chars, @i, end=@i + @n), "")))
@@ -130,8 +130,8 @@ range(len(@chars), 0, step=-1)
 
 ```helixexpr
 ((n) =>
-  (zip(reverse(map(split(str(@n), ""), ch => int(@ch))),
-       range(0,len(split(str(@n), ""))))
+  (zip(reverse(map(str:split(str(@n), ""), ch => int(@ch))),
+       range(0,len(str:split(str(@n), ""))))
     | map([d,i] =>
         if(@i % 2 == 1,
           if(@d * 2 > 9, @d * 2 - 9, @d * 2),
@@ -148,9 +148,9 @@ range(len(@chars), 0, step=-1)
 把句子中的大写字母向后移动三位，空格和标点保持原样。[Rosetta Code 题目](https://rosettacode.org/wiki/Caesar_cipher)展示了不同字母表和偏移量下的替换。这里先用字母表查出原字符的位置，再加偏移并循环回到开头。
 
 ```helixexpr
-"ABCDEFGHIJKLMNOPQRSTUVWXYZ" | split("") as @letters;
+"ABCDEFGHIJKLMNOPQRSTUVWXYZ" | str:split("") as @letters;
 ((text, shift) =>
-  split(@text, "")
+  str:split(@text, "")
     | map(ch =>
         if(contains(@letters, @ch),
           item(@letters,
@@ -173,8 +173,8 @@ range(len(@chars), 0, step=-1)
       if(str:len(@line)+1+str:len(@word) <= @width,
         [join([@line,@word]," "),@lines],
         [@word,concat(@lines,[@line])]))) ) as @wrap;
-[@wrap(split("Rosetta Code examples show how a small set of functions can express useful algorithms."," "),20),
- @wrap(split("Rosetta Code examples show how a small set of functions can express useful algorithms."," "),30)]
+[@wrap(str:split("Rosetta Code examples show how a small set of functions can express useful algorithms."," "),20),
+ @wrap(str:split("Rosetta Code examples show how a small set of functions can express useful algorithms."," "),30)]
   | map(state => join(concat(last(@state),[first(@state)]),"\n"))
 ```
 

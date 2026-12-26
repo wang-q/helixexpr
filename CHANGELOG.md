@@ -4,6 +4,18 @@
 
 ### Expressions
 
+- **Breaking change**. Use the `str:` prefix for `trim`, `upper`, `lower`,
+  `wordcount`, `starts_with`, `ends_with`, `replace`, `split`, `substr`,
+  `truncate`, `regex_match`, `regex_extract`, `regex_replace`, `base64`,
+  `unbase64`, `md5` and `sha256`. Replace `char_len` with `str:len`.
+  The former short and `std:` names are no longer built-ins. Update
+  pipelines, function values such as `map(@xs,str:upper)` and host
+  signature lookups. Use `as` to keep generated column names stable.
+  `str`, `join`, `fmt`, `strptime` and `strftime` stay in `std`.
+- **Breaking change**. `str:trim`, `str:upper` and `str:lower` require
+  strings. Other inputs, including `null`, raise `Type`. Use
+  `str:upper(str(true))` for `"TRUE"` or `if(is_null(@s),null,str:lower(@s))`
+  to preserve missing values.
 - **Breaking change**. Check callback arity before evaluation when the
   higher-order built-in and the callback are known. This includes calls
   through local aliases, parenthesized references and callbacks passed
@@ -19,7 +31,7 @@
 - **Breaking change**. `len(x)` now counts the outer items of `list(x)`.
   `null` and `[]` count as zero. Lists keep every position, including
   `null` elements. All other values count as one, including the empty
-  string and functions. Use `str:len(s)` or `char_len(s)` for Unicode
+  string and functions. Use `str:len(s)` for Unicode
   scalar counts, `str:len(str(n))` for formatted numbers and `count(xs)`
   to require a list.
 - **Breaking change**. `take`, `drop`, `reverse`, `contains` and `concat`
@@ -37,8 +49,8 @@
 - **Breaking change**. Six built-ins now take exactly two positional
   arguments. Write `range(0,n)` for `range(n)` and `n | range(0,_)` for
   `n | range()`. Name the former third argument with `step=` for `range`
-  and `window`, `end=` for `slice`, `length=` for `substr`, `suffix=` for
-  `truncate`, and `group=` for `regex_extract`. An extra positional argument
+  and `window`, `end=` for `slice`, `length=` for `str:substr`, `suffix=` for
+  `str:truncate`, and `group=` for `str:regex_extract`. An extra positional argument
   raises `Arity`. An explicit zero origin costs one more unit of work.
 - Lambdas can declare named options. For example, `((x, k=2) => @x*@k)`
   still takes one positional argument. Each call evaluates omitted

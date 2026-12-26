@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn test_trim() {
     assert_eq!(
-        call("trim", &[Value::Text("  hello  ".into())]).unwrap(),
+        call("str:trim", &[Value::Text("  hello  ".into())]).unwrap(),
         Value::Text("hello".into())
     );
 }
@@ -11,7 +11,7 @@ fn test_trim() {
 #[test]
 fn test_upper() {
     assert_eq!(
-        call("upper", &[Value::Text("hello".into())]).unwrap(),
+        call("str:upper", &[Value::Text("hello".into())]).unwrap(),
         Value::Text("HELLO".into())
     );
 }
@@ -19,7 +19,7 @@ fn test_upper() {
 #[test]
 fn test_lower() {
     assert_eq!(
-        call("lower", &[Value::Text("HELLO".into())]).unwrap(),
+        call("str:lower", &[Value::Text("HELLO".into())]).unwrap(),
         Value::Text("hello".into())
     );
 }
@@ -38,7 +38,7 @@ fn test_len() {
 fn test_substr() {
     assert_eq!(
         call(
-            "substr",
+            "str:substr",
             &[
                 Value::Text("hello world".into()),
                 Value::Int(0),
@@ -53,7 +53,7 @@ fn test_substr() {
 #[test]
 fn test_split() {
     match call(
-        "split",
+        "str:split",
         &[Value::Text("a,b,c".into()), Value::Text(",".into())],
     )
     .unwrap()
@@ -85,7 +85,7 @@ fn test_contains() {
 fn test_starts_with() {
     assert_eq!(
         call(
-            "starts_with",
+            "str:starts_with",
             &[Value::Text("hello".into()), Value::Text("he".into()),]
         )
         .unwrap(),
@@ -97,7 +97,7 @@ fn test_starts_with() {
 fn test_ends_with() {
     assert_eq!(
         call(
-            "ends_with",
+            "str:ends_with",
             &[Value::Text("hello".into()), Value::Text("lo".into()),]
         )
         .unwrap(),
@@ -109,7 +109,7 @@ fn test_ends_with() {
 fn test_replace() {
     assert_eq!(
         call(
-            "replace",
+            "str:replace",
             &[
                 Value::Text("hello world".into()),
                 Value::Text("world".into()),
@@ -126,7 +126,7 @@ fn test_truncate() {
     // "hello world" is 11 bytes, limit 8, end "..." is 3 bytes
     assert_eq!(
         call(
-            "truncate",
+            "str:truncate",
             &[Value::Text("hello world".into()), Value::Int(8)]
         )
         .unwrap(),
@@ -136,7 +136,7 @@ fn test_truncate() {
     // Custom ending
     assert_eq!(
         call(
-            "truncate",
+            "str:truncate",
             &[
                 Value::Text("hello world".into()),
                 Value::Int(8),
@@ -149,7 +149,7 @@ fn test_truncate() {
 
     // String shorter than limit - return as-is
     assert_eq!(
-        call("truncate", &[Value::Text("hi".into()), Value::Int(10)]).unwrap(),
+        call("str:truncate", &[Value::Text("hi".into()), Value::Int(10)]).unwrap(),
         Value::Text("hi".into())
     );
 }
@@ -157,19 +157,23 @@ fn test_truncate() {
 #[test]
 fn test_wordcount() {
     assert_eq!(
-        call("wordcount", &[Value::Text("hello world foo bar".into())]).unwrap(),
+        call(
+            "str:wordcount",
+            &[Value::Text("hello world foo bar".into())]
+        )
+        .unwrap(),
         Value::Int(4)
     );
     assert_eq!(
         call(
-            "wordcount",
+            "str:wordcount",
             &[Value::Text("   multiple   spaces   ".into())]
         )
         .unwrap(),
         Value::Int(2)
     );
     assert_eq!(
-        call("wordcount", &[Value::Text("".into())]).unwrap(),
+        call("str:wordcount", &[Value::Text("".into())]).unwrap(),
         Value::Int(0)
     );
 }
@@ -177,12 +181,12 @@ fn test_wordcount() {
 #[test]
 fn test_char_len() {
     assert_eq!(
-        call("char_len", &[Value::Text("hello".into())]).unwrap(),
+        call("str:len", &[Value::Text("hello".into())]).unwrap(),
         Value::Int(5)
     );
     // UTF-8 characters
     assert_eq!(
-        call("char_len", &[Value::Text("你好世界".into())]).unwrap(),
+        call("str:len", &[Value::Text("你好世界".into())]).unwrap(),
         Value::Int(4)
     );
 }
@@ -203,7 +207,7 @@ fn test_substr_start_beyond_length() {
     // When start >= string length, return empty string
     assert_eq!(
         call(
-            "substr",
+            "str:substr",
             &[Value::Text("hello".into()), Value::Int(10), Value::Int(5),]
         )
         .unwrap(),
@@ -218,7 +222,7 @@ fn test_truncate_with_float() {
     // truncated = 8 - 3 = 5 chars from original = "hello" + "..." = "hello..."
     assert_eq!(
         call(
-            "truncate",
+            "str:truncate",
             &[Value::Text("hello world".into()), Value::Float(8.0)]
         )
         .unwrap(),
@@ -227,7 +231,7 @@ fn test_truncate_with_float() {
 
     assert_eq!(
         call(
-            "truncate",
+            "str:truncate",
             &[Value::Text("hello world".into()), Value::Float(8.7)]
         ),
         Err(Kind::Domain)
@@ -238,7 +242,7 @@ fn test_truncate_with_float() {
 fn test_truncate_type_error() {
     // truncate with non-number should return error
     let result = call(
-        "truncate",
+        "str:truncate",
         &[Value::Text("hello".into()), Value::Text("5".into())],
     );
     assert!(result.is_err());
@@ -247,7 +251,12 @@ fn test_truncate_type_error() {
 
 #[test]
 fn test_split_empty() {
-    match call("split", &[Value::Text("".into()), Value::Text(",".into())]).unwrap() {
+    match call(
+        "str:split",
+        &[Value::Text("".into()), Value::Text(",".into())],
+    )
+    .unwrap()
+    {
         Value::List(vals) => {
             assert_eq!(vals.len(), 1);
             assert_eq!(vals[0], Value::Text("".into()));
@@ -261,7 +270,7 @@ fn test_replace_no_match() {
     // Replace when pattern not found
     assert_eq!(
         call(
-            "replace",
+            "str:replace",
             &[
                 Value::Text("hello world".into()),
                 Value::Text("foo".into()),
@@ -277,7 +286,7 @@ fn test_replace_no_match() {
 fn test_substr_partial() {
     assert_eq!(
         call(
-            "substr",
+            "str:substr",
             &[Value::Text("hello".into()), Value::Int(3), Value::Int(10),]
         )
         .unwrap(),

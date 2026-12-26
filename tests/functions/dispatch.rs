@@ -1,7 +1,10 @@
 //! Samples for every built-in. Keep arguments separate so that a pipe can
 //! supply any position without having to split or parse the source in tests.
 use crate::{
-    errors::{Stage::Check, fails_at},
+    errors::{
+        Stage::{Check, Eval},
+        fails_at, fails_on,
+    },
     support::check,
 };
 use helixexpr::{Error, Kind, Value, Value::*, ast, builtin_arity, parse_with_registry};
@@ -19,6 +22,27 @@ macro_rules! examples {
                 .filter(|name| builtin_arity(name).is_some())
                 .collect();
             assert_eq!(documented, [$($name),+]);
+        }
+
+        #[test_case("null"; "missing")]
+        #[test_case("true"; "boolean")]
+        #[test_case("123"; "integer")]
+        #[test_case("-3.5"; "float")]
+        #[test_case("strptime('2000-01-01 00:00:00','%F %T')"; "datetime")]
+        #[test_case("[1]"; "list")]
+        #[test_case("std:abs"; "function")]
+        fn string_functions_require_text(input: &str) {
+            let samples: &[(&str, &[&str])] = &[$(($name, &[$($arg),*])),+];
+            for &(name, args) in samples {
+                if !name.starts_with("str:") {
+                    continue;
+                }
+                let mut args = args.to_vec();
+                args[0] = input;
+                for source in calls(name, &args) {
+                    fails_on(&format!("'中'; {source}"), Eval, Kind::Type, name);
+                }
+            }
         }
 
         $(#[test_case($name, &[$($arg),*], $expected; $name)])+
@@ -198,9 +222,7 @@ examples! {
     "all", ["[1,2]", "x=>@x>1"], Bool(false);
     "any", ["[1,2]", "x=>@x>1"], Bool(true);
     "assoc", ["[['x',3],['x',4]]", "'x'"], List([Text("x".into()),Int(3)].into());
-    "base64", ["'中'"], Text("5Lit".into());
     "ceil", ["-1.2"], Int(-1);
-    "char_len", ["'é😀'"], Int(2);
     "chunk_by", ["[1,1,2,1]", "x=>@x"], List([ints(&[1,1]),ints(&[2]),ints(&[1])].into());
     "collect_by", ["[1,2,1]", "x=>@x"], List([
         List([Int(1), ints(&[1, 1])].into()),
@@ -212,7 +234,6 @@ examples! {
     "count", ["[1,null,3]"], Int(3);
     "default", ["0","5"], Int(0);
     "drop", ["[1,2,3]","-1"], ints(&[3]);
-    "ends_with", ["'abc'","'bc'"], Bool(true);
     "exp", ["0"], Float(1.);
     "filter", ["[3,1,2]","x=>@x>1"], ints(&[3,2]);
     "filter_index", ["[3,1,2]","x=>@x>1"], ints(&[0,2]);
@@ -246,10 +267,8 @@ examples! {
     "ln", ["1"], Float(0.);
     "log10", ["100"], Float(2.);
     "lookup", ["[['x',3],['x',4]]","'x'"], Int(3);
-    "lower", ["'Aa'"], Text("aa".into());
     "map", ["[2,1]","x=>@x*2"], ints(&[4,2]);
     "max", ["3","[7,4]","5"], Int(7);
-    "md5", ["''"], Text("d41d8cd98f00b204e9800998ecf8427e".into());
     "mean", ["[1,null,4]"], Float(2.5);
     "min", ["3","[7,4]","5"], Int(3);
     "nth", ["[3,4]","8"], Null;
@@ -257,47 +276,51 @@ examples! {
     "pow", ["2","3"], Float(8.);
     "range", ["4","-1","step=-2"], ints(&[4,2,0]);
     "reduce", ["[4,2]","9","(a,x)=>@a-@x"], Int(3);
-    "regex_extract", ["'a10b'","'a([0-9]+)'","group=1"], Text("10".into());
-    "regex_match", ["'甲'","'^.$'"], Bool(true);
-    "regex_replace", ["'a10b'","'([0-9]+)'","'<$1>'"], Text("a<10>b".into());
-    "replace", ["'a-b-a'","'a'","'x'"], Text("x-b-x".into());
     "replace_nth", ["[4,2,0]","1","9"], ints(&[4,9,0]);
     "reverse", ["[3,1,2]"], ints(&[2,1,3]);
     "round", ["-2.5"], Int(-3);
     "scan", ["[4,2]","9","(a,x)=>@a-@x"], ints(&[5,3]);
-    "sha256", ["''"], Text("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into());
     "sin", ["1.5707963267948966"], Float(1.);
     "sin_deg", ["90"], Float(1.);
     "sin_rad", ["1.5707963267948966"], Float(1.);
     "slice", ["[5,6,7,8]","1","end=-1"], ints(&[6,7]);
     "sort", ["[3,1,2]"], ints(&[1,2,3]);
     "sort_by", ["[3,-1,2]","x=>abs(@x)"], ints(&[-1,2,3]);
-    "split", ["'a,b'", "','"], List([Text("a".into()),Text("b".into())].into());
     "sqrt", ["9"], Float(3.);
-    "starts_with", ["'abc'","'ab'"], Bool(true);
     "str", ["[1.0,'x']"], Text("[1.0,\"x\"]".into());
+    "str:base64", ["'中'"], Text("5Lit".into());
     "str:concat", ["'a'","''","'中'","'b'"], Text("a中b".into());
     "str:contains", ["'上海'","'海'"], Bool(true);
     "str:drop", ["'甲乙丙'","-1"], Text("丙".into());
+    "str:ends_with", ["'abc'","'bc'"], Bool(true);
     "str:is_empty", ["''"], Bool(true);
     "str:len", ["'中😀'"], Int(2);
+    "str:lower", ["'Aa'"], Text("aa".into());
+    "str:md5", ["''"], Text("d41d8cd98f00b204e9800998ecf8427e".into());
+    "str:regex_extract", ["'a10b'","'a([0-9]+)'","group=1"], Text("10".into());
+    "str:regex_match", ["'甲'","'^.$'"], Bool(true);
+    "str:regex_replace", ["'a10b'","'([0-9]+)'","'<$1>'"], Text("a<10>b".into());
+    "str:replace", ["'a-b-a'","'a'","'x'"], Text("x-b-x".into());
     "str:reverse", ["'中😀'"], Text("😀中".into());
+    "str:sha256", ["''"], Text("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into());
+    "str:split", ["'a,b'", "','"], List([Text("a".into()),Text("b".into())].into());
+    "str:starts_with", ["'abc'","'ab'"], Bool(true);
+    "str:substr", ["'a中b'","1","length=1"], Text("中".into());
     "str:take", ["'a中b'","-1"], Text("a中".into());
+    "str:trim", ["'　abc '"], Text("abc".into());
+    "str:truncate", ["'a中bc'","3","suffix='…'"], Text("a中…".into());
+    "str:unbase64", ["'5Lit'"], Text("中".into());
+    "str:upper", ["'ß'"], Text("SS".into());
+    "str:wordcount", ["'x　中'"], Int(2);
     "strftime", ["'2000-01-02T00:00:00Z'","'%F'"], Text("2000-01-02".into());
     "strptime", ["'2000-01-02 00:00:00'","'%F %T'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
-    "substr", ["'a中b'","1","length=1"], Text("中".into());
     "sum", ["[1,null,4]"], Int(5);
     "take", ["[1,2,3]","-1"], ints(&[1,2]);
     "take_until", ["[3,0,2]","x=>not @x"], ints(&[3,0]);
     "take_while", ["[3,0,2]","x=>@x"], ints(&[3]);
     "tan", ["-0.0"], Float(-0.);
-    "trim", ["'　abc '"], Text("abc".into());
-    "truncate", ["'a中bc'","3","suffix='…'"], Text("a中…".into());
     "type", ["[1]"], Text("list".into());
-    "unbase64", ["'5Lit'"], Text("中".into());
     "unique", ["[2,1,2]"], ints(&[2,1]);
-    "upper", ["'ß'"], Text("SS".into());
     "window", ["[3,1,4,1,5]", "2", "step=3"], List([ints(&[3,1]),ints(&[1,5])].into());
-    "wordcount", ["'x　中'"], Int(2);
     "zip", ["[1,2]","[3]","[4,5]"], List([ints(&[1,3,4])].into());
 }

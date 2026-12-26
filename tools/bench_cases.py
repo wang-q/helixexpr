@@ -34,7 +34,7 @@ def matrix_cases(*, historical=False):
 
 def flight_cases():
     for name, flags, source in [
-        ("width", ("-H", "-E"), "len(split(@0,'\\t'))"),
+        ("width", ("-H", "-E"), "len(str:split(@0,'\\t')) as @width"),
         ("project", ("-H", "-E"), "[@origin,@dest,@carrier,@flight,@dep_delay,@arr_delay]"),
         ("filter", ("-H", "-fE"), '@origin eq "JFK" and is_numeric(@arr_delay) and @arr_delay >= 60'),
         ("extend", ("-H", "-aE"),
@@ -64,7 +64,7 @@ def matrix_group(group, *, historical=False):
         yield rows("saved", 3400, "if(@1,x=>@x+1,x=>@x) as @f; len(map(range(0,100),@f))")
         yield rows("state", 82_000, "default(@__s,0)+1 as @__s; @__s")
         yield rows("short", 160_000, "@1>0", "42\tabc\n", ("-fE",))
-        yield rows("regex", 520, "len(filter(split(@1,','),x=>regex_match(@x,@2)))",
+        yield rows("regex", 520, "len(filter(str:split(@1,','),x=>str:regex_match(@x,@2)))",
                    "a1,b2," * 12 + "\ta1\n")
         yield rows("pass", 160_000, "@1")
         yield single("literal", "1+2")
@@ -100,22 +100,22 @@ def matrix_group(group, *, historical=False):
         for n, words in [(70_000, 1), (24_000, 8), (4000, 128), (220, 4096)]:
             row = ",".join(["abc1"] * words) + "\n"
             for method in ["len", "first", "last"]:
-                yield rows(f"{method}-{words}", n, f"{method}(split(@1,','))", row)
-        yield rows("empty-sep", 1800, "len(split(@1,''))", "Aé中🦊" * 150 + "\n")
-        yield rows("trailing", 26_000, "last(split(@1,','))", "a,,b,,c,\n")
-        yield rows("overlap", 21_000, "last(split(@1,'aa'))", "a" * 101 + "\n")
-        yield rows("dynamic", 32_000, "is_empty(split(@1,@2))", "a,b,c,d,e,f\t,\n")
-        yield rows("bound", 18_000, "split(@1,',') as @v; len(@v)", "a,b,c,d,e,f\n")
-        yield rows("preserve", 14_000, "split(@1,',')", "a,b,c,d,e,f\n")
-        yield table("row-diamonds", "len(split(@0,'\\t'))")
-        yield table("cut-diamonds", "first(split(@cut,' '))")
+                yield rows(f"{method}-{words}", n, f"{method}(str:split(@1,','))", row)
+        yield rows("empty-sep", 1800, "len(str:split(@1,''))", "Aé中🦊" * 150 + "\n")
+        yield rows("trailing", 26_000, "last(str:split(@1,','))", "a,,b,,c,\n")
+        yield rows("overlap", 21_000, "last(str:split(@1,'aa'))", "a" * 101 + "\n")
+        yield rows("dynamic", 32_000, "is_empty(str:split(@1,@2))", "a,b,c,d,e,f\t,\n")
+        yield rows("bound", 18_000, "str:split(@1,',') as @v; len(@v)", "a,b,c,d,e,f\n")
+        yield rows("preserve", 14_000, "str:split(@1,',')", "a,b,c,d,e,f\n")
+        yield table("row-diamonds", "len(str:split(@0,'\\t')) as @width")
+        yield table("cut-diamonds", "first(str:split(@cut,' ')) as @first_word")
     elif group == "quote":
         for name, value in [
             ("asc", "AGCT" * 2500), ("uni", "µä中😃" * 1200), ("tiny", "alpha1"),
             ("esc", 'abc"' + r"\ABC"), ("c1", "µ\u0081à"), ("quotes", '"\\' * 3000),
         ]:
-            yield rows(name, 320 if len(value) > 80 else 48_000, "char_len(str([@1]))", value + "\n")
-        yield rows("many-small", 2300, "char_len(str(map(range(0,60),i=>@1)))")
+            yield rows(name, 320 if len(value) > 80 else 48_000, "str:len(str([@1]))", value + "\n")
+        yield rows("many-small", 2300, "str:len(str(map(range(0,60),i=>@1)))")
         yield rows("nested", 15_000, "[@1,[@1,@2],@1]")
         yield table("diamonds", "[[@cut,@color,@clarity],@price]")
     elif group == "pattern":
@@ -123,16 +123,16 @@ def matrix_group(group, *, historical=False):
         for n in [1, 8, 64]:
             for name in ["repeated", "distinct", "skip", "inspect"]:
                 patterns = (pattern + (f"(a{i})?" if name == "distinct" else "") for i in range(n))
-                matches = ",".join(f"regex_match('abc123','{p}')" for p in patterns)
+                matches = ",".join(f"str:regex_match('abc123','{p}')" for p in patterns)
                 source = f"if(false,[{matches}],1)" if name == "skip" else f"[{matches}]"
                 flags = ("--inspect", "-E") if name == "inspect" else ("-E",)
                 yield single(f"{name}-{n}", source, flags)
-        yield rows("single-hot", 80_000, f"regex_match(@1,'{pattern}')")
-        yield rows("two-hot", 50_000, f"[regex_match(@1,'{pattern}'),regex_extract(@2,'{pattern}')]")
-        yield single("two-invalid", "[regex_match('a','('),regex_match('b','(')]", ("--inspect", "-E"))
+        yield rows("single-hot", 80_000, f"str:regex_match(@1,'{pattern}')")
+        yield rows("two-hot", 50_000, f"[str:regex_match(@1,'{pattern}'),str:regex_extract(@2,'{pattern}')]")
+        yield single("two-invalid", "[str:regex_match('a','('),str:regex_match('b','(')]", ("--inspect", "-E"))
         matches = [
-            f"regex_extract('a77','{pattern}')", f"regex_replace('abc123','{pattern}','a')",
-            f"regex_match('b11','{pattern}')",
+            f"str:regex_extract('a77','{pattern}')", f"str:regex_replace('abc123','{pattern}','a')",
+            f"str:regex_match('b11','{pattern}')",
         ]
         yield single("live-mixed", "[" + ",".join(matches * 18) + "]")
     elif group == "query":
@@ -163,13 +163,13 @@ def matrix_group(group, *, historical=False):
     elif group == "cut":
         for name, value in [("asc", "ACGT" * 4000), ("uni", "中😄Ωa" * 2000), ("tiny", "alpha1234")]:
             for op, source in [
-                ("subleft", "substr(@1,2,length=3)"), ("subright", "substr(@1,-5,length=3)"),
-                ("end", "str:drop(@1,-5)"), ("take", "char_len(str:take(@1,-6))"),
-                ("full", "char_len(substr(@1,0))"), ("truncate", "truncate(@1,7)"),
+                ("subleft", "str:substr(@1,2,length=3)"), ("subright", "str:substr(@1,-5,length=3)"),
+                ("end", "str:drop(@1,-5)"), ("take", "str:len(str:take(@1,-6))"),
+                ("full", "str:len(str:substr(@1,0))"), ("truncate", "str:truncate(@1,7)"),
             ]:
                 yield rows(f"{name}-{op}", 70_000 if name == "tiny" else 280, source, value + "\n")
-        yield rows("middle", 480, "char_len(substr(@1,1000,length=4700))", "中😄Ωa" * 2000 + "\n")
-        yield table("diamonds", "[substr(@cut,-2),str:take(@clarity,1) as @initial,str:drop(@clarity,1) as @rest]")
+        yield rows("middle", 480, "str:len(str:substr(@1,1000,length=4700))", "中😄Ωa" * 2000 + "\n")
+        yield table("diamonds", "[str:substr(@cut,-2) as @ending,str:take(@clarity,1) as @initial,str:drop(@clarity,1) as @rest]")
     elif group == "text":
         yield table("one", "@cut")
         yield table("three", "[@cut,@color,@clarity]")
@@ -182,16 +182,16 @@ def matrix_group(group, *, historical=False):
             ("word", "abcd"), ("uni", "中文ß"), ("long", "rna" * 1000),
             ("mid", "medium-sized-phrase-32-chars-000"),
         ]:
-            yield rows(name, 55_000 if len(value) < 40 else 1450, "[char_len(@1),@1,@1]", value + "\n")
+            yield rows(name, 55_000 if len(value) < 40 else 1450, "[str:len(@1),@1,@1]", value + "\n")
         row = ",".join(["abc"] * 100) + "\n"
-        yield rows("segments", 2200, "split(@1,',')", row)
-        yield rows("split-count", 2200, "len(split(@1,','))", row)
+        yield rows("segments", 2200, "str:split(@1,',')", row)
+        yield rows("split-count", 2200, "len(str:split(@1,','))", row)
         yield rows("array", 1900, "len(map(range(0,200),i=>@i+1))")
         row = "AA,B,AB,X,BB,C," * 12 + "\n"
-        yield rows("sort", 2300, "len(sort(split(@1,',')))", row)
-        yield rows("by", 2400, "len(group_by(split(@1,','),x=>@x))", row)
+        yield rows("sort", 2300, "len(sort(str:split(@1,',')))", row)
+        yield rows("by", 2400, "len(group_by(str:split(@1,','),x=>@x))", row)
         yield rows("concat", 38_000, "str:concat(@1,@2,@1,@2)")
-        yield rows("upper", 52_000, "upper(@1)")
+        yield rows("upper", 52_000, "str:upper(@1)")
     elif group == "date":
         for name, source in [
             ("parse", "strptime(@1,'%Y-%m-%dT%H:%M:%S%:z')"),
@@ -226,8 +226,8 @@ def matrix_group(group, *, historical=False):
         for name, n, source in [
             ("short", 75_000, "str:concat('a',str(@1),str(@2))"),
             ("mixed", 48_000, "join([@1,true,null,@2],'~')"),
-            ("ints", 1600, "char_len(join(range(0,500),','))"),
-            ("float", 1300, "char_len(join(map(range(0,100),i=>@i/3.0),','))"),
+            ("ints", 1600, "str:len(join(range(0,500),','))"),
+            ("float", 1300, "str:len(join(map(range(0,100),i=>@i/3.0),','))"),
             ("20fields", 24_000, f"fmt('{slots}',@1)"),
             ("20words", 32_000, f"fmt('{slots}',@3)"),
             ("plain", 70_000, "str:concat(@3,@3,@3,@3)"),
@@ -240,8 +240,8 @@ def matrix_group(group, *, historical=False):
             ("miss", "zzz", "abc"), ("same", "GA", "GA"), ("lengthen", "GA", "CATAT"),
             ("shorten", "GAT", "A"), ("once", "GG", "A"), ("needle", "T", "C"), ("empty", "", "2"),
         ]:
-            yield rows(name, 850, f"char_len(replace(@1,'{pattern}','{value}'))", "GATC" * 1700 + "GG\n")
-        yield table("diamonds", "replace(@cut,'Very ','')")
+            yield rows(name, 850, f"str:len(str:replace(@1,'{pattern}','{value}'))", "GATC" * 1700 + "GG\n")
+        yield table("diamonds", "str:replace(@cut,'Very ','') as @trimmed")
     else:
         raise ValueError(f"Unknown matrix group {group!r}")
 
@@ -261,8 +261,8 @@ def route_cases():
     expected = ("\t".join(fields) + "\n").encode()
     columns = [",".join(r[k] for r in week) for k in ("origin", "dest", "distance")]
     data = ("\t".join(columns) + "\n").encode()
-    prefix = ("split(@1,',') as @origins; "
-              "zip(@origins,split(@2,','),split(@3,','),range(0,count(@origins)))")
+    prefix = ("str:split(@1,',') as @origins; "
+              "zip(@origins,str:split(@2,','),str:split(@3,','),range(0,count(@origins)))")
     for name, operation in [
         ("text", "group_by(r=>str(take(@r,2))) "
          "| map(g=>[take(first(last(@g)),2),map(last(@g),r=>int(item(@r,2))) | sum(),"
@@ -287,7 +287,7 @@ def farthest_flight_cases():
     farthest = max(miles)
     expected = f"{miles.index(farthest)}\t{farthest}\n".encode()
     data = (",".join(map(str, miles)) + "\n").encode()
-    prefix = "split(@1,',') | map(x=>int(@x)) as @miles; "
+    prefix = "str:split(@1,',') | map(x=>int(@x)) as @miles; "
     pairs = "zip(range(0,count(@miles)),@miles)"
     for name, operation in [
         ("sort", pairs + " | sort_by(r=>-last(@r)) | first()"),
@@ -311,9 +311,9 @@ def heap_cases():
         ("short", "2+3*4", b"14\n"),
     ]:
         yield Case(f"parse/{name}", source, ("-F",), expected=expected)
-    yield Case("split/separated", "len(split(@1,','))", group=b"x," * 120_000 + b"x\n",
+    yield Case("split/separated", "len(str:split(@1,','))", group=b"x," * 120_000 + b"x\n",
                expected=b"120001\n", stdin=True)
-    yield Case("split/scalars", "last(split(@1,''))", group=("Aé" * 70_000 + "\n").encode("utf-8"),
+    yield Case("split/scalars", "last(str:split(@1,''))", group=("Aé" * 70_000 + "\n").encode("utf-8"),
                expected="é\n".encode("utf-8"), stdin=True)
     yield Case("concat/reduce", "len(reduce(range(0,900),[],(a,i)=>concat(@a,[@i])))", expected=b"900\n")
     yield Case("concat/scan", "len(scan(range(0,650),[],(a,i)=>concat(@a,[@i])))", expected=b"650\n")
@@ -329,7 +329,7 @@ def heap_cases():
             ("group", "group_by(w=>@w) | map(g=>[first(@g),count(last(@g))])"),
             ("count", "frequency()"),
         ]:
-            yield Case(f"frequency/{name}-{distinct}", f"split(@1,',') | {operation}",
+            yield Case(f"frequency/{name}-{distinct}", f"str:split(@1,',') | {operation}",
                        group=data, expected=expected)
     for name, pairs in [("zip", "zip(@xs,drop(@xs,1))"), ("window", "window(@xs,2)")]:
         for suffix, callback in [("", "p=>last(@p)-first(@p)"), ("-pattern", "[x,y]=>@y-@x")]:
@@ -381,11 +381,11 @@ def heap_cases():
     yield Case("frame/arithmetic", "@1+2", group=b"3\n", repeats=4000, expected=b"5\n")
     yield Case("frame/column", "@1", group=b"3\n", repeats=4000, expected=b"3\n")
     for name, source, data, expected in [
-        ("ascii", "char_len(str([@1]))", b"ACGT" * 80_000, 320004),
-        ("unicode", "char_len(str([@1]))", "é中".encode("utf-8") * 90_000, 180004),
-        ("control-at-tail", "char_len(str([@1]))", b"ACGT" * 80_000 + b"\rrest", 320010),
-        ("one-long-at-depth", "char_len(str(" + "[" * 20 + "@1" + "]" * 20 + "))", b"ACGT" * 70_000, 280042),
-        ("two-long", "char_len(str([@1,@1]))", b"ACGT" * 26_000, 208007),
-        ("dense", "char_len(str([@1]))", b'a"b' * 67_000, 268004),
+        ("ascii", "str:len(str([@1]))", b"ACGT" * 80_000, 320004),
+        ("unicode", "str:len(str([@1]))", "é中".encode("utf-8") * 90_000, 180004),
+        ("control-at-tail", "str:len(str([@1]))", b"ACGT" * 80_000 + b"\rrest", 320010),
+        ("one-long-at-depth", "str:len(str(" + "[" * 20 + "@1" + "]" * 20 + "))", b"ACGT" * 70_000, 280042),
+        ("two-long", "str:len(str([@1,@1]))", b"ACGT" * 26_000, 208007),
+        ("dense", "str:len(str([@1]))", b'a"b' * 67_000, 268004),
     ]:
         yield Case(f"quote/{name}", source, group=data + b"\n", expected=f"{expected}\n".encode())

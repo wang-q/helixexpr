@@ -2,13 +2,13 @@
 
 [函数索引](README.md) · [取长度](#长度和空值) · [查找](#contains) · [截取](#位置与数量) · [拆分和拼接](#拆分和拼接) · [数组操作](collections.md) · [文本处理](text.md)
 
-从第二项取到第四项，数组写 `slice(@xs,1,end=4)`，文本写 `substr(@s,1,length=3)`。数组用结束位置，文本用长度。
+从第二项取到第四项，数组写 `slice(@xs,1,end=4)`，文本写 `str:substr(@s,1,length=3)`。数组用结束位置，文本用长度。
 只需要开头或末尾的一段时，用 [`take` 和 `drop`](#take-和-drop) 截取数组，用 `str:take` 和 `str:drop` 截取文本。
 `str:` 函数要求文本参数是实际的文本。需要把数值等转成文本时，显式调用 [`str`](../spec/values.md#文本表示)。
 
 ## 长度和空值
 
-### len、count 和 char_len
+### len、count 和 str:len
 
 **数有几项用 `len`，数文本有几个字符用 `str:len`。** 一张名单 `["上海","洛杉矶"]` 有两项。取出第一项后，`len("上海")` 得 1，`str:len("上海")` 得 2。
 
@@ -18,19 +18,19 @@
 | --- | --- | --- |
 | `len` 或 `std:len` | 任意值 | `len(123)` 得 1，`len(null)` 得 0 |
 | `count` | 只接受数组 | `count([1,null])` 得 2，`count(null)` 报 `Type` |
-| `str:len` 或 `char_len` | 只接受文本 | `str:len("中文")` 得 2，`str:len(123)` 报 `Type` |
+| `str:len` | 只接受文本 | `str:len("中文")` 得 2，`str:len(123)` 报 `Type` |
 
 ```console
 $ hxe -E 'map([null,[],[null],[[1,2]],"","上海",123,false,std:abs],std:len)'
 0	0	1	1	1	1	1	1	1
-$ hxe -E '[str:len(""),str:len("上海"),char_len("👩‍💻"),str:len(str(123))]'
+$ hxe -E '[str:len(""),str:len("上海"),str:len("👩‍💻"),str:len(str(123))]'
 0	2	3	3
 $ hxe -E '[count([]),count([null]),count([1,null]),count([1,null,3])]'
 0	1	2	3
 ```
 
 文本按 Unicode 标量计数。`str:len("👩‍💻")` 得 3，两个图形字符之间的零宽连接符也占一个位置。文本创建时已经记录字符数，反复读取无须重新扫描。
-按空白分词计数见 [`wordcount`](text.md#wordcount)。要区分缺失的数组和空数组，见[数组与空值](collections.md#数组与空值)。
+按空白分词计数见 [`str:wordcount`](text.md#strwordcount)。要区分缺失的数组和空数组，见[数组与空值](collections.md#数组与空值)。
 
 ### is_empty
 
@@ -67,7 +67,7 @@ hxe: Type at bytes 0..12
 
 筛选时如果缺失原文应当跳过，写 `not is_null(@name) and str:contains(@name,"ul")`。
 要保留有原文但未匹配的行，把 `not` 加在 `str:contains` 前。子串来自另一列且也可能缺失时，调用前同时检查那一列。
-检测前缀或后缀见 [`starts_with` 和 `ends_with`](text.md#starts_withends_with-和-replace)。
+检测前缀或后缀见 [`str:starts_with` 和 `str:ends_with`](text.md#strstarts_withstrends_with-和-strreplace)。
 
 ## 位置与数量
 
@@ -79,14 +79,14 @@ hxe: Type at bytes 0..12
 把下面前两项的 `end=3` 和 `length=3` 都改为 2，观察各自还剩几项。后两项从同一个位置切开文本。[试算](https://wang-q.github.io/helixexpr/#slice-or-length)
 
 ```helixexpr
-[slice([1,2,3,4,5],1,end=3), substr("abcde",1,length=3),
+[slice([1,2,3,4,5],1,end=3), str:substr("abcde",1,length=3),
  str:take("abcde",-2), str:drop("abcde",-2)]
 ```
 
 | 函数 | 怎样确定区间 | 上例结果 |
 | --- | --- | --- |
 | [`slice`](#slice) | 从位置 1 到位置 3 之前 | `[2,3]` |
-| [`substr`](#substr) | 从位置 1 起取 3 个字符 | `"bcd"` |
+| [`str:substr`](#strsubstr) | 从位置 1 起取 3 个字符 | `"bcd"` |
 | [`str:take`](#take-和-drop) | 取倒数第二个字符之前的部分 | `"abc"` |
 | [`str:drop`](#take-和-drop) | 从倒数第二个字符取到末尾 | `"de"` |
 
@@ -102,20 +102,20 @@ $ hxe -E '[slice([10,20,30],-3,end=-1),slice([10,20,30],1),slice([10,20,30],2,en
 [10,20]	[20,30]	[]
 ```
 
-只取一项时，[`item` 或 `nth`](collections.md#itemnth-和-replace_nth) 直接返回元素。截取文本时用 [`substr`](#substr)。
+只取一项时，[`item` 或 `nth`](collections.md#itemnth-和-replace_nth) 直接返回元素。截取文本时用 [`str:substr`](#strsubstr)。
 
-### substr
+### str:substr
 
-`substr` 的首参须为文本，选项 `length` 表示**长度**。第一项从下标 1 起取两个字符。要在[数组](#slice)中取同样的两个位置，终点应写成 3。
+`str:substr` 的首参须为文本，选项 `length` 表示**长度**。第一项从下标 1 起取两个字符。要在[数组](#slice)中取同样的两个位置，终点应写成 3。
 
 ```console
-$ hxe -E '[substr("a中😀b",1,length=2),substr("abc",-4,length=2),substr("abcdef",1,length=-2)]'
+$ hxe -E '[str:substr("a中😀b",1,length=2),str:substr("abc",-4,length=2),str:substr("abcdef",1,length=-2)]'
 中😀	a	bcd
 ```
 
-起点和长度都按[位置规则](#位置与数量)检查。例如 `substr("abc",1.0,length=1.0)` 得 `"b"`，`substr("abc",1,length=1.9)` 报 `Domain`。
+起点和长度都按[位置规则](#位置与数量)检查。例如 `str:substr("abc",1.0,length=1.0)` 得 `"b"`，`str:substr("abc",1,length=1.9)` 报 `Domain`。
 
-- 省略长度时取到末尾。`substr("abcdef",-3)` 得 `"def"`。
+- 省略长度时取到末尾。`str:substr("abcdef",-3)` 得 `"def"`。
 - 非负长度从换算后的起点开始算，最后才取与原文重合的区间。第二项的起点为 −1，终点为 1，与原文重合的只有第一个字符。
 - 负长度指定终点 `n+长度`。第三项从位置 1 开始，去掉末尾两个字符。长度为零、区间反向或没有重合部分时返回空文本。
 
@@ -125,7 +125,7 @@ $ hxe -E '[substr("a中😀b",1,length=2),substr("abc",-4,length=2),substr("abcd
 切分点超出范围时移到最近的一端。首参为 `null` 时仍先检查切分点是否为有效的整数值，通过后返回 `null`。
 
 `str:take` 和 `str:drop` 按相同的位置规则切分文本，单位是 Unicode 标量。
-`str:take(@s,@n)` 等价于 `substr(@s,0,length=@n)`，`str:drop(@s,@n)` 等价于 `substr(@s,@n)`。两者的首参都须为文本。
+`str:take(@s,@n)` 等价于 `str:substr(@s,0,length=@n)`，`str:drop(@s,@n)` 等价于 `str:substr(@s,@n)`。两者的首参都须为文本。
 
 ```console
 $ hxe -E '[str:take("abcdef",-2),str:drop("abcdef",-2),take([1,2],8),drop([1,2],8)]'
@@ -134,41 +134,41 @@ $ hxe -E '[take(null,2),take(null,-1),drop(null,2),str:take("",2),str:drop("",2)
 [null,null,null,"",""]
 ```
 
-### truncate
+### str:truncate
 
 原文必须为文本，长度须符合[位置规则](#位置与数量)，负整数长度报 `Bounds`。
-只有原文超长时才添加后缀，默认用 `...`，选项 `suffix` 可以指定其他文本。长度包含后缀，后缀放不下时只返回完整后缀，所以 `truncate("abc",2)` 仍得到三个点。
+只有原文超长时才添加后缀，默认用 `...`，选项 `suffix` 可以指定其他文本。长度包含后缀，后缀放不下时只返回完整后缀，所以 `str:truncate("abc",2)` 仍得到三个点。
 
 ```console
-$ hxe -E '[truncate("hello world",5),truncate("中文示例",3,suffix="…"),truncate("abc",2)]'
+$ hxe -E '[str:truncate("hello world",5),str:truncate("中文示例",3,suffix="…"),str:truncate("abc",2)]'
 he...	中文…	...
 ```
 
 ## 拆分和拼接
 
-把文本变成数组用 `split`。把数组变成文本用 `join`。连接数组用 `concat`，拼接文本用 `str:concat`。
+把文本变成数组用 `str:split`。把数组变成文本用 `join`。连接数组用 `concat`，拼接文本用 `str:concat`。
 
-### split
+### str:split
 
 把逗号分隔的三项拆开，翻转顺序，再用连字符拼回文本，得到 `"3-2-1"`。[试算](https://wang-q.github.io/helixexpr/#parts)
 
 ```helixexpr
-split("1,2,3", ",") | reverse() | join("-")
+str:split("1,2,3", ",") | reverse() | join("-")
 ```
 
 | 写法 | 结果 |
 | --- | --- |
-| `split("a,,b,", ",")` | `["a","","b",""]`，相邻分隔符和末尾的空项都保留 |
-| `split("中😀", "")` | `["中","😀"]`，按 Unicode 标量拆开，两端不补空项，`split("","")` 得 `[]` |
+| `str:split("a,,b,", ",")` | `["a","","b",""]`，相邻分隔符和末尾的空项都保留 |
+| `str:split("中😀", "")` | `["中","😀"]`，按 Unicode 标量拆开，两端不补空项，`str:split("","")` 得 `[]` |
 
-`split` 要求原文和分隔符都是文本，从左向右按字面匹配，匹配区间不重叠。`split("aaa","aa")` 得 `["","a"]`，
-`split("a.b.",".")` 得 `["a","b",""]`。空文本用非空分隔符拆分得到 `[""]`。
+`str:split` 要求原文和分隔符都是文本，从左向右按字面匹配，匹配区间不重叠。`str:split("aaa","aa")` 得 `["","a"]`，
+`str:split("a.b.",".")` 得 `["a","b",""]`。空文本用非空分隔符拆分得到 `[""]`。
 
 文本中的 NUL（U+0000）参与匹配和计数。匹配时不做 Unicode 规范化。
 例如预组字符 é 与字母 e 后接组合重音符 U+0301 无法互相匹配。后者用空分隔符拆分得到两个元素。
 
 ```console
-$ hxe -E 'split("a,,b,",",") | join("/")'
+$ hxe -E 'str:split("a,,b,",",") | join("/")'
 a//b/
 ```
 

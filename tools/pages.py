@@ -151,6 +151,35 @@ functions = {
 }
 # Keep existing quick-reference links when updating example syntax.
 published_ids = {
+    "quick-538a3f1039": "quick-beb8266bac",  # str:split("上海","")
+    "quick-43a2641474": "quick-e09f3881cf",  # "hello" | str:upper()
+    "quick-aafae83328": "quick-492f103ad1",  # "  hello  " | str:trim() | str:upper()
+    "quick-488cf1fad1": "quick-9c365b414e",  # "abc" | first([str:upper(_)])
+    "quick-45e3df666a": "quick-d9babc1b02",  # str:trim("  hello  ")
+    "quick-cbb609d972": "quick-bec68d17ef",  # str:upper("hello")
+    "quick-d067bf97bf": "quick-e177306f0e",  # str:lower("WORLD")
+    "quick-6e2c8f7f47": "quick-7121aa3747",  # str:starts_with("sample.tsv","sample")
+    "quick-c2377856b1": "quick-c8d7075c6a",  # str:ends_with("sample.tsv",".tsv")
+    "quick-34de3c945d": "quick-1f8214f587",  # str:replace("a,b,c",",","/")
+    "quick-32845b056f": "quick-219083cf95",  # str:wordcount("中文　English")
+    "quick-365f439be1": "quick-0875419b34",  # str:len("中😀")
+    "quick-1e5cec5fa8": "quick-a0dfd8fd91",  # str:substr("a中😀b",1,length=2)
+    "quick-63ba092639": "quick-cfa286e2d6",  # str:substr("abcdef",-3)
+    "quick-b847b03696": "quick-269076223d",  # str:substr("a中😀b",-3.0,length=-1.0)
+    "quick-69fb453ce1": "quick-4b6c643b50",  # str:truncate("中文示例",3,suffix="…")
+    "quick-0f15a2b10f": "quick-f8b5da892e",  # str:split("1,2,3", ",")
+    "quick-9e9493af04": "quick-76f3382386",  # str:split("1,2,3", ",") | join("-")
+    "quick-987ea8231e": "quick-b131e85185",  # len(str:split("a,b,c", ","))
+    "quick-c7d275e468": "quick-df9e7d2795",  # str:regex_match("id42","^id[0-9]+$")
+    "quick-b24c61f4f9": "quick-e66ab45566",  # str:regex_extract("id42","id([0-9]+)",group=1)
+    "quick-ee1ee7e881": "quick-9c165aaeef",  # str:regex_extract("id","[0-9]+")
+    "quick-2fd73403d4": "quick-90f82af6de",  # str:regex_replace("r12","([0-9]+)","<$1>")
+    "quick-5cd1ed5bb7": "quick-8ec6ec0965",  # str:base64("中文")
+    "quick-7db0ac6276": "quick-5bda59d05e",  # str:unbase64("5Lit5paH")
+    "quick-cab91d1ff3": "quick-df48a8c9c8",  # str:md5("abc")
+    "quick-bdce2026d2": "quick-3d6e108ab7",  # str:sha256("abc")
+    "quick-fa1a9e40ee": "quick-5e07d7bd8a",  # lookup([["x",2]],str:lower("X"))
+    "quick-60c886384b": "quick-5bae7a8bea",  # sort_by(["Banana", "apple", "Cherry"], s => str:lower(@s))
     "quick-e0de681659": "quick-d58ed4aacd",  # "中😀" | str:reverse()
     "quick-df37840513": "quick-7cc96e3f99",  # str:contains("中文","文")
     "quick-45a7151f68": "quick-d030f3ec44",  # str:drop("中😀文",-2)
@@ -161,17 +190,12 @@ published_ids = {
     "quick-111b095217": "quick-f53a2a2b2c",  # join(["a",null,"b"],"")
     "quick-927b2621f8": "quick-8d5b9deee2",  # str:len("hello")
     "quick-ee41a1b661": "quick-79278845ce",  # str:len("中文")
-    "quick-657ba1fd1b": "quick-a0dfd8fd91",  # substr
-    "quick-757bc9fc9f": "quick-269076223d",  # substr
-    "quick-546c130537": "quick-4b6c643b50",  # truncate
-    "quick-48914704ac": "quick-e66ab45566",  # regex_extract
     "quick-90a89f0219": "quick-f3c58ce806",  # range
     "quick-8e273b0b9b": "quick-963347f7d6",  # range
     "quick-1758600af4": "quick-8e11c2455f",  # range
     "quick-1179aa44d9": "quick-1b531d31e1",  # range
     "quick-1f67040bbb": "quick-62bc7a03d7",  # slice
     "quick-3e23c13abb": "quick-d957fac6ec",  # window
-    "quick-0b5ef53dee": "quick-9c365b414e",  # upper on a pipe placeholder
     "quick-2f498b18e9": "quick-9682d813e3",  # sort_by with the first field
 }
 quick_topics = {

@@ -57,7 +57,7 @@ fn quoted_at_sign_is_text() {
 #[test_case("last(assoc([['f',x=>@x+1]],'f'))(2)",Int(3); "function in returned pair")]
 #[test_case("lookup([['x',[1,2,3]]],'x')",List([Int(1),Int(2),Int(3)].into()); "values need not be pairs")]
 #[test_case("item([[1,2],[3,4]],1)",List([Int(3),Int(4)].into()); "ordinary matrix")]
-#[test_case("lookup([[upper('x'),3]],'X')",Int(3); "computed key in pair")]
+#[test_case("lookup([[str:upper('x'),3]],'X')",Int(3); "computed key in pair")]
 #[test_case("[['x',1]] as @r; lookup(@r,'x' as @k) + lookup(@r,@k)",Int(2); "visible key binding")]
 #[test_case("[['x',1]] as @r; lookup(@r,last([[['x',2]] as @r,'x'])) + @r:x",Int(3); "new binding cannot overwrite earlier argument")]
 #[test_case("fmt('%{1}',q({x:1}))",Text("{x:1}".into()); "braces in text and format template")]

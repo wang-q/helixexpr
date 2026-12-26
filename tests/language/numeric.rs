@@ -182,9 +182,9 @@ fn sine_in_degrees() {
     check("sin_deg(90)", Float(1.0));
 }
 
-#[test_case("starts_with(1,2)"; "starts_with")]
-#[test_case("ends_with(1,2)"; "ends_with")]
-#[test_case("truncate(1,2)"; "truncate")]
+#[test_case("str:starts_with(1,2)"; "starts_with")]
+#[test_case("str:ends_with(1,2)"; "ends_with")]
+#[test_case("str:truncate(1,2)"; "truncate")]
 #[test_case("slice(1,2)"; "slice")]
 fn invalid_binary_arguments_are_not_arithmetic(source: &str) {
     fails_at_call(source, Eval, Type);

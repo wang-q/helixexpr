@@ -7,12 +7,12 @@
 普通调用把实参写在括号里，例如 `abs(-1)`。管道把左侧的值传给右侧的调用，例如 `-1 | abs()`。两者都得到整数 1。
 
 连续处理同一份数据时，管道能让各步按执行顺序从左到右排列。下面两条命令都先清理文本，再取前五个字符。
-`substr` 的两个位置参数是清理后的文本和起点 0，选项 `length=5` 指定长度。
+`str:substr` 的两个位置参数是清理后的文本和起点 0，选项 `length=5` 指定长度。
 
 ```console
-$ hxe -E 'substr(trim("  hello world  "),0,length=5)'
+$ hxe -E 'str:substr(str:trim("  hello world  "),0,length=5)'
 hello
-$ hxe -E '"  hello world  " | trim() | substr(0,length=5)'
+$ hxe -E '"  hello world  " | str:trim() | str:substr(0,length=5)'
 hello
 ```
 
@@ -106,6 +106,9 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 
 函数名决定操作的对象。截取、反转、查找和拼接数组用 `take`、`drop`、`reverse`、`contains` 和 `concat`。处理文本时，给这些名字加上 `str:`。例如 `contains(["上海"],"上")` 找不到这样的数组元素，`str:contains("上海","上")` 能找到子串。
 [判空](../functions/sequences.md#is_empty)与计数使用同一单位。`is_empty("")` 为假，`str:is_empty("")` 为真。
+
+[字符串库](../functions/text.md)里的函数在普通调用、管道和函数值中都要写 `str:`。例如 `str:upper("a")` 和 `"a" | str:upper()` 都得 `"A"`，`map(["a","b"],str:upper)` 得 `["A","B"]`。
+把任意值转为文本的 `str(x)`、把数组拼成文本的 `join` 和按模板排版的 `fmt` 属于 `std`，调用时可以省略 `std:`。
 
 下面分别数城市和每个城市名里的字。把第二行的 `str:len` 换成 `std:len`，观察 `[2,3]` 怎样变成 `[1,1]`。[试算](https://wang-q.github.io/helixexpr/#count-items)
 
@@ -283,18 +286,18 @@ $ hxe -E '[2,3,5] as @xs; sum(@xs) as @total; map(@xs,x=>@x/@total)'
 第一条命令清理邮件地址，再检查结尾。第二条把一段文本拆开，逐项转为整数并翻倍，最后拼接。引号内的 `"|"` 是输入中的分隔符。
 
 ```console
-$ hxe -n email -r Test@Example.COM -E '@email | trim() | lower() | regex_match(".*@.*[.]com$")'
+$ hxe -n email -r Test@Example.COM -E '@email | str:trim() | str:lower() | str:regex_match(".*@.*[.]com$")'
 true
-$ hxe -E '"1|2|3|4|5" | split("|") | map(x => int(@x) * 2) | join("-")'
+$ hxe -E '"1|2|3|4|5" | str:split("|") | map(x => int(@x) * 2) | join("-")'
 2-4-6-8-10
 ```
 
 要同时使用中间结果和最终结果，把 `as` 放在需要保留的那一步后面。`@doubled` 保存的是数组，`@clean` 保存的是还没截短的文本。
 
 ```console
-$ hxe -E '"1|2|3|4|5" | split("|") | map(x => int(@x) * 2) as @doubled; [sum(@doubled),join(@doubled,"-")]'
+$ hxe -E '"1|2|3|4|5" | str:split("|") | map(x => int(@x) * 2) as @doubled; [sum(@doubled),join(@doubled,"-")]'
 30	2-4-6-8-10
-$ hxe -E '"  hello world  " | trim() as @clean; [@clean,substr(@clean,0,length=5)]'
+$ hxe -E '"  hello world  " | str:trim() as @clean; [@clean,str:substr(@clean,0,length=5)]'
 hello world	hello
 ```
 

@@ -39,7 +39,7 @@
  ["c.txt", "red bird"]] as @docs;
 
 @docs
-  | flat_map([file,text] => split(lower(@text), " ")
+  | flat_map([file,text] => str:split(str:lower(@text), " ")
       | filter(w => @w ne "")
       | unique()
       | map(w => [@w, @file]))
@@ -47,7 +47,7 @@
   | map([word,rows] => [@word, map(@rows, row => last(@row))]) as @index;
 
 list(@query)
-  | map(w => list(lookup(@index, lower(@w))))
+  | map(w => list(lookup(@index, str:lower(@w))))
   | reduce(map(@docs, doc => first(@doc)), (files, hits) =>
       filter(@files, file => contains(@hits, @file)))
 ```
@@ -64,7 +64,7 @@ list(@query)
 两次调用 `list` 都可能得到空数组，含义取决于转换的位置。
 
 - `list(@query)` 处理查询条件。输入 `null` 或 `[]` 时没有查询词，`reduce` 直接返回初值，也就是全部文件名。
-- `list(lookup(@index, lower(@w)))` 处理一个词的命中文件。查不到时，`lookup` 返回 `null`，转成空数组后没有文件能通过筛选。即使其他词有匹配，交集也为空。
+- `list(lookup(@index, str:lower(@w)))` 处理一个词的命中文件。查不到时，`lookup` 返回 `null`，转成空数组后没有文件能通过筛选。即使其他词有匹配，交集也为空。
 
 试着把查询条件换成 `""`。它算一个查询词，分词时又已滤掉空词，所以没有文件命中。
 

@@ -133,22 +133,22 @@ fn rosetta_fibonacci_tests(expr: &str, expected: &str) {
 // -----------------------------------------------------------------------------
 // Palindrome Detection
 // -----------------------------------------------------------------------------
-// Demonstrates: lower(), variable binding (as @var),
+// Demonstrates: str:lower(), variable binding (as @var),
 //               a pipeline through split, reverse and join
 // -----------------------------------------------------------------------------
 
 #[test_case(
-    "\"radar\" | split(_, \"\") | reverse() | join(_, \"\") as @reversed; \"radar\" == @reversed",
+    "\"radar\" | str:split(_, \"\") | reverse() | join(_, \"\") as @reversed; \"radar\" == @reversed",
     "true"
     ; "simple_palindrome"
 )]
 #[test_case(
-    "\"hello\" | split(_, \"\") | reverse() | join(_, \"\") as @reversed; \"hello\" == @reversed",
+    "\"hello\" | str:split(_, \"\") | reverse() | join(_, \"\") as @reversed; \"hello\" == @reversed",
     "false"
     ; "not_palindrome"
 )]
 #[test_case(
-    "\"Racecar\" | lower() | split(_, \"\") | reverse() | join(_, \"\") as @reversed; \"racecar\" == @reversed",
+    "\"Racecar\" | str:lower() | str:split(_, \"\") | reverse() | join(_, \"\") as @reversed; \"racecar\" == @reversed",
     "true"
     ; "case_insensitive"
 )]
@@ -165,16 +165,16 @@ fn rosetta_palindrome_tests(expr: &str, expected: &str) {
 // -----------------------------------------------------------------------------
 // Word Frequency
 // -----------------------------------------------------------------------------
-// Demonstrates: unique(), filter(), len(), split()
+// Demonstrates: unique(), filter(), len(), str:split()
 // -----------------------------------------------------------------------------
 
 #[test_case(
-    "\"the quick brown fox jumps over the lazy dog\" | split(_, \" \") as @words; filter(@words, w => @w == \"the\") | len()",
+    "\"the quick brown fox jumps over the lazy dog\" | str:split(_, \" \") as @words; filter(@words, w => @w == \"the\") | len()",
     "2"
     ; "count_the"
 )]
 #[test_case(
-    "\"the the the quick quick brown\" | split(_, \" \") | unique() | len()",
+    "\"the the the quick quick brown\" | str:split(_, \" \") | unique() | len()",
     "3"
     ; "unique_words"
 )]

@@ -134,42 +134,41 @@ builtins! {
     Concat => "concat", 1..=usize::MAX;
     Zip => "zip", 2..=usize::MAX;
 
-    // These operations always require the string namespace.
+    // Text conversion, rendering and dates.
+    Str => "str", 1..=1;
+    Join => "join", 2..=2;
+    Strptime => "strptime", 2..=2;
+    Strftime => "strftime", 2..=2;
+
+    // Text operations always require the string namespace.
+    Base64 => "str:base64", 1..=1;
     StrConcat => "str:concat", 1..=usize::MAX;
     StrContains => "str:contains", 2..=2;
     StrDrop => "str:drop", 2..=2;
+    EndsWith => "str:ends_with", 2..=2;
     StrIsEmpty => "str:is_empty", 1..=1;
     StrLen => "str:len", 1..=1;
+    Lower => "str:lower", 1..=1;
+    Md5 => "str:md5", 1..=1;
+    Replace => "str:replace", 3..=3;
     StrReverse => "str:reverse", 1..=1;
+    Sha256 => "str:sha256", 1..=1;
+    Split => "str:split", 2..=2;
+    StartsWith => "str:starts_with", 2..=2;
+    Substr => "str:substr", 2..=2, "length";
     StrTake => "str:take", 2..=2;
-
-    // Text, formats and transformations.
-    Str => "str", 1..=1;
-    Upper => "upper", 1..=1;
-    Lower => "lower", 1..=1;
-    Trim => "trim", 1..=1;
-    CharLen => "char_len", 1..=1;
-    Wordcount => "wordcount", 1..=1;
-    Split => "split", 2..=2;
-    Join => "join", 2..=2;
-    StartsWith => "starts_with", 2..=2;
-    EndsWith => "ends_with", 2..=2;
-    Substr => "substr", 2..=2, "length";
-    Truncate => "truncate", 2..=2, "suffix";
-    Replace => "replace", 3..=3;
-    Strptime => "strptime", 2..=2;
-    Strftime => "strftime", 2..=2;
-    Base64 => "base64", 1..=1;
-    Unbase64 => "unbase64", 1..=1;
-    Md5 => "md5", 1..=1;
-    Sha256 => "sha256", 1..=1;
+    Trim => "str:trim", 1..=1;
+    Truncate => "str:truncate", 2..=2, "suffix";
+    Unbase64 => "str:unbase64", 1..=1;
+    Upper => "str:upper", 1..=1;
+    Wordcount => "str:wordcount", 1..=1;
 }
 
 builtins! {
     RegexOp,
-    Match => "regex_match", 2..=2;
-    Extract => "regex_extract", 2..=2, "group";
-    Replace => "regex_replace", 3..=3;
+    Match => "str:regex_match", 2..=2;
+    Extract => "str:regex_extract", 2..=2, "group";
+    Replace => "str:regex_replace", 3..=3;
 }
 
 pub(super) enum ListQuery {
@@ -203,7 +202,7 @@ impl Resolved {
     pub fn lookup(name: &str) -> Option<Self> {
         let name = match name.split_once(':') {
             Some(("std", member)) if !member.contains(':') => member,
-            Some(("str", _)) => return Builtin::lookup(name).map(Self::Ordinary),
+            Some(("str", _)) => name,
             Some(_) => return None,
             None => name,
         };
@@ -233,14 +232,16 @@ impl Resolved {
 
 /// Named options accepted by a built-in, before host overrides. Each option
 /// is independent of the required positional count in [builtin_arity].
-/// Both `window` and `std:window` accept `step`.
+/// Both `window` and `std:window` accept `step`. String functions require
+/// their full names, e.g. `str:substr` accepts `length`.
 pub fn builtin_named_arguments(name: &str) -> Option<&'static [&'static str]> {
     Resolved::lookup(name)?.signature().options
 }
 
 /// Accepted positional argument counts for a built-in, before host overrides.
-/// Accepts short names such as `len` and qualified names such as `std:len`
-/// and `str:len`. A qualified name never falls back to a host override.
+/// The `std:` prefix is optional. The `str:` prefix is required, so
+/// `str:upper` takes one argument and `upper` and `std:upper` return `None`.
+/// A qualified name never falls back to a host override.
 pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
     Resolved::lookup(name).map(|call| call.signature().positional)
 }
@@ -376,16 +377,16 @@ impl Builtin {
             Self::StrConcat => text::concat(args, budget),
             Self::StrContains => text::contains(args, budget),
             Self::StrIsEmpty => Ok(Bool(text::char_len(&args[0])? == 0)),
-            Self::StrLen | Self::CharLen => Ok(Int(text::char_len(&args[0])? as i64)),
+            Self::StrLen => Ok(Int(text::char_len(&args[0])? as i64)),
             Self::StrReverse => text::reverse(&args[0], budget),
             Self::StrTake => text::substr(&args[0], &Int(0), Some(&args[1]), budget),
             Self::StrDrop | Self::Substr => {
                 text::substr(&args[0], &args[1], args.get(2), budget)
             }
             Self::Str => stringify(&args[0], budget).map(|s| Text(s.into())),
-            Self::Upper => text::map_scalar(&args[0], str::to_uppercase, budget),
-            Self::Lower => text::map_scalar(&args[0], str::to_lowercase, budget),
-            Self::Trim => text::map_scalar(&args[0], text::trim, budget),
+            Self::Upper => text::map_text(&args[0], str::to_uppercase, budget),
+            Self::Lower => text::map_text(&args[0], str::to_lowercase, budget),
+            Self::Trim => text::map_text(&args[0], text::trim, budget),
             Self::Wordcount => text::wordcount(&args[0], budget),
             Self::Split => text::split(args, budget),
             Self::Join => text::join(args, budget),

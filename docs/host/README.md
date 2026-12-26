@@ -216,7 +216,7 @@ fn main() {
 | `Expression::format_warnings()` | 内置 `fmt` 的字面量模板有误。`FormatWarning::problem` 提供原因，`template_offset` 指出解码后模板里出问题的 `%` 的字节位置 |
 | `Expression::date_warnings()` | 内置 `strptime` 或 `strftime` 的格式有误。`DateWarning::problem` 区分无效说明符 `DateFormatError::InvalidSpecifier` 和用 `%Z` 解析时区名的 `DateFormatError::TimezoneName` |
 
-后两种提示的 `error.span` 都是原始源码中的 UTF-8 字节范围。正则和日期函数通过全名引用或普通局部别名调用时，检查调用处的字面量。例如 `std:regex_match as @f; @f("中","[")` 的提示指向 `"["`，范围为 `32..35`。从容器取出的目标和通过 `_` 传入的模式或日期格式仍是动态值。参见 [hxe 检查报告](../cli/options.md#查看引用和检查列名)。
+后两种提示的 `error.span` 都是原始源码中的 UTF-8 字节范围。正则和日期函数通过全名引用或普通局部别名调用时，检查调用处的字面量。例如 `str:regex_match as @f; @f("中","[")` 的提示指向 `"["`，范围为 `32..35`。从容器取出的目标和通过 `_` 传入的模式或日期格式仍是动态值。参见 [hxe 检查报告](../cli/options.md#查看引用和检查列名)。
 
 ## 定位输入错误
 

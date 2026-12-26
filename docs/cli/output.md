@@ -27,7 +27,7 @@ $ hxe -E '[pow(2,60),1e20,-0.0,5.0]'
 ```
 
 字段中的制表符、回车和换行原样写出。比如 `@0` 是一段文本，其中的制表符会让下游读到多列。
-把它放进数组、绑定给变量或从函数返回，都不会消除这些字符。下游需要固定的行列数时，先[替换控制字符](../functions/text.md#starts_withends_with-和-replace)。
+把它放进数组、绑定给变量或从函数返回，都不会消除这些字符。下游需要固定的行列数时，先[替换控制字符](../functions/text.md#strstarts_withstrends_with-和-strreplace)。
 
 每个计算结果字段[转成文本](../host/README.md#显示求值结果)时有独立的 1,000,000 字节额度，嵌套数组的标点和转义也算在内。
 例如 `range(0,200000)` 展开后每列只有一个整数，整行超过 100 万字节仍能写出。改成 `[range(0,200000)]` 后，整个数组要写进一列，
@@ -85,7 +85,7 @@ $ hxe -E 'print([x=>1,2])'
 
 ```sh
 hxe -a -r A,3 -r B,0 -E 'if(@2 == 0,null,@2 * 2)' |
-  hxe -E 'str(split(@0,"\t"))' stdin
+  hxe -E 'str(str:split(@0,"\t"))' stdin
 ```
 
 ```text
@@ -116,11 +116,11 @@ hxe 先根据结果表达式生成列名，之后才逐行求值。生成列名�
 
 用表达式生成的列名保留影响[运算分组](../spec/operators.md#分组规则)的括号，并转义控制字符。制表符、回车和换行分别显示为 `\t`、`\r` 和 `\n`。[数据字段](#输出文本和各模式)仍原样写出这些字符。
 
-下面两列的负号分别作用于乘方结果和底数。第三列的 `\n` 在表头中占两个字符，`replace` 查找的仍是一个换行符。
+下面两列的负号分别作用于乘方结果和底数。第三列的 `\n` 在表头中占两个字符，`str:replace` 查找的仍是一个换行符。
 
 ```console
-$ hxe -HE '[-@__index**2,(-@__index)**2,replace(@cut,"\n","")]' docs/data/diamonds-example.tsv
--@__index ** 2	(-@__index) ** 2	replace(@cut, "\n", "")
+$ hxe -HE '[-@__index**2,(-@__index)**2,str:replace(@cut,"\n","")]' docs/data/diamonds-example.tsv
+-@__index ** 2	(-@__index) ** 2	str:replace(@cut, "\n", "")
 -1	1	Premium
 -4	4	Ideal
 -9	9	Premium

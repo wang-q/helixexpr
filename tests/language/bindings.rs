@@ -17,7 +17,7 @@ use crate::support::check;
     List([Int(1), Int(2), Int(2)].into());
     "list elements see earlier bindings"
 )]
-#[test_case("upper('hi' as @s); @s", Text("hi".into()); "argument binding")]
+#[test_case("str:upper('hi' as @s); @s", Text("hi".into()); "argument binding")]
 #[test_case("3 as @a; @a as @b; @a+@b", Int(6); "alias keeps original name")]
 #[test_case(
     "3 as @x; [@x+(5 as @x),@x,(7 as @x)+@x]",

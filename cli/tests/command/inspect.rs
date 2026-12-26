@@ -84,13 +84,13 @@ fn no_dependencies_or_warnings_means_an_empty_report() {
 
 #[test]
 fn warns_without_evaluating_or_rejecting_a_script() {
-    let source = r#"if(true,1,regex_match("x","["))"#;
+    let source = r#"if(true,1,str:regex_match("x","["))"#;
     let out = run(&["--inspect", "-E", source]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(out.stderr.is_empty());
     assert_eq!(
         out.stdout,
-        b"warning regex literal: Domain at bytes 26..29\n"
+        b"warning regex literal: Domain at bytes 30..33\n"
     );
     let checked = run(&["-c", "-E", source]);
     assert_eq!(checked.status.code(), Some(0));
@@ -135,16 +135,16 @@ fn warns_in_unselected_branch_without_calling_its_arguments() {
 #[test]
 fn date_warnings_follow_references_and_merge_with_other_literals() {
     let source =
-        "[strptime(@中,'%Z'),regex_match('x','['),fmt('%(',1),strftime(0,'%Q')]";
+        "[strptime(@中,'%Z'),str:regex_match('x','['),fmt('%(',1),strftime(0,'%Q')]";
     let out = run(&["--inspect", "-n", "中", "-E", source]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(out.stderr.is_empty());
     assert_eq!(out.stdout, concat!(
         "column @中 at bytes 10..14\n",
         "warning date literal: Domain at bytes 15..19 (strptime cannot parse time zone names with %Z)\n",
-        "warning regex literal: Domain at bytes 37..40\n",
-        "warning fmt literal: Syntax at bytes 46..50 (Missing ')' to close the fmt placeholder at template byte 0)\n",
-        "warning date literal: Domain at bytes 65..69 (Invalid date format specifier)\n",
+        "warning regex literal: Domain at bytes 41..44\n",
+        "warning fmt literal: Syntax at bytes 50..54 (Missing ')' to close the fmt placeholder at template byte 0)\n",
+        "warning date literal: Domain at bytes 69..73 (Invalid date format specifier)\n",
     ).as_bytes());
 }
 
@@ -172,7 +172,7 @@ fn date_inspection_does_not_change_checking_or_evaluation() {
 
 #[test]
 fn inspect_reports_function_value_literals_without_running_the_branch() {
-    let source = "std:regex_extract as @r; if(false,[@r('中','[',group=1),(std:strptime)('','%Z')],7)";
+    let source = "str:regex_extract as @r; if(false,[@r('中','[',group=1),(std:strptime)('','%Z')],7)";
     for (args, expected) in [
         (
             &["--inspect", "-E", source][..],
@@ -193,7 +193,7 @@ fn inspect_reports_function_value_literals_without_running_the_branch() {
 
 #[test]
 fn lists_format_and_regex_warnings_in_source_order() {
-    let source = r#"[fmt("%("),regex_match("","["),fmt("中%z")]"#;
+    let source = r#"[fmt("%("),str:regex_match("","["),fmt("中%z")]"#;
     let out = run(&["--inspect", "-E", source]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(out.stderr.is_empty());
@@ -201,8 +201,8 @@ fn lists_format_and_regex_warnings_in_source_order() {
         out.stdout,
         concat!(
             "warning fmt literal: Syntax at bytes 5..9 (Missing ')' to close the fmt placeholder at template byte 0)\n",
-            "warning regex literal: Domain at bytes 26..29\n",
-            "warning fmt literal: Syntax at bytes 35..42 (Expected '(', '[', '{', or '%' after '%' at template byte 3)\n",
+            "warning regex literal: Domain at bytes 30..33\n",
+            "warning fmt literal: Syntax at bytes 39..46 (Expected '(', '[', '{', or '%' after '%' at template byte 3)\n",
         ).as_bytes(),
     );
 }

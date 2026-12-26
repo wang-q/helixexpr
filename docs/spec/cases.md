@@ -188,14 +188,14 @@
 | --- | --- | --- | --- |
 | `sum([1e16,1,-1e16])` | 结果 | float | `1.0` |
 | `mean([1e308,1e308])` | 结果 | float | `1e308` |
-| `substr("甲乙丙",-2.9,length=1)` | 求值 | Domain | `0..6` |
+| `str:substr("甲乙丙",-2.9,length=1)` | 求值 | Domain | `0..10` |
 | `nth([1],3)` | 结果 | null | `null` |
-| `count(split("中😀",""))` | 结果 | int | `2` |
+| `count(str:split("中😀",""))` | 结果 | int | `2` |
 | `len(range(0,0.3,step=0.1))` | 结果 | int | `3` |
 | `contains([NaN],NaN)` | 结果 | bool | `true` |
 | `assoc([["x",null],["x",1]],"x")==["x",null]` | 结果 | bool | `true` |
 | `[["x",1],["x",2]]:x` | 结果 | int | `1` |
-| `lookup([["x",1]],lower("X"))` | 结果 | int | `1` |
+| `lookup([["x",1]],str:lower("X"))` | 结果 | int | `1` |
 | `[["x",1]]:X` | 结果 | null | `null` |
 | `assoc([],"x")` | 结果 | null | `null` |
 | `lookup([["x",null]],"x")` | 结果 | null | `null` |
@@ -229,13 +229,13 @@
 | `fmt("%(:x)","42")` | 求值 | Type | `0..3` |
 | `fmt("%(:)",strptime("2024-01-01 00:00:00","%F %T"))` | 求值 | Type | `0..3` |
 | `"%(@x)" as @s; fmt(@s,1)` | 求值 | Syntax | `15..18` |
-| `unbase64(base64("甲😀"))` | 结果 | string | `"甲😀"` |
-| `regex_extract("b","(a)?b",group=1)` | 结果 | null | `null` |
-| `regex_extract("ab","(a)(b)",group=2/2)` | 结果 | string | `"a"` |
-| `regex_extract("ab","(a)(b)",group=-0.0)` | 结果 | string | `"ab"` |
-| `regex_extract("ab","(a)(b)",group=1.7)` | 求值 | Domain | `0..13` |
-| `"中"; regex_extract("ab","(a)(b)",group=-0.5)` | 求值 | Domain | `7..20` |
-| `regex_extract("ab","(a)(b)",group=-1.0)` | 求值 | Bounds | `0..13` |
+| `str:unbase64(str:base64("甲😀"))` | 结果 | string | `"甲😀"` |
+| `str:regex_extract("b","(a)?b",group=1)` | 结果 | null | `null` |
+| `str:regex_extract("ab","(a)(b)",group=2/2)` | 结果 | string | `"a"` |
+| `str:regex_extract("ab","(a)(b)",group=-0.0)` | 结果 | string | `"ab"` |
+| `str:regex_extract("ab","(a)(b)",group=1.7)` | 求值 | Domain | `0..17` |
+| `"中"; str:regex_extract("ab","(a)(b)",group=-0.5)` | 求值 | Domain | `7..24` |
+| `str:regex_extract("ab","(a)(b)",group=-1.0)` | 求值 | Bounds | `0..17` |
 | `strptime("2000-01-01","%F")` | 求值 | Domain | `0..8` |
 | `strftime("2024-01-01T00:00:00+08:00","%F")` | 结果 | string | `"2023-12-31"` |
 | `strptime(strftime("1969-12-31T23:59:59Z","%s"),"%s")` | 结果 | datetime | `1969-12-31T23:59:59Z` |
@@ -287,7 +287,7 @@
 | `slice(null,0,end=1e30)` | 求值 | Overflow | `0..5` |
 | `grouped(null,0)` | 求值 | Domain | `0..7` |
 | `join(null,1)` | 求值 | Type | `0..4` |
-| `substr("甲乙丙",-2.0,length=1.0)` | 结果 | string | `"乙"` |
+| `str:substr("甲乙丙",-2.0,length=1.0)` | 结果 | string | `"乙"` |
 | `nth([10,20,30],2/2)` | 结果 | int | `20` |
 | `"中"; nth([10,20,30],-0.9)` | 求值 | Domain | `7..10` |
 | `[10,20,30] \| slice(0,end=1.7)` | 求值 | Domain | `13..18` |
@@ -380,8 +380,8 @@
 | `(x=>@x) as @f; if(true,1,@f())` | 检查 | Arity | `25..27` |
 | `(x=>@x) as @__f; if(true,1,@__f())` | 结果 | int | `1` |
 | `(x=>@x) as @__f; if(false,1,@__f())` | 求值 | Arity | `28..32` |
-| `if(true,1,regex_match("x","["))` | 结果 | int | `1` |
-| `if(false,1,regex_match("x","["))` | 求值 | Domain | `11..22` |
+| `if(true,1,str:regex_match("x","["))` | 结果 | int | `1` |
+| `if(false,1,str:regex_match("x","["))` | 求值 | Domain | `11..26` |
 
 ## 09 资源限制
 
@@ -401,17 +401,17 @@
 | `str:len(fmt("%(:999996)中中",0))` | 求值 | Limit | `8..11` |
 | `str:len(fmt("%(:.999996)","a"))` | 求值 | Limit | `8..11` |
 | `str:len(fmt("%(:.999997)","a"))` | 求值 | Limit | `8..11` |
-| `fmt("%(:999990)",0);regex_replace("a","a","$0")` | 求值 | Limit | `0..3` |
-| `fmt("%(:999991)",0);regex_replace("a","a","$0")` | 求值 | Limit | `0..3` |
+| `fmt("%(:999990)",0);str:regex_replace("a","a","$0")` | 求值 | Limit | `0..3` |
+| `fmt("%(:999991)",0);str:regex_replace("a","a","$0")` | 求值 | Limit | `0..3` |
 | `str:len(fmt("%(:999974)中中",0))` | 结果 | int | `999976` |
 | `str:len(fmt("%(:999975)中中",0))` | 求值 | Limit | `8..11` |
 | `str:len(fmt("%(:.999985)","a"))` | 结果 | int | `1` |
 | `str:len(fmt("%(:.999986)","a"))` | 求值 | Limit | `8..11` |
-| `fmt("%(:999974)",0);regex_replace("a","a","$0")` | 结果 | string | `"a"` |
-| `fmt("%(:999975)",0);regex_replace("a","a","$0")` | 求值 | Limit | `20..33` |
+| `fmt("%(:999974)",0);str:regex_replace("a","a","$0")` | 结果 | string | `"a"` |
+| `fmt("%(:999975)",0);str:regex_replace("a","a","$0")` | 求值 | Limit | `20..37` |
 | `fmt("%(:500001)",0) as @s; len(map([1,2,3],i=>@s))` | 结果 | int | `3` |
-| `fmt("%(:500001)",0) as @s; char_len(@s)` | 结果 | int | `500001` |
-| `fmt("%(:500001)",0) as @s; wordcount(@s)` | 求值 | Limit | `27..36` |
+| `fmt("%(:500001)",0) as @s; str:len(@s)` | 结果 | int | `500001` |
+| `fmt("%(:500001)",0) as @s; str:wordcount(@s)` | 求值 | Limit | `27..40` |
 | `range(0,600000) as @a; len(@a)` | 结果 | int | `600000` |
 | `len(reverse(range(0,600000)))` | 求值 | Limit | `4..11` |
 | `len(reduce(range(0,96),null,(a,x)=>[@a]))` | 结果 | int | `1` |
@@ -545,9 +545,9 @@
 | `range(0,6,step=2)==[0,2,4]` | 结果 | bool | `true` |
 | `(4 \| range(0,_))==[0,1,2,3]` | 结果 | bool | `true` |
 | `(2 \| slice([1,2,3],0,end=_))==[1,2]` | 结果 | bool | `true` |
-| `substr("上海",1,length=1)` | 结果 | string | `"海"` |
-| `truncate("abcd",3,suffix="…")` | 结果 | string | `"ab…"` |
-| `regex_extract("x42","x([0-9]+)",group=1)` | 结果 | string | `"42"` |
+| `str:substr("上海",1,length=1)` | 结果 | string | `"海"` |
+| `str:truncate("abcd",3,suffix="…")` | 结果 | string | `"ab…"` |
+| `str:regex_extract("x42","x([0-9]+)",group=1)` | 结果 | string | `"42"` |
 | `((x,factor=2)=>@x*@factor)(3)` | 结果 | int | `6` |
 | `((x,factor=2)=>@x*@factor) as @f; 3 \| @f(factor=4)` | 结果 | int | `12` |
 | `((a=2,b=@a+1)=>@b)(a=7)` | 结果 | int | `8` |
@@ -563,11 +563,11 @@
 | `range(0,6,2)` | 检查 | Arity | `0..5` |
 | `window([1,2],1,2)` | 检查 | Arity | `0..6` |
 | `slice([],0,1)` | 检查 | Arity | `0..5` |
-| `substr("甲",0,1)` | 检查 | Arity | `0..6` |
-| `truncate("abc",2,"")` | 检查 | Arity | `0..8` |
-| `regex_extract("a","a",0)` | 检查 | Arity | `0..13` |
+| `str:substr("甲",0,1)` | 检查 | Arity | `0..10` |
+| `str:truncate("abc",2,"")` | 检查 | Arity | `0..12` |
+| `str:regex_extract("a","a",0)` | 检查 | Arity | `0..17` |
 | `slice([1,2],0,end=null)` | 求值 | Type | `0..5` |
-| `substr("ab",1,length=null)` | 求值 | Type | `0..6` |
+| `str:substr("ab",1,length=null)` | 求值 | Type | `0..10` |
 | `((x,y=2)=>@x) as @f; @f(1,2)` | 检查 | Arity | `21..23` |
 | `((x,y=2)=>@x) as @f; @f(1,x=2)` | 检查 | UnknownName | `26..27` |
 | `if(false,((x=1)=>1)(错=2),42)` | 检查 | UnknownName | `20..23` |
@@ -662,3 +662,13 @@
 | `first([std:map])(null,std:pow)` | 结果 | null | `null` |
 | `(std:map)(null,first([std:pow]))` | 结果 | null | `null` |
 | `partition(["","上海","a"],str:len)==[["上海","a"],[""]]` | 结果 | bool | `true` |
+| `upper(true)` | 检查 | UnknownName | `0..5` |
+| `map(["a"],std:upper)` | 检查 | UnknownName | `10..19` |
+| `char_len("中")` | 检查 | UnknownName | `0..8` |
+| `str:upper(true)` | 求值 | Type | `0..9` |
+| `str:trim(123)` | 求值 | Type | `0..8` |
+| `"中"; str:lower(null)` | 求值 | Type | `7..16` |
+| `str:upper(str(true))` | 结果 | string | `"TRUE"` |
+| `map(["ß","中"],str:upper)==["SS","中"]` | 结果 | bool | `true` |
+| `" a,b " \| str:trim() \| str:split(",") \| join("-")` | 结果 | string | `"a-b"` |
+| `std:join([true,null,3],",")` | 结果 | string | `"true,,3"` |

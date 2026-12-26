@@ -148,7 +148,9 @@ fn test_integration_eval_division_by_zero() {
 fn test_integration_nested_function_calls() {
     let r: Vec<String> = vec!["  hello  ".to_string()];
     assert_eq!(
-        eval_expr("upper(trim(@1))", &r, None).unwrap().to_string(),
+        eval_expr("str:upper(str:trim(@1))", &r, None)
+            .unwrap()
+            .to_string(),
         "HELLO"
     );
 }
@@ -157,7 +159,7 @@ fn test_integration_function_with_column_ref() {
     let r: Vec<String> = vec!["  alice  ".to_string()];
     let h: Vec<String> = vec!["name".to_string()];
     assert_eq!(
-        eval_expr("upper(trim(@name))", &r, Some(&h))
+        eval_expr("str:upper(str:trim(@name))", &r, Some(&h))
             .unwrap()
             .to_string(),
         "ALICE"
@@ -173,7 +175,7 @@ fn test_integration_unknown_function_error() {
 #[test]
 fn test_integration_wrong_arity_error() {
     let r: Vec<String> = vec![];
-    let result = eval_expr("trim()", &r, None);
+    let result = eval_expr("str:trim()", &r, None);
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), Kind::Arity);
 }
@@ -282,7 +284,7 @@ fn test_eval_pipe_with_method_call() {
     let row = vec!["  hello  ".to_string()];
     let headers = vec!["name".to_string()];
 
-    let result = eval_expr("@name | trim() | upper()", &row, Some(&headers));
+    let result = eval_expr("@name | str:trim() | str:upper()", &row, Some(&headers));
     assert_eq!(result.unwrap().to_string(), "HELLO");
 }
 #[test]
@@ -473,7 +475,7 @@ fn test_eval_nested_function_calls() {
     let row = vec!["  hello  ".to_string()];
 
     assert_eq!(
-        eval_expr("upper(trim(@1))", &row, None)
+        eval_expr("str:upper(str:trim(@1))", &row, None)
             .unwrap()
             .to_string(),
         "HELLO"
@@ -562,19 +564,19 @@ fn test_eval_string_functions() {
     let row: Vec<String> = vec![];
 
     assert_eq!(
-        eval_expr("upper(\"hello\")", &row, None)
+        eval_expr("str:upper(\"hello\")", &row, None)
             .unwrap()
             .to_string(),
         "HELLO"
     );
     assert_eq!(
-        eval_expr("lower(\"WORLD\")", &row, None)
+        eval_expr("str:lower(\"WORLD\")", &row, None)
             .unwrap()
             .to_string(),
         "world"
     );
     assert_eq!(
-        eval_expr("trim(\"  hello  \")", &row, None)
+        eval_expr("str:trim(\"  hello  \")", &row, None)
             .unwrap()
             .to_string(),
         "hello"
@@ -586,7 +588,7 @@ fn test_eval_string_functions() {
         "5"
     );
     assert_eq!(
-        eval_expr("substr(\"hello\", 0, length=3)", &row, None)
+        eval_expr("str:substr(\"hello\", 0, length=3)", &row, None)
             .unwrap()
             .to_string(),
         "hel"
@@ -627,7 +629,7 @@ fn test_eval_split_and_reverse() {
 
     // split requires 2 args, must use _ explicitly
     let result =
-        eval_expr("\"a,b,c\" | split(_, \",\") | reverse()", &row, None).unwrap();
+        eval_expr("\"a,b,c\" | str:split(_, \",\") | reverse()", &row, None).unwrap();
     match result {
         Value::List(items) => {
             assert_eq!(items.len(), 3);
@@ -810,13 +812,13 @@ fn test_eval_starts_with() {
     let row: Vec<String> = vec![];
 
     assert_eq!(
-        eval_expr("starts_with(\"hello world\", \"hello\")", &row, None)
+        eval_expr("str:starts_with(\"hello world\", \"hello\")", &row, None)
             .unwrap()
             .to_string(),
         "true"
     );
     assert_eq!(
-        eval_expr("starts_with(\"hello world\", \"world\")", &row, None)
+        eval_expr("str:starts_with(\"hello world\", \"world\")", &row, None)
             .unwrap()
             .to_string(),
         "false"
@@ -827,13 +829,13 @@ fn test_eval_ends_with() {
     let row: Vec<String> = vec![];
 
     assert_eq!(
-        eval_expr("ends_with(\"hello world\", \"world\")", &row, None)
+        eval_expr("str:ends_with(\"hello world\", \"world\")", &row, None)
             .unwrap()
             .to_string(),
         "true"
     );
     assert_eq!(
-        eval_expr("ends_with(\"hello world\", \"hello\")", &row, None)
+        eval_expr("str:ends_with(\"hello world\", \"hello\")", &row, None)
             .unwrap()
             .to_string(),
         "false"
@@ -844,9 +846,13 @@ fn test_eval_replace() {
     let row: Vec<String> = vec![];
 
     assert_eq!(
-        eval_expr("replace(\"hello world\", \"world\", \"Rust\")", &row, None)
-            .unwrap()
-            .to_string(),
+        eval_expr(
+            "str:replace(\"hello world\", \"world\", \"Rust\")",
+            &row,
+            None
+        )
+        .unwrap()
+        .to_string(),
         "hello Rust"
     );
 }
@@ -855,7 +861,7 @@ fn test_eval_truncate() {
     let row: Vec<String> = vec![];
 
     assert_eq!(
-        eval_expr("truncate(\"hello world\", 8)", &row, None)
+        eval_expr("str:truncate(\"hello world\", 8)", &row, None)
             .unwrap()
             .to_string(),
         "hello..."
@@ -866,13 +872,13 @@ fn test_eval_wordcount() {
     let row: Vec<String> = vec![];
 
     assert_eq!(
-        eval_expr("wordcount(\"hello world\")", &row, None)
+        eval_expr("str:wordcount(\"hello world\")", &row, None)
             .unwrap()
             .to_string(),
         "2"
     );
     assert_eq!(
-        eval_expr("wordcount(\"one two three four\")", &row, None)
+        eval_expr("str:wordcount(\"one two three four\")", &row, None)
             .unwrap()
             .to_string(),
         "4"
@@ -960,14 +966,14 @@ fn test_eval_char_len() {
     let row: Vec<String> = vec![];
 
     assert_eq!(
-        eval_expr("char_len(\"hello\")", &row, None)
+        eval_expr("str:len(\"hello\")", &row, None)
             .unwrap()
             .to_string(),
         "5"
     );
     // UTF-8 characters
     assert_eq!(
-        eval_expr("char_len(\"你好\")", &row, None)
+        eval_expr("str:len(\"你好\")", &row, None)
             .unwrap()
             .to_string(),
         "2"
@@ -979,7 +985,7 @@ fn test_eval_reverse_string() {
 
     // split and join require 2 args, must use _ explicitly
     let result = eval_expr(
-        "\"hello\" | split(_, \"\") | reverse() | join(_, \"\")",
+        "\"hello\" | str:split(_, \"\") | reverse() | join(_, \"\")",
         &row,
         None,
     )
@@ -992,7 +998,7 @@ fn test_eval_complex_chain() {
 
     // Split, convert to int, double, filter > 4, join
     let result = eval_expr(
-        "@1 | split(_,\",\") | map(_, x => int(@x) * 2) | filter(_, x => @x > 4) | join(_,\"-\")",
+        "@1 | str:split(_,\",\") | map(_, x => int(@x) * 2) | filter(_, x => @x > 4) | join(_,\"-\")",
         &row,
         None,
     )

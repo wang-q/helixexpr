@@ -130,8 +130,8 @@ fn test_operator_precedence(expr: &str, expected: &str) {
 }
 
 // Preserve the TVA inputs alongside the calls that replace them.
-#[test_case(r#""hello".upper()"#, "7..8", r#"upper("hello")"#; "method_call")]
-#[test_case(r#""  hello  ".trim().upper()"#, "11..12", r#""  hello  " | trim() | upper()"#; "method_chaining")]
+#[test_case(r#""hello".upper()"#, "7..8", r#"str:upper("hello")"#; "method_call")]
+#[test_case(r#""  hello  ".trim().upper()"#, "11..12", r#""  hello  " | str:trim() | str:upper()"#; "method_chaining")]
 fn test_syntax_method(old: &str, span: &str, source: &str) {
     let (stdout, stderr) = crate::common::fail(&["-E", old]);
     assert!(stdout.is_empty());
@@ -140,8 +140,8 @@ fn test_syntax_method(old: &str, span: &str, source: &str) {
 }
 
 // Pipe syntax
-#[test_case("\"hello\" | upper()", "HELLO" ; "pipe_single")]
-#[test_case("\"hello world\" | substr(_, 0, length=5)", "hello" ; "pipe_placeholder")]
+#[test_case("\"hello\" | str:upper()", "HELLO" ; "pipe_single")]
+#[test_case("\"hello world\" | str:substr(_, 0, length=5)", "hello" ; "pipe_placeholder")]
 fn test_syntax_pipe(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -157,7 +157,7 @@ fn test_syntax_pipe(expr: &str, expected: &str) {
 fn test_syntax_pipe_chain() {
     let (stdout, _) = run(&[
         "-E",
-        "\"1,2,3\" | split(_, \",\") | map(_, x => int(@x) * 2) | join(_, \"-\")",
+        "\"1,2,3\" | str:split(_, \",\") | map(_, x => int(@x) * 2) | join(_, \"-\")",
     ]);
     assert!(
         stdout.contains("2-4-6"),
@@ -237,7 +237,7 @@ fn test_variable_binding() {
 }
 
 #[test_case("[1, 2, 3] as @list; @list | len()", "3" ; "binding_reuse")]
-#[test_case("\"hello\" as @s | upper()", "HELLO" ; "binding_chain")]
+#[test_case("\"hello\" as @s | str:upper()", "HELLO" ; "binding_chain")]
 fn test_variable_binding_simple(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -317,7 +317,7 @@ fn test_complex_validation_pipeline() {
         "--row",
         "  Test@Example.COM  ",
         "-E",
-        "@email | trim() | lower() | regex_match(_, \".*@.*\\.com\")",
+        "@email | str:trim() | str:lower() | str:regex_match(_, \".*@.*\\.com\")",
     ]);
     assert!(
         stdout.contains("true"),
@@ -330,7 +330,7 @@ fn test_complex_validation_pipeline() {
 fn test_complex_word_processing() {
     let (stdout, _) = run(&[
         "-E",
-        "\"apple,banana,cherry,date\" | split(_, \",\") | filter(_, w => str:len(@w) > 4) | sort_by(_, w => str:len(@w)) | join(_, \", \")",
+        "\"apple,banana,cherry,date\" | str:split(_, \",\") | filter(_, w => str:len(@w) > 4) | sort_by(_, w => str:len(@w)) | join(_, \", \")",
     ]);
     assert!(
         stdout.contains("apple, banana, cherry"),

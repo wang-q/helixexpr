@@ -385,7 +385,7 @@ fn the_builtin_step_option_does_not_apply_to_overrides() {
 #[test_case("青山青山", &[1,1,1,1]; "all boundaries")]
 fn run_lengths(input: &str, expected: &[i64]) {
     check(
-        &format!("split('{input}','') | chunk_by(x=>@x) | map(g=>count(@g))"),
+        &format!("str:split('{input}','') | chunk_by(x=>@x) | map(g=>count(@g))"),
         ints(expected),
     );
 }

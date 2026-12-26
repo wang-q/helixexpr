@@ -6,7 +6,7 @@ use test_case::test_case;
 #[test_case("join([null,null],'-')","-"; "two empty fields")]
 #[test_case("join(['A',null,'B'],'🙂')","A🙂🙂B"; "multibyte separator")]
 #[test_case("join([1,2,3],'')","123"; "empty separator")]
-#[test_case("join(split('::a::::','::'),'::')","::a::::"; "round trip empty fields")]
+#[test_case("join(str:split('::a::::','::'),'::')","::a::::"; "round trip empty fields")]
 #[test_case("'a' as @s; join(['b',@s,'e'],',') as @s; @s","b,a,e"; "shadow input")]
 fn join(src: &str, want: &str) {
     check(src, Text(want.into()));

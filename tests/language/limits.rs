@@ -50,13 +50,13 @@ fn redundant_parentheses(count: usize) {
 #[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>if(true,"TEXT",@s)))"#, 1001; "unselected slot read")]
 #[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>if(false,"TEXT",@s)))"#, 1001; "selected slot read")]
 #[test_case(r#""TEXT" as @s; (i=>@s) as @f; len(map(range(0,1001),@f))"#, 1001; "captured text")]
-#[test_case(r#"len(map(range(0,1001),i=>upper("a")))"#, 1001; "small computed value")]
+#[test_case(r#"len(map(range(0,1001),i=>str:upper("a")))"#, 1001; "small computed value")]
 fn reading_a_text_value_has_fixed_cost(source: &str, count: i64) {
     check(&source.replace("TEXT", &"a".repeat(1000)), Int(count));
 }
 
 #[test_case("str:len"; "qualified text length")]
-#[test_case("char_len"; "character length")]
+#[test_case("str:len"; "character length")]
 fn cached_lengths_are_independent_of_the_source_of_text(function: &str) {
     let text = "a中😀".repeat(333) + "b";
     let source = format!(
@@ -101,10 +101,10 @@ fn using_a_shared_array_does_not_walk_all_items(source: &str, expected: i64) {
     check(source, Int(expected));
 }
 
-#[test_case(r#"len(map(range(0,1001),i=>wordcount("TEXT")))"#, "wordcount"; "literal scan")]
-#[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>wordcount(@s)))"#, "wordcount"; "slot scan")]
+#[test_case(r#"len(map(range(0,1001),i=>str:wordcount("TEXT")))"#, "str:wordcount"; "literal scan")]
+#[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>str:wordcount(@s)))"#, "str:wordcount"; "slot scan")]
 #[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>str:contains(@s,"z")))"#, "str:contains"; "substring search")]
-#[test_case(r#"len(map(range(0,1001),i=>substr("TEXT",0)))"#, "substr"; "new substring")]
+#[test_case(r#"len(map(range(0,1001),i=>str:substr("TEXT",0)))"#, "str:substr"; "new substring")]
 #[test_case("len(reverse(range(0,600000)))", "reverse"; "new order")]
 #[test_case("range(0,1000) as @a; len(flat_map(range(0,1000),i=>@a))", "flat_map"; "expand arrays")]
 #[test_case("range(0,1000) as @a; len(map(range(0,1001),i=>sum(@a)))", "sum"; "sum all items")]
@@ -198,14 +198,14 @@ fn power_only_charges_the_conversions_it_performs(
     }
 }
 
-#[test_case("regex_match(@s,'[')", Domain; "invalid pattern precedes subject scan")]
-#[test_case("regex_extract(@s,'a',group=-1)", Bounds; "negative capture number")]
-#[test_case("regex_extract(@s,'a',group=1.5)", Domain; "fractional capture number")]
-#[test_case("regex_replace(@s,'a',1)", Type; "invalid replacement")]
-#[test_case("regex_replace(@s,'[',1)", Domain; "pattern before replacement")]
+#[test_case("str:regex_match(@s,'[')", Domain; "invalid pattern precedes subject scan")]
+#[test_case("str:regex_extract(@s,'a',group=-1)", Bounds; "negative capture number")]
+#[test_case("str:regex_extract(@s,'a',group=1.5)", Domain; "fractional capture number")]
+#[test_case("str:regex_replace(@s,'a',1)", Type; "invalid replacement")]
+#[test_case("str:regex_replace(@s,'[',1)", Domain; "pattern before replacement")]
 #[test_case("strftime(1,@s)", Type; "wrong date type precedes format scan")]
 #[test_case("strftime('bad',@s)", Domain; "invalid date precedes format scan")]
-#[test_case("regex_extract(@s,'a',group=1)", Limit; "valid capture number requires a scan")]
+#[test_case("str:regex_extract(@s,'a',group=1)", Limit; "valid capture number requires a scan")]
 #[test_case("strftime('2024-01-01T00:00:00Z',@s)", Limit; "valid date requires a format scan")]
 fn validation_before_a_scan_keeps_the_first_error(call: &str, kind: helixexpr::Kind) {
     let prefix = r#"fmt("%(:500001)",0) as @s; "#;

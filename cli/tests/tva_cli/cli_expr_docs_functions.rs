@@ -66,11 +66,11 @@ fn test_numeric_trigonometric(expr: &str, expected: &str) {
 }
 
 // Basic string functions
-#[test_case("trim(\"  hello  \")", "hello" ; "trim")]
-#[test_case("upper(\"hello\")", "HELLO" ; "upper")]
-#[test_case("lower(\"WORLD\")", "world" ; "lower")]
+#[test_case("str:trim(\"  hello  \")", "hello" ; "trim")]
+#[test_case("str:upper(\"hello\")", "HELLO" ; "upper")]
+#[test_case("str:lower(\"WORLD\")", "world" ; "lower")]
 #[test_case("str:len(\"hello\")", "5" ; "len")]
-#[test_case("char_len(\"你好\")", "2" ; "char_len")]
+#[test_case("str:len(\"你好\")", "2" ; "char_len")]
 fn test_string_basic(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -83,13 +83,13 @@ fn test_string_basic(expr: &str, expected: &str) {
 }
 
 // String manipulation functions
-#[test_case("substr(\"hello world\", 0, length=5)", "hello" ; "substr")]
+#[test_case("str:substr(\"hello world\", 0, length=5)", "hello" ; "substr")]
 #[test_case("str:contains(\"hello\", \"ll\")", "true" ; "contains")]
-#[test_case("starts_with(\"hello\", \"he\")", "true" ; "starts_with")]
-#[test_case("ends_with(\"hello\", \"lo\")", "true" ; "ends_with")]
-#[test_case("replace(\"hello\", \"l\", \"x\")", "hexxo" ; "replace")]
-#[test_case("truncate(\"hello world\", 5)", "he..." ; "truncate")]
-#[test_case("wordcount(\"hello world\")", "2" ; "wordcount")]
+#[test_case("str:starts_with(\"hello\", \"he\")", "true" ; "starts_with")]
+#[test_case("str:ends_with(\"hello\", \"lo\")", "true" ; "ends_with")]
+#[test_case("str:replace(\"hello\", \"l\", \"x\")", "hexxo" ; "replace")]
+#[test_case("str:truncate(\"hello world\", 5)", "he..." ; "truncate")]
+#[test_case("str:wordcount(\"hello world\")", "2" ; "wordcount")]
 fn test_string_manipulation(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -102,7 +102,7 @@ fn test_string_manipulation(expr: &str, expected: &str) {
 }
 
 // String split and join
-#[test_case("split(\"1,2,3\", \",\") | join(_, \"-\")", "1-2-3" ; "split_join")]
+#[test_case("str:split(\"1,2,3\", \",\") | join(_, \"-\")", "1-2-3" ; "split_join")]
 fn test_string_split_join(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -238,11 +238,11 @@ fn test_logic_control(expr: &str, expected: &str) {
 #[test_case("sort_by([\"cherry\", \"apple\", \"pear\"], s => str:len(@s)) | join(_, \", \")", "pear, apple, cherry" ; "sort_by_len")]
 #[test_case("sort_by([-5, 3, -1, 4], x => abs(@x)) | join(_, \", \")", "-1, 3, 4, -5" ; "sort_by_abs")]
 #[test_case("sort_by([[3, \"c\"], [1, \"a\"], [2, \"b\"]], r => first(@r))", "[1,\"a\"]" ; "sort_by_first")]
-#[test_case("sort_by([\"Banana\", \"apple\", \"Cherry\"], s => lower(@s)) | join(_, \", \")", "apple, Banana, Cherry" ; "sort_by_lower")]
+#[test_case("sort_by([\"Banana\", \"apple\", \"Cherry\"], s => str:lower(@s)) | join(_, \", \")", "apple, Banana, Cherry" ; "sort_by_lower")]
 #[test_case("sort_by([[2, \"b\"], [1, \"c\"], [1, \"a\"]], r => [nth(@r, 0), nth(@r, 1)]) | nth(_, 0) | nth(_, 1)", "a" ; "sort_by_composite")]
 #[test_case("take_while([1, 2, 3, 4, 5], x => @x < 4) | join(_, \", \")", "1, 2, 3" ; "take_while_basic")]
 #[test_case("take_while([2, 4, 6, 7, 8, 10], x => @x % 2 == 0) | join(_, \", \")", "2, 4, 6" ; "take_while_even")]
-#[test_case("take_while([\"apple\", \"apricot\", \"banana\"], s => starts_with(@s, \"a\")) | join(_, \", \")", "apple, apricot" ; "take_while_string")]
+#[test_case("take_while([\"apple\", \"apricot\", \"banana\"], s => str:starts_with(@s, \"a\")) | join(_, \", \")", "apple, apricot" ; "take_while_string")]
 #[test_case("filter_index([10, 15, 20, 25, 30], x => @x > 18) | join(_, \", \")", "2, 3, 4" ; "filter_index_basic")]
 #[test_case("filter_index([1, 2, 3, 4, 5], x => @x % 2 == 0) | join(_, \", \")", "1, 3" ; "filter_index_even")]
 #[test_case("concat([1, 2], [3, 4]) | join(_, \", \")", "1, 2, 3, 4" ; "concat_lists")]
@@ -258,9 +258,9 @@ fn test_higher_order(expr: &str, expected: &str) {
     );
 }
 
-#[test_case("regex_match(\"hello\", \"h.*o\")", "true" ; "regex_match")]
-#[test_case("regex_extract(\"hello world\", \"(\\w+)\", group=1)", "hello" ; "regex_extract")]
-#[test_case("regex_replace(\"hello 123\", \"\\d+\", \"XXX\")", "hello XXX" ; "regex_replace")]
+#[test_case("str:regex_match(\"hello\", \"h.*o\")", "true" ; "regex_match")]
+#[test_case("str:regex_extract(\"hello world\", \"(\\w+)\", group=1)", "hello" ; "regex_extract")]
+#[test_case("str:regex_replace(\"hello 123\", \"\\d+\", \"XXX\")", "hello XXX" ; "regex_replace")]
 fn test_regex(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(
@@ -272,10 +272,10 @@ fn test_regex(expr: &str, expected: &str) {
     );
 }
 
-#[test_case("md5(\"hello\")", "5d41402abc4b2a76b9719d911017c592" ; "md5")]
-#[test_case("sha256(\"hello\")", "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824" ; "sha256")]
-#[test_case("base64(\"hello\")", "aGVsbG8=" ; "base64_encode")]
-#[test_case("unbase64(\"aGVsbG8=\")", "hello" ; "base64_decode")]
+#[test_case("str:md5(\"hello\")", "5d41402abc4b2a76b9719d911017c592" ; "md5")]
+#[test_case("str:sha256(\"hello\")", "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824" ; "sha256")]
+#[test_case("str:base64(\"hello\")", "aGVsbG8=" ; "base64_encode")]
+#[test_case("str:unbase64(\"aGVsbG8=\")", "hello" ; "base64_decode")]
 fn test_encoding_hash(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(

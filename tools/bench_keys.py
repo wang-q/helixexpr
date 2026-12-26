@@ -49,7 +49,7 @@ def cases():
         ("both/pairs", save + f"[{pairs},frequency(@keys)]", both),
         ("both/closure", closure, both),
     ]:
-        yield Case(name, "split(@1,',') as @times; " + source, group=data, expected=expected, stdin=True)
+        yield Case(name, "str:split(@1,',') as @times; " + source, group=data, expected=expected, stdin=True)
 
 
 def main():

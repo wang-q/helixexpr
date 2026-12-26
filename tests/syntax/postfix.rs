@@ -27,10 +27,10 @@ fn test_func_call_single_arg() {
 
 #[test]
 fn test_func_call_multiple_args() {
-    let expr = parse("substr(@name, 0, length=5)").unwrap();
+    let expr = parse("str:substr(@name, 0, length=5)").unwrap();
     match expr {
         Expr::Call { name, args } => {
-            assert_eq!(name, "substr");
+            assert_eq!(name, "str:substr");
             assert_eq!(args.len(), 3);
         }
         _ => panic!("Expected Call expression"),
@@ -66,10 +66,10 @@ fn test_func_call_with_expr_arg() {
 #[test]
 fn test_func_call_with_multiple_expr_args() {
     // Function with multiple expression arguments
-    let expr = parse("substr(@name, 1 + 2, length=3 * 4)").unwrap();
+    let expr = parse("str:substr(@name, 1 + 2, length=3 * 4)").unwrap();
     match expr {
         Expr::Call { name, args } => {
-            assert_eq!(name, "substr");
+            assert_eq!(name, "str:substr");
             assert_eq!(args.len(), 3);
             assert!(matches!(args[0], Expr::ColumnRef(_)));
             assert!(matches!(args[1], Expr::Binary { .. }));
@@ -97,8 +97,8 @@ fn pipe(left: Expr, name: &str) -> Expr {
 fn test_method_call_simple() {
     reject(r#""hello".upper()"#, Kind::Syntax, 7..8);
     assert_eq!(
-        parse(r#"upper("hello")"#).unwrap(),
-        Expr::call("upper", vec![Expr::string("hello")])
+        parse(r#"str:upper("hello")"#).unwrap(),
+        Expr::call("str:upper", vec![Expr::string("hello")])
     );
 }
 
@@ -106,9 +106,9 @@ fn test_method_call_simple() {
 fn test_method_call_with_args() {
     reject(r#""hello".replace("l", "x")"#, Kind::Syntax, 7..8);
     assert_eq!(
-        parse(r#"replace("hello", "l", "x")"#).unwrap(),
+        parse(r#"str:replace("hello", "l", "x")"#).unwrap(),
         Expr::call(
-            "replace",
+            "str:replace",
             vec![Expr::string("hello"), Expr::string("l"), Expr::string("x")]
         )
     );
@@ -118,8 +118,8 @@ fn test_method_call_with_args() {
 fn test_method_chain() {
     reject(r#""hello".upper().len()"#, Kind::Syntax, 7..8);
     assert_eq!(
-        parse(r#""hello" | upper() | len()"#).unwrap(),
-        pipe(pipe(Expr::string("hello"), "upper"), "len")
+        parse(r#""hello" | str:upper() | len()"#).unwrap(),
+        pipe(pipe(Expr::string("hello"), "str:upper"), "len")
     );
 }
 
@@ -127,8 +127,8 @@ fn test_method_chain() {
 fn test_method_call_on_column() {
     reject("@name.upper()", Kind::Syntax, 5..6);
     assert_eq!(
-        parse("upper(@name)").unwrap(),
-        Expr::call("upper", vec![Expr::col_name("name")])
+        parse("str:upper(@name)").unwrap(),
+        Expr::call("str:upper", vec![Expr::col_name("name")])
     );
 }
 
@@ -148,8 +148,11 @@ fn test_method_call_on_func_result() {
 fn test_method_chain_three_levels() {
     reject(r#""hello".upper().trim().len()"#, Kind::Syntax, 7..8);
     assert_eq!(
-        parse(r#""hello" | upper() | trim() | len()"#).unwrap(),
-        pipe(pipe(pipe(Expr::string("hello"), "upper"), "trim"), "len")
+        parse(r#""hello" | str:upper() | str:trim() | len()"#).unwrap(),
+        pipe(
+            pipe(pipe(Expr::string("hello"), "str:upper"), "str:trim"),
+            "len"
+        )
     );
 }
 
@@ -169,8 +172,8 @@ fn test_method_call_with_column_arg() {
 fn test_func_call_followed_by_method_chain() {
     reject("now().to_string().upper()", Kind::Syntax, 5..6);
     assert_eq!(
-        parse("now() | to_string() | upper()").unwrap(),
-        pipe(pipe(Expr::call("now", vec![]), "to_string"), "upper")
+        parse("now() | to_string() | str:upper()").unwrap(),
+        pipe(pipe(Expr::call("now", vec![]), "to_string"), "str:upper")
     );
 }
 
@@ -202,8 +205,8 @@ fn test_method_call_on_binary_expr() {
 fn test_method_call_chained_on_column() {
     reject("@name.trim().upper()", Kind::Syntax, 5..6);
     assert_eq!(
-        parse("@name | trim() | upper()").unwrap(),
-        pipe(pipe(Expr::col_name("name"), "trim"), "upper")
+        parse("@name | str:trim() | str:upper()").unwrap(),
+        pipe(pipe(Expr::col_name("name"), "str:trim"), "str:upper")
     );
 }
 
@@ -211,8 +214,8 @@ fn test_method_call_chained_on_column() {
 fn test_parse_method_call() {
     reject("@name.trim()", Kind::Syntax, 5..6);
     assert_eq!(
-        parse("trim(@name)").unwrap(),
-        Expr::call("trim", vec![Expr::col_name("name")])
+        parse("str:trim(@name)").unwrap(),
+        Expr::call("str:trim", vec![Expr::col_name("name")])
     );
 }
 
@@ -220,9 +223,9 @@ fn test_parse_method_call() {
 fn test_parse_method_call_with_args() {
     reject("@name.substr(0, 5)", Kind::Syntax, 5..6);
     assert_eq!(
-        parse("substr(@name, 0, length=5)").unwrap(),
+        parse("str:substr(@name, 0, length=5)").unwrap(),
         Expr::call(
-            "substr",
+            "str:substr",
             vec![
                 Expr::col_name("name"),
                 Expr::int(0),

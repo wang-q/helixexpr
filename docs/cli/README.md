@@ -26,7 +26,7 @@ $ hxe -E '2 + 3 * 4'
 14
 $ hxe -n price,qty -r 100,2 -E '@price * @qty'
 200
-$ hxe -n name -r alice -E '@name | trim() | upper()'
+$ hxe -n name -r alice -E '@name | str:trim() | str:upper()'
 ALICE
 $ hxe -n score -r 65 -r 70 -E 'if(@score >= 70,"pass","fail")'
 fail

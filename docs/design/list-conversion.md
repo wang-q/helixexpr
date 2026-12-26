@@ -267,7 +267,7 @@ $ hxe -E 'str([null | default(9) | list(),null | list() | default(9)])'
 | 现行调用 | `x` 为 `"上海"` | `x` 为 `["上海"]` |
 | --- | --- | --- |
 | `len(x)`、`std:len(x)` | `1` | `1` |
-| `str:len(x)`、`char_len(x)` | `2` | `Type` |
+| `str:len(x)` | `2` | `Type` |
 | `count(x)` | `Type` | `1` |
 | `take(x,1)` | `Type` | `["上海"]` |
 | `str:take(x,1)` | `"上"` | `Type` |
@@ -276,21 +276,21 @@ $ hxe -E 'str([null | default(9) | list(),null | list() | default(9)])'
 | `contains(x,"上")` | `Type` | `false` |
 | `str:contains(x,"上")` | `true` | `Type` |
 
-现版可以用 [`count` 和 `str:len`](../functions/sequences.md#lencount-和-char_len) 检查输入类型。例如上游漏掉了名单的外层列表，`count("上海")` 报 `Type` 能暴露这个错误。若业务允许单个城市名，写 `len("上海")` 得 1，与 `count(list("上海"))` 一致。要逐字处理，现版已有 [`split("上海","")`](../functions/sequences.md#split)，得 `["上","海"]`。
+现版可以用 [`count` 和 `str:len`](../functions/sequences.md#lencount-和-strlen) 检查输入类型。例如上游漏掉了名单的外层列表，`count("上海")` 报 `Type` 能暴露这个错误。若业务允许单个城市名，写 `len("上海")` 得 1，与 `count(list("上海"))` 一致。要逐字处理，现版已有 [`str:split("上海","")`](../functions/sequences.md#strsplit)，得 `["上","海"]`。
 
-空文本也能说明区别。`len("")` 得 1，`is_empty("")` 为假。`str:len("")` 得 0，`str:is_empty("")` 为真。`split("","")` 得 `[]`。`list("")` 得 `[""]`，保留一个内容为空的字段。只有 `list(null)` 才把缺失的字段转成零项。
+空文本也能说明区别。`len("")` 得 1，`is_empty("")` 为假。`str:len("")` 得 0，`str:is_empty("")` 为真。`str:split("","")` 得 `[]`。`list("")` 得 `[""]`，保留一个内容为空的字段。只有 `list(null)` 才把缺失的字段转成零项。
 
 ### 反转与首尾取值
 
-`reverse` 只反转数组最外层的元素，`reverse(["上海"])` 仍得 `["上海"]`。`str:reverse` 按 Unicode 标量反转文本，`str:reverse("上海")` 得 `"海上"`。反转空文本得到空文本。直接反转文本与 `join(reverse(split(@s,"")),"")` 的结果一致，省去了中间数组，也同样可能拆开组合重音或多码位表情。
+`reverse` 只反转数组最外层的元素，`reverse(["上海"])` 仍得 `["上海"]`。`str:reverse` 按 Unicode 标量反转文本，`str:reverse("上海")` 得 `"海上"`。反转空文本得到空文本。直接反转文本与 `join(reverse(str:split(@s,"")),"")` 的结果一致，省去了中间数组，也同样可能拆开组合重音或多码位表情。
 
-`first` 和 `last` 与 `item` 和 `nth` 一样用于取数组元素。直接传入文本一律报 `Type`，包括空文本。要取首尾字符，用 `substr(@s,0,length=1)` 和 `substr(@s,-1)`，空文本得到 `""`。若希望空文本得到 `null`，可用 `first(split(@s,""))` 和 `last(split(@s,""))`。
+`first` 和 `last` 与 `item` 和 `nth` 一样用于取数组元素。直接传入文本一律报 `Type`，包括空文本。要取首尾字符，用 `str:substr(@s,0,length=1)` 和 `str:substr(@s,-1)`，空文本得到 `""`。若希望空文本得到 `null`，可用 `first(str:split(@s,""))` 和 `last(str:split(@s,""))`。
 
 ### 下标和切片保留数组检查
 
 [`item` 和 `nth`](../functions/collections.md#itemnth-和-replace_nth) 以及 [`slice`](../functions/sequences.md#slice) 继续拒绝文本输入。这样可以发现上游误传单个字段的情况。`item("上海",-1)`、`nth("上海",2)` 和 `slice("abcd",1,end=3)` 都报 `Type`，下标是否越界不改变这个结果。
 
-要按字符取一项，先用 `split` 拆开。例如 `item(split("上海",""),-1)` 得 `"海"`，`nth(split("上海",""),2)` 得 `null`。截取文本用 [`substr`](../functions/sequences.md#substr)，从下标 1 取到下标 3 之前写 `substr("abcd",1,length=2)`，`length` 指定长度。
+要按字符取一项，先用 `str:split` 拆开。例如 `item(str:split("上海",""),-1)` 得 `"海"`，`nth(str:split("上海",""),2)` 得 `null`。截取文本用 [`str:substr`](../functions/sequences.md#strsubstr)，从下标 1 取到下标 3 之前写 `str:substr("abcd",1,length=2)`，`length` 指定长度。
 
 ## 显式转换的兼容性
 

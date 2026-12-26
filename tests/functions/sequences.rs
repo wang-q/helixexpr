@@ -47,13 +47,13 @@ fn direct_range_queries(source: &str, expected: Value) {
     "reverse and join range"
 )]
 #[test_case(
-    "' aß中 ' | trim() | upper() | lower()",
+    "' aß中 ' | str:trim() | str:upper() | str:lower()",
     Text("ass中".into());
     "trim and change unicode case"
 )]
-#[test_case("split('中😀','') | reverse() | join('')", Text("😀中".into()); "reverse unicode scalars")]
+#[test_case("str:split('中😀','') | reverse() | join('')", Text("😀中".into()); "reverse unicode scalars")]
 #[test_case(
-    "split('a,,b,',',')",
+    "str:split('a,,b,',',')",
     List([
         Text("a".into()),
         Text("".into()),
@@ -63,11 +63,11 @@ fn direct_range_queries(source: &str, expected: Value) {
     "split keeps empty fields"
 )]
 #[test_case(
-    "split('中😀','')",
+    "str:split('中😀','')",
     List([Text("中".into()), Text("😀".into())].into());
     "split unicode scalars"
 )]
-#[test_case("split('','')", List([].into()); "split empty text")]
+#[test_case("str:split('','')", List([].into()); "split empty text")]
 #[test_case(
     "map(range(1,4),n=>@n**2)",
     List([Int(1), Int(4), Int(9)].into());
@@ -81,29 +81,29 @@ fn sequences_and_text(source: &str, expected: Value) {
 #[test_case("zip([])", Check, Arity; "zip missing second list")]
 #[test_case("type()", Check, Arity; "type missing value")]
 #[test_case("is_numeric(1,2)", Check, Arity; "is_numeric extra value")]
-#[test_case("starts_with(1,2)", Eval, Type; "starts_with numbers")]
-#[test_case("ends_with(1,2)", Eval, Type; "ends_with numbers")]
-#[test_case("wordcount([])", Eval, Type; "wordcount list")]
-#[test_case("char_len([])", Eval, Type; "char_len list")]
-#[test_case("substr('abc')", Check, Arity; "substr missing start")]
-#[test_case("substr('abc',1,2,3)", Check, Arity; "substr extra argument")]
-#[test_case("substr('abc',NaN)", Eval, Domain; "substr nan start")]
-#[test_case("substr('abc',1,length=-Inf)", Eval, Domain; "substr infinite length")]
-#[test_case("substr('abc',1e30)", Eval, Overflow; "substr start overflow")]
-#[test_case("substr('abc','1')", Eval, Type; "substr text start")]
-#[test_case("substr('abc',1,length=false)", Eval, Type; "substr boolean length")]
-#[test_case("substr('abc',1.9,length=1)", Eval, Domain; "substr fractional start")]
-#[test_case("substr('a中😀b',-3,length=-1.9)", Eval, Domain; "substr negative fractional length")]
+#[test_case("str:starts_with(1,2)", Eval, Type; "starts_with numbers")]
+#[test_case("str:ends_with(1,2)", Eval, Type; "ends_with numbers")]
+#[test_case("str:wordcount([])", Eval, Type; "wordcount list")]
+#[test_case("str:len([])", Eval, Type; "char_len list")]
+#[test_case("str:substr('abc')", Check, Arity; "substr missing start")]
+#[test_case("str:substr('abc',1,2,3)", Check, Arity; "substr extra argument")]
+#[test_case("str:substr('abc',NaN)", Eval, Domain; "substr nan start")]
+#[test_case("str:substr('abc',1,length=-Inf)", Eval, Domain; "substr infinite length")]
+#[test_case("str:substr('abc',1e30)", Eval, Overflow; "substr start overflow")]
+#[test_case("str:substr('abc','1')", Eval, Type; "substr text start")]
+#[test_case("str:substr('abc',1,length=false)", Eval, Type; "substr boolean length")]
+#[test_case("str:substr('abc',1.9,length=1)", Eval, Domain; "substr fractional start")]
+#[test_case("str:substr('a中😀b',-3,length=-1.9)", Eval, Domain; "substr negative fractional length")]
 #[test_case("str:take('中文',0.5)", Eval, Domain; "take less than one scalar")]
 #[test_case("str:drop('中😀文',-1.9)", Eval, Domain; "drop fractional cut point")]
-#[test_case("truncate('中文本',1.9,suffix='')", Eval, Domain; "truncate fractional length")]
-#[test_case("truncate('中',-1)", Eval, Bounds; "truncate negative width")]
-#[test_case("truncate(1,2)", Eval, Type; "truncate numeric input")]
-#[test_case("truncate('a',2,suffix=1)", Eval, Type; "truncate numeric suffix")]
-#[test_case("truncate('a',2,'',1)", Check, Arity; "truncate extra argument")]
-#[test_case("replace(1,2,3)", Eval, Type; "replace numeric arguments")]
+#[test_case("str:truncate('中文本',1.9,suffix='')", Eval, Domain; "truncate fractional length")]
+#[test_case("str:truncate('中',-1)", Eval, Bounds; "truncate negative width")]
+#[test_case("str:truncate(1,2)", Eval, Type; "truncate numeric input")]
+#[test_case("str:truncate('a',2,suffix=1)", Eval, Type; "truncate numeric suffix")]
+#[test_case("str:truncate('a',2,'',1)", Check, Arity; "truncate extra argument")]
+#[test_case("str:replace(1,2,3)", Eval, Type; "replace numeric arguments")]
 #[test_case(
-    "replace(join(range(0,1000),''),'',join(range(0,1000),''))",
+    "str:replace(join(range(0,1000),''),'',join(range(0,1000),''))",
     Eval, Limit;
     "replace output budget"
 )]
@@ -119,8 +119,8 @@ fn sequences_and_text(source: &str, expected: Value) {
 #[test_case("range(0,9223372036854775807)", Eval, Limit; "range element limit")]
 #[test_case("join(range(0,100000),'0123456789')", Eval, Limit; "join output budget")]
 #[test_case("join([null,[]],',')", Eval, Type; "join nested list after null")]
-#[test_case("split(1,'')", Eval, Type; "split number on empty text")]
-#[test_case("split(1,2)", Eval, Type; "split numeric arguments")]
+#[test_case("str:split(1,'')", Eval, Type; "split number on empty text")]
+#[test_case("str:split(1,2)", Eval, Type; "split numeric arguments")]
 #[test_case("join(1,2)", Eval, Type; "join numeric arguments")]
 #[test_case("str:reverse(fmt('%(:500001)',0))", Eval, Limit; "reverse text budget")]
 #[test_case("reverse(42)", Eval, Type; "reverse number")]
@@ -188,14 +188,14 @@ fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
     "flat_map scalar and list results"
 )]
 #[test_case("is_empty(strptime('2024-02-29 12:00:00','%F %T'))", Bool(false); "datetime is not empty")]
-#[test_case("trim('　中　')", Text("中".into()); "trim ideographic spaces")]
+#[test_case("str:trim('　中　')", Text("中".into()); "trim ideographic spaces")]
 fn sequence_transforms(source: &str, expected: Value) {
     check(source, expected);
 }
 
-#[test_case("replace('甲乙甲','甲','丙')"; "ordinary")]
-#[test_case("'甲乙甲' | replace('甲','丙')"; "implicit pipe")]
-#[test_case("'甲乙甲' | replace(_,'甲','丙')"; "explicit pipe")]
+#[test_case("str:replace('甲乙甲','甲','丙')"; "ordinary")]
+#[test_case("'甲乙甲' | str:replace('甲','丙')"; "implicit pipe")]
+#[test_case("'甲乙甲' | str:replace(_,'甲','丙')"; "explicit pipe")]
 fn replace_keeps_argument_order(source: &str) {
     check(source, Text("丙乙丙".into()));
 }
@@ -208,11 +208,11 @@ fn replace_counts_utf8_bytes_around_empty_matches(
     ch: &str,
     expected: Result<Value, Kind>,
 ) {
-    let source = format!("str:len(replace('{ch}','',fmt('%(:0>333325)',0)))");
+    let source = format!("str:len(str:replace('{ch}','',fmt('%(:0>333325)',0)))");
     let p = parse(&source).unwrap().bind(&[]).unwrap();
     let expected = expected
         .map(Some)
-        .map_err(|kind| helixexpr::Error { kind, span: 8..15 });
+        .map_err(|kind| helixexpr::Error { kind, span: 8..19 });
     for p in [&p, &p.optimized()] {
         assert_eq!(p.eval(&[]), expected);
     }
@@ -323,32 +323,32 @@ fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
 #[test_case("str:take('',2)", Text("".into()); "take empty text is text")]
 #[test_case("str:drop('',-1)", Text("".into()); "drop empty text is text")]
 #[test_case("str:contains('中文','文')", Bool(true); "contains unicode text")]
-#[test_case("starts_with('中文','中')", Bool(true); "starts_with unicode prefix")]
-#[test_case("ends_with('中文','中')", Bool(false); "ends_with mismatched suffix")]
-#[test_case("char_len('中😀')", Int(2); "char_text length counts unicode scalars")]
-#[test_case("wordcount(' a　中  b ')", Int(3); "wordcount unicode whitespace")]
-#[test_case("substr('中',-1,length=1)", Text("中".into()); "substr negative unicode start")]
-#[test_case("substr('a',0,length=-1)", Text("".into()); "substr excludes last scalar")]
-#[test_case("substr('abc',int(1.9),length=int(1.9))", Text("b".into()); "substr explicit truncation")]
-#[test_case("substr('abc',-4,length=2)", Text("a".into()); "substr partially before start")]
-#[test_case("substr('abc',-5,length=2)", Text("".into()); "substr entirely before start")]
-#[test_case("substr('abc',1,length=0)", Text("".into()); "substr zero length")]
-#[test_case("substr('abc',2,length=-2)", Text("".into()); "substr end before start")]
-#[test_case("substr('abc',0,length=-9223372036854775808)", Text("".into()); "substr minimum length")]
-#[test_case("substr('abc',-9223372036854775808,length=1)", Text("".into()); "substr minimum start")]
-#[test_case("substr('abc',9223372036854775807,length=1)", Text("".into()); "substr maximum start")]
-#[test_case("substr('a中😀b',-3.0,length=-1.0)", Text("中😀".into()); "substr negative integer valued floats")]
-#[test_case("substr('abcdef',-3)", Text("def".into()); "substr with omitted length")]
-#[test_case("'abcdef' | substr(_,1,length=-2)", Text("bcd".into()); "substr piped placeholder")]
-#[test_case("substr('a中😀b',1,length=2)", Text("中😀".into()); "substr unicode scalars")]
-#[test_case("substr('abc',1,length=9223372036854775807)", Text("bc".into()); "substr maximum length")]
-#[test_case("substr('abc',5,length=2)", Text("".into()); "substr past end")]
-#[test_case("truncate('hello world',5)", Text("he...".into()); "truncate default ellipsis")]
-#[test_case("truncate('中文😀',2,suffix='…')", Text("中…".into()); "truncate unicode suffix")]
-#[test_case("truncate('abc',2)", Text("...".into()); "truncate suffix exceeds width")]
-#[test_case("truncate('abc',3)", Text("abc".into()); "truncate exact fit")]
-#[test_case("replace('中😀','','-')", Text("-中-😀-".into()); "replace empty pattern between scalars")]
-#[test_case("replace('aaa','aa','x')", Text("xa".into()); "replace nonoverlapping matches")]
+#[test_case("str:starts_with('中文','中')", Bool(true); "starts_with unicode prefix")]
+#[test_case("str:ends_with('中文','中')", Bool(false); "ends_with mismatched suffix")]
+#[test_case("str:len('中😀')", Int(2); "char_text length counts unicode scalars")]
+#[test_case("str:wordcount(' a　中  b ')", Int(3); "wordcount unicode whitespace")]
+#[test_case("str:substr('中',-1,length=1)", Text("中".into()); "substr negative unicode start")]
+#[test_case("str:substr('a',0,length=-1)", Text("".into()); "substr excludes last scalar")]
+#[test_case("str:substr('abc',int(1.9),length=int(1.9))", Text("b".into()); "substr explicit truncation")]
+#[test_case("str:substr('abc',-4,length=2)", Text("a".into()); "substr partially before start")]
+#[test_case("str:substr('abc',-5,length=2)", Text("".into()); "substr entirely before start")]
+#[test_case("str:substr('abc',1,length=0)", Text("".into()); "substr zero length")]
+#[test_case("str:substr('abc',2,length=-2)", Text("".into()); "substr end before start")]
+#[test_case("str:substr('abc',0,length=-9223372036854775808)", Text("".into()); "substr minimum length")]
+#[test_case("str:substr('abc',-9223372036854775808,length=1)", Text("".into()); "substr minimum start")]
+#[test_case("str:substr('abc',9223372036854775807,length=1)", Text("".into()); "substr maximum start")]
+#[test_case("str:substr('a中😀b',-3.0,length=-1.0)", Text("中😀".into()); "substr negative integer valued floats")]
+#[test_case("str:substr('abcdef',-3)", Text("def".into()); "substr with omitted length")]
+#[test_case("'abcdef' | str:substr(_,1,length=-2)", Text("bcd".into()); "substr piped placeholder")]
+#[test_case("str:substr('a中😀b',1,length=2)", Text("中😀".into()); "substr unicode scalars")]
+#[test_case("str:substr('abc',1,length=9223372036854775807)", Text("bc".into()); "substr maximum length")]
+#[test_case("str:substr('abc',5,length=2)", Text("".into()); "substr past end")]
+#[test_case("str:truncate('hello world',5)", Text("he...".into()); "truncate default ellipsis")]
+#[test_case("str:truncate('中文😀',2,suffix='…')", Text("中…".into()); "truncate unicode suffix")]
+#[test_case("str:truncate('abc',2)", Text("...".into()); "truncate suffix exceeds width")]
+#[test_case("str:truncate('abc',3)", Text("abc".into()); "truncate exact fit")]
+#[test_case("str:replace('中😀','','-')", Text("-中-😀-".into()); "replace empty pattern between scalars")]
+#[test_case("str:replace('aaa','aa','x')", Text("xa".into()); "replace nonoverlapping matches")]
 #[test_case("str:len(\"中文\")", Int(2); "text length counts unicode scalars")]
 fn membership_and_text(source: &str, expected: Value) {
     check(source, expected);

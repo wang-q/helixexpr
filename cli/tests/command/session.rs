@@ -50,13 +50,13 @@ fn regex_capture_group_is_checked_for_each_row() {
     let out = piped(
         &[
             "-HE",
-            "'前'; regex_extract(@text,'(中)(😀)',group=@group) as @part",
+            "'前'; str:regex_extract(@text,'(中)(😀)',group=@group) as @part",
         ],
         "text\tgroup\n中😀\t1.0\n中😀\t1.7\n中😀\t2\n".as_bytes(),
     );
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(out.stdout, "part\n中\n".as_bytes());
-    assert_eq!(out.stderr, b"hxe: stdin:3: Domain at bytes 7..20\n");
+    assert_eq!(out.stderr, b"hxe: stdin:3: Domain at bytes 7..24\n");
 }
 
 #[test_case::test_case("@missing", "missing\n", "UnknownName at bytes 0..8"; "missing column")]

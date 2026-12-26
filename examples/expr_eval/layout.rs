@@ -75,7 +75,11 @@ fn branches() {
         if i > 0 {
             calls.push(',');
         }
-        write!(calls, "regex_match('abc123','[A-Za-z]+[0-9]{{3}}(x{i})?')").unwrap();
+        write!(
+            calls,
+            "str:regex_match('abc123','[A-Za-z]+[0-9]{{3}}(x{i})?')"
+        )
+        .unwrap();
     }
     for (label, condition) in [("literal", "false"), ("from_input", "@flag")] {
         let source = format!("if({condition},[{calls}],7)");

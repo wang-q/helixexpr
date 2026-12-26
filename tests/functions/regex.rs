@@ -13,7 +13,7 @@ use test_case::test_case;
 #[test_case(",group=9223372036854775807", Null; "larger than a wasm index")]
 fn extract_uses_the_first_match(group: &str, expected: Value) {
     check(
-        &format!("regex_extract('!中a','(a)|(中)()'{group})"),
+        &format!("str:regex_extract('!中a','(a)|(中)()'{group})"),
         expected,
     );
 }
@@ -42,16 +42,16 @@ fn replace_with_literal_computed_and_input_patterns(
 ) {
     let want = Text(expected.into());
     check(
-        &format!("regex_replace('{subject}','{pattern}','{template}')"),
+        &format!("str:regex_replace('{subject}','{pattern}','{template}')"),
         want.clone(),
     );
     check(
         &format!(
-            "str:concat('','{pattern}') | regex_replace('{subject}',_,'{template}')"
+            "str:concat('','{pattern}') | str:regex_replace('{subject}',_,'{template}')"
         ),
         want.clone(),
     );
-    let p = parse("@s | regex_replace(@pattern,@template)")
+    let p = parse("@s | str:regex_replace(@pattern,@template)")
         .unwrap()
         .bind(&["s", "pattern", "template"])
         .unwrap();
@@ -65,9 +65,9 @@ fn replace_with_literal_computed_and_input_patterns(
     }
 }
 
-#[test_case("regex_match('中2',@p)", [Bool(true), Bool(false), Bool(true), Bool(true)]; "match")]
-#[test_case("'中2' | regex_extract(@p,group=1)", [Text("中".into()), Null, Text("2".into()), Text("中".into())]; "extract")]
-#[test_case("@p | regex_replace('中2',_, '<$1>')", [Text("<中>2".into()), Text("中2".into()), Text("中<2>".into()), Text("<中>2".into())]; "replace")]
+#[test_case("str:regex_match('中2',@p)", [Bool(true), Bool(false), Bool(true), Bool(true)]; "match")]
+#[test_case("'中2' | str:regex_extract(@p,group=1)", [Text("中".into()), Null, Text("2".into()), Text("中".into())]; "extract")]
+#[test_case("@p | str:regex_replace('中2',_, '<$1>')", [Text("<中>2".into()), Text("中2".into()), Text("中<2>".into()), Text("<中>2".into())]; "replace")]
 fn callbacks_use_the_current_pattern_within_one_evaluation(
     call: &str,
     expected: [Value; 4],
@@ -78,8 +78,8 @@ fn callbacks_use_the_current_pattern_within_one_evaluation(
 
 #[test]
 fn one_traversal_can_read_both_captured_and_current_patterns() {
-    let source = "if(@__index==1,x=>regex_match(@x,@p),@__f) as @__f; \
-                  map(['a','b'],x=>[@__f(@x),regex_match(@x,@p)])";
+    let source = "if(@__index==1,x=>str:regex_match(@x,@p),@__f) as @__f; \
+                  map(['a','b'],x=>[@__f(@x),str:regex_match(@x,@p)])";
     let expr = parse(source).unwrap();
     let mut rows = Session::new(&expr, &["p"], &[]).unwrap();
     let pair = |old: bool, new: bool| List([Bool(old), Bool(new)].into());
@@ -90,12 +90,12 @@ fn one_traversal_can_read_both_captured_and_current_patterns() {
         rows.eval_fields(&[b"a", b"b"], 2, ""),
         Ok(expected(false, true))
     );
-    let start = source.rfind("regex_match").unwrap();
+    let start = source.rfind("str:regex_match").unwrap();
     assert_eq!(
         rows.eval_fields(&[b"a", b"("], 3, ""),
         Err(Error {
             kind: Kind::Domain,
-            span: start..start + 11
+            span: start..start + "str:regex_match".len()
         })
     );
     assert_eq!(
@@ -104,9 +104,9 @@ fn one_traversal_can_read_both_captured_and_current_patterns() {
     );
 }
 
-#[test_case("regex_match(@s,@p)", Bool(true), Bool(false), Bool(true); "match")]
-#[test_case("@s | regex_extract(@p,group=1)", Text("中".into()), Null, Text("2".into()); "capture")]
-#[test_case("@p | regex_replace(@s,_, '<$1>')", Text("<中>2<中>".into()), Text("中2中".into()), Text("中<2>中".into()); "replace")]
+#[test_case("str:regex_match(@s,@p)", Bool(true), Bool(false), Bool(true); "match")]
+#[test_case("@s | str:regex_extract(@p,group=1)", Text("中".into()), Null, Text("2".into()); "capture")]
+#[test_case("@p | str:regex_replace(@s,_, '<$1>')", Text("<中>2<中>".into()), Text("中2中".into()), Text("中<2>中".into()); "replace")]
 fn changing_the_pattern_after_success_failure_and_no_match(
     source: &str,
     first: Value,
@@ -116,7 +116,7 @@ fn changing_the_pattern_after_success_failure_and_no_match(
     let expr = parse(source).unwrap();
     assert!(expr.regex_warnings().is_empty());
     let p = expr.bind(&["s", "p"]).unwrap();
-    let start = source.find("regex_").unwrap();
+    let start = source.find("str:regex_").unwrap();
     let end = start + source[start..].find('(').unwrap();
     for program in [&p, &p.optimized()] {
         let eval =
