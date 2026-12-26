@@ -161,7 +161,7 @@ fn flight_columns() {
     ] {
         measure_import(
             label,
-            ("paired.hxe", include_str!("../library/paired.hxe")),
+            &[("paired.hxe", include_str!("../library/paired.hxe"))],
             body,
             &["dep", "arr"],
             &inputs,
@@ -267,7 +267,7 @@ fn imported_path(inputs: &[Value], expected: &Value) {
     ] {
         measure_import(
             label,
-            ("field_path.hxe", library),
+            &[("field_path.hxe", library)],
             "map(@rows,@lib(@path))",
             &["rows", "path"],
             inputs,
@@ -278,22 +278,26 @@ fn imported_path(inputs: &[Value], expected: &Value) {
 
 fn measure_import(
     label: &str,
-    (file, library): (&str, &str),
+    files: &[(&str, &str)],
     body: &str,
     names: &[&str],
     inputs: &[Value],
     expected: &Value,
 ) {
     use helixexpr::imports::{Graph, Limits};
-    let entry = format!("import('{file}') as @lib; {body}");
+    // The first library supplies @lib. It may import the remaining files.
+    let entry = format!("import('{}') as @lib; {body}", files[0].0);
     let graph = Graph::load(
         "main",
         &entry,
         Limits::default(),
         |_, path| Ok(path.to_owned()),
         |id| {
-            assert_eq!(id, file);
-            Ok(library.to_owned())
+            files
+                .iter()
+                .find(|(name, _)| *name == id)
+                .map(|(_, source)| source.to_string())
+                .ok_or_else(|| format!("missing {id}"))
         },
     )
     .unwrap();
@@ -338,6 +342,12 @@ fn path_lengths() {
 }
 
 fn field_history() {
+    const PATH: (&str, &str) =
+        ("field_path.hxe", include_str!("../library/field_path.hxe"));
+    const HISTORY: (&str, &str) = (
+        "field_history.hxe",
+        include_str!("../library/field_history.hxe"),
+    );
     const N: usize = 5000;
     let empty = List([].into());
     let clear = List([List([Text("point".into()), Null].into())].into());
@@ -376,8 +386,30 @@ fn field_history() {
         ] {
             measure_import(
                 label,
-                ("field_path.hxe", include_str!("../library/field_path.hxe")),
+                &[PATH],
                 &format!("@lib(['point']) as @get; {body}"),
+                &["rows"],
+                columns,
+                &expected,
+            );
+        }
+        for (label, body, columns) in [
+            ("latest in library", "@rows | @point:latest()", &inputs),
+            (
+                "stop in library",
+                "@rows | @point:through(x=>true)",
+                &newest,
+            ),
+            (
+                "stop after return",
+                "@rows | @point:values() | take_until(x=>true)",
+                &newest,
+            ),
+        ] {
+            measure_import(
+                label,
+                &[HISTORY, PATH],
+                &format!("@lib(['point']) as @point; {body}"),
                 &["rows"],
                 columns,
                 &expected,

@@ -573,3 +573,42 @@ fn callback_selection_is_observable(body: &str, expected: Value, order: &[i64]) 
 fn field_pipe_first_error(source: &str, kind: Kind, token: &str, order: &[i64]) {
     check_event_error(source, kind, token, order);
 }
+
+// The first closure returns the whole list. The second keeps the stop
+// condition inside the same expression as the producer.
+const PROJECTION: &str = "
+    [['all', (xs,f)=>map(@xs,@f)],
+     ['through', (xs,f,stop)=>map(@xs,@f) | take_until(@stop)]] as @ops;
+    (x=>emit(int(@x))) as @read;
+    (n=>emit(-@n)==-2) as @stop;";
+
+#[test_case("@xs | map(@read) | take_until(@stop)", &[1,-1,2,-2]; "connected callbacks")]
+#[test_case("@xs | @ops:through(@read,@stop)", &[1,-1,2,-2]; "stop in function")]
+#[test_case("@stop | @ops:through(@xs,@read,_)", &[1,-1,2,-2]; "pipe predicate into function")]
+#[test_case("@xs | @ops:all(@read) | take_until(@stop)", &[1,2,3,-1,-2]; "complete function result")]
+#[test_case("@xs | map(@read) | take(2)", &[1,2,3]; "take reads the complete array")]
+#[test_case("@xs | @ops:through(@read,{emit(9); @stop})", &[9,1,-1,2,-2]; "prepare predicate before traversal")]
+fn callback_order_across_a_function_boundary(body: &str, order: &[i64]) {
+    let source = format!("{PROJECTION} [1,2,3] as @xs; {body}");
+    check_events(&source, Ok(Some(List([Int(1), Int(2)].into()))), order);
+}
+
+#[test_case("@xs | map(@read) | take_until(@stop)",true,&[1,-1,2,-2]; "stop before bad tail")]
+#[test_case("@xs | @ops:through(@read,@stop)",true,&[1,-1,2,-2]; "stop inside wrapper")]
+#[test_case("@xs | @ops:all(@read) | take_until(@stop)",false,&[1,2]; "bad tail before predicate")]
+#[test_case("@xs | map(@read) | take(2)",false,&[1,2]; "bad tail before take")]
+fn bad_tail_across_a_function_boundary(body: &str, success: bool, order: &[i64]) {
+    let source = format!("{PROJECTION} [1,2,'坏'] as @xs; {body}");
+    if success {
+        check_events(&source, Ok(Some(List([Int(1), Int(2)].into()))), order);
+    } else {
+        check_event_error(&source, Kind::Type, "int", order);
+    }
+}
+
+#[test_case("[] | map(0) | take_until({emit(9); x=>true})", &[]; "producer rejected before predicate")]
+#[test_case("((xs,f,p)=>map(@xs,@f) | take_until(@p)) as @through; [] | @through(0,{emit(9); x=>true})", &[9]; "all arguments before wrapper body")]
+#[test_case("((xs,f,p)=>map(@xs,@f) | take_until(@p())) as @through; [] | @through(0,()=>{emit(9); x=>true})", &[]; "defer predicate preparation with a closure")]
+fn extracting_a_pipeline_can_move_argument_effects(source: &str, order: &[i64]) {
+    check_event_error(source, Kind::Type, "map", order);
+}

@@ -1129,6 +1129,9 @@ const HISTORY_LIBRARIES: &[(&str, &str)] = &[
 #[test_case("@rows | @a:through(x=>is_list(@x))", "[null,[]]"; "stop at first list in field pipe")]
 #[test_case("(x=>is_null(@x)) | @a:through(@rows,_)", "[null]"; "pipe the predicate")]
 #[test_case("[['city',@b]] as @ops; @rows | @ops:city:latest()", "[false]"; "nested interface")]
+#[test_case("is_null(null | @a:through(0))", "true"; "null skips dynamic predicate checks")]
+#[test_case("[[],[]] | @a:through(x=>int('bad'))", "[]"; "missing fields do not trigger predicate")]
+#[test_case("[[['a',false]], [['a',0]], [['a',null]]] | @a:through(x=>is_null(@x))", "[false,0,null]"; "false and zero are values")]
 fn field_history_interface(body: &str, expected: &str) {
     let entry = format!(
         "import('field_history.hxe') as @history;
@@ -1204,5 +1207,35 @@ fn field_history_predicate_error_crosses_both_file_boundaries(body: &str) {
         assert_eq!(caller.source_id.as_deref(), Some("main"));
         let at = entry.find(":through(").unwrap() + 8;
         assert_eq!(caller.span, at..at + 1);
+    });
+}
+
+#[test_case("[]","0", Kind::Type; "non callable on empty input")]
+#[test_case("[]","(x,y)=>@x", Kind::Arity; "wrong arity on empty input")]
+#[test_case("['坏']","0", Kind::Type; "prepare predicate before reading bad record")]
+fn history_checks_the_dynamic_predicate_before_traversal(
+    rows: &str,
+    predicate: &str,
+    kind: Kind,
+) {
+    let entry = format!(
+        "import('field_history.hxe') as @history;
+        @history(['a']) as @a; {rows} | @a:through({predicate})"
+    );
+    with_example(&entry, HISTORY_LIBRARIES, |p, inputs| {
+        let mut work = WorkBudget::profiled();
+        let err = p
+            .eval_detailed_in(inputs, &mut |_, _| unreachable!(), &mut work)
+            .unwrap_err();
+        let at = FIELD_HISTORY.find("take_until").unwrap();
+        assert_eq!(err.source_id.as_deref(), Some("field_history.hxe"));
+        assert_eq!(
+            err.error,
+            Error {
+                kind,
+                span: at..at + 10
+            }
+        );
+        assert_eq!(path_visits(&work, "assoc"), 0);
     });
 }
