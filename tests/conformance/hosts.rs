@@ -455,3 +455,112 @@ fn row_result(source: &str, expected: Option<helixexpr::Value>) {
         );
     }
 }
+
+// A closure retains the resolution of its bare calls, while the caller
+// supplies the implementation for calls resolved as host functions.
+#[test_case("@abs(-2)", Int(2), Int(12); "direct reference")]
+#[test_case("-2 | @abs()", Int(2), Int(12); "implicit pipe")]
+#[test_case("-2 | @abs(_)", Int(2), Int(12); "explicit pipe")]
+#[test_case("[['f',@abs]] as @m; @m:f(-2)", Int(2), Int(12); "field")]
+#[test_case("map([-2],@abs)", List([Int(2)].into()), List([Int(12)].into()); "callback")]
+fn closure_resolution_across_registries(
+    body: &str,
+    builtin: helixexpr::Value,
+    hosted: helixexpr::Value,
+) {
+    let definition = "x=>abs(@x)";
+    for registered in [false, true] {
+        let factory = parse_with_registry(definition, |name| {
+            (registered && name == "abs").then_some(1..=1)
+        })
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+        let source = format!("if(@probe,abs(-2),{{ {body} }})");
+        let consumer = parse_with_registry(&source, |name| {
+            (!registered && name == "abs").then_some(1..=1)
+        })
+        .unwrap()
+        .bind(&["abs", "probe"])
+        .unwrap();
+        for factory in [&factory, &factory.optimized()] {
+            let inputs = [factory.eval(&[]).unwrap().unwrap(), Bool(false)];
+            for p in [&consumer, &consumer.optimized()] {
+                let probe = [inputs[0].clone(), Bool(true)];
+                assert_eq!(
+                    p.eval_with(&probe, &mut |name, args| {
+                        assert_eq!(name, "abs");
+                        assert_eq!(args, [Int(-2)]);
+                        Ok(Int(12))
+                    }),
+                    Ok(Some(Int(if registered { 2 } else { 12 })))
+                );
+                let mut calls = 0;
+                let actual = p
+                    .eval_with(&inputs, &mut |name, args| {
+                        assert_eq!(name, "abs");
+                        assert_eq!(args, [Int(-2)]);
+                        calls += 1;
+                        Ok(Int(12))
+                    })
+                    .unwrap();
+                assert_eq!(
+                    actual.as_ref(),
+                    Some(if registered { &hosted } else { &builtin })
+                );
+                assert_eq!(calls, usize::from(registered));
+                if registered {
+                    assert_eq!(
+                        p.eval(&inputs),
+                        Err(Error {
+                            kind: Kind::UnknownName,
+                            span: 3..6
+                        })
+                    );
+                } else {
+                    assert_eq!(p.eval(&inputs).unwrap().as_ref(), Some(&builtin));
+                }
+            }
+        }
+    }
+}
+
+#[test_case("default(1,emit(9))", false; "direct")]
+#[test_case("1 | default(emit(9))", false; "implicit first argument")]
+#[test_case("1 | default(_,emit(9))", false; "explicit first argument")]
+#[test_case("emit(9) | default(1,_)", true; "left operand is already evaluated")]
+fn overriding_default_changes_only_the_named_call(body: &str, eager_left: bool) {
+    let source = format!("((x,y)=>@x) as @default; [{body},@default(1,emit(8))]");
+    for registered in [false, true] {
+        let expr = parse_with_registry(&source, |name| match name {
+            "default" if registered => Some(2..=2),
+            "emit" => Some(1..=1),
+            _ => None,
+        })
+        .unwrap();
+        let p = expr.bind(&[]).unwrap();
+        for program in [&p, &p.optimized()] {
+            let mut events = vec![];
+            let result = program.eval_with(&[], &mut |name, args| {
+                match name {
+                    "emit" => events.push(args[0].clone()),
+                    "default" => {
+                        assert_eq!(args, [Int(1), Int(9)]);
+                        events.push(Text("default".into()));
+                    }
+                    _ => unreachable!(),
+                }
+                Ok(args[0].clone())
+            });
+            assert_eq!(result, Ok(Some(List([Int(1), Int(1)].into()))));
+            let expected = if registered {
+                vec![Int(9), Text("default".into()), Int(8)]
+            } else if eager_left {
+                vec![Int(9), Int(8)]
+            } else {
+                vec![Int(8)]
+            };
+            assert_eq!(events, expected);
+        }
+    }
+}

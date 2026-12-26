@@ -518,3 +518,42 @@ fn format_position_is_checked_at_evaluation(position: u128, kind: Kind) {
         assert_eq!(program.eval(&[]), Err(Error { kind, span: 0..3 }));
     }
 }
+
+// Use the same dynamically selected field for every call. A bad target
+// must fail before explicit arguments, even when a pipe supplies one.
+#[test_case("@m:f(emit(2),emit(3))", "(emit(2)", &[]; "direct field")]
+#[test_case("@m:f as @f; @f(emit(2),emit(3))", "@f", &[]; "bound field")]
+#[test_case("@m:f as @f; emit(1) | @f(emit(2))", "@f", &[1]; "implicit pipe")]
+#[test_case("@m:f as @f; emit(1) | @f(emit(2),_)", "@f", &[1]; "explicit pipe")]
+#[test_case("map([emit(1)],@m:f)", "map", &[1]; "callback after array")]
+#[test_case("map([emit(1)],x=>@m:f(@x))", "(@x)", &[1]; "forwarding fails in callback body")]
+#[test_case("map([],@m:f)", "map", &[]; "empty array still validates callback")]
+fn invalid_field_call_order(body: &str, marker: &str, events: &[i64]) {
+    for (field, kind) in [("0", Kind::Type), ("()=>0", Kind::Arity)] {
+        let prefix = format!("[['名','中'],['f',{field}]] as @m; ");
+        let start = prefix.len() + body.rfind(marker).unwrap();
+        let width = if marker.starts_with('(') {
+            1
+        } else {
+            marker.len()
+        };
+        check_events(
+            &format!("{prefix}{body}"),
+            Err(Error {
+                kind,
+                span: start..start + width,
+            }),
+            events,
+        );
+    }
+}
+
+#[test_case("map(null,x=>{emit(7); @m:f}(@x))", Null, &[]; "missing input never enters wrapper")]
+#[test_case("map(null,{emit(7); @m:f})", Null, &[7]; "missing input skips dynamic validation")]
+#[test_case("map([],x=>@m:f(@x))", List([].into()), &[]; "forwarding defers validation")]
+#[test_case("map([1,2],{emit(7); @m:g})", List([Int(1),Int(2)].into()), &[7,1,2]; "select once")]
+#[test_case("map([1,2],x=>{emit(7); @m:g}(@x))", List([Int(1),Int(2)].into()), &[7,1,7,2]; "select on every call")]
+fn callback_selection_is_observable(body: &str, expected: Value, order: &[i64]) {
+    let source = format!("[['f',0],['g',x=>emit(@x)]] as @m; {body}");
+    check_events(&source, Ok(Some(expected)), order);
+}
