@@ -34,6 +34,7 @@ fn check_work(
 
 pub(super) fn compare() {
     flight_columns();
+    field_history();
     nested_fields();
     path_lengths();
 }
@@ -332,6 +333,55 @@ fn path_lengths() {
             let expected = List(vec![result; 500].into());
             println!("500 rows, depth {depth}, matched {hits}");
             imported_path(&inputs, &expected);
+        }
+    }
+}
+
+fn field_history() {
+    const N: usize = 5000;
+    let empty = List([].into());
+    let clear = List([List([Text("point".into()), Null].into())].into());
+    for index in [Some(N - 1), Some(N / 2), Some(0), None] {
+        let mut rows = vec![empty.clone(); N];
+        let expected = if let Some(i) = index {
+            rows[i] = clear.clone();
+            List([Null].into())
+        } else {
+            empty.clone()
+        };
+        let newest = [List(rows.iter().rev().cloned().collect::<Vec<_>>().into())];
+        let inputs = [List(rows.into())];
+        println!("history length {N}, update at {index:?}");
+        for (label, body, columns) in [
+            (
+                "newest first",
+                "@rows | flat_map(@get) | take_until(x=>true)",
+                &newest,
+            ),
+            (
+                "forward",
+                "reduce(@rows,[],(old,row)=>{ @get(@row) as @hit; if(is_empty(@hit),@old,@hit) })",
+                &inputs,
+            ),
+            (
+                "reverse",
+                "reverse(@rows) | flat_map(@get) | take_until(x=>true)",
+                &inputs,
+            ),
+            (
+                "indexed",
+                "range(count(@rows)) | flat_map(i=>@get(item(@rows,-1-@i))) | take_until(x=>true)",
+                &inputs,
+            ),
+        ] {
+            measure_import(
+                label,
+                ("field_path.hxe", include_str!("../library/field_path.hxe")),
+                &format!("@lib(['point']) as @get; {body}"),
+                &["rows"],
+                columns,
+                &expected,
+            );
         }
     }
 }

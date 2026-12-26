@@ -947,27 +947,29 @@ const UPDATE_ROWS: &str = "zip(@old,@updates) | map([a,b]=>{
 const UPDATE_COLUMNS: &str = "@pair(map(@old,@get),map(@updates,@get),
     (a,b)=>if(is_empty(@b),@a,@b)) | flatten()";
 
+// Each input is a field value in source form, or an absent key.
+const FIELD_STATES: [Option<&str>; 8] = [
+    None,
+    Some("null"),
+    Some("[]"),
+    Some("[1,2]"),
+    Some("0"),
+    Some("false"),
+    Some("''"),
+    Some("'上海'"),
+];
+
+fn record(value: Option<&str>) -> String {
+    value.map_or_else(|| "[]".to_owned(), |v| format!("[['point',{v}]]"))
+}
+
 #[test]
 fn field_updates_preserve_presence_across_both_libraries() {
-    // Each input is a field value in source form, or an absent key.
-    let states = [
-        None,
-        Some("null"),
-        Some("[]"),
-        Some("[1,2]"),
-        Some("0"),
-        Some("false"),
-        Some("''"),
-        Some("'上海'"),
-    ];
-    let record = |value: Option<&str>| {
-        value.map_or_else(|| "[]".to_owned(), |v| format!("[['point',{v}]]"))
-    };
     let mut old = Vec::new();
     let mut updates = Vec::new();
     let mut expected = Vec::new();
-    for before in states {
-        for update in states {
+    for before in FIELD_STATES {
+        for update in FIELD_STATES {
             old.push(record(before));
             updates.push(record(update));
             expected.push(format!("[{}]", update.or(before).unwrap_or("")));
@@ -1015,6 +1017,99 @@ fn field_update_reads_the_original_only_when_needed(update: &str, replaces: bool
                     let start = entry.find("map").unwrap();
                     assert_eq!(caller.span, start..start + 3);
                 }
+            },
+        );
+    }
+}
+
+const HISTORY: &str = "import('field_path.hxe') as @reader; @reader(['point']) as @get;";
+const LATEST: &str =
+    "range(count(@rows)) | flat_map(i=>@get(item(@rows,-1-@i))) | take_until(x=>true)";
+
+#[test_case("[]", "[]", 0; "empty history")]
+#[test_case("[[],[],[]]", "[]", 3; "no updates")]
+#[test_case("['坏',[['point',null]],[]]", "[null]", 2; "clear masks invalid old row")]
+#[test_case("[[['point',null]],[['point',[]]]]", "[[]]", 1; "empty coordinate replaces clear")]
+#[test_case("[[['point',[1,2]]],[],[]]", "[[1,2]]", 3; "skip missing keys")]
+fn latest_field_stops_after_first_present_value(
+    rows: &str,
+    expected: &str,
+    reads: usize,
+) {
+    for lookup in [
+        LATEST,
+        "reverse(@rows) | flat_map(@get) | take_until(x=>true)",
+    ] {
+        let entry = format!("{HISTORY} {rows} as @rows; {lookup} | str()");
+        with_example(
+            &entry,
+            &[("field_path.hxe", FIELD_PATH)],
+            |program, values| {
+                let mut work = WorkBudget::profiled();
+                let result = program
+                    .eval_detailed_in(values, &mut |_, _| unreachable!(), &mut work)
+                    .unwrap();
+                assert_eq!(result, Some(Value::Text(expected.into())));
+                let visits = work
+                    .sites()
+                    .filter(|s| {
+                        s.source_id.as_deref() == Some("field_path.hxe")
+                            && &FIELD_PATH[s.span.clone()] == "assoc"
+                    })
+                    .map(|s| s.visits)
+                    .sum::<usize>();
+                assert_eq!(visits, reads);
+            },
+        );
+    }
+}
+
+#[test_case("reverse(@rows) | flat_map(@get) | take(1)"; "take reads all records")]
+#[test_case("reverse(@rows) | flat_map(@get) as @all; @all | take_until(x=>true)"; "binding completes the lookup")]
+#[test_case("reduce(@rows,[],(old,row)=>{ @get(@row) as @hit; if(is_empty(@hit),@old,@hit) })"; "forward fold validates the old record")]
+fn full_history_reports_invalid_overwritten_record(body: &str) {
+    let entry = format!("{HISTORY} ['坏',[['point',null]],[]] as @rows; {body}");
+    with_example(
+        &entry,
+        &[("field_path.hxe", FIELD_PATH)],
+        |program, values| {
+            let err = program.eval_detailed(values).unwrap_err();
+            assert_eq!(err.source_id.as_deref(), Some("field_path.hxe"));
+            assert_eq!(err.error.kind, Kind::Type);
+            let start = FIELD_PATH.find("assoc").unwrap();
+            assert_eq!(err.error.span, start..start + 5);
+        },
+    );
+}
+
+#[test]
+fn batching_field_updates_preserves_the_last_present_value() {
+    for a in FIELD_STATES {
+        let mut rows = Vec::new();
+        let mut expected = Vec::new();
+        for b in FIELD_STATES {
+            for c in FIELD_STATES {
+                rows.push(format!("[{},{},{}]", record(a), record(b), record(c)));
+                expected.push(format!("[{}]", c.or(b).or(a).unwrap_or("")));
+            }
+        }
+        let entry=format!("{HISTORY}
+            ((old,hit)=>if(is_empty(@hit),@old,@hit)) as @merge;
+            [{}] as @histories; [{}] as @expected;
+            map(@histories,rows=>reduce(map(@rows,@get),[],@merge)) as @forward;
+            map(@histories,rows=>{LATEST}) as @backward;
+            map(@histories,[a,b,c]=>@merge(@get(@a),@merge(@get(@b),@get(@c)))) as @batched;
+            [@forward == @expected,@backward == @expected,@batched == @expected]",
+            rows.join(","),expected.join(","));
+        with_example(
+            &entry,
+            &[("field_path.hxe", FIELD_PATH)],
+            |program, values| {
+                assert_eq!(
+                    program.eval(values),
+                    Ok(Some(Value::List(vec![Value::Bool(true); 3].into()))),
+                    "initial field: {a:?}"
+                );
             },
         );
     }

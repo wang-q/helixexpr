@@ -192,3 +192,23 @@ zip(@old,@changes) | map([before,change]=>{
 ```
 
 逐行写法在更新中已有新值时跳过旧字段，因此不会发现被覆盖的旧记录格式错误。若要求检查所有旧记录，先用 `map` 读完整列。注意 `zip` 会截到较短一列，长度未知时先比较两边的 `count`。
+
+### 从历史记录找最后一次填写
+
+同一个地点有多次更新，按从旧到新排列。先填写坐标，后来明确清空，最后一次只改了城市。当前坐标应当保持清空。
+
+```console
+$ hxe --imports examples/library -E 'import("field_path.hxe") as @reader; @reader(["point"]) as @get; [[["point",[1,2]]],[["point",null]],[["city","上海"]]] as @rows; reverse(@rows) | flat_map(@get) | take_until(x=>true) | str()'
+[null]
+```
+
+从最新记录开始，`flat_map` 跳过缺键产生的 `[]`。第一次遇到填写过的字段就有一项输出，哪怕值是 `null`、`false` 或空数组。`take_until(x=>true)` 留下这一项并停止读取更早的字段。若从未填写，结果为 `[]`。输入已经按从新到旧排列时，省掉 `reverse`。
+
+这里需要[提前截取](../functions/higher-order.md#提前截取管道结果)。换成 `take(1)` 或先把 `flat_map` 的结果绑定到名字，会先查完全部记录。若需要检查每条记录，可以从旧到新逐条更新，也可以先分别汇总各批次，再按原顺序合并。
+
+```console
+$ hxe --imports examples/library -E 'import("field_path.hxe") as @reader; @reader(["point"]) as @get; ((old,hit)=>if(is_empty(@hit),@old,@hit)) as @merge; (rows=>reduce(map(@rows,@get),[],@merge)) as @batch; @merge(@batch([[["point",[1,2]]]]),@batch([[["point",null]],[]])) | str()'
+[null]
+```
+
+每批只需保留最后一次命中的结果。整批都缺键时保留 `[]`，合并时沿用上一批。只有更新先后已经确定时才能这样合并，交换两批会改变谁覆盖谁。
