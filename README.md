@@ -157,8 +157,9 @@ under a single work budget.
 In the development version, use [qualified names](docs/spec/functions.md#注册函数的全名)
 to pass registered functions as values, as in `map([-2,3], std:abs)`.
 Calls can omit `std:`. A host can override `abs(-2)`, while `std:abs(-2)`
-always selects the built-in. Fixed-arity host functions can also be registered
-under a qualified name outside `std:` and `str:`.
+always selects the built-in. Register fixed-arity host functions under an
+application prefix such as `app:`. The `std:`, `str:` and `date:` namespaces
+are reserved. The only host entry in them is the optional `date:now` clock.
 
 `len(x)` and `std:len(x)` now count the outer items of `list(x)`.
 Both `null` and `[]` count as zero. A string, including `""`, counts as one.
@@ -178,6 +179,14 @@ returns `["a","b"]`. Use `map(["a","b"],str:upper)` to uppercase each item.
 Text arguments must be strings, including for `str:trim`, `str:upper` and
 `str:lower`. Convert explicitly with `str:upper(str(true))` to get `"TRUE"`.
 Value conversion (`str`), list joining (`join`) and formatting (`fmt`) stay in `std`.
+
+[Date functions](docs/functions/datetime.md) use the `date:` prefix.
+Read text with `date:parse(s, format)` or `date:from_rfc3339(s)`, then format
+the UTC instant with `date:format(t, format)`. For example,
+`date:from_rfc3339("2024-03-01T01:00:00+08:00") | date:format("%F")`
+returns `"2024-02-29"`. Plain `parse` has no clock. Hosts can register
+`date:now` on its own with exactly zero arguments and no named options,
+or use the [standard environment](docs/host/functions.md#注册标准环境).
 
 Use [`str:eq`, `str:ne`, `str:lt`, `str:le`, `str:gt` and `str:ge`](docs/functions/text.md#文本比较)
 to compare two strings in Unicode scalar order. For example, `str:lt("10","2")`

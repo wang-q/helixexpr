@@ -605,11 +605,9 @@ impl<'s, 'f> Reader<'s, 'f> {
         }
         let options = (self.named_arguments)(name);
         if name == "date:now" {
-            let sig = self.host_signature(name, options).filter(|sig| {
-                *sig.positional.start() == 0
-                    && *sig.positional.end() == 0
-                    && sig.options.is_none()
-            });
+            let sig = self
+                .host_signature(name, options)
+                .filter(|sig| sig.positional == (0..=0) && sig.options.is_none());
             return match sig {
                 Some(sig) => Callee::Host(name, sig),
                 None => Callee::Builtin(builtin),

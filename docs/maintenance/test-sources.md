@@ -312,7 +312,11 @@ draw circle(3 | @图:单位:坐标(4),1 | @图:单位:翻倍());
 
 按上述命令行方法对照，`94895da` 的 567 条中有 70 条遇到这个问题，修订后 579 条中有 78 条，新增的 8 条来自文本比较。在本仓库 `target/` 下分两次复测。第一次只给这 78 条中以 `str:` 或 `std:` 开头的语句加分组括号。第二次保留全部原始输入，只在宿主副本中让 `starts_expression` 识别 `标识符 : 标识符`。两次的三种命令行运行方式均通过，Rust 宿主的 300 条结果和 279 条错误也全部通过。
 
-同一快照里有四处旧写法需要在接入时核对。
+同一份 HelixLang 快照接入 HelixExpr `b247fc2` 后，单独执行 `date:parse("0","%s")` 返回 Unix 纪元时刻。放在绘图语句后会报 `Unknown statement`，加括号写成 `(date:parse("0","%s"))` 即可。直接把两段表达式交给 [`Source::sequence_with`](../../tests/hosts/embedding.rs) 时，全名调用和跨段传值均可用。
+
+这版[核验附录](../spec/cases.md)中包含 `date:` 或旧 `now()` 的 22 条输入里，绘图后有 13 条遇到这个问题。单独执行时，`date:parse("0")`、`date:parse("0","%s",x=1)`、`date:now()` 这 3 条的静态错误也被宿主显示成 `Unknown statement`。给受影响的表达式加括号后，22 条在两种位置的结果或错误类别都符合预期。快照的 `tests/expr_host/cases.tsv` 另有 10 条旧日期输入需要[同步改写](migration.md#将日期函数迁入-date)。
+
+同一快照里还有四处旧的文本写法需要在接入时核对。
 
 - `tests/expr_host/cases.tsv` 应与[核验附录](../spec/cases.md)同步。原 `"10" lt "2"` 改查语法错误，另用 `str:lt("10","2")` 查结果。
 - `tests/expressions.rs` 的半径类型诊断用六个布尔结果。将 `1 eq 1` 等输入改为 `str:eq('1','1')` 等调用后，宿主仍在第 2 行第 8 列的 `circle` 报半径类型错误。

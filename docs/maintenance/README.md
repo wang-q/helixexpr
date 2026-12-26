@@ -59,7 +59,9 @@
 新增普通内置函数时，在 [`builtin/mod.rs`](../../src/builtin/mod.rs) 的 `builtins!` 中一起登记名字、位置参数数量和可用的选项名，在 `Builtin::apply` 中指定实现。漏写分派时编译器会指出缺少的分支。
 标准环境在 [`standard.rs`](../../src/standard.rs) 的 `environment_signatures!` 中登记。两个注册表都从同一条声明分别提供位置数量和选项名。宿主同名覆盖短名时整份签名一起替换，单独提供选项名不会覆盖内置实现。
 
-[全名](../spec/functions.md#注册函数的全名)在解析时选定目标。`Resolved::lookup` 让 `std:` 复用短名表，`str:` 按完整名字查内置签名。`str:` 的普通函数和正则函数都按全名登记。`str:len` 直接读取文本保存的 Unicode 标量数。`Reader::named_callee` 对这两个名字空间跳过宿主查询。其他名字空间按完整名字注册。
+[全名](../spec/functions.md#注册函数的全名)在解析时选定目标。`Resolved::lookup` 让 `std:` 复用短名表，`str:` 和 `date:` 按完整名字查内置签名。`str:` 的普通函数和正则函数都按全名登记。`str:len` 直接读取文本保存的 Unicode 标量数。
+
+`Reader::named_callee` 对这三个保留名字空间跳过宿主查询，唯一例外是 [`date:now`](../host/functions.md#注册可传递的函数)。检查时钟注册时要比较完整的 `0..=0` 范围和命名选项 `None`。只比较范围端点会把已耗尽的范围当成零参数签名，导致直接调用与函数值的检查结果不同。其他名字空间按完整名字注册。
 `Reader::function_ref` 把可传递的注册函数编译成无捕获的函数值。内置函数转发到原调用节点，带选项的函数分别保留省略和显式传入两种调用。宿主函数直接接收连续的参数槽，若声明了选项，最后一槽按实参顺序存放键值对。检查[函数值调用](../../tests/functions/options.rs)时要覆盖同一函数先指定选项、再省略选项和显式传入 `null`。
 
 `Code::builtin_reference` 只识别内置函数引用。`Reader::check_callback` 在调用签名通过后检查回调。`Expression::builtin_calls` 用实际调用处的参数检查正则和日期字面量。两者都复用已解析的目标，避免把用户编写的转发函数当成内置调用。核对[检查时机](../../tests/functions/callbacks.rs)和[提示位置](../../tests/hosts/inspection.rs)。

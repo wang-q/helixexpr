@@ -4,8 +4,7 @@ use crate::{
     errors::{Stage::Eval, fails_on},
     support::check,
 };
-use helixexpr::{Kind, Value, Value::*};
-use std::fmt::Write as _;
+use helixexpr::{Error, Kind, Value, Value::*, standard};
 use test_case::test_case;
 
 #[test_case("2024-04-31T01:00:00Z"; "invalid day in April")]
@@ -17,10 +16,30 @@ use test_case::test_case;
 #[test_case("2024-01-01T00:00:00-01:60"; "invalid zone minute")]
 #[test_case("2024-01-01T00:00:00Zjunk"; "extra text after zone")]
 #[test_case("2024-01-01T00:00:00"; "no required zone")]
+#[test_case("2024-03-01T01:00:00+08"; "missing offset minutes")]
 fn malformed_rfc3339_text_is_rejected_by_both_entry_points(input: &str) {
     for (call, suffix) in [("date:from_rfc3339", "()"), ("date:parse", "('%+')")] {
         let src = format!("'时刻🧭'; '{input}' | {call}{suffix}");
         fails_on(&src, Eval, Kind::Domain, call);
+    }
+}
+
+#[test_case("2024-03-01T01:00:00+08:00", "2024-02-29T17:00:00Z", true; "offset with colon")]
+#[test_case("2024-03-01T01:00:00+0800", "2024-02-29T17:00:00Z", false; "compact offset")]
+#[test_case("2024-03-01T01:00:00UTC", "2024-03-01T01:00:00Z", false; "UTC suffix")]
+#[test_case("2024-03-01 01:00:00Z", "2024-03-01T01:00:00Z", true; "space separator")]
+fn percent_plus_accepts_more_zone_spellings_than_rfc3339(
+    input: &str,
+    utc: &str,
+    accepts_rfc3339: bool,
+) {
+    let expected = DateTime(utc.parse().unwrap());
+    check(&format!("date:parse('{input}','%+')"), expected.clone());
+    let source = format!("date:from_rfc3339('{input}')");
+    if accepts_rfc3339 {
+        check(&source, expected);
+    } else {
+        fails_on(&source, Eval, Kind::Domain, "date:from_rfc3339");
     }
 }
 
@@ -159,33 +178,26 @@ fn date_format_requires_a_time_value_and_from_rfc3339_requires_text() {
     );
 }
 
-#[test]
-fn mixed_callback_preserves_datetime_and_text_formatting() {
-    fn legacy(input: &Value, format: &Value) -> Result<Value, Kind> {
-        let Value::Text(fmt) = format else {
-            return Err(Kind::Type);
-        };
-        let dt = match input {
-            DateTime(dt) => *dt,
-            Text(s) => chrono::DateTime::parse_from_rfc3339(s.as_str())
-                .map_err(|_| Kind::Domain)?
-                .with_timezone(&chrono::Utc),
-            _ => return Err(Kind::Type),
-        };
-        let mut out = String::new();
-        match write!(&mut out, "{}", dt.format(fmt)) {
-            Ok(()) => Ok(Text(out.into())),
-            Err(_) => Err(Kind::Domain),
-        }
-    }
-    let source = "((v,f) => date:format(
+// Keep the spelling and byte offsets of the migration example.
+const SHOW: &str = "((v,f) => date:format(
     std:if(std:is_string(@f) and std:is_string(@v),
         date:from_rfc3339(@v),
         @v),
     @f
 )) as @show;
-@show(@i,@f)";
-    let program = helixexpr::parse(source).unwrap().bind(&["i", "f"]).unwrap();
+";
+
+#[test_case(Text("%F".into()); "UTC date")]
+#[test_case(Text("%Q".into()); "unknown specifier")]
+#[test_case(Text("%+".into()); "full instant")]
+#[test_case(Null; "missing format")]
+#[test_case(Int(1); "integer format")]
+#[test_case(List([].into()); "list format")]
+#[test_case(Bool(true); "boolean format")]
+fn mixed_callback_preserves_datetime_and_text_formatting(format: Value) {
+    let source = format!("{SHOW}@show(@i,@f)");
+    assert_eq!(&source[10..21], "date:format");
+    assert_eq!(&source[83..100], "date:from_rfc3339");
     let lambda = helixexpr::parse("x=>@x")
         .unwrap()
         .bind(&[])
@@ -193,72 +205,86 @@ fn mixed_callback_preserves_datetime_and_text_formatting() {
         .eval(&[])
         .unwrap()
         .unwrap();
+    // Results of std:strftime with %F and %+ on f78e613.
     let inputs = [
-        Text("2024-03-01T01:00:00+08:00".into()),
-        DateTime("1970-01-01T00:00:00Z".parse().unwrap()),
-        Text("bad".into()),
-        Text("2024-03-01T01:00:00+0800".into()),
-        Text("2016-12-31T23:59:60.250Z".into()),
-        Null,
-        Int(1),
-        Bool(true),
-        List([].into()),
-        lambda,
+        (
+            Text("2024-03-01T01:00:00+08:00".into()),
+            Ok(("2024-02-29", "2024-02-29T17:00:00+00:00")),
+        ),
+        (
+            DateTime("1970-01-01T00:00:00Z".parse().unwrap()),
+            Ok(("1970-01-01", "1970-01-01T00:00:00+00:00")),
+        ),
+        (Text("bad".into()), Err(Kind::Domain)),
+        (Text("2024-03-01T01:00:00+0800".into()), Err(Kind::Domain)),
+        (
+            Text("2016-12-31T23:59:60.250Z".into()),
+            Ok(("2016-12-31", "2016-12-31T23:59:60.250+00:00")),
+        ),
+        (Null, Err(Kind::Type)),
+        (Int(1), Err(Kind::Type)),
+        (Bool(true), Err(Kind::Type)),
+        (List([].into()), Err(Kind::Type)),
+        (lambda, Err(Kind::Type)),
     ];
-    let formats = [
-        Text("%F".into()),
-        Text("%Q".into()),
-        Text("%+".into()),
-        Null,
-        Int(1),
-        List([].into()),
-        Bool(true),
-    ];
-    for input in &inputs {
-        for format in &formats {
-            let expected = legacy(input, format);
-            for program in [&program, &program.optimized()] {
-                let result = program
-                    .eval(&[input.clone(), format.clone()])
-                    .map(|value| value.expect("result"))
-                    .map_err(|error| error.kind);
-                assert_eq!(result, expected, "{input:?} {format:?}");
+    let format_error = |kind| Err(Error { kind, span: 10..21 });
+    let overrides = [("if", 3), ("is_string", 1)];
+    for expr in [
+        helixexpr::parse(&source).unwrap(),
+        helixexpr::parse_with_functions(&source, &overrides).unwrap(),
+    ] {
+        let program = expr.bind(&["i", "f"]).unwrap();
+        let optimized = program.optimized();
+        for (input, legacy) in &inputs {
+            let expected = match (&format, *legacy) {
+                (Text(_), Err(Kind::Domain)) => Err(Error {
+                    kind: Kind::Domain,
+                    span: 83..100,
+                }),
+                (Text(fmt), Ok((day, full))) => match fmt.as_str() {
+                    "%F" => Ok(Some(Text(day.into()))),
+                    "%+" => Ok(Some(Text(full.into()))),
+                    "%Q" => format_error(Kind::Domain),
+                    _ => unreachable!(),
+                },
+                _ => format_error(Kind::Type),
+            };
+            let args = [input.clone(), format.clone()];
+            for program in [&program, &optimized] {
+                assert_eq!(program.eval(&args), expected, "{args:?}");
             }
         }
     }
 }
 
-#[test]
-fn mixed_callback_runs_argument_side_effects_in_order() {
-    let def = "((v,f) => date:format(
-        std:if(std:is_string(@f) and std:is_string(@v),
-            date:from_rfc3339(@v),
-            @v),
-        @f
-    )) as @show; ";
-    let source = format!("{def}@show(\"broken\",print(\"%Y\"))");
-    let tree = helixexpr::standard::source(&source)
+#[test_case(r#"@show("broken",print("%Y"))"#, &["%Y\n"], Kind::Domain, "date:from_rfc3339"; "print before parsing")]
+#[test_case(r#"@show(print("broken"),print("%Y"))"#, &["broken\n", "%Y\n"], Kind::Domain, "date:from_rfc3339"; "left to right once")]
+#[test_case(r#"@show("broken",int("bad"))"#, &[], Kind::Type, "int"; "argument failure before parsing")]
+fn mixed_callback_runs_argument_side_effects_in_order(
+    call: &str,
+    output: &[&str],
+    kind: Kind,
+    token: &str,
+) {
+    let source = format!("{SHOW}{call}");
+    let tree = standard::source(&source)
         .unwrap()
-        .program_with_registry(helixexpr::standard::arity)
+        .program_with_registry(standard::arity)
         .unwrap();
     let program = tree.bind(&[]).unwrap();
-    let mut lines = Vec::new();
-    let mut env = helixexpr::standard::Environment::new("test", |_, line| {
-        lines.push(line.to_owned());
-        Ok(())
-    });
-    let result =
-        program.eval_with(&[], &mut |name, args| env.call_with_options(name, args));
-    drop(env);
-    assert_eq!(lines, ["%Y\n"]);
-    assert_eq!(result.map_err(|e| e.kind), Err(Kind::Domain));
-
-    let source = format!("{def}@show(\"broken\",int(\"bad\"))");
-    let program = helixexpr::parse_with_registry(&source, helixexpr::standard::arity)
-        .unwrap()
-        .bind(&[])
-        .unwrap();
-    let error = program.eval(&[]).unwrap_err();
-    let start = source.rfind("int(").unwrap();
-    assert_eq!((error.kind, error.span), (Kind::Type, start..start + 3));
+    let start = source.find(token).unwrap();
+    for program in [&program, &program.optimized()] {
+        let mut actual = Vec::new();
+        let mut env = standard::Environment::new("test", |channel, line| {
+            assert_eq!(channel, standard::Channel::Stdout);
+            actual.push(line.to_owned());
+            Ok(())
+        });
+        let error = program
+            .eval_with(&[], &mut |name, args| env.call_with_options(name, args))
+            .unwrap_err();
+        drop(env);
+        assert_eq!(actual, output);
+        assert_eq!((error.kind, error.span), (kind, start..start + token.len()));
+    }
 }

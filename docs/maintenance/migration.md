@@ -183,7 +183,7 @@ Rust 的 `Value::concat` 同步改为连接数组，略过任一侧的 `Value::N
 | `char_len` | 合入 `str:len`，例如 `map(@xs,str:len)`。没有 `str:char_len` |
 
 函数值 `map(@xs,std:upper)` 改为 `map(@xs,str:upper)`。宿主按同一全名查询[签名](../host/functions.md#调用函数值)。用 `as @clean` 等显式名字固定[输出列名](../cli/output.md#表头怎样生成)，自动生成的列名会包含 `str:`。
-`str(x)`、`join` 和 `fmt` 仍在 `std`，调用和参数规则不变。日期函数后来迁入 `date:`，见[日期函数名字空间](../design/date-namespace-plan.md)。
+`str(x)`、`join` 和 `fmt` 仍在 `std`，调用和参数规则不变。日期函数后来[迁入 `date:`](#将日期函数迁入-date)。
 
 `str:upper`、`str:lower` 和 `str:trim` 对所有非文本值都报 `Type`，包括 `null`。逐列检查字段推断。要保留编号的前导零，使用 [`--text-column`](../cli/input.md#字段转换) 在读入时[保留文本](../examples/fields.md#保留编号开头的零)。
 
@@ -203,6 +203,22 @@ TRUE
 $ hxe -E 'null as @s; is_null(if(is_null(@s),null,str:lower(@s)))'
 true
 ```
+
+### 将日期函数迁入 date
+
+以 `f78e613` 为基线，核对调用、管道和函数值。原来的短名和 `std:` 全名都要更新。
+
+| 旧写法 | 现行写法 |
+| --- | --- |
+| `strptime(@s,"%F %R %z")` | `date:parse(@s,"%F %R %z")` |
+| `strftime(@t,"%F")`，`@t` 是时间值 | `date:format(@t,"%F")` |
+| `strftime(@s,"%F")`，`@s` 是 RFC 3339 文本 | `date:format(date:from_rfc3339(@s),"%F")` |
+| `std:strftime as @show`，只传时间值 | `date:format as @show` |
+| `now()` | `date:now()`，宿主须注册新全名 |
+
+旧 `strftime` 先求出两个实参，再检查格式类型并解析文本。嵌套调用可能提前报错。输入类型混合或实参带有输出时，按[迁移示例](../design/date-namespace-plan.md#作为函数值传递时怎样保留首个错误)保留求值顺序。用 `as @utc` 等显式名字固定结果列名。
+
+升级前先迁出宿主自有的 `date:` 名字，注册表和脚本可一起换成 `app:`。例如 `date:parse` 会改用内置实现，`date:custom` 会报 `UnknownName`。只有 [`date:now`](../host/functions.md#注册可传递的函数) 仍按宿主签名启用。
 
 ### 把文本比较改为函数调用
 

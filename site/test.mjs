@@ -289,6 +289,9 @@ assert.equal(catalog.find(e => e.id === "quick-9c365b414e").expected, '"ABC"');
 assert.equal(catalog.find(e => e.id === "quick-9682d813e3").expected, '[[1, "a"], [2, "b"], [3, "c"]]');
 assert.equal(catalog.find(e => e.id === "quick-d957fac6ec").section, "functions/collections.md#window");
 assert.equal(catalog.find(e => e.id === "quick-61b321a5d9").source, 'str:lt("10","2")');
+assert.equal(catalog.find(e => e.id === "quick-a39ca6d875").section, "functions/datetime.md#从文本读出时刻");
+assert.equal(catalog.find(e => e.id === "quick-00742b1915").expected, '"2023-12-31 16:30:00 +0000"');
+assert.equal(catalog.find(e => e.id === "quick-840e5f2e96").expected, '"2019-12-31"');
 for (const {id, name, source, section} of examples) {
   assert.ok(catalog.some(e => e.id === id && e.source === source && e.section === section),
     name + " should use the program from its handbook section");
@@ -846,6 +849,8 @@ assert.equal(functions.length, 119);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
 assert.equal(qualified.length, 76);
+assert.deepEqual(functions.filter(f => f.signature.startsWith("date:")).map(f => f.signature),
+  ["date:format(t, format)", "date:from_rfc3339(s)", "date:parse(s, format)", "date:now()"]);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => f.signature.split("(")[0]),
   ["str:base64", "str:byte_len", "str:concat", "str:contains", "str:drop", "str:ends_with",
     "str:eq", "str:ge", "str:gt", "str:is_empty", "str:le", "str:len", "str:lower", "str:lt",
@@ -856,7 +861,8 @@ assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => 
 assert.ok(qualified.includes("std:abs(x)"));
 assert.ok(qualified.some(name => name.startsWith("std:join(")));
 assert.ok(qualified.some(name => name.startsWith("std:fmt(")));
-assert.ok(!qualified.some(name => name.startsWith("std:print(") || name.startsWith("std:str:")));
+assert.ok(!qualified.some(name => name.startsWith("std:print(")));
+assert.ok(qualified.every(name => /^std:\w+\(/.test(name)));
 assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#strsubstr")
   .map(f => [f.signature, f.result]), [["str:substr(s, start, length=…)", "文本"]]);
 for (const {signature, section} of functions) {

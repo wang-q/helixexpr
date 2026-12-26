@@ -6,7 +6,7 @@
 
 - **本机 hxe** 打印 hxe 版本。`print` 写标准输出，`eprint` 写标准错误，详见[输出通道](../cli/output.md#标准环境与输出通道)。脚本能读取工作目录和环境变量，只运行可信脚本。
 - **在线演示** 在 Output 区显示演示版本，Result 区显示返回值。两个输出通道都写入 Output 区。脚本能读取设备时钟，不能读取本机进程信息。
-- **Rust 应用** 使用普通 `parse` 时会报 [`UnknownName`](../spec/cases.md#10-宿主与扩展)。应用可以[注册标准环境](../host/functions.md#注册标准环境)，也可以[只启用输出函数](../host/functions.md#只启用输出函数)。只启用输出时，`version()` 仍不可用。
+- **Rust 应用** 使用普通 `parse` 时会报 [`UnknownName`](../spec/cases.md#10-宿主与扩展)。应用可以[注册标准环境](../host/functions.md#注册标准环境)，也可以[只启用时钟](../host/functions.md#只启用时钟)或[只启用输出函数](../host/functions.md#只启用输出函数)。只启用输出时，`version()` 仍不可用。
 
 ## 时钟、版本和进程信息
 

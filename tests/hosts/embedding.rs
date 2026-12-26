@@ -271,23 +271,28 @@ fn parts(text: &str) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
-#[test]
-fn qualified_calls_and_function_values_can_start_separate_host_segments() {
-    let text =
-        "str:lt as @cmp; draw circle([0,0],1); str:eq('中','中') and @cmp('10','2')";
-    let source = Source::new(text);
-    let ranges = [
-        0..text.find(" draw").unwrap(),
-        text.find("str:eq").unwrap()..text.len(),
-    ];
-    for (range, member) in ranges.iter().zip(["lt", "eq"]) {
+#[test_case("str:lt as @cmp;", "str:eq('中','中') and @cmp('10','2')",
+    "str", ["lt", "eq"], Bool(true); "text comparison")]
+#[test_case("date:parse as @read;", "date:format(@read('0','%s'),'%F')",
+    "date", ["parse", "format"], Text("1970-01-01".into()); "date reader")]
+fn qualified_calls_and_function_values_can_start_separate_host_segments(
+    binding: &str,
+    call: &str,
+    namespace: &str,
+    members: [&str; 2],
+    expected: helixexpr::Value,
+) {
+    let text = format!("{binding} draw circle([0,0],1); {call}");
+    let source = Source::new(&text);
+    let ranges = [0..binding.len(), text.len() - call.len()..text.len()];
+    for (range, member) in ranges.iter().zip(members) {
         let head: Vec<_> = source
             .tokens()
             .skip_while(|(at, _)| *at < range.start)
             .take(3)
             .map(|(_, word)| word)
             .collect();
-        assert_eq!(head, ["str", ":", member]);
+        assert_eq!(head, [namespace, ":", member]);
     }
     let expr = source.sequence_with(&ranges, |_| None).unwrap();
     let p = expr.bind(&[]).unwrap();
@@ -298,7 +303,7 @@ fn qualified_calls_and_function_values_can_start_separate_host_segments() {
                 results.push(e.result)
             })
             .unwrap();
-        assert_eq!(results, [None, Some(Bool(true))]);
+        assert_eq!(results, [None, Some(expected.clone())]);
     }
 }
 

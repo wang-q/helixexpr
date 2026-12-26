@@ -41,7 +41,7 @@
 | 18 | 支持完整 `i64`，普通整数运算和整数转换越界报错，整数求和检查最终总和 | [整数](../spec/values.md#整数和浮点数)、[求和](../functions/numbers.md#sum-和-mean) |
 | 19 | 常量折叠与普通求值结果一致 | [优化约束](../spec/evaluation.md#优化约束) |
 | 20 | 条件只求值选中的分支，仍提前检查调用、绑定名字和转换引用的字段 | [未选分支](../spec/evaluation.md#为什么没选中的分支也会报错) |
-| 21 | 时间按 UTC 保存和输出，换算时计入数字偏移量 | [日期时间](../functions/datetime.md#日期时间) |
+| 21 | 时间按 UTC 保存和输出，换算时计入数字偏移量。`date:` 分开读取文本和格式化时刻，时钟由宿主启用 | [日期时间](../functions/datetime.md#日期时间)、[日期函数迁移](migration.md#将日期函数迁入-date) |
 | 22 | `len` 按 `list(x)` 计项，`str:len` 和文本截取按 Unicode 标量计数，`str:byte_len` 计 UTF-8 字节 | [长度](../functions/sequences.md#长度和空值)、[函数全名与计数](#函数全名与计数) |
 | 23 | `sum`、`mean`、`min` 和 `max` 都跳过候选项中的 `null`。`min` 和 `max` 展开一层数组，只比较同组数值或同组日期时间。两段文本用 `str:min` 和 `str:max` 比较 | [极值参数修订](#极值参数修订) |
 | 24 | 数值默认右对齐，文本与布尔值默认左对齐，显式对齐优先 | [格式说明符](../functions/fmt.md#格式说明符) |

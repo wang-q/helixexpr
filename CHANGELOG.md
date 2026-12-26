@@ -7,11 +7,13 @@
 - **Breaking change**. Move date functions into the reserved `date:` namespace.
   Replace `strptime(s, format)` with `date:parse(s, format)`,
   `strftime(t, format)` with `date:format(t, format)`, and `now()` with
-  `date:now()`. `date:format` accepts only datetime values; use
-  `date:from_rfc3339(s)` to read RFC 3339 text before formatting. The former
-  short and `std:` names are no longer built-ins. The clock is enabled only
-  when the host registers `date:now` with zero positional arguments and no
-  named options.
+  `date:now()`. `date:format` requires a datetime. Read RFC 3339 text with
+  `date:from_rfc3339(s)` before formatting. The old short names and
+  `std:` spellings are unavailable by default. Update function references
+  and use `as` to keep generated column names stable. Move custom `date:`
+  functions to an application prefix such as `app:`. Only `date:now`
+  uses the host registry, and it requires exactly zero positional
+  arguments and no named options.
 - **Breaking change**. Replace infix `eq`, `ne`, `lt`, `le`, `gt` and `ge`
   with `str:eq`, `str:ne`, `str:lt`, `str:le`, `str:gt` and `str:ge`.
   Each takes exactly two strings and returns a boolean. Rewrite `"10" lt "2"`

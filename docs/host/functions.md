@@ -1,6 +1,6 @@
 # 在 Rust 中扩展函数环境
 
-[接入指南](README.md) · [注册自己的函数](#宿主调用) · [位置参数范围](#让宿主函数接受不同数量的参数) · [命名参数](#宿主的命名参数) · [调用函数值](#调用函数值) · [详细诊断](#定位回调和定义源码) · [标准环境](#注册标准环境) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
+[接入指南](README.md) · [注册自己的函数](#宿主调用) · [位置参数范围](#让宿主函数接受不同数量的参数) · [命名参数](#宿主的命名参数) · [调用函数值](#调用函数值) · [详细诊断](#定位回调和定义源码) · [标准环境](#注册标准环境) · [单独注册时钟](#只启用时钟) · [接收输出](#只启用输出函数) · [控制开销](#控制调用开销)
 
 只需要内置函数时使用 `parse`。要让表达式调用 Rust 代码，注册函数名并提供回调。
 反过来，Rust 也能调用表达式返回的匿名函数或[按全名取得的函数](../spec/functions.md#注册函数的全名)。
@@ -73,9 +73,9 @@ fn main() {
 
 ### 注册可传递的函数
 
-短名由宿主优先解析。`std:`、`str:` 和 `date:` 保留给内置函数，解析这些全名时不查询宿主的签名或选项；唯一例外是时钟入口 `date:now`。例如宿主覆盖 `len` 后，脚本仍可用 `std:len` 数项，用 `str:len` 数字符。`builtin_arity` 和 `builtin_named_arguments` 都接受内置函数的全名，`date:now` 始终返回 `None`，由标准环境声明。
+短名由宿主优先解析。`std:`、`str:` 和 `date:` 是保留的名字空间，只有时钟入口 `date:now` 会查询宿主的签名和选项。例如宿主覆盖 `len` 后，脚本仍可用 `std:len` 数项，用 `str:len` 数字符。`builtin_arity` 和 `builtin_named_arguments` 都接受内置函数的全名，对 `date:now` 都返回 `None`。
 
-时钟只在宿主为全名 `date:now` 声明位置参数范围 `Some(0..=0)`、命名参数 `None` 时启用。`Some(&[])` 也视为签名不符；缺少注册、声明参数或命名选项时，调用和函数值都在解析阶段报 `UnknownName`，指向全名 `date:now`。`parse("date:now()")` 始终报 `UnknownName`，不会回退到短名 `now`。回调收到空实参列表，取函数值时不会读取时钟，每次调用才执行回调。
+时钟的位置参数范围必须是 `Some(0..=0)`，命名选项必须是 `None`。已耗尽的范围不接受任何参数数量，`Some(&[])` 会让回调多收到一个空列表，两种声明都不能启用时钟。缺少注册或签名不符时，调用和函数值都在解析阶段报 `UnknownName`，指向全名 `date:now`。普通 `parse("date:now()")` 也报这个错误，不会回退到短名 `now`。见[只启用时钟](#只启用时钟)。
 
 字符串库必须按全名查签名。`builtin_arity("str:substr")` 返回 `Some(2..=2)`，`builtin_named_arguments("str:substr")` 给出 `length`。两项查询传入 `"substr"` 或 `"std:substr"` 都得 `None`。宿主若自行注册短名 `substr`，只能用宿主声明的签名，`str:substr` 仍按内置规则执行。
 
@@ -289,6 +289,27 @@ fn main() {
     let mut env = standard::Environment::native("demo");
     let result = program.eval_with(&[], &mut |name, args| env.call(name, args));
     assert_eq!(result, Ok(Some(Value::Text("demo".into()))));
+}
+```
+
+### 只启用时钟
+
+用 `parse_with_functions` 单独注册 `date:now`，求值时通过 `eval_with` 提供固定时刻。取函数值时不会读钟，每次调用才执行回调，实参列表为空。
+
+```rust
+use helixexpr::{parse_with_functions, Value::{DateTime, Text}};
+
+fn main() {
+    let source = "date:now as @clock; date:format(@clock(),'%F')";
+    let expr = parse_with_functions(source, &[("date:now", 0)]).unwrap();
+    let program = expr.bind(&[]).unwrap();
+    let fixed = DateTime("2024-02-29T17:00:00Z".parse().unwrap());
+    let result = program.eval_with(&[], &mut |name, args| {
+        assert_eq!(name, "date:now");
+        assert!(args.is_empty());
+        Ok(fixed.clone())
+    });
+    assert_eq!(result, Ok(Some(Text("2024-02-29".into()))));
 }
 ```
 

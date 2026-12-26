@@ -4,6 +4,7 @@ use helixexpr::{
     parse_with_registry,
     standard::{self, Channel::*, Environment},
 };
+use test_case::test_case;
 
 #[test]
 fn standard_calls_are_lazy_and_ordered() {
@@ -610,6 +611,24 @@ fn disabled_clock_is_unknown_in_calls_pipes_and_branches() {
             "{source}"
         );
     }
+}
+
+#[test_case("date:now()"; "direct call")]
+#[test_case("date:now as @clock; @clock()"; "function value")]
+#[test_case("1 | date:now()"; "implicit pipe")]
+#[test_case("1 | date:now(_)"; "explicit pipe")]
+#[test_case("'中'; if(false,date:now(),42)"; "unselected branch after multibyte text")]
+fn exhausted_arity_does_not_enable_the_clock(source: &str) {
+    // An exhausted range may still report zero at both endpoints.
+    let mut arity = 0usize..=0;
+    assert_eq!(arity.find(|_| false), None);
+    assert!(arity.is_empty());
+    let error =
+        parse_with_registry(source, |name| (name == "date:now").then(|| arity.clone()))
+            .unwrap_err();
+    let start = source.find("date:now").unwrap();
+    assert_eq!(error.kind, Kind::UnknownName);
+    assert_eq!(error.span, start..start + "date:now".len());
 }
 
 #[test]
