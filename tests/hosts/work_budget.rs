@@ -191,3 +191,44 @@ fn profile_groups_repeated_sites_and_excludes_nested_charges() {
         );
     }
 }
+
+#[test]
+fn recursive_visits_overlap_only_in_inclusive_work() {
+    let text = "((self,n) => if(@n == 0, 1, @n * @self(@self, @n - 1))) as @fact; @fact(@fact, 5)";
+    let p = parse(text).unwrap().bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut work = WorkBudget::profiled();
+        let start = work.remaining();
+        assert_eq!(
+            program
+                .eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work)
+                .unwrap(),
+            Some(Value::Int(120))
+        );
+        let charged = start - work.remaining();
+        let branch = work
+            .sites()
+            .find(|s| &text[s.span.clone()] == "if")
+            .unwrap();
+        assert_eq!(branch.visits, 6);
+        assert!(branch.inclusive > charged);
+        assert!(branch.exclusive > 0);
+        assert_eq!(work.sites().map(|s| s.exclusive).sum::<usize>(), charged);
+    }
+}
+
+#[test]
+fn cloned_source_ids_merge_reparsed_sites() {
+    let id: std::sync::Arc<str> = "main".into();
+    let mut work = WorkBudget::profiled();
+    for _ in 0..2 {
+        let p = parse("abs(1)")
+            .unwrap()
+            .with_source_id(id.clone())
+            .bind(&[])
+            .unwrap();
+        p.eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work)
+            .unwrap();
+    }
+    assert_eq!(work.sites().map(|s| s.visits).collect::<Vec<_>>(), [2]);
+}

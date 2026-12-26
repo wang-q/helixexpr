@@ -344,7 +344,9 @@ impl<'s> Expression<'s> {
 
     /// Label this source before binding. Escaping functions retain the label
     /// without keeping the source text alive. Labels need only be unique
-    /// within the host's own source collection.
+    /// within the host's own source collection. To aggregate work for repeated
+    /// parses of the same source in [crate::WorkBudget::sites], pass clones of
+    /// one `Arc<str>`. Passing a string slice creates a fresh identity.
     pub fn with_source_id(mut self, id: impl Into<Arc<str>>) -> Self {
         self.source_id = Some(id.into());
         self

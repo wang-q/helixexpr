@@ -707,3 +707,91 @@ fn display_keeps_outer_library_caller_after_external_fallback() {
     );
     assert_eq!(failure.detail.unwrap().frames.len(), 3);
 }
+
+#[test]
+fn work_sites_separate_same_named_external_closures_in_either_order() {
+    use std::sync::Arc;
+    let g = graph(
+        "import('lib') as @f; @f(2)",
+        &[("lib", "x=>len([@x])")],
+        Limits::default(),
+    )
+    .unwrap();
+    let entry = g
+        .entry_program(|_| None, |_| None)
+        .unwrap()
+        .0
+        .bind(&g.aliases())
+        .unwrap();
+    let library = g.source_id("lib").unwrap();
+    let foreign: Arc<str> = "lib".into();
+    let external = [helixexpr::parse("x=>abs(-@x)")
+        .unwrap()
+        .with_source_id(foreign.clone())
+        .bind(&[])
+        .unwrap()
+        .eval(&[])
+        .unwrap()
+        .unwrap()];
+    let mut host = |_: &str, _: &[Value]| unreachable!();
+    let imported = g
+        .check(|_| None, |_| None)
+        .unwrap()
+        .initialize(&mut host, &mut WorkBudget::default())
+        .unwrap();
+    for order in [
+        [&imported[..], &external[..]],
+        [&external[..], &imported[..]],
+    ] {
+        let mut work = WorkBudget::profiled();
+        for args in order {
+            entry.eval_detailed_in(args, &mut host, &mut work).unwrap();
+        }
+        let calls: Vec<_> = work.sites().filter(|s| s.span == (3..6)).collect();
+        assert_eq!(calls.len(), 2);
+        for id in [library, &foreign] {
+            let site = calls
+                .iter()
+                .find(|s| Arc::ptr_eq(s.source_id.as_ref().unwrap(), id))
+                .unwrap();
+            assert_eq!(site.visits, 1);
+        }
+    }
+}
+
+#[test]
+fn session_profile_separates_initialization_from_entry_work() {
+    use std::sync::Arc;
+    let g = graph(
+        "import('lib') as @n; len(range(@n))",
+        &[("lib", "len(range(12))")],
+        Limits::default(),
+    )
+    .unwrap();
+    let (entry, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let plan = g.check(|_| None, |_| None).unwrap();
+    let mut work = WorkBudget::profiled();
+    let mut host = |_: &str, _: &[Value]| unreachable!();
+    let charges = |work: &WorkBudget, id: &str| {
+        work.sites()
+            .filter(|s| {
+                Arc::ptr_eq(s.source_id.as_ref().unwrap(), g.source_id(id).unwrap())
+            })
+            .map(|s| s.exclusive)
+            .sum::<usize>()
+    };
+    let start = work.remaining();
+    let session = plan.session(&entry, &[], 0, &mut host, &mut work).unwrap();
+    let init = charges(&work, "lib");
+    assert!(init > 0);
+    assert_eq!(init, start - work.remaining());
+    assert_eq!(charges(&work, "main"), 0);
+    let before = work.remaining();
+    assert_eq!(
+        session.eval_once_with_budget(&mut host, &mut work).unwrap(),
+        Some(Int(12))
+    );
+    assert_eq!(charges(&work, "lib"), init);
+    let main = charges(&work, "main");
+    assert!(main > 0 && main <= before - work.remaining());
+}

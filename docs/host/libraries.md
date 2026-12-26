@@ -209,4 +209,6 @@ assert_eq!(result, Some(Value::Int(12)));
 
 外部函数可能与库同名。对错误或调用帧中的标识 `id`，先用 `graph.source_id(id)` 查找，再用 `Arc::ptr_eq` 确认两者指向同一份标识。确认后才能按该文件的源码解释字节范围。缺少标识或身份不符时，只报告能够核对的调用位置。重新加载同名文件会生成新的标识。
 
+使用[按源码位置统计的额度](README.md#按源码位置查看工作量)时，`WorkSite::source_id` 也按上述方式核对。库初始化和 `Session::eval_once_with_budget` 共用同一份统计。要按阶段计费，可以在初始化前后和入口执行后分别读取 `remaining()`。要查热点，再按来源汇总 `exclusive`。入口调用库闭包时，函数体的工作量仍归定义它的库，所以按来源汇总与按阶段计费可能得到不同的数值。
+
 逐行处理时先用 `Plan::check_session` 检查输入。首行用 `Plan::session` 建立会话，后续重绑保留导入值。无数据源时可用零列会话和 `Session::eval_once_with_budget`，将初始化用过的额度继续传给入口。库结果的保留量由 `Limits::retained` 单独限制，同一身份的多个别名只计一次。

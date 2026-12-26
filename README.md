@@ -144,6 +144,8 @@ The development version lets hosts share a [`WorkBudget`](docs/host/README.md#�
 across programs with `eval_detailed_in`, `eval_bindings_in` and `eval_segments_in`.
 Use `remaining()` to measure charges across calls. For a [breakdown by source location](docs/host/README.md#按源码位置查看工作量),
 create the budget with `WorkBudget::profiled()` and read `sites()` after success or failure.
+Reuse one `Arc<str>` with `with_source_id` across segments of a source. Separately
+allocated labels keep same-named libraries and external functions distinct.
 
 It also provides [`embed::Source`](docs/host/README.md#从宿主文档读取表达式)
 for reading individual expressions at byte offsets in a host document.

@@ -9,25 +9,31 @@ use crate::{
     program::{Binding, Bindings, BoundCode, Cached, Call, Code, Id, Node, Term},
     transform, value,
 };
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::{
+    collections::{BTreeMap, btree_map::Entry},
+    sync::Arc,
+};
 
-/// Work aggregated by source label and byte span across one budget.
+/// Work aggregated by source identity and byte span across one budget.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct WorkSite {
     /// Assigned by [crate::Expression::with_source_id].
-    pub source_id: Option<std::sync::Arc<str>>,
+    pub source_id: Option<Arc<str>>,
     /// Half-open UTF-8 byte range of the evaluated site.
     pub span: std::ops::Range<usize>,
     /// Visits, including failed attempts and folded replays.
     pub visits: usize,
-    /// Work charged here, including nested sites.
+    /// Work charged here, including nested sites. Recursive visits overlap
+    /// and can sum to more than the total budget consumed.
     pub inclusive: usize,
     /// Work charged here, excluding nested sites.
     pub exclusive: usize,
 }
 
-type SiteKey = (Option<std::sync::Arc<str>>, usize, usize);
+// Keep label and span ordering. The retained Arc keeps its allocation alive
+// for the lifetime of the key, so its address disambiguates equal labels.
+type SiteKey = (Option<Arc<str>>, usize, usize, Option<usize>);
 
 #[derive(Default)]
 pub(crate) struct Profile {
@@ -41,7 +47,8 @@ impl Profile {
         let exclusive = inclusive - (self.attributed - prior);
         self.attributed += exclusive;
         let span = &term.span;
-        let key = (code.source_id.clone(), span.start, span.end);
+        let identity = code.source_id.as_ref().map(|id| Arc::as_ptr(id).addr());
+        let key = (code.source_id.clone(), span.start, span.end, identity);
         let site = self.sites.entry(key).or_insert_with(|| WorkSite {
             source_id: code.source_id.clone(),
             span: span.clone(),
@@ -74,7 +81,10 @@ impl WorkBudget {
         }
     }
 
-    /// Aggregates for executed composite expressions, ordered by source and span.
+    /// Aggregates for executed composite expressions, ordered by label and span.
+    /// Equal labels with different [Arc] identities have separate entries
+    /// with unspecified tie order. Unlabeled sites share one namespace.
+    /// Reuse the same [Arc] across segments of one source to combine visits.
     /// Empty for a default budget. Folded or fused work belongs to the executing
     /// site. Input loading and other work outside sites are not attributed.
     /// Subtract summed exclusive costs from total charges to find that remainder.

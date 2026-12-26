@@ -7,6 +7,10 @@
 - Use `WorkBudget::remaining()` before and after a call to measure evaluation
   work charged, even when the call fails. The reading excludes the separate
   allowance for intermediate segment observations.
+- Use `WorkBudget::profiled()` and `sites()` to inspect visits, inclusive
+  work and exclusive work after successful or failed evaluations. Sites
+  with the same label and byte span stay separate across distinct source
+  identities. Clone one `Arc<str>` to combine visits across repeated parses.
 
 ## 0.1.6 - 2026-12-25
 

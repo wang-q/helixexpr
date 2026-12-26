@@ -609,6 +609,7 @@ fn observation_failure_preserves_the_execution_allowance() {
     assert_eq!(err.limit_reason, Some(LimitReason::Work));
     assert_eq!(work.observation, 0);
     assert!(work.remaining() > LIMIT / 2);
+    assert_eq!(work.sites().count(), 0);
 }
 
 #[test]
@@ -627,19 +628,21 @@ fn intermediate_exports_share_observation_work_across_programs() {
     // One lambda evaluation and one visit to its body.
     let mut work = WorkBudget {
         observation: 2,
-        ..WorkBudget::default()
+        ..WorkBudget::profiled()
     };
     first
         .eval_segments_in(&[], &mut no_host, &mut work, |_| {})
         .unwrap();
     assert_eq!(work.observation, 0);
     assert!(work.remaining() > 0);
+    assert_eq!(work.sites().count(), 0);
     let err = second
         .eval_segments_in(&[], &mut no_host, &mut work, |_| panic!())
         .unwrap_err();
     assert_eq!(err.error.kind, Kind::Limit);
     assert_eq!(err.limit_reason, Some(LimitReason::Work));
     assert_eq!(err.error.span, 1..2); // The lambda starts at x.
+    assert_eq!(work.sites().count(), 0);
 
     let plain = parse("1 + 2").unwrap().bind(&[]).unwrap();
     assert_eq!(
@@ -648,6 +651,7 @@ fn intermediate_exports_share_observation_work_across_programs() {
             .unwrap(),
         Some(Int(3))
     );
+    assert!(work.sites().any(|s| s.span == (2..3) && s.visits == 1));
     let mut parts = Vec::new();
     second
         .eval_segments_in(&[], &mut no_host, &mut WorkBudget::default(), |part| {
