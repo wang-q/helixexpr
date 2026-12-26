@@ -7,9 +7,8 @@
 - Add `list(x)` to turn `null` into `[]`, reuse an existing list, or wrap
   any other value as one item. Strings stay intact. Hosts that check
   `builtin_arity` for name conflicts should account for the new name.
-- `first`, `last` and `reverse` now accept strings that previously raised
-  `Type`. They operate on Unicode scalar values. On empty strings, both
-  endpoints return `null` and `reverse` returns an empty string.
+- `reverse` now accepts strings that previously raised `Type`. It reverses
+  Unicode scalar values and preserves the empty string.
 
 ## 0.1.7 - 2026-12-26
 

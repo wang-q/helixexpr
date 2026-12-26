@@ -485,16 +485,20 @@ fn explicit_list_conversion(source: &str, expected: Value) {
 }
 
 #[test_case("reverse('ab')", Text("ba".into()); "reverse text")]
-#[test_case("first('')", Null; "no first character")]
-#[test_case("last('')", Null; "no last character")]
 #[test_case("reverse('')", Text("".into()); "empty text")]
-#[test_case("'中😀' | first()", Text("中".into()); "first scalar")]
-#[test_case("'中😀' | last(_)", Text("😀".into()); "last scalar")]
 #[test_case("'中😀' | reverse()", Text("😀中".into()); "reverse multibyte text")]
 #[test_case("reverse('é')", Text("\u{301}e".into()); "combining mark")]
 #[test_case("reverse('👩‍💻')", Text("💻‍👩".into()); "zero width joiner")]
-#[test_case("last('é')", Text("\u{301}".into()); "last combining mark")]
-#[test_case("first('👩‍💻')", Text("👩".into()); "first emoji scalar")]
-fn text_endpoints_and_reversal(source: &str, expected: Value) {
+fn text_reversal(source: &str, expected: Value) {
     check(source, expected);
+}
+
+#[test_case("first('')", 0..5; "first empty text")]
+#[test_case("last('')", 0..4; "last empty text")]
+#[test_case("'中😀' | first()", 12..17; "piped first")]
+#[test_case("'中😀' | last(_)", 12..16; "piped last")]
+#[test_case("last('é')", 0..4; "last combining mark")]
+#[test_case("first('👩‍💻')", 0..5; "first emoji scalar")]
+fn endpoints_reject_text(source: &str, span: std::ops::Range<usize>) {
+    fails_at(source, Eval, Type, span);
 }

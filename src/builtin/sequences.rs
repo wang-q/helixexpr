@@ -41,22 +41,7 @@ pub(super) fn optional_list(input: &Value) -> Result<Option<&SharedList>, Kind> 
     }
 }
 
-pub(super) fn endpoint(
-    input: &Value,
-    first: bool,
-    budget: &mut EvalState,
-) -> Result<Value, Kind> {
-    if let Text(s) = input {
-        let mut chars = s.chars();
-        let endpoint = if first {
-            chars.next()
-        } else {
-            chars.next_back()
-        };
-        let Some(ch) = endpoint else { return Ok(Null) };
-        budget.spend(ch.len_utf8())?;
-        return budget.output(ch.to_string());
-    }
+pub(super) fn endpoint(input: &Value, first: bool) -> Result<Value, Kind> {
     let Some(items) = optional_list(input)? else {
         return Ok(Null);
     };

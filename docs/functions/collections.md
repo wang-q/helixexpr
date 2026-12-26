@@ -69,12 +69,12 @@ S000/S001/S002/S003
 
 ### first 和 last
 
-`first` 和 `last` 分别取数组的首尾元素，或文本的首尾字符。字符按 Unicode 标量计算，结果仍是文本。空数组、空文本和 `null` 输入都返回 `null`。其他类型报 `Type`。
-取一项和截取一段在空文本上结果不同，见 [`take`](sequences.md#take-和-drop)。
+`first` 和 `last` 分别取数组的首尾元素。空数组和 `null` 输入都返回 `null`。
+直接传入文本（包括空文本）报 `Type`。取首尾字符可用 [`substr`](sequences.md#substr)。
 
 ```console
-$ hxe -E 'str([first("中😀"),last("中😀"),first(["中😀"]),first(""),take("",1)])'
-["中","😀","中😀",null,""]
+$ hxe -E 'str([first(["中😀"]),substr("中😀",0,1),substr("中😀",-1)])'
+["中😀","中","😀"]
 ```
 
 `first([null,2])` 取到的第一项本来就是空值。需要区分它和空数组时，先[检查元素个数](#数组与空值)。

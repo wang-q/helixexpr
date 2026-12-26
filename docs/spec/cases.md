@@ -343,11 +343,11 @@
 | `list("中😀")==["中😀"]` | 结果 | bool | `true` |
 | `list(list([null,[1]]))==[null,[1]]` | 结果 | bool | `true` |
 | `list(int("中"))` | 求值 | Type | `5..8` |
-| `first("中😀")` | 结果 | string | `"中"` |
-| `last("中😀")` | 结果 | string | `"😀"` |
+| `first("中😀")` | 求值 | Type | `0..5` |
+| `last("中😀")` | 求值 | Type | `0..4` |
 | `reverse("中😀")` | 结果 | string | `"😀中"` |
-| `first("")` | 结果 | null | `null` |
-| `last("")` | 结果 | null | `null` |
+| `first("")` | 求值 | Type | `0..5` |
+| `last("")` | 求值 | Type | `0..4` |
 | `reverse("")` | 结果 | string | `""` |
 
 ## 08 错误

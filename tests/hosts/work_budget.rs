@@ -239,8 +239,6 @@ fn builtins_charge_written_positions_and_processed_bytes() {
         ("list(null)", 2),
         ("list(7)", 3),
         ("list([1,2])", 6),
-        ("first('中😀')", 8),
-        ("last('中😀')", 10),
         ("reverse('中😀')", 16),
     ] {
         let p = parse(source).unwrap().bind(&[]).unwrap();

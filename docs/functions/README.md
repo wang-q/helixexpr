@@ -47,7 +47,7 @@
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |
 | [`filter(xs, predicate)`](higher-order.md#filter-和-filter_index) | 数组 | 保留满足条件的原元素 |
 | [`filter_index(xs, predicate)`](higher-order.md#filter-和-filter_index) | 数组 | 返回这些元素从 0 开始的下标 |
-| [`first(x)`](collections.md#first-和-last) | 值 | 首项或首字符，空数组和空文本返回 `null` |
+| [`first(xs)`](collections.md#first-和-last) | 值 | 第一项，空数组返回 `null` |
 | [`flat_map(xs, f)`](higher-order.md#flat_map) | 数组 | 映射后展开一层 |
 | [`flatten(xs)`](collections.md#flatten-和-reverse) | 数组 | 展开一层嵌套数组 |
 | [`float(x)`](numbers.md#int-和-float) | 浮点 | 转为双精度数 |
@@ -71,7 +71,7 @@
 | [`is_string(x)`](../spec/values.md#类型判断) | 布尔 | 是否为文本 |
 | [`item(xs, index)`](collections.md#itemnth-和-replace_nth) | 值 | 取一项，越界报 `Bounds` |
 | [`join(xs, separator)`](sequences.md#join) | 文本 | 在相邻项之间插入分隔符 |
-| [`last(x)`](collections.md#first-和-last) | 值 | 末项或末字符，空数组和空文本返回 `null` |
+| [`last(xs)`](collections.md#first-和-last) | 值 | 最后一项，空数组返回 `null` |
 | [`len(x)`](sequences.md#lencount-和-char_len) | 整数 | 数组计元素，标量按文本计字符，空值为 0 |
 | [`list(x)`](collections.md#list) | 数组 | 空值转为空数组，数组原样返回，其他值各包成一项 |
 | [`ln(x)`](numbers.md#幂和对数) | 浮点 | 自然对数 |
