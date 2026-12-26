@@ -65,9 +65,16 @@ $ hxe -E 'str(zip(["a","b","c"],flatten([1,[],3])))'
 
 ### 参考实现的取舍
 
-本地参考目录中，Elixir 的 `List.wrap/1` 在 `ref/elixir/lib/elixir/lib/list.ex` 直接实现了上述三个分支。Dhall 的 `Prelude/List/filterMap.dhall` 在要合并结果时显式调用 `Optional/toList`，把“去掉缺项”留在具体操作中。两者都说明转换可以有明确的调用位置。
+**直接借鉴的是 [Elixir 的 `List.wrap/1`](https://github.com/elixir-lang/elixir/blob/e35ffc5a903bff3b595e323eb1ac12c4ecd515ad/lib/elixir/lib/list.ex#L609-L634)**。它原样返回列表，把 `nil` 转为空列表，把其他值包成一项。本稿将这三个分支用于 `list(x)`，以 HelixExpr 的 `null` 对应 `nil`。是否让 `map` 等已有函数自动转换输入，是本项目另行评估的兼容性问题。
 
-另一条路是根据结果数量自动拆包。JSONata 的 `src/jsonata.js` 在处理结果时要区分普通数组和计算产生的结果，还要判断是否保留单元素结构。HelixExpr 的窗口、配对和解构都依赖列表层次，建议让调用者用 `first` 或 `item` 明确取项。
+| 设计问题 | 来源与做法 | 本稿的取舍 |
+| --- | --- | --- |
+| 何时省略缺项 | Dhall 的 [`Optional/toList`](https://github.com/dhall-lang/dhall-lang/blob/56b0997a4800bfc815ea221529a6bb2bfd6723dc/Prelude/Optional/toList.dhall#L1-L10) 把 `None` 转为零项，把 `Some x` 转为一项。[`List/filterMap`](https://github.com/dhall-lang/dhall-lang/blob/56b0997a4800bfc815ea221529a6bb2bfd6723dc/Prelude/List/filterMap.dhall#L12-L26) 对回调结果显式做这一步再合并 | 借鉴显式选择转换位置的做法。若 `x` 本身是列表，Dhall 的 `Some x` 转换后仍包一层，HelixExpr 的 `list(x)` 则保留原列表 |
+| 能否用同一个值表示空表和缺失 | [PicoLisp 手册中的 NIL](https://software-lab.de/doc/ref.html#nilSym) 同时表示空表、假、空字符串和无值 | 保留表格中的缺失位置，只有明确调用转换时才把顶层 `null` 视为零项 |
+| 标量是否等于只含它的一项 | [XPath/XQuery 数据模型 3.1 §2.5](https://www.w3.org/TR/xpath-datamodel-31/#sequences) 将单项序列等同于该项。序列不能嵌套，数组却可作为其中一项 | 只借鉴按零项、一项、多项考虑输入的思路。保留可嵌套的列表，无需另设序列，`3` 和 `[3]` 仍不同 |
+| 是否按结果数量拆包 | [JSONata 的求值器](https://github.com/jsonata-js/jsonata/blob/8be5a9b5156c7daeb6f57da299a92ec3b067d565/src/jsonata.js#L136-L146) 对结果序列单独处理。零项变为无结果，单项通常拆包，`keepSingleton` 可保留外层 | 保持 `map` 结果的列表层次，需要单项时显式用 `first` 或 `item` 取出 |
+
+源码链接固定到本次核对的提交，本地检出分别在 `ref/elixir/`、`ref/dhall-lang/` 和 `ref/jsonata/`。PicoLisp 手册也可在 `ref/picolisp/doc/ref.html` 的 `nilSym` 小节查阅。
 
 ## 先验证显式转换
 
