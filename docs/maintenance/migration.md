@@ -57,6 +57,7 @@ $ hxe -E '[1 + +2,1 - -2,join([1,2],""),type(join([1,2],""))]'
 | `nth([10,20,30],1.7)` | 从 30 改为报 `Domain`。为保留第 3 项，写 `nth([10,20,30],round(1.7))`。其他操作见[原版对照](tva.md#位置与数量要求整数值) |
 | `nth(null,null)`、`grouped(null,0)`、`join(null,1)` | [数组缺失时仍检查其他参数](../functions/collections.md#数组与空值)。修正参数，或在允许缺失时用 `if(is_null(@xs),null,nth(@xs,@i))` 跳过整个调用 |
 | `unique([1,"1",1.0])` | 从 `[1]` 变为 `[1,"1"]`。[去重和查找](../functions/collections.md#去重和查找)区分文本与数值 |
+| `partition([true,1,false],x=>@x)` | 从 `[[true],[1,false]]` 变为 `[[true,1],[false]]`。要保留原来的分组，用 `x=>is_bool(@x) and @x`。一般谓词见[回调实参](#高阶函数的回调实参) |
 | `min`、`max` 的参数含函数，或同时有日期时间和数值 | 现在报 `Type`。如果本来只需统计数组中的数字，可先筛选，例如 `@xs \| filter(x=>is_numeric(@x)) \| min()`。整组都是日期时间时，[极值](../functions/numbers.md#min-和-max)返回最早或最晚的 `datetime` |
 | `fmt` | [首个参数](../functions/fmt.md#占位符)从 `%(0)` 改为 `%(1)`。要在文本中嵌入数组，先用 `str` 转成文本 |
 | `concat`、`join` | [连接数组](../functions/sequences.md#concat)用 `concat`，跳过任意位置的 `null`。拼接文本用 `str:concat`。`join` 将 `null` 元素写成空串，要保留标记可写 `default(@x,"null")` |
@@ -242,6 +243,13 @@ $ hxe -E '[["x",1],["x",2]] as @r; str([@r:x,assoc(@r,"missing"),@r])'
 | `(std:map)(print([1]),std:pow)` | 打印 `[1]` 后报错 | 要逐项求平方，写 `(std:map)(print([1]),x=>pow(@x,2))` |
 | `std:pow \| map(null,_)` | 得 `null` | 固定指数，写 `(x=>pow(@x,2)) \| map(null,_)` |
 | `(std:reduce)(null,9,std:abs)` | 得初值 9 | 明确怎样累计，例如 `(std:reduce)(null,9,(s,x)=>@s+abs(@x))` |
+
+**按真假分组。** `partition` 的第一组现在接受所有真值。返回布尔值的谓词无须修改。要只接收布尔值 `true`，可先保存原谓词的返回值，保证每项只调用一次。
+
+```console
+$ hxe -E '(x=>@x) as @p; partition([true,1,false],x=>{ @p(@x) as @v; is_bool(@v) and @v })'
+[true]	[1,false]
+```
 
 **动态回调的求值顺序。** 以下是更早版本的变化。
 

@@ -191,6 +191,7 @@ lambdas all check nested calls first, then positional counts and option names.
 Known higher-order built-ins also check callback arity, even through local
 aliases or a pipe placeholder. For example, `std:pow | map(@xs,_)` fails
 before evaluation. Use `map(@xs,x=>pow(@x,2))` to square each number.
+`filter` and `partition` use the same truth test for callback results.
 
 In `hxe` and the playground, `print` and `eprint` accept `sep` and `end`.
 For example, `print("a", 42, sep="\t", end="")` writes two tab-separated

@@ -148,7 +148,7 @@
 #[test_case(146; "case_0146_ch07_null_map_null_1")] // (7, "结果", "null", "map(null,1)")
 #[test_case(147; "case_0147_ch07_type_map_1")] // (7, "求值", "Type", "map([],1)")
 #[test_case(148; "case_0148_ch07_bool_partition_x_int_bad")] // (7, "结果", "bool", "partition([],x=>int(\"bad\"))==[[],[]]")
-#[test_case(149; "case_0149_ch07_bool_partition_0_1_true_x_x_true_0_1")] // (7, "结果", "bool", "partition([0,1,true],x=>@x)==[[true],[0,1]]")
+#[test_case(149; "case_0149_ch07_bool_partition_0_1_true_x_x_1_true_0")] // (7, "结果", "bool", "partition([0,1,true],x=>@x)==[[1,true],[0]]")
 #[test_case(150; "case_0150_ch07_int_reduce_null_4_x_y_x_y")] // (7, "结果", "int", "reduce(null,4,(x,y)=>@x+@y)")
 #[test_case(151; "case_0151_ch07_int_reduce_null_42_1")] // (7, "结果", "int", "reduce(null,42,1)")
 #[test_case(152; "case_0152_ch07_type_reduce_42_1")] // (7, "求值", "Type", "reduce([],42,1)")
@@ -538,4 +538,5 @@
 #[test_case(536; "case_0536_ch15_arity_std_reduce_null_9_std_abs")] // (15, "检查", "Arity", "(std:reduce)(null,9,std:abs)")
 #[test_case(537; "case_0537_ch15_null_first_std_map_null_std_pow")] // (15, "结果", "null", "first([std:map])(null,std:pow)")
 #[test_case(538; "case_0538_ch15_null_std_map_null_first_std_pow")] // (15, "结果", "null", "(std:map)(null,first([std:pow]))")
+#[test_case(539; "case_0539_ch15_bool_partition_a_str_len_a")] // (15, "结果", "bool", "partition([\"\",\"上海\",\"a\"],str:len)==[[\"上海\",\"a\"],[\"\"]]")
 fn regression(index: usize) { check(index); }

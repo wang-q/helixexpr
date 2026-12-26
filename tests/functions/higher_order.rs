@@ -30,6 +30,43 @@ fn descending_range_matches_a_saved_list(call: &str, expected: Value) {
     }
 }
 
+#[test_case("null,false,0,0.0,-0.0,'',[]", &[], &[0,1,2,3,4,5,6]; "all false values")]
+#[test_case("1,-1,0.1,NaN,Inf,true,'0','false',[null]", &[0,1,2,3,4,5,6,7,8], &[]; "nonempty values")]
+#[test_case("null,std:abs,[],x=>int('bad'),0,strptime('2000-01-01 00:00:00','%F %T')",
+    &[1,3,5], &[0,2,4]; "functions and dates are true without calling the functions")]
+fn partition_and_filter_use_the_same_truth_test(
+    results: &str,
+    accepted: &[i64],
+    rejected: &[i64],
+) {
+    let setup =
+        format!("[{results}] as @v; range(0,len(@v)) as @xs; (i=>item(@v,@i)) as @p;");
+    let expected = List([ints(accepted), ints(rejected)].into());
+    for call in [
+        "partition(@xs,@p)",
+        "@xs | std:partition(@p)",
+        "@p | partition(@xs,_)",
+        "(std:partition)(@xs,@p)",
+        "[filter(@xs,@p),filter(@xs,i=>not @p(@i))]",
+    ] {
+        check(&format!("{setup} {call}"), expected.clone());
+    }
+}
+
+#[test]
+fn partition_by_text_length_preserves_order_and_duplicates() {
+    check(
+        "partition(['','中','ab','','中'],str:len)",
+        List(
+            [
+                List([Text("中".into()), Text("ab".into()), Text("中".into())].into()),
+                List([Text("".into()), Text("".into())].into()),
+            ]
+            .into(),
+        ),
+    );
+}
+
 #[test_case("assoc(@r,'pt') | list() | drop(1)"; "drop the key")]
 #[test_case("assoc(@r,'pt') | if(is_null(_),[],[last(_)])"; "wrap the value")]
 fn flat_map_skips_missing_keys_and_keeps_each_present_value_as_one_item(body: &str) {

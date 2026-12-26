@@ -263,6 +263,12 @@ def redirected(root):
 
 
 def boundaries():
+    # Project the first group to avoid differences in nested list formatting.
+    yield Case(
+        ["-E", "first(partition([true,1,false],x=>@x))"],
+        expected=((0, b"true\n", None, b""), (0, b"true\t1\n", None, b"")),
+    )
+    yield Case(["-E", "first(partition([true,1,false],x=>is_bool(@x) and @x))"])
     # A known two-argument callback is invalid for map even in a skipped branch.
     yield Case(
         ["-E", "if(false,((a,b)=>@a) | map([],_),7)"],

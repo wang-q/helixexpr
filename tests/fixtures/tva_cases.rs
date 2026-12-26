@@ -772,16 +772,17 @@ fn conditions(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         check(source, Ok(Bool(false)));
     }
     check("if(1,2,3)", Ok(Int(2)));
+    // TVA kept only Bool(true). Partition now uses the same truth test as filter.
     check(
         "partition([1],x=>@x)",
-        Ok(List([List([].into()), List([Int(1)].into())].into())),
+        Ok(List([List([Int(1)].into()), List([].into())].into())),
     );
     check(
         "partition([true,1,false],x=>@x)",
         Ok(List(
             [
-                List([Bool(true)].into()),
-                List([Int(1), Bool(false)].into()),
+                List([Bool(true), Int(1)].into()),
+                List([Bool(false)].into()),
             ]
             .into(),
         )),

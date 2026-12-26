@@ -86,7 +86,7 @@
 | [`mean(xs)`](numbers.md#sum-和-mean) | 浮点或空值 | 算术平均数，空数组得 `null` |
 | [`min(x, ...)`](numbers.md#min-和-max) | 数值、日期时间或空值 | 取最小值或最早时刻，允许一维数组 |
 | [`nth(xs, index)`](collections.md#itemnth-和-replace_nth) | 值 | 取一项，越界返回 `null` |
-| [`partition(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 按是否返回布尔值 `true` 分为两组 |
+| [`partition(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 按谓词结果的真假分为两组，真值组在前 |
 | [`pow(x, y)`](numbers.md#幂和对数) | 浮点 | 计算 `x` 的 `y` 次方 |
 | [`range(start, end, step=1)`](collections.md#范围生成) | 数组 | 从起点按步长生成，终点不包含在内 |
 | [`reduce(xs, initial, f)`](higher-order.md#reduce) | 值 | 从左向右归约，每次传入累计值和当前项 |

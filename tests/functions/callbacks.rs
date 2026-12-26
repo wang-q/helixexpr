@@ -31,7 +31,7 @@ fn ints(items: &[i64]) -> Value {
     List([Text("0".into()),ints(&[0,2])].into()),
 ].into()), &[3,0,2,3]; "group_by")]
 #[test_case("partition", "x=>if(visit(@x)==3,true,@x)",
-    List([ints(&[3,3]),ints(&[0,2])].into()), &[3,0,2,3]; "partition")]
+    List([ints(&[3,2,3]),ints(&[0])].into()), &[3,0,2,3]; "partition")]
 #[test_case("reduce", "(a,x)=>@a*10+visit(@x)", Int(13023), &[3,0,2,3]; "reduce")]
 #[test_case("scan", "(a,x)=>@a*10+visit(@x)", ints(&[13,130,1302,13023]), &[3,0,2,3]; "scan")]
 fn visit_order_and_result(name: &str, callback: &str, expected: Value, visits: &[i64]) {

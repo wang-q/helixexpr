@@ -10,6 +10,9 @@
   directly through `_`, even with null inputs or in skipped branches.
   For example, replace `std:pow | map(@xs,_)` with `map(@xs,x=>pow(@x,2))`
   to square each number.
+- **Breaking change**. `partition` now uses the same truth test as `filter`.
+  To keep only boolean true in the first group, use a predicate such as
+  `x=>is_bool(@x) and @x`.
 - `hxe --inspect`, `Expression::regex_warnings` and `Expression::date_warnings`
   check literal patterns and formats at calls through known built-in
   references and their local aliases.

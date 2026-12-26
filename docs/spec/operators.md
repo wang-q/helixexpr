@@ -193,7 +193,7 @@ false	true	[NaN]	[1,Inf,NaN]
 因此 `"0"`、`"false"`、`NaN`、`[null]`、时间和函数都为真。真假转换不执行函数。
 
 [条件选择与短路](#条件选择与短路)规定怎样用这些值选择分支。
-筛选数组时，特别留意 [`filter` 和 `partition` 对数值 1 的不同处理](../functions/higher-order.md#take_while-和-partition)。
+筛选和分组也用这张表判断谓词的结果。例如谓词返回数值 1 时，[`filter`](../functions/higher-order.md#filter-和-filter_index) 保留当前项，[`partition`](../functions/higher-order.md#take_while-和-partition) 把它放入第一组。
 
 ## 条件选择与短路
 

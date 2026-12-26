@@ -92,14 +92,20 @@ hxe: Type at bytes 7..10 (Cannot convert the text argument to an integer)
 ### take_while 和 partition
 
 `take_while` 从数组开头逐项调用谓词，保留连续得到[真值](../spec/operators.md#真假)的项。谓词第一次返回假值时，舍弃当前项，后面的项不再检查。
-`partition` 遍历整个数组，只有谓词返回布尔值 `true` 才放入第一组，其余放入第二组。各组保留原顺序。例如 `partition([1,2,3],x=>@x>1)` 得 `[[2,3],[1]]`。
+
+`partition` 遍历整个数组，对每项调用一次谓词。返回真值的项进入第一组，返回假值的项进入第二组。两组都保留原顺序和重复项。
+对同一个数组和同一个纯谓词，`partition` 的第一组与 [`filter`](#filter-和-filter_index) 保留的项相同。例如 `str:len` 返回字符数，空文本的长度是零，进入第二组。
 
 ```console
 $ hxe -E '[take_while([1,2,1],x=>@x<2),partition([1,2,1],x=>@x<2)]'
 [1]	[[1,1],[2]]
 $ hxe -E '[filter([true,1,false],x=>@x),partition([true,1,false],x=>@x)]'
-[true,1]	[[true],[1,false]]
+[true,1]	[[true,1],[false]]
+$ hxe -E 'partition(["","上海","a"],str:len)'
+["上海","a"]	[""]
 ```
+
+要单独挑出布尔值 `true`，写 `partition(@xs,x=>is_bool(@x) and @x)`。
 
 ### take_until
 

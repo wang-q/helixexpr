@@ -215,7 +215,7 @@
 | `map(null,1)` | 结果 | null | `null` |
 | `map([],1)` | 求值 | Type | `0..3` |
 | `partition([],x=>int("bad"))==[[],[]]` | 结果 | bool | `true` |
-| `partition([0,1,true],x=>@x)==[[true],[0,1]]` | 结果 | bool | `true` |
+| `partition([0,1,true],x=>@x)==[[1,true],[0]]` | 结果 | bool | `true` |
 | `reduce(null,4,(x,y)=>@x+@y)` | 结果 | int | `4` |
 | `reduce(null,42,1)` | 结果 | int | `42` |
 | `reduce([],42,1)` | 求值 | Type | `0..6` |
@@ -661,3 +661,4 @@
 | `(std:reduce)(null,9,std:abs)` | 检查 | Arity | `12..13` |
 | `first([std:map])(null,std:pow)` | 结果 | null | `null` |
 | `(std:map)(null,first([std:pow]))` | 结果 | null | `null` |
+| `partition(["","上海","a"],str:len)==[["上海","a"],[""]]` | 结果 | bool | `true` |

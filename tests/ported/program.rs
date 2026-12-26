@@ -373,6 +373,10 @@ fn partition_by_boolean() {
     for (src, expected) in [
         (
             "partition([true,1],x=>@x)",
+            List([List([Bool(true), Int(1)].into()), List([].into())].into()),
+        ),
+        (
+            "partition([true,1],x=>is_bool(@x) and @x)",
             List([List([Bool(true)].into()), List([Int(1)].into())].into()),
         ),
         (

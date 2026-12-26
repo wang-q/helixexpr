@@ -676,15 +676,13 @@ impl<'a> Call<'a> {
                     }
                     other => other,
                 },
-                // tva partition accepts only literal true in the first group.
-                Partition if result != Bool(true) => {
+                Filter | Partition if value::truthy(&result) => item(index),
+                Partition => {
                     charge(budget, 1)?;
                     rejected.push(item(index));
                     continue;
                 }
-                Partition => item(index),
                 FilterIndex if value::truthy(&result) => Int(index as i64),
-                Filter if value::truthy(&result) => item(index),
                 TakeWhile | TakeUntil => match operation.prefix_action(&result) {
                     PrefixAction::KeepGoing => item(index),
                     PrefixAction::StopBefore => break,
