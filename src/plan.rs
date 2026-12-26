@@ -5,7 +5,7 @@ use crate::{
     diagnostic::LIMIT,
     higher_order::Operation,
     program::{Cached, Call, Code, Id, Node},
-    transform::{Pattern, PatternSource},
+    transform::PatternSource,
 };
 use std::sync::OnceLock;
 
@@ -156,7 +156,8 @@ impl Node {
         }
     }
 
-    pub fn literal_pattern(&self) -> Option<(Id, &Pattern)> {
+    #[cfg(test)]
+    pub fn literal_pattern(&self) -> Option<(Id, &crate::transform::Pattern)> {
         match self {
             Node::Builtin(BuiltinCall {
                 plan: Plan::Regex(_, PatternSource::Literal(cache)),

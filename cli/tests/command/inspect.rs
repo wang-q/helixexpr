@@ -56,6 +56,10 @@ column @\"__index\" at bytes 24..34
 #[test_case(&["-E","abs(-2,x=1)"],"UnknownName at bytes 7..8"; "undeclared option")]
 #[test_case(&["-cE","window([1,2],size=2)"],"Arity at bytes 0..6"; "missing required positional argument")]
 #[test_case(&["--inspect","-E","print(1,错=abs())"],"Arity at bytes 12..15"; "nested call before output option")]
+#[test_case(&["-E","(std:map)(print([1]),std:pow)"],"Arity at bytes 9..10"; "postfix callback before output")]
+#[test_case(&["-E","std:map as @m; @m(print([1]),std:pow)"],"Arity at bytes 15..17"; "alias callback before output")]
+#[test_case(&["-E","std:pow | map(print([1]),_)"],"Arity at bytes 10..13"; "pipe callback before output")]
+#[test_case(&["-cE","std:map as @筛; '中'; [] | @筛(std:pow)"],"Arity at bytes 29..33"; "callback at the UTF-8 call site")]
 fn first_error_precedes_any_report(args: &[&str], message: &str) {
     let out = run(args);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
@@ -164,6 +168,27 @@ fn date_inspection_does_not_change_checking_or_evaluation() {
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
     assert_eq!(out.stderr, b"hxe: Domain at bytes 0..8\n");
+}
+
+#[test]
+fn inspect_reports_function_value_literals_without_running_the_branch() {
+    let source = "std:regex_extract as @r; if(false,[@r('中','[',group=1),(std:strptime)('','%Z')],7)";
+    for (args, expected) in [
+        (
+            &["--inspect", "-E", source][..],
+            concat!(
+                "warning regex literal: Domain at bytes 44..47\n",
+                "warning date literal: Domain at bytes 75..79 (strptime cannot parse time zone names with %Z)\n",
+            ),
+        ),
+        (&["-c", "-E", source], ""),
+        (&["-E", source], "7\n"),
+    ] {
+        let out = run(args);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert!(out.stderr.is_empty());
+        assert_eq!(out.stdout, expected.as_bytes());
+    }
 }
 
 #[test]

@@ -4,6 +4,15 @@
 
 ### Expressions
 
+- **Breaking change**. Check callback arity before evaluation when the
+  higher-order built-in and the callback are known. This includes calls
+  through local aliases, parenthesized references and callbacks passed
+  directly through `_`, even with null inputs or in skipped branches.
+  For example, replace `std:pow | map(@xs,_)` with `map(@xs,x=>pow(@x,2))`
+  to square each number.
+- `hxe --inspect`, `Expression::regex_warnings` and `Expression::date_warnings`
+  check literal patterns and formats at calls through known built-in
+  references and their local aliases.
 - **Breaking change**. `len(x)` now counts the outer items of `list(x)`.
   `null` and `[]` count as zero. Lists keep every position, including
   `null` elements. All other values count as one, including the empty

@@ -304,6 +304,16 @@ pub(super) struct Code {
 }
 
 impl Code {
+    // A built-in reference forwards to an already resolved operation. Never
+    // infer the target of a scripted lambda from the shape of its body.
+    pub fn builtin_reference(&self, id: Id) -> Option<&Node> {
+        let Node::Lambda(lambda) = self[id].node else {
+            return None;
+        };
+        matches!(self.parameters[lambda.index], Parameters::Builtin(_))
+            .then(|| &self[lambda.body].node)
+    }
+
     pub(super) fn last_term(&self) -> &Term {
         let id = self
             .result

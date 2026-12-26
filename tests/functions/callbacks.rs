@@ -1,7 +1,7 @@
 //! Callback execution paths and immutable accumulators. See CEL-Go's
 //! comprehension_slots_test.go, comprehension_elision_test.go and mutability_test.go.
 use crate::{
-    errors::{Stage::*, fails_on},
+    errors::{Stage::*, fails_at, fails_on},
     support::check,
 };
 use helixexpr::{Kind, Value, Value::*, parse_with_functions};
@@ -96,14 +96,77 @@ fn callback_arity_depends_on_when_the_function_is_known(name: &str) {
         Kind::Arity,
         name,
     );
+    let registered = if seed.is_empty() {
+        "std:pow"
+    } else {
+        "std:abs"
+    };
+    for callback in [registered, wrong] {
+        let target = format!("(std:{name})");
+        let end = target.len();
+        fails_at(
+            &format!("{target}(null,{seed}{callback})"),
+            Check,
+            Kind::Arity,
+            end..end + 1,
+        );
+        fails_on(
+            &format!("({callback}) | {name}(null,{seed}_)"),
+            Check,
+            Kind::Arity,
+            name,
+        );
+        for call in [
+            format!("@f([],{seed}{callback})"),
+            format!("null | @f({seed}{callback})"),
+            format!("({callback}) | @f([],{seed}_)"),
+        ] {
+            let source = format!("std:{name} as @f; if(false,{call},0)");
+            let at = source.rfind("@f").unwrap();
+            fails_at(&source, Check, Kind::Arity, at..at + 2);
+        }
+    }
     let stored = format!("first([{wrong}])");
-    check(&format!("null | {name}({seed}{stored})"), missing);
+    check(&format!("null | {name}({seed}{stored})"), missing.clone());
+    check(
+        &format!("(std:{name})(null,{seed}{stored})"),
+        missing.clone(),
+    );
+    check(&format!("first([std:{name}])(null,{seed}{wrong})"), missing);
     fails_on(
         &format!("[] | {name}(_,{seed}{stored})"),
         Eval,
         Kind::Arity,
         name,
     );
+}
+
+#[test_case("std:map as @m; @m(null,std:pow,bad=1)", Kind::UnknownName, "bad"; "outer option before callback")]
+#[test_case("(std:map)([],std:pow,bad=abs())", Kind::Arity, "abs"; "inner call before option and callback")]
+#[test_case("std:pow | map(null,_,bad=1)", Kind::UnknownName, "bad"; "option before placeholder callback")]
+#[test_case("std:pow | map(null,{_})", Kind::Arity, "map"; "transparent callback block")]
+#[test_case("std:pow | first([map(null,_)])", Kind::Arity, "map"; "placeholder directly passed to nested map")]
+#[test_case("std:pow | first([_ | map(null,_)])", Kind::Arity, "map"; "placeholder passed into another pipe")]
+#[test_case("std:pow | if(true,map(null,_),map(null,_))", Kind::Arity, "map"; "first use of repeated placeholder")]
+#[test_case("std:pow | map(null,if(true,_,std:map([],std:pow)))", Kind::Arity, "std:map"; "nested call first")]
+#[test_case("std:pow | map(std:abs | filter([],_),_)", Kind::Arity, "map"; "inner pipe leaves outer callback intact")]
+fn static_callback_diagnostics(source: &str, kind: Kind, token: &str) {
+    fails_on(source, Check, kind, token);
+}
+
+#[test_case("std:pow | map(null,if(true,_,std:abs))", Null; "conditional callback")]
+#[test_case("std:pow | map(null,first([_]))", Null; "callback from a list")]
+#[test_case("std:map as @__m; @__m(null,std:pow)", Null; "session target")]
+#[test_case("std:pow as @__f; @__f | map(null,_)", Null; "session callback")]
+#[test_case("(m=>@m(null,std:pow))(std:map)", Null; "target from a parameter")]
+#[test_case("if(true,std:map,std:filter)(null,std:pow)", Null; "conditional target")]
+#[test_case("[['m',std:map]] as @lib; null | @lib:m(std:pow)", Null; "field target")]
+#[test_case("((xs,f)=>map(@xs,@f))(null,std:pow)", Null; "script forwarding a callback")]
+#[test_case("std:map as @m; ((xs,f)=>7) as @m; @m(null,std:pow)", Int(7); "shadowed target")]
+#[test_case("std:abs | map(std:pow | reduce([],null,_),_)", Null; "inner and outer placeholder")]
+#[test_case("std:abs | map([_(-4),_(-5)],_)", ints(&[4,5]); "one placeholder used in two roles")]
+fn callback_checks_respect_the_source_of_the_value(source: &str, expected: Value) {
+    check(source, expected);
 }
 
 #[test_case("[] as @s; [concat(@s,[1]),concat(@s,[2]),@s]",

@@ -16,6 +16,7 @@ def diagnostic(stderr):
     # must be inspected, even if both commands have the same exit status.
     for category, markers in [
         ("syntax", (b"Failed to parse expression", b"Syntax at bytes")),
+        ("arity", (b"Arity at bytes",)),
         ("bounds", (b"Column index ", b"Bounds at bytes")),
         ("domain", (b"Domain at bytes",)),
         ("overflow", (b"Overflow at bytes",)),
@@ -262,6 +263,11 @@ def redirected(root):
 
 
 def boundaries():
+    # A known two-argument callback is invalid for map even in a skipped branch.
+    yield Case(
+        ["-E", "if(false,((a,b)=>@a) | map([],_),7)"],
+        expected=((0, b"7\n", None, b""), (1, b"", None, "arity")),
+    )
     # Keep one identical script to distinguish byte counts from item counts.
     yield Case(
         ["-E", '[len("上海"),len(""),len(123),len(true),len(null),len([null]),len(x=>@x)]'],

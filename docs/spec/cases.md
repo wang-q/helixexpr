@@ -591,7 +591,7 @@
 
 ## 15 函数全名与计数
 
-[注册函数的全名](functions.md#注册函数的全名) · [名字空间](evaluation.md#名字空间) · [长度和空值](../functions/sequences.md#长度和空值) · [查找、截取和拼接](../functions/sequences.md#contains) · [反转](../functions/collections.md#flatten-和-reverse)
+[注册函数的全名](functions.md#注册函数的全名) · [名字空间](evaluation.md#名字空间) · [长度和空值](../functions/sequences.md#长度和空值) · [查找、截取和拼接](../functions/sequences.md#contains) · [反转](../functions/collections.md#flatten-和-reverse) · [回调检查](../functions/higher-order.md#实参和回调何时执行)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -654,3 +654,10 @@
 | `str:concat("上","海",str(1))` | 结果 | string | `"上海1"` |
 | `str:concat("上",null)` | 求值 | Type | `0..10` |
 | `str:concat` | 检查 | Type | `0..10` |
+| `(std:map)(null,std:pow)` | 检查 | Arity | `9..10` |
+| `if(false,(std:map)([],std:pow),7)` | 检查 | Arity | `18..19` |
+| `std:map as @筛; "中"; [] \| @筛(std:pow)` | 检查 | Arity | `29..33` |
+| `std:pow \| map(null,_)` | 检查 | Arity | `10..13` |
+| `(std:reduce)(null,9,std:abs)` | 检查 | Arity | `12..13` |
+| `first([std:map])(null,std:pow)` | 结果 | null | `null` |
+| `(std:map)(null,first([std:pow]))` | 结果 | null | `null` |

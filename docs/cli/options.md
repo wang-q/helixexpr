@@ -48,7 +48,7 @@ hxe -H unit.hxe docs/data/diamonds-example.tsv
 hxe -H -F unit.hxe docs/data/diamonds-example.tsv
 ```
 
-`-c/--check` 检查语法和[静态调用](../spec/functions.md#调用约定)，包括标准环境的函数名和参数数量。成功时静默退出。
+`-c/--check` 检查语法和[静态调用](../spec/functions.md#调用约定)，包括标准环境的函数名和参数数量，以及已知高阶函数的回调签名。成功时静默退出。
 检查期间不执行函数，不读数据，也不绑定列名。动态取得的函数值要到调用时才核对参数数量。要检查列名，可用 [`--inspect -n`](#查看引用和检查列名)。要检查字段值，再[提供一行数据试算](../spec/troubleshooting.md#检查通过后仍然报错)。
 
 `-c` 也不建立[会话](../spec/rows.md#会话)。例如 `hxe -c -E '1 as @__index'` 能通过，实际执行时才会发现该名字只读。
@@ -93,7 +93,13 @@ hxe: UnknownName at bytes 16..21
 
 报告末尾按源码顺序列出无法编译的[正则模式](../functions/regex.md)、有误的 [`fmt` 模板](../functions/fmt.md#格式模板)和[日期格式](../functions/datetime.md#从文本读出时刻)。只检查内置函数的字面量实参，包括未选分支。每次调用最多提示第一个问题，范围包含字面量的定界符。动态值留到执行时检查。提示随报告写到标准输出，退出码仍为 0。既无引用也无提示时标准输出为空。
 
+正则和日期函数用全名取出再调用，或先绑定到普通局部名字，仍检查调用处写出的字面量。通过变量、`_` 或计算结果传入的模式和格式按动态值处理。
+
 ```console
+$ hxe --inspect -E 'std:regex_match as @f; @f("中","[")'
+warning regex literal: Domain at bytes 32..35
+$ hxe --inspect -E '(std:strptime)("x","%Z")'
+warning date literal: Domain at bytes 19..23 (strptime cannot parse time zone names with %Z)
 $ hxe --inspect -E 'if(true,1,regex_match("x","["))'
 warning regex literal: Domain at bytes 26..29
 $ hxe -E 'if(true,1,regex_match("x","["))'

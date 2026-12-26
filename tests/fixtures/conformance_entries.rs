@@ -531,4 +531,11 @@
 #[test_case(529; "case_0529_ch15_string_str_concat_str_1")] // (15, "结果", "string", "str:concat(\"上\",\"海\",str(1))")
 #[test_case(530; "case_0530_ch15_type_str_concat_null")] // (15, "求值", "Type", "str:concat(\"上\",null)")
 #[test_case(531; "case_0531_ch15_type_str_concat")] // (15, "检查", "Type", "str:concat")
+#[test_case(532; "case_0532_ch15_arity_std_map_null_std_pow")] // (15, "检查", "Arity", "(std:map)(null,std:pow)")
+#[test_case(533; "case_0533_ch15_arity_if_false_std_map_std_pow_7")] // (15, "检查", "Arity", "if(false,(std:map)([],std:pow),7)")
+#[test_case(534; "case_0534_ch15_arity_std_map_as_std_pow")] // (15, "检查", "Arity", "std:map as @筛; \"中\"; [] | @筛(std:pow)")
+#[test_case(535; "case_0535_ch15_arity_std_pow_map_null")] // (15, "检查", "Arity", "std:pow | map(null,_)")
+#[test_case(536; "case_0536_ch15_arity_std_reduce_null_9_std_abs")] // (15, "检查", "Arity", "(std:reduce)(null,9,std:abs)")
+#[test_case(537; "case_0537_ch15_null_first_std_map_null_std_pow")] // (15, "结果", "null", "first([std:map])(null,std:pow)")
+#[test_case(538; "case_0538_ch15_null_std_map_null_first_std_pow")] // (15, "结果", "null", "(std:map)(null,first([std:pow]))")
 fn regression(index: usize) { check(index); }

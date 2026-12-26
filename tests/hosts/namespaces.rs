@@ -180,6 +180,44 @@ fn a_host_reference_needs_a_fixed_signature_and_bounded_resources() {
     );
 }
 
+#[test_case("lib:pair | std:map(null,_)", "std:map"; "host callback through placeholder")]
+#[test_case("std:map as @m; @m(null,lib:pair)", "@m"; "host callback through builtin alias")]
+fn known_host_callback_arity_survives_passing_a_function(source: &str, target: &str) {
+    let at = source.rfind(target).unwrap();
+    let lookups = std::cell::Cell::new(0);
+    let result = parse_with_registry(source, |name| {
+        assert_eq!(name, "lib:pair");
+        lookups.set(lookups.get() + 1);
+        Some(2..=2)
+    });
+    assert_eq!(
+        result.unwrap_err(),
+        Error {
+            kind: Kind::Arity,
+            span: at..at + target.len()
+        }
+    );
+    assert_eq!(lookups.get(), 1);
+}
+
+#[test_case("std:pow | map(null,_)", "map"; "short name overridden by host")]
+#[test_case("lib:map as @m; @m(null,std:pow)", "lib:map"; "qualified host alias")]
+fn host_functions_named_map_choose_their_own_callback_contract(
+    source: &str,
+    name: &str,
+) {
+    let expr = parse_with_functions(source, &[(name, 2)]).unwrap();
+    let p = expr.bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let result = program.eval_with(&[], &mut |called, args| {
+            assert_eq!(called, name);
+            assert!(matches!(args, [Null, Lambda(f)] if f.arity() == 2));
+            Ok(Int(42))
+        });
+        assert_eq!(result, Ok(Some(Int(42))));
+    }
+}
+
 #[test]
 fn packing_named_arguments_of_a_host_function_charges_work() {
     const KEY: &str =

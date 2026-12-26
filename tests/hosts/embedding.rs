@@ -443,6 +443,8 @@ fn an_enclosing_function_is_checked_before_short_circuiting() {
         ("if(true,1,@f(错=2))", "@f"),
         ("true or (2 | @f(错=_))", "@f"),
         ("if(true,1,reduce([],0,@f))", "reduce"),
+        ("if(true,1,(@f | std:reduce(null,0,_)))", "std:reduce"),
+        ("(std:reduce)(null,0,@f)", "("),
         ("true or (2 | @f(1))", "@f"),
     ] {
         let err = Source::new(text)
@@ -457,6 +459,14 @@ fn an_enclosing_function_is_checked_before_short_circuiting() {
         .unwrap_err();
     assert_eq!(err.kind, Kind::Arity);
     assert_eq!(&text[err.span], "@alias");
+
+    let text = "std:reduce as @合并; # @f | @合并(null,0,_)";
+    let err = Source::new(text)
+        .sequence_in(&parts(text), known, |_| None)
+        .unwrap_err();
+    assert_eq!(err.kind, Kind::Arity);
+    let start = text.rfind("@合并").unwrap();
+    assert_eq!(err.span, start..start + "@合并".len());
 
     let text = "@f as @g; # 1 as @f; if(true, @g(2), @f())";
     let expr = Source::new(text)

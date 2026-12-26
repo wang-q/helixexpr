@@ -3,7 +3,8 @@ use crate::{
     DateFormatError, Error, Expression, FormatError, Kind, Value,
     builtin::Builtin,
     format,
-    program::{Input, Node},
+    plan::Plan,
+    program::{Id, Input, Node},
     transform,
 };
 use std::ops::Range;
@@ -94,17 +95,34 @@ impl Expression<'_> {
         refs
     }
 
+    // Inspect the arguments at each call site. The forwarding body of a
+    // built-in reference has only parameter slots, never the caller's literals.
+    fn builtin_calls(&self) -> impl Iterator<Item = (&Plan, &[Id])> {
+        self.terms.iter().filter_map(|term| match &term.node {
+            Node::Builtin(call) => Some((&call.plan, call.args.as_slice())),
+            Node::Apply(app) => {
+                let (&target, args) = app.args.split_first()?;
+                let Node::Builtin(call) = self.terms.builtin_reference(target)? else {
+                    return None;
+                };
+                Some((&call.plan, args))
+            }
+            _ => None,
+        })
+    }
+
     /// Check literal built-in regex patterns, even in unselected branches.
+    /// Includes calls through known built-in references and local aliases.
     /// Warnings point to the literal, in source order. No expression is
     /// evaluated and no compiled patterns are retained by this query.
     pub fn regex_warnings(&self) -> Vec<Error> {
         let mut warnings = Vec::new();
-        for term in self.terms.iter() {
-            if let Some((id, _)) = term.node.literal_pattern()
-                && let Node::Literal(Value::Text(pattern)) = &self.terms[id].node
+        for (plan, args) in self.builtin_calls() {
+            if let Plan::Regex(..) = plan
+                && let Node::Literal(Value::Text(pattern)) = &self.terms[args[1]].node
                 && let Err(kind) = transform::compile_pattern(pattern)
             {
-                warnings.push(self.terms[id].error(kind));
+                warnings.push(self.terms[args[1]].error(kind));
             }
         }
         warnings.sort_unstable_by_key(|e| e.span.start);
@@ -112,7 +130,8 @@ impl Expression<'_> {
     }
 
     /// Check literal formats of built-in `strptime` and `strftime` calls,
-    /// including unselected branches. Returns at most one warning per call
+    /// including known built-in references, local aliases and unselected
+    /// branches. Returns at most one warning per call
     /// in source order. Does not evaluate arguments or validate date data.
     ///
     /// ```
@@ -124,10 +143,10 @@ impl Expression<'_> {
     /// ```
     pub fn date_warnings(&self) -> Vec<DateWarning> {
         let mut warnings = Vec::new();
-        for term in self.terms.iter() {
-            let (args, parsing) = match term.node.ordinary_builtin() {
-                Some((Builtin::Strptime, args)) => (args, true),
-                Some((Builtin::Strftime, args)) => (args, false),
+        for (plan, args) in self.builtin_calls() {
+            let parsing = match plan {
+                Plan::Ordinary(Builtin::Strptime) => true,
+                Plan::Ordinary(Builtin::Strftime) => false,
                 _ => continue,
             };
             let format = &self.terms[args[1]];

@@ -164,6 +164,8 @@ fn grouping_and_order(plain: &str, explicit: &str, expected: Value, order: &[i64
 // operation fails and whether the right operand has even been evaluated.
 #[test_case("map([1], 值 => {emit(@值); @值 + '坏'; emit(7)})", Kind::Type, "+", &[1]; "block stops before tail")]
 #[test_case("map([],{ emit(9); (x,y)=>@x })", Kind::Arity, "map", &[9]; "check computed callback after effects")]
+#[test_case("first([std:map])([emit(1)],std:pow)", Kind::Arity, "std:map", &[1]; "dynamic target keeps execution order")]
+#[test_case("std:map as @m; @m([emit(1)],first([std:pow]))", Kind::Arity, "std:map", &[1]; "dynamic callback reaches the forwarding body")]
 #[test_case("+null * emit(2)", Kind::Type, "+", &[]; "unary plus before product")]
 #[test_case("+(null * emit(2))", Kind::Type, "*", &[2]; "product before unary plus")]
 #[test_case("- -9223372036854775808 * emit(0)", Kind::Overflow, "-", &[]; "negation before product")]

@@ -4,6 +4,7 @@ use crate::{
     builtin::{RegisteredSignature, Resolved, Special},
     diagnostic::{LIMIT, MAX_DEPTH},
     format,
+    higher_order::Operation,
     plan::ArrayInput,
     program::{
         Application, ApplyTarget, ArgumentName, Binding, Call, Code, HostArgs, Id,
@@ -20,8 +21,9 @@ use std::{
 pub mod embed;
 mod scope;
 
-/// Parse and check static calls using only built-ins. Nested calls are
-/// checked before the enclosing call's positional count and option names.
+/// Parse and check static calls using only built-ins. After nested calls,
+/// check the enclosing call's positional count, option names and then
+/// the arity of any statically known callback.
 /// Use [crate::standard::source] with [crate::standard::arity] to enable the
 /// standard environment including output options.
 pub fn parse(source: &str) -> Result<Expression<'_>, Error> {
@@ -297,8 +299,12 @@ pub(super) fn ident(s: &str) -> bool {
 #[derive(Clone, Copy)]
 enum Pipe {
     Outside,
-    Implicit,
-    Explicit { slot: usize, single: bool },
+    Implicit(Id),
+    Explicit {
+        input: Id,
+        slot: usize,
+        single: bool,
+    },
 }
 
 // Positional operands followed by option values, all in source order.
@@ -703,10 +709,6 @@ impl<'s, 'f> Reader<'s, 'f> {
             };
             (callee, ")")
         };
-        let outer = self.pipe;
-        if pipe_input.is_some() {
-            self.pipe = Pipe::Implicit;
-        }
         let branches = match &callee {
             Callee::Builtin(Some(Resolved::Special(Special::If))) => Some(2),
             Callee::Builtin(Some(Resolved::Special(Special::Default))) => Some(1),
@@ -733,7 +735,7 @@ impl<'s, 'f> Reader<'s, 'f> {
         });
         let mut args = self.arguments(pipe_input, close, depth, branch_start)?;
         let count = args.ids.len();
-        let pipe = pipe_input.map(|_| std::mem::replace(&mut self.pipe, outer));
+        let pipe = pipe_input.map(|_| self.pipe);
         let explicit = pipe.map(|p| matches!(p, Pipe::Explicit { .. }));
         if field_pipe && let Some(has_placeholder) = explicit {
             // Count already includes the left operand, but not the field tree.
@@ -746,7 +748,7 @@ impl<'s, 'f> Reader<'s, 'f> {
         if self.registry.is_none() {
             return Ok(0);
         }
-        if let Some(Pipe::Explicit { slot, single }) = pipe {
+        if let Some(Pipe::Explicit { slot, single, .. }) = pipe {
             let left = args.ids.remove(0);
             let binding = self.emit(Node::Bind(slot, left), span.clone())?;
             let mut node = self.call_node(callee, &span, args, scope, false)?;
@@ -844,6 +846,37 @@ impl<'s, 'f> Reader<'s, 'f> {
         }
     }
 
+    // A placeholder used directly as a callback has the arity of its pipe
+    // input. Keep the slot for execution and for all literal checks.
+    fn callback_source(&self, id: Id) -> Id {
+        if let Pipe::Explicit { input, slot, .. } = self.pipe
+            && self.registry.is_some()
+            && matches!(self.code[id].node, Node::Slot(i) if i == slot)
+        {
+            return input;
+        }
+        id
+    }
+
+    fn check_callback(
+        &self,
+        operation: Operation,
+        args: &[Id],
+        span: &Range<usize>,
+    ) -> Result<(), Error> {
+        let signature = operation.signature();
+        let source = self.callback_source(args[signature.callback_index]);
+        if let Some(arity) = self.function_arity(source)
+            && arity != signature.callback_arity
+        {
+            return Err(Error {
+                kind: Kind::Arity,
+                span: span.clone(),
+            });
+        }
+        Ok(())
+    }
+
     fn apply_node(
         &self,
         id: Id,
@@ -857,6 +890,10 @@ impl<'s, 'f> Reader<'s, 'f> {
                 args.check_signature(lambda.arity..=lambda.arity, span, |name| {
                     params.option_index(name)
                 })?;
+            if let Some(Node::ArrayCall(operation, ..)) = self.code.builtin_reference(id)
+            {
+                self.check_callback(*operation, &args.ids, span)?;
+            }
             ApplyTarget::Local(indices)
         } else {
             if let Some(arity) = self.function_arity(id) {
@@ -928,16 +965,7 @@ impl<'s, 'f> Reader<'s, 'f> {
             Resolved::Special(Special::Default) => Node::Call(Call::Default, args),
             Resolved::Special(Special::Fmt) => self.format_call(args, span, scope)?,
             Resolved::Array(operation) => {
-                let signature = operation.signature();
-                // Check known callbacks before short-circuiting or null propagation.
-                if let Some(arity) = self.function_arity(args[signature.callback_index])
-                    && arity != signature.callback_arity
-                {
-                    return Err(Error {
-                        kind: Kind::Arity,
-                        span: span.clone(),
-                    });
-                }
+                self.check_callback(operation, &args, span)?;
                 Node::ArrayCall(
                     operation,
                     self.code.array_input(args[0], operation),
@@ -1352,11 +1380,16 @@ impl<'s, 'f> Reader<'s, 'f> {
                 self.literal(Value::Text(decode_text(word).into()), span)?
             }
             "_" if !matches!(self.pipe, Pipe::Outside) => {
-                let (slot, single) = match self.pipe {
-                    Pipe::Explicit { slot, .. } => (slot, false),
-                    _ => (self.code.local(), true),
+                let (input, slot, single) = match self.pipe {
+                    Pipe::Explicit { input, slot, .. } => (input, slot, false),
+                    Pipe::Implicit(input) => (input, self.code.local(), true),
+                    Pipe::Outside => unreachable!(),
                 };
-                self.pipe = Pipe::Explicit { slot, single };
+                self.pipe = Pipe::Explicit {
+                    input,
+                    slot,
+                    single,
+                };
                 if let Some(tree) = &mut self.tree {
                     tree.leaf(ast::Expr::Underscore);
                 }
@@ -1446,7 +1479,11 @@ impl<'s, 'f> Reader<'s, 'f> {
                         return Err(self.err(Kind::Syntax));
                     }
                     self.i += 1;
-                    self.call(name, loc, Some(left), depth)?
+                    let outer = self.pipe;
+                    self.pipe = Pipe::Implicit(self.callback_source(left));
+                    let result = self.call(name, loc, Some(left), depth)?;
+                    self.pipe = outer;
+                    result
                 }
                 Operator::Bind => {
                     bound = true;

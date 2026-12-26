@@ -43,6 +43,14 @@ assert.deepEqual(colors("str : len, std // note\n : abs, lib:q(a)"), [
   ["word", "abs"], ["text", "q(a)"]
 ]);
 assert.deepEqual(evaluate(wasm, "map(['上海',2],str:len)"), {error:"Type", start:13, end:20});
+assert.deepEqual(evaluate(wasm, '"😀"; std:map as @筛; @筛(print([1]),std:pow)'), {
+  error:"Arity", start:21, end:23
+});
+assert.deepEqual(evaluate(wasm, "(std:map)(print([1]),std:pow)"), {error:"Arity", start:9, end:10});
+assert.deepEqual(evaluate(wasm, "std:pow | map(print([1]),_)"), {error:"Arity", start:10, end:13});
+assert.deepEqual(evaluate(wasm, "first([std:map])(print([1]),std:pow)"), {
+  error:"Arity", start:7, end:14, events:[["stdout","[1]\n"]]
+});
 assert.deepEqual(evaluate(wasm, "q(😀(文))"), {error:"Syntax", start:4, end:5});
 assert.deepEqual(evaluate(wasm, "1++2"), {error:"Syntax", start:1, end:3});
 assert.deepEqual(evaluate(wasm, "'😀'--2"), {error:"Syntax", start:4, end:6});

@@ -1,6 +1,6 @@
 use helixexpr::{
     DateFormatError::{self, InvalidSpecifier, TimezoneName},
-    Error, FormatError, FormatWarning, Kind,
+    Error, Expression, FormatError, FormatWarning, Kind,
     ReferenceKind::*,
     Session, Value, parse, parse_with_registry, standard,
 };
@@ -148,12 +148,67 @@ fn inspect_only_builtin_calls_with_literal_patterns() {
     assert_eq!(refs[1].kind, Name("pattern"));
 }
 
+#[test_case("(std:regex_match)('中','[')", "'['", Kind::Domain; "postfix")]
+#[test_case("std:regex_extract as @f; '中' | @f('(',group=0)", "'('", Kind::Domain; "alias with group")]
+#[test_case("std:regex_replace as @f; 'x' | @f(_,'[','')", "'['", Kind::Domain; "explicit pipe")]
+#[test_case("std:regex_match as @f; @f as @g; @g('','a{1000000}')", "'a{1000000}'", Kind::Limit; "alias of alias and limit")]
+fn regex_warnings_use_the_literal_at_the_call_site(
+    source: &str,
+    literal: &str,
+    kind: Kind,
+) {
+    let expr = parse(source).unwrap();
+    let start = source.find(literal).unwrap();
+    assert_eq!(
+        expr.regex_warnings(),
+        [Error {
+            kind,
+            span: start..start + literal.len()
+        }]
+    );
+}
+
+#[test_case("std:regex_match as @f; '[' | @f('x',_)"; "placeholder pattern")]
+#[test_case("std:strptime as @f; '%Z' | @f('x',_)"; "placeholder format")]
+#[test_case("'[' as @p; (std:regex_match)('x',@p)"; "bound text")]
+#[test_case("first([std:regex_match])('x','[')"; "selected target")]
+#[test_case("std:strftime as @__f; @__f(0,'%Q')"; "session target")]
+#[test_case("std:regex_match as @f; ((x,y)=>false) as @f; @f('x','[')"; "shadowed target")]
+#[test_case("((x,y)=>regex_match(@x,@y))('x','[')"; "user forwarding function")]
+#[test_case("((x,y)=>strptime(@x,@y))('x','%Z')"; "user forwarding date function")]
+#[test_case("other:regex_match as @f; @f('x','['); (other:strptime)('x','%Z')"; "qualified host functions")]
+fn inspecting_function_values_does_not_evaluate_or_infer_arguments(source: &str) {
+    let expr =
+        parse_with_registry(source, |name| name.starts_with("other:").then_some(2..=2))
+            .unwrap();
+    assert!(expr.regex_warnings().is_empty());
+    assert!(expr.date_warnings().is_empty());
+}
+
+#[test]
+fn known_builtins_keep_distinct_literal_warnings_even_with_host_overrides() {
+    let source = "std:regex_match as @f; regex_match('','['); @f('','('); std:regex_match('','['); @f('','(')";
+    let expr =
+        parse_with_registry(source, |name| (name == "regex_match").then_some(2..=2))
+            .unwrap();
+    assert_eq!(
+        expr.regex_warnings(),
+        [50..53, 75..78, 87..90].map(|span| Error {
+            kind: Kind::Domain,
+            span
+        })
+    );
+}
+
 #[test_case("if(false,strptime('x','%Z'),1)", "'%Z'", TimezoneName; "unselected branch")]
 #[test_case("strptime('中',('时%Q%Z'))", "'时%Q%Z'", InvalidSpecifier; "first invalid directive in grouped format")]
 #[test_case("strftime(@t,q(中%))", "q(中%)", InvalidSpecifier; "dangling percent with raw delimiters")]
 #[test_case("'x' | strptime('%Z%Q')", "'%Z%Q'", TimezoneName; "implicit pipe")]
 #[test_case("'x' | strptime(_,'%Z')", "'%Z'", TimezoneName; "placeholder for data")]
 #[test_case("strftime('x','%Q')", "'%Q'", InvalidSpecifier; "invalid output directive")]
+#[test_case("(std:strptime)('中','%Z')", "'%Z'", TimezoneName; "postfix parsing")]
+#[test_case("std:strftime as @f; 0 | @f('%Q')", "'%Q'", InvalidSpecifier; "bound formatting pipe")]
+#[test_case("std:strptime as @f; 'x' | @f(_,'%Z')", "'%Z'", TimezoneName; "bound parsing with placeholder")]
 fn date_warnings_follow_the_resolved_literal(
     source: &str,
     literal: &str,
@@ -182,6 +237,7 @@ fn date_warnings_follow_the_resolved_literal(
 #[test_case("strptime('x',str:concat('%','Z'))"; "computed format")]
 #[test_case("'%Z' | strptime('x',_)"; "format read through a placeholder")]
 #[test_case("strptime('%Z',123)"; "type check remains dynamic")]
+#[test_case("(std:strftime)(0,'%Z')"; "output format through reference")]
 fn date_inspection_skips_valid_or_nonliteral_formats(source: &str) {
     assert!(parse(source).unwrap().date_warnings().is_empty());
 }
@@ -359,6 +415,24 @@ fn format_warning_does_not_change_first_runtime_error_or_call_order() {
             span: 4..8
         }
     );
+    assert_print_before_type_error(expr, 18..21);
+}
+
+#[test_case("std:regex_match as @m; @m([print(7),int('bad')],'[')", 1, 0; "regex")]
+#[test_case("std:strptime as @m; @m([print(7),int('bad')],'%Z')", 0, 1; "date")]
+fn inspecting_an_alias_preserves_argument_effects_and_the_first_runtime_error(
+    source: &str,
+    regex_count: usize,
+    date_count: usize,
+) {
+    let expr = parse_with_registry(source, standard::arity).unwrap();
+    assert_eq!(expr.regex_warnings().len(), regex_count);
+    assert_eq!(expr.date_warnings().len(), date_count);
+    let start = source.find("int('bad')").unwrap();
+    assert_print_before_type_error(expr, start..start + 3);
+}
+
+fn assert_print_before_type_error(expr: Expression<'_>, span: std::ops::Range<usize>) {
     let program = expr.bind(&[]).unwrap();
     for program in [&program, &program.optimized()] {
         let mut events = Vec::new();
@@ -375,7 +449,7 @@ fn format_warning_does_not_change_first_runtime_error_or_call_order() {
             error,
             Err(Error {
                 kind: Kind::Type,
-                span: 18..21
+                span: span.clone()
             })
         );
     }

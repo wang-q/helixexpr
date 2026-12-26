@@ -235,6 +235,16 @@ $ hxe -E '[["x",1],["x",2]] as @r; str([@r:x,assoc(@r,"missing"),@r])'
 
 ### 高阶函数的回调实参
 
+**检查已知回调。** 从 `79f8c66` 升级时，查找传给高阶函数的已知回调，尤其是通过局部别名调用或用 `_` 传入回调的地方。下列写法现在都在执行前报 `Arity`，即使用 `if` 跳过调用也会检查。
+
+| 旧写法 | 旧版行为 | 改写示例 |
+| --- | --- | --- |
+| `(std:map)(print([1]),std:pow)` | 打印 `[1]` 后报错 | 要逐项求平方，写 `(std:map)(print([1]),x=>pow(@x,2))` |
+| `std:pow \| map(null,_)` | 得 `null` | 固定指数，写 `(x=>pow(@x,2)) \| map(null,_)` |
+| `(std:reduce)(null,9,std:abs)` | 得初值 9 | 明确怎样累计，例如 `(std:reduce)(null,9,(s,x)=>@s+abs(@x))` |
+
+**动态回调的求值顺序。** 以下是更早版本的变化。
+
 `map(null,int("bad"))` 以前返回 `null`，`map(1,int("bad"))` 以前在 `map` 报错。现在两者都先计算[回调实参](../functions/higher-order.md#实参和回调何时执行)，在 `int` 报错。
 要跳过空值，写 `if(is_null(@xs),null,map(@xs,first(@fs)))`。
 
