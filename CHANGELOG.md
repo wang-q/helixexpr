@@ -17,6 +17,10 @@
 - Calls through a dynamic value check option names at invocation. A skipped
   call such as `if(false,0(1,bad=2),42)` now returns `42` where it previously
   failed to parse. Known lambdas still get checked in skipped branches.
+- Static calls check nested calls first, then positional counts and option
+  names. `abs(-2,x=1)` now reports `UnknownName` at `x` and
+  `window([1,2],size=2)` reports `Arity` at `window`. Pass the width as
+  the second positional argument, as in `window([1,2],2)`.
 - **Breaking**: `default(x, y)` now evaluates `y` only when `x` is `null`.
   It preserves zero, `false`, empty strings and empty lists. Bindings in
   `y` stay local to that branch. Use `x | if(_, _, y)` for truthiness
@@ -32,6 +36,10 @@
 
 ### Rust library
 
+- **Breaking change**. `ast::parse` preserves named arguments on any call,
+  including calls with unknown function or option names. It still rejects
+  duplicate names and positional arguments after options. For static
+  signature checks use `parse` or `Source::program_with_registry`.
 - **Breaking change**. When constructing `ast::Expr::Lambda`, supply
   `options: vec![]` for a positional-only lambda. Match with `..` or visit
   each `(name, default)` in order. Calls preserve `Expr::NamedArgument`.

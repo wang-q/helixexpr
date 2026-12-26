@@ -115,7 +115,15 @@ impl Generator {
             44 => format!("({a}) | @{name}:{key}(_,宽={b})"),
             45 => format!("({a}) | @f({b},宽=_)"),
             46 => format!("range(0,{a},step={b})"),
-            _ => format!("map([{a}], (x,v={b})=>@v)"),
+            47 => format!("map([{a}], (x,v={b})=>@v)"),
+            48 => format!("missing({a},宽={b})"),
+            49 => format!("({a}) | q ({b},{name}=_)"),
+            50 => format!("abs({a},{name}={b})"),
+            51 => format!("window({a},size={b})"),
+            52 => format!("range(0,4,错={a},step={b})"),
+            53 => format!("print({a},sep={b},end='')"),
+            54 => format!("missing(宽={a},宽={b})"),
+            _ => format!("if(false,abs({a},错=abs()),{b})"),
         }
     }
 }
@@ -126,12 +134,13 @@ fn main() {
     };
     let (mut accepted, mut rejected, mut formatted) = (0, 0, 0);
     // Keep the previous seeded samples intact when extending the grammar.
-    for i in 0..360_000 {
+    for i in 0..420_000 {
         rng.forms = match i {
             0..180_000 => 32,
             180_000..240_000 => 36,
             240_000..300_000 => 40,
-            _ => 48,
+            300_000..360_000 => 48,
+            _ => 56,
         };
         let mut source = rng.expr(2 + i % 4);
         match rng.n(5) {

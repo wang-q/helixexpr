@@ -20,7 +20,8 @@
 
 `ast::parse`、`parse` 和 `parse_with_result_ast` 共用[解析器](../../src/parser.rs)。
 [语法树构造器](../../src/ast/builder.rs)按源码写法组合操作数，生成可执行代码时则允许复用函数节点、插入管道绑定和追加模板捕获。
-命名调用先查宿主声明。宿主覆盖 `if` 或 `default` 时，必须在解析实参前确定分支是否各有作用域。宿主覆盖 `fmt` 时，模板不产生隐藏参数。
+`Reader::arguments` 按源码顺序保留位置实参和选项值，读取时检查选项写法。生成可执行程序时，`Arguments::check_signature` 先检查位置数量，再逐个核对选项名。已知的 Lambda 保存选项下标，宿主调用在检查通过后才把选项组成关联列表。
+裸名字调用优先采用宿主声明。宿主覆盖 `if` 或 `default` 时，必须在解析实参前确定分支是否各有作用域。宿主覆盖 `fmt` 时，模板不产生隐藏参数。
 词元只保存源码切片和起始字节。遇到第一个 `(`、`[` 或 `{` 时才分配配对表，注释在收集词元时丢弃。
 [作用域](../../src/parser/scope.rs)优先查最近绑定。大量查找需要反复扫描较长的作用域时，才建立名字索引。退出作用域时恢复被遮蔽的定义。`fmt` 仍按调用前的作用域查找。
 
@@ -55,7 +56,8 @@
 [共享测试](../../tests/hosts/sharing.rs)检查共享存储、独立修改外层、状态回滚和重复嵌套。
 [工作量测试](../../tests/language/work.rs)按[计量规则](../spec/diagnostics.md#工作量和容量)算出每个操作的开销，分别留出刚够和少 1 单位的额度。
 
-新增普通内置函数时，在 [`builtin/mod.rs`](../../src/builtin/mod.rs) 的 `builtins!` 中登记名字和参数数量，在 `Builtin::apply` 中指定实现。漏写分派时编译器会指出缺少的分支。
+新增普通内置函数时，在 [`builtin/mod.rs`](../../src/builtin/mod.rs) 的 `builtins!` 中一起登记名字、位置参数数量和可用的选项名，在 `Builtin::apply` 中指定实现。漏写分派时编译器会指出缺少的分支。
+标准环境在 [`standard.rs`](../../src/standard.rs) 的 `environment_signatures!` 中登记。两个注册表都从同一条声明分别提供位置数量和选项名。宿主同名覆盖时整份签名一起替换，单独提供选项名不会覆盖内置实现。
 正则调用单独登记在 `RegexOp` 中。解析器确认调用目标后，只有 `Plan::Regex` 保存模式来源。[求值器](../../src/eval.rs)的 `apply_eager` 按从左到右的顺序求实参，普通函数只接收值和额度。`Builtin::can_fold` 和 `Plan::folding` 分别决定能否预计算，以及复用前是否需要按最小额度复验。
 算法按职责放在[数值](../../src/builtin/numeric.rs)、[序列](../../src/builtin/sequences.rs)、[文本](../../src/builtin/text.rs)或[正则、日期、编码和摘要](../../src/transform.rs)模块。同步更新[函数索引](../functions/README.md)、规则和用例。在[调用样例表](../../tests/functions/dispatch.rs)中按索引顺序填入各个实参和预期值，复查[普通调用、管道和宿主覆盖](test-sources.md#函数共享值和宿主边界)。
 

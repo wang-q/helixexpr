@@ -1328,6 +1328,38 @@ fn sample_stats_stop_after_the_first_window() {
     });
 }
 
+#[test_case("abs(0,错=2)", Kind::UnknownName, "错"; "positional builtin")]
+#[test_case("shift(错=2)", Kind::Arity, "shift"; "missing host position")]
+#[test_case("shift(0,错=abs())", Kind::Arity, "abs"; "inner call in host option")]
+#[test_case("shift(0,错=1,错=2)", Kind::Duplicate, "错"; "duplicate host option")]
+fn static_option_errors_belong_to_the_file_containing_the_call(
+    call: &str,
+    kind: Kind,
+    token: &str,
+) {
+    let body = format!("'中'; if(false,{call},42)");
+    let entry = format!("import('lib') as @lib; {body}");
+    let g = graph(&entry, &[("lib", &body)], Limits::default()).unwrap();
+    let arity = |n: &str| (n == "shift").then_some(1..=1);
+    let options: helixexpr::embed::NamedArguments =
+        |n| (n == "shift").then_some(&["offset"]);
+    let library = g.check(arity, options).unwrap_err();
+    let main = g.entry_program(arity, options).unwrap_err();
+    assert_eq!(library.chain, ["main", "lib"]);
+    assert_eq!(main.chain, ["main"]);
+    for (failure, id, text) in [(library, "lib", &body), (main, "main", &entry)] {
+        let start = text.rfind(token).unwrap();
+        assert_eq!(failure.source, id);
+        assert_eq!(
+            failure.error,
+            Error {
+                kind,
+                span: start..start + token.len()
+            }
+        );
+    }
+}
+
 #[test_case("3 | @lib:scale(倍率=4)", None; "explicit value suppresses bad default")]
 #[test_case("3 | @lib:scale()", Some(("lib",Kind::Type,"int")); "default belongs to definition")]
 #[test_case("3 | @lib:scale(倍率=int('错'))", Some(("main",Kind::Type,"int")); "explicit argument belongs to caller")]

@@ -78,6 +78,14 @@ fn check_arity(name: &str) {
     }
     sizes.dedup();
     for count in sizes {
+        let named = format!("'中'; true or {name}({}错=1)", "null,".repeat(count));
+        if arity.contains(&count) {
+            let at = named.find('错').unwrap();
+            fails_at(&named, Check, Kind::UnknownName, at..at + '错'.len_utf8());
+        } else {
+            let at = named.find(name).unwrap();
+            fails_at(&named, Check, Kind::Arity, at..at + name.len());
+        }
         for call in calls(name, &vec!["null"; count]) {
             let source = format!("'中'; true or ({call})");
             if arity.contains(&count) {

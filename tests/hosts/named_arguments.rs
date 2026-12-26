@@ -103,6 +103,41 @@ fn ordered_options_share_bindings_and_keep_positional_arrays_separate() {
     }
 }
 
+#[test_case("window(range(0,4,step=2),1,宽=2)"; "direct")]
+#[test_case("2 | window(range(0,4,step=_),1,宽=_)"; "repeated placeholder")]
+fn a_host_override_keeps_its_own_options_across_nested_calls(source: &str) {
+    let doc = Source::new(source).with_named_arguments(|name| match name {
+        "window" => Some(&["宽"]),
+        // An option declaration alone does not override a built-in.
+        "range" => Some(&["宽"]),
+        _ => None,
+    });
+    let queries = std::cell::RefCell::new(Vec::new());
+    let expr = doc
+        .program_with_registry(|name| {
+            queries.borrow_mut().push(name.to_owned());
+            (name == "window").then_some(2..=2)
+        })
+        .unwrap();
+    assert_eq!(*queries.borrow(), ["window", "range"]);
+    let p = expr.bind(&[]).unwrap();
+    for p in [&p, &p.optimized()] {
+        let out = p.eval_with(&[], &mut |name, args| {
+            assert_eq!(name, "window");
+            assert_eq!(
+                args,
+                [
+                    List([Int(0), Int(2)].into()),
+                    Int(1),
+                    List([pair("宽", Int(2))].into())
+                ]
+            );
+            Ok(args[0].clone())
+        });
+        assert_eq!(out, Ok(Some(List([Int(0), Int(2)].into()))));
+    }
+}
+
 #[test]
 fn empty_options_are_explicit_only_for_registered_calls() {
     let p = document("if(true, record(tap([])), record(2,size=tap(0)))")
@@ -126,9 +161,11 @@ fn empty_options_are_explicit_only_for_registered_calls() {
     assert_eq!(
         document("if(true,1,size=2)")
             .program_with_registry(registry)
-            .unwrap_err()
-            .kind,
-        Kind::Syntax
+            .unwrap_err(),
+        Error {
+            kind: Kind::Arity,
+            span: 0..2
+        }
     );
     let p = document("if(3,size=2)")
         .program_with_registry(|n| (n == "if").then_some(1..=1))
@@ -184,6 +221,11 @@ fn prefixes_and_segments_keep_byte_ranges_and_stop_on_the_first_error() {
 #[test_case("record(0,size=3",Kind::Syntax,""; "truncated list")]
 #[test_case("(x=>@x)(1,size=1)",Kind::UnknownName,"size"; "postfix application")]
 #[test_case("(x=>@x) as @f; @f(1,size=1)",Kind::UnknownName,"size"; "function reference")]
+#[test_case("abs(size=1)",Kind::Arity,"abs"; "builtin missing argument")]
+#[test_case("tap(size=1)",Kind::Arity,"tap"; "host missing argument")]
+#[test_case("abs(0,size=1)",Kind::UnknownName,"size"; "positional builtin")]
+#[test_case("tap(0,size=1)",Kind::UnknownName,"size"; "positional host")]
+#[test_case("missing(错=1)",Kind::UnknownName,"missing"; "unknown callee")]
 fn errors_point_at_the_offending_token(code: &str, kind: Kind, token: &str) {
     let text = format!("'中'; {code}");
     let at = text.rfind(token).unwrap();
@@ -197,8 +239,6 @@ fn errors_point_at_the_offending_token(code: &str, kind: Kind, token: &str) {
     );
 }
 
-#[test_case("abs(size=1)"; "builtin")]
-#[test_case("tap(size=1)"; "positional host")]
 #[test_case("[size=1]"; "array")]
 #[test_case("size=1"; "no assignment")]
 fn unsupported_targets_reject_names(source: &str) {
@@ -209,6 +249,65 @@ fn unsupported_targets_reject_names(source: &str) {
             .kind,
         Kind::Syntax
     );
+}
+
+#[test_case("range(0,错=2)", Kind::Arity, "range"; "positional before name")]
+#[test_case("range(0,4,错=2)", Kind::UnknownName, "错"; "unknown name")]
+#[test_case("0 | range(4,错=2)", Kind::UnknownName, "错"; "implicit receiver")]
+#[test_case("0 | range(_,4,错=2)", Kind::UnknownName, "错"; "explicit receiver")]
+#[test_case("0 | range(4,错=_)", Kind::Arity, "range"; "placeholder in option")]
+#[test_case("range(错=abs())", Kind::Arity, "abs"; "inner call before outer arity")]
+#[test_case("range(0,4,错=1,step=abs())", Kind::Arity, "abs"; "later inner call before first name")]
+#[test_case("range(0,4,错=1,另=2)", Kind::UnknownName, "错"; "first unknown name")]
+#[test_case("range(0,4,错=1,错=2)", Kind::Duplicate, "错"; "duplicate before name lookup")]
+#[test_case("range(0,4,错=1,2)", Kind::Syntax, "2"; "misplaced positional before name lookup")]
+fn equivalent_signatures_report_the_same_first_error(call: &str, kind: Kind, key: &str) {
+    let registry = |n: &str| (n == "host").then_some(2..=2);
+    let names: helixexpr::embed::NamedArguments = |n| (n == "host").then_some(&["step"]);
+    for name in ["range", "host", "@f"] {
+        let call = call.replace("range", name);
+        let key = key.replace("range", name);
+        let code = format!("{{ ((x,y,step=1)=>@x) as @f; if(false,{call},42) }}");
+        let at = code.find(&call).unwrap() + call.rfind(&key).unwrap();
+        let expected = |offset: usize| Error {
+            kind,
+            span: offset + at..offset + at + key.len(),
+        };
+        let syntax = ast::parse(&code);
+        if matches!(kind, Kind::Syntax | Kind::Duplicate) {
+            assert_eq!(syntax.unwrap_err(), expected(0), "{code}");
+        } else {
+            let tree = syntax.expect(&code);
+            assert_eq!(ast::parse(&tree.format()), Ok(tree));
+        }
+        let doc = Source::new(&code).with_named_arguments(names);
+        assert_eq!(
+            doc.program_with_registry(registry).unwrap_err(),
+            expected(0),
+            "{code}"
+        );
+        assert_eq!(
+            doc.program_with_result_ast(registry).unwrap_err(),
+            expected(0),
+            "{code}"
+        );
+        let text = format!("图 {code} width=30");
+        let start = "图 ".len();
+        let end = start + code.len();
+        let doc = Source::new(&text).with_named_arguments(names);
+        assert_eq!(
+            doc.prefix_with(start, registry, |i| i == end + 1)
+                .unwrap_err(),
+            expected(start),
+            "{text}"
+        );
+        assert_eq!(
+            doc.sequence_with(std::slice::from_ref(&(start..end)), registry)
+                .unwrap_err(),
+            expected(start),
+            "{text}"
+        );
+    }
 }
 
 #[test]
@@ -231,26 +330,27 @@ fn syntax_preserves_names_and_value_grouping_without_enabling_calls() {
             value: Box::new(ast::parse("(1+2)*3").unwrap())
         }
     );
-    for source in [
-        "record(0,颜色=(1+2)*3)",
-        "1 | record(2, size=_, min=_ == 1)",
-        "record(0, size=x=>@x+1)",
-        "record(0, pair=q(a,b))",
-        "record(0, pair=options(size=1), min=true, 颜色='blue')",
-        "0 | record(size=1)",
-        "record(1, size={ 2; 3 })",
+    for (source, first_unknown) in [
+        ("record(0,颜色=(1+2)*3)", "颜色"),
+        ("1 | record(2, size=_, min=_ == 1)", "size"),
+        ("record(0, size=x=>@x+1)", "size"),
+        ("record(0, pair=q(a,b))", "pair"),
+        (
+            "record(0, pair=options(size=1), min=true, 颜色='blue')",
+            "size",
+        ),
+        ("0 | record(size=1)", "size"),
+        ("record(1, size={ 2; 3 })", "size"),
     ] {
-        assert_eq!(ast::parse(source).unwrap_err().kind, Kind::Syntax);
         let tree = parse_host(source);
+        assert_eq!(ast::parse(source).as_ref(), Ok(&tree));
         let written = tree.format();
         assert_eq!(parse_host(&written), tree);
         assert_eq!(tree.header_names(&[]).len(), 1);
-        assert_eq!(
-            helixexpr::parse_with_registry(source, registry)
-                .unwrap_err()
-                .kind,
-            Kind::Syntax
-        );
+        assert_eq!(ast::parse(&written), Ok(tree));
+        let error = helixexpr::parse_with_registry(source, registry).unwrap_err();
+        assert_eq!(error.kind, Kind::UnknownName);
+        assert_eq!(&source[error.span], first_unknown);
     }
     let full = "(record(1, // 中\n颜色=2, size=map([3],x=>@x)))";
     for (end, _) in full.char_indices() {
@@ -277,12 +377,16 @@ fn field_pipe_bypasses_the_host_with_the_same_name() {
     }
 }
 
-#[test_case("1 | @m:record(size=2)", "size"; "host schema is not inherited")]
-#[test_case("tap(1) | @m:record(错=tap(2))", "错"; "implicit receiver first")]
-#[test_case("tap(1) | @m:record(_,错=tap(2))", "错"; "explicit receiver first")]
-#[test_case("@m:record(tap(1),错=tap(2))", "错"; "name before positional side effects")]
+#[test_case("1 | @m:record(size=2)", Kind::UnknownName, "size"; "host schema is not inherited")]
+#[test_case("tap(1) | @m:record(错=tap(2))", Kind::UnknownName, "错"; "implicit receiver first")]
+#[test_case("tap(1) | @m:record(_,错=tap(2))", Kind::UnknownName, "错"; "explicit receiver first")]
+#[test_case("@m:record(tap(1),错=tap(2))", Kind::UnknownName, "错"; "name before positional side effects")]
+#[test_case("@m:record(tap(1),tap(2),错=tap(3))", Kind::Arity, "("; "extra positional before name")]
+#[test_case("tap(1) | @m:record(tap(2),错=tap(3))", Kind::Arity, "("; "implicit receiver counts")]
+#[test_case("tap(1) | @m:record(错=_)", Kind::Arity, "("; "placeholder suppresses receiver")]
 fn a_dynamic_call_checks_its_own_signature_before_explicit_arguments(
     source: &str,
+    kind: Kind,
     token: &str,
 ) {
     let text = format!("[['record',(x,key=2)=>@x]] as @m; {source}");
@@ -299,11 +403,12 @@ fn a_dynamic_call_checks_its_own_signature_before_explicit_arguments(
                 Ok(args[0].clone())
             })
             .unwrap_err();
-        let start = text.find(token).unwrap();
+        let call = text.find("@m:record").unwrap() + "@m:record".len();
+        let start = call + text[call..].find(token).unwrap();
         assert_eq!(
             error,
             Error {
-                kind: Kind::UnknownName,
+                kind,
                 span: start..start + token.len()
             }
         );

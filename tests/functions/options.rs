@@ -44,10 +44,10 @@ fn named_only(
     let start = duplicate.rfind(key).unwrap();
     fails_at(&duplicate, Grammar, Duplicate, start..start + key.len());
     let wrong = format!("'中'; {name}({first},{second},错=1)");
-    fails_on(&wrong, Grammar, UnknownName, "错");
+    fails_on(&wrong, Check, UnknownName, "错");
     let overridden = format!("{name}({first},{second},{key}={value})");
     let error = parse_with_functions(&overridden, &[(name, 2)]).unwrap_err();
-    assert_eq!(error.kind, Syntax);
+    assert_eq!(error.kind, UnknownName);
     assert_eq!(&overridden[error.span], key);
 }
 

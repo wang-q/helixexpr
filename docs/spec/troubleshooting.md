@@ -247,9 +247,9 @@ $ hxe -E 'sum(range(1,101))'
 | 报错 | 先检查什么 | 可以怎样改 |
 | --- | --- | --- |
 | `Syntax` | `@01`、`1 +` 或 `1;;` | 列号写 `@1`，列名为 01 时写 `@"01"`。补齐操作数或删去多余的[分号](syntax.md#多步计算和注释) |
-| `UnknownName` | `unknown()`、缺少列名或读不到变量 | 查[函数名](../functions/README.md)和[作用域](evaluation.md#引入绑定)。Rust 默认没有[标准环境](../host/functions.md#注册标准环境) |
+| `UnknownName` | 函数或选项名拼错、缺少列名或读不到变量 | 查[函数名与选项名](../functions/README.md)和[作用域](evaluation.md#引入绑定)。Rust 默认没有[标准环境](../host/functions.md#注册标准环境) |
 | `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](rows.md#跨行变量)保存计数 |
-| `Arity` | `substr("a")` 少了起点，或管道已传入一个参数 | 按[签名](../functions/README.md#内置函数)核对个数，计入[管道传值](functions.md#管道) |
+| `Arity` | `substr("a")` 少了起点，`window(@xs,size=2)` 少了宽度，或管道已传入一个参数 | 按[签名](functions.md#调用约定)只数位置参数，计入[管道传值](functions.md#管道)。宽度写成 `window(@xs,2)` |
 | `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](../cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](../functions/collections.md#itemnth-和-replace_nth) |
 | `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](../functions/sequences.md#concat) |
 | `Domain` | `range(0,3,step=0)` 的步长为零，或日期与格式不符 | 改用[非零步长](../functions/collections.md#范围生成)，核对[时间格式](../functions/datetime.md#从文本读出时刻) |

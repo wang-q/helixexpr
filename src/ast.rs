@@ -1,5 +1,5 @@
 //! Owned syntax trees for expression inspection and display, adapted from tva 5cd509f.
-//! Function lookup and arity checking are deferred to the executable parser.
+//! Function lookup and signature checks are deferred to the executable parser.
 mod builder;
 mod display;
 pub(super) use builder::Builder;
@@ -9,9 +9,19 @@ use std::borrow::Cow;
 
 /// Inspect the source before lowering bindings and pipes to slots and calls.
 ///
-/// This parser preserves [Expr::NamedArgument] in calls to built-ins and
-/// function values. To inspect named arguments declared by a host,
-/// use [crate::embed::Source::program_with_result_ast] with its registry.
+/// Every call preserves [Expr::NamedArgument] in source order. The parser
+/// checks argument syntax, including duplicate names and positional arguments
+/// after options. Use [crate::parse] to check known signatures, or
+/// [crate::embed::Source::program_with_result_ast] for a host registry.
+///
+/// ```
+/// use helixexpr::{ast, parse, Kind};
+/// let source = "abs(-2,x=1)";
+/// assert_eq!(ast::parse(source).unwrap().format(), "abs(-2, x=1)");
+/// let error = parse(source).unwrap_err();
+/// assert_eq!(error.kind, Kind::UnknownName);
+/// assert_eq!(&source[error.span], "x");
+/// ```
 ///
 /// This parser uses the built-in branch scopes. To find external inputs when a
 /// host overrides `if` or `default`, use [crate::Expression::references] on the expression

@@ -61,6 +61,8 @@
 
 同次确认匿名函数可以声明选项，`((x,factor=2)=>@x*@factor)(3)` 从 `Syntax` 变为 6。公开语法树增加 `options` 字段。函数值调用中未知选项的检查随目标确定时机而定。例如 `if(false,0(1,bad=2),42)` 过去在 `bad` 报 `Syntax`，现在得到 42。需要静态检查时直接使用已知定义。已知的无选项函数收到未声明的名字时，位置数量正确则报 `UnknownName`，数量不符先报 `Arity`。
 
+对照 HelixExpr `ed7ffd6` 后确认，内置和宿主函数沿用已知用户函数的[签名检查顺序](../design/language-review.md#同一签名能否换一种实现)。`ast::parse` 只检查实参写法。[第 7 组](../spec/cases.md#07-函数)中 `window([1,2],1,size=2)` 的 `UnknownName` 从语法阶段移到调用检查，源码和字节范围不变。[第 14 组](../spec/cases.md#14-命名选项)补充缺少位置参数、未知函数及选项内调用失败等组合。
+
 ### default 只补空值
 
 已确认改变原版按真假回退且提前求备用值的行为。保留 `tests/ported/logical.rs` 和 `tests/fixtures/tva_cases.rs` 中的原始输入。两处同步修改六条预期，分别保留 `false`、两例整数零、浮点零、空文本和空数组。短路与分支作用域见[升级说明](migration.md#升级早期-helixexpr-脚本)。

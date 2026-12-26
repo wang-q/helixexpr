@@ -166,9 +166,11 @@ in `range` and `window` (`step`), `slice` (`end`), `substr` (`length`),
 `truncate` (`suffix`) and `regex_extract` (`group`). Inspect these signatures
 with `builtin_arity` and `builtin_named_arguments`.
 
-Hosts can register [named arguments](docs/host/functions.md#宿主的命名参数)
-for individual functions on `embed::Source`. Use `Source::program_with_result_ast`
-to inspect the result expression with those declarations.
+`ast::parse` preserves [named arguments](docs/host/functions.md#宿主的命名参数)
+even for unregistered functions. Use `parse` to check static calls, or declare
+host options on `embed::Source` and call `Source::program_with_result_ast`
+to get the checked program and its result syntax. Built-ins, hosts and known
+lambdas all check nested calls first, then positional counts and option names.
 
 In `hxe` and the playground, `print` and `eprint` accept `sep` and `end`.
 For example, `print("a", 42, sep="\t", end="")` writes two tab-separated

@@ -53,6 +53,9 @@ column @\"__index\" at bytes 24..34
 #[test_case(&["-n","price,qty","-r","1,2","-E","@price * @count"],"<inline>:1: UnknownName at bytes 9..15"; "row with named columns")]
 #[test_case(&["-n","price,qty","-E","@price * @count"],"UnknownName at bytes 0..6"; "no row in ordinary mode")]
 #[test_case(&["--inspect","-E","print()"],"Arity at bytes 0..5"; "static call")]
+#[test_case(&["-E","abs(-2,x=1)"],"UnknownName at bytes 7..8"; "undeclared option")]
+#[test_case(&["-cE","window([1,2],size=2)"],"Arity at bytes 0..6"; "missing required positional argument")]
+#[test_case(&["--inspect","-E","print(1,错=abs())"],"Arity at bytes 12..15"; "nested call before output option")]
 fn first_error_precedes_any_report(args: &[&str], message: &str) {
     let out = run(args);
     assert_eq!(out.status.code(), Some(1), "{out:?}");

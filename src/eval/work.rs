@@ -41,6 +41,54 @@ fn script(source: &str) -> crate::Expression<'_> {
         .with_source_id("work")
 }
 
+#[test_case(4, 4, 40..41, &[1]; "options list before its pairs")]
+#[test_case(5, 5, 15..18, &[1]; "first pair before its value")]
+#[test_case(11, 10, 15..18, &[1,2]; "first pair after its value")]
+#[test_case(12, 12, 28..31, &[1,2]; "second pair before its value")]
+#[test_case(20, 19, 40..41, &[1,2,3]; "options list after both pairs")]
+#[test_case(21, 21, 0..5, &[1,2,3,1]; "outer result after the callback")]
+fn named_host_arguments_keep_their_work_sites(
+    work: usize,
+    used: usize,
+    span: std::ops::Range<usize>,
+    events: &[i64],
+) {
+    let source = "event(event(1),宽=event(2),高=event(3))";
+    let p = crate::embed::Source::new(source)
+        .with_named_arguments(|n| (n == "event").then_some(&["高", "宽"]))
+        .program_with_registry(|n| (n == "event").then_some(1..=1))
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    // The inner calls receive empty option lists without additional work.
+    // Each written option adds a key, a pair and two list elements.
+    for program in [&p, &p.optimized()] {
+        let result = observe(program, &[], work);
+        assert_eq!(result.used, used);
+        assert_eq!(
+            result.events,
+            events.iter().copied().map(Int).collect::<Vec<_>>()
+        );
+        let error = result.result.unwrap_err();
+        assert_eq!(
+            error.error,
+            Error {
+                kind: Kind::Limit,
+                span: span.clone()
+            }
+        );
+        assert_eq!(error.limit_reason, Some(LimitReason::Work));
+        assert_eq!(
+            observe(program, &[], 22),
+            Observation {
+                used: 22,
+                result: Ok(Some(Int(1))),
+                events: vec![Int(1), Int(2), Int(3), Int(1)],
+            }
+        );
+    }
+}
+
 #[test_case(10, 10, None; "end of a plain segment")]
 #[test_case(11, 10, None; "part of a two byte scalar")]
 #[test_case(13, 12, None; "part of a newline escape")]

@@ -425,7 +425,9 @@ fn main() {
 这里的 `|_| None` 表示只启用内置函数。也可像 `parse_with_registry` 一样传入宿主的注册表。两项结果使用同一套作用域规则，包括宿主覆盖 `if` 或 `default` 时的规则。
 需要完整的语句树或在函数注册之前预览源码时，改用下面的 `ast::parse`。
 
-`ast::parse` 返回独立的语法树，区分普通调用和管道，保留占位符和绑定名。它只检查语法，允许宿主稍后解析函数名。
+`ast::parse` 返回独立的语法树，区分普通调用和管道，保留占位符、绑定名和 `Expr::NamedArgument`。
+它检查实参顺序、重复名称等写法，允许宿主稍后解析函数名。即使函数已知，`abs(-2,x=1)` 也能生成语法树。
+需要在编辑器中报告未声明的 `x` 时，用 `parse` 或带[宿主签名](functions.md#宿主的命名参数)的解析入口。
 
 开发版为[字段函数管道](../spec/functions.md#调用字段中的函数)加入 `ast::PipeRight::Apply { callee, args, has_placeholder }`。穷举匹配 `PipeRight` 时需补上这一支。遍历 `2 | @lib:math:add(1)` 时，先访问 `Expr::Pipe` 的左侧 `2`，再访问 `callee` 中以 `@lib` 为根的两层 `Expr::Field` 和 `args` 中的 `1`。`has_placeholder` 为假时补首参，真时按当前管道的 `_` 传值。原来的裸名字调用与引用调用仍用 `Call` 和 `CallWithPlaceholder`。
 
@@ -435,7 +437,7 @@ fn main() {
 use helixexpr::{ast, parse, Kind};
 
 fn main() {
-    let source = "[@1, shift(@position) as @offset]";
+    let source = "[@1, shift(@position,offset=3) as @offset]";
     let tree = ast::parse(source).unwrap();
     let headers = ["id".to_owned(), "position".to_owned()];
     assert_eq!(tree.header_names(&headers), ["id", "offset"]);

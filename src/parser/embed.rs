@@ -61,9 +61,11 @@ impl<'s> Source<'s> {
         tokenize(text, true).expect("host tokenization accepts every character")
     }
 
-    /// Accept `key=expression` after the positional arguments of selected host
-    /// functions. The registry still declares the positional arity. Names are
-    /// unique, case-sensitive and checked even in an unselected branch.
+    /// Declare the names accepted by selected host functions. A declaration
+    /// applies only when the registry supplies a positional arity for that
+    /// host. An override replaces the entire built-in signature.
+    /// Static checks cover unselected branches and verify the positional count
+    /// before the case-sensitive option names.
     ///
     /// These hosts receive one additional argument, an ordered association
     /// list of `[key,value]` pairs, empty if no names were supplied. Built-ins,

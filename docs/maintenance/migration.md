@@ -150,6 +150,8 @@ $ hxe -E '(x=>@x*2) as @f; @f(3)'
 
 Rust 宿主构造 `ast::Expr::Lambda` 时补 `options: vec![]`。模式匹配可以加 `..`，遍历表达式时应访问每个默认表达式及函数体。`builtin_arity` 只返回位置数量，另用 `builtin_named_arguments` 查询可用选项。见[宿主指南](../host/functions.md#调用函数值)。
 
+仅用 `ast::parse` 校验调用的宿主，改用 `parse` 或携带实际注册表的 [`Source::program_with_registry`](../host/functions.md#宿主的命名参数)。需要同时取得结果语法树时用 `Source::program_with_result_ast`。`ast::parse` 现在也能保留未登记的选项名。已有正确调用无需改写，依赖报错的测试要核对[检查顺序和位置](../spec/diagnostics.md#失败阶段)。例如 `abs(-2,x=1)` 在 `x` 报 `UnknownName`，`window(@xs,size=2)` 在 `window` 报 `Arity`，后者应改为 `window(@xs,2)`。
+
 ### 点号调用
 
 TVA 和早期 HelixExpr 允许 `@x.pow(2)`。现在应写 `pow(@x,2)` 或 `@x | pow(2)`。连续处理可以把 `@name.trim().upper()` 写成 `@name | trim() | upper()`。

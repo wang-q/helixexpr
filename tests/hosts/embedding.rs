@@ -440,6 +440,8 @@ fn an_enclosing_function_is_checked_before_short_circuiting() {
     let known = |n: &str| (n == "f").then_some(1);
     for (text, word) in [
         ("if(true,1,@f())", "@f"),
+        ("if(true,1,@f(错=2))", "@f"),
+        ("true or (2 | @f(错=_))", "@f"),
         ("if(true,1,reduce([],0,@f))", "reduce"),
         ("true or (2 | @f(1))", "@f"),
     ] {
@@ -470,6 +472,46 @@ fn an_enclosing_function_is_checked_before_short_circuiting() {
         .unwrap();
     let p = expr.bind_scoped(None, &[], &["f"]).unwrap();
     assert_eq!(p.eval(&[f]), Ok(Some(Int(3))));
+}
+
+#[test]
+fn an_enclosing_arity_leaves_option_names_to_the_function_value() {
+    let code = "if(@skip,42,2 | @f(步长=4))";
+    let text = format!("图 {code} width=30");
+    let start = "图 ".len();
+    let doc = Source::new(&text);
+    let known = |n: &str| (n == "f").then_some(1);
+    let (prefix, end) = doc.prefix_in(start, known, |_| None, |_| false).unwrap();
+    assert_eq!(end, start + code.len());
+    let range = start..end;
+    let sequence = doc.sequence_in(&[range], known, |_| None).unwrap();
+    let function = |src: &str| {
+        parse(src)
+            .unwrap()
+            .bind(&[])
+            .unwrap()
+            .eval(&[])
+            .unwrap()
+            .unwrap()
+    };
+    let with_step = function("(x,步长=1)=>@x+@步长");
+    let without_step = function("x=>@x");
+    let at = text.find("步长").unwrap();
+    for expr in [prefix, sequence] {
+        let p = expr.bind(&["skip", "f"]).unwrap();
+        for p in [&p, &p.optimized()] {
+            assert_eq!(
+                p.eval(&[Bool(true), without_step.clone()]),
+                Ok(Some(Int(42)))
+            );
+            assert_eq!(p.eval(&[Bool(false), with_step.clone()]), Ok(Some(Int(6))));
+            let error = p.eval(&[Bool(false), without_step.clone()]).unwrap_err();
+            assert_eq!(
+                (error.kind, error.span),
+                (Kind::UnknownName, at..at + "步长".len())
+            );
+        }
+    }
 }
 
 #[test]

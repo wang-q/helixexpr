@@ -1,6 +1,27 @@
 use super::*;
 use test_case::test_case;
 
+#[test_case("abs"; "positional builtin")]
+#[test_case("window"; "builtin with another option")]
+#[test_case("custom"; "unregistered name")]
+fn syntax_records_named_operands_without_a_signature(name: &str) {
+    let source = format!("{name}(1,宽=2)");
+    let tree = Expr::Call {
+        name: name.into(),
+        args: vec![
+            Expr::Int(1),
+            Expr::NamedArgument {
+                name: "宽".into(),
+                value: Box::new(Expr::Int(2)),
+            },
+        ],
+    };
+    assert_eq!(parse(&source).as_ref(), Ok(&tree));
+    let written = format!("{name}(1, 宽=2)");
+    assert_eq!(display::round_trip(&tree), written);
+    assert_eq!(tree.header_names(&[]), [written]);
+}
+
 #[test]
 fn option_defaults_are_ordered_expressions_in_the_parameter_scope() {
     let source = "(([x,y],宽=@x,高=@宽)=>@高)([1,2],高=3)";
@@ -47,6 +68,8 @@ fn format_options(source: &str, expected: &str) {
 #[test_case("1 | @m:f(步长=",16..16; "no field argument")]
 #[test_case("@f(步长=1,",12..12; "missing option after comma")]
 #[test_case("((x=1)=>@x)(x=1",15..15; "unclosed application")]
+#[test_case("abs(1,宽=",10..10; "positional builtin missing value")]
+#[test_case("missing(宽=1,",14..14; "unregistered missing option")]
 fn truncated(source: &str, span: Range<usize>) {
     reject(source, Kind::Syntax, span);
 }

@@ -327,11 +327,18 @@ fn series_calls_respect_host_overrides(
 
 #[test]
 fn the_builtin_step_option_does_not_apply_to_overrides() {
-    let error = parse_with_functions("window([1,2,3], 2, step=1)", &[("window", 3)])
-        .unwrap_err();
-    assert_eq!(error.kind, Syntax);
-    let error = parse("(x=>@x) as @window; @window([1], step=1)").unwrap_err();
-    assert_eq!(error.kind, UnknownName);
+    let source = "window([1,2,3], 2, step=1)";
+    for (arity, kind, token) in [(3, Arity, "window"), (2, UnknownName, "step")] {
+        let error = parse_with_functions(source, &[("window", arity)]).unwrap_err();
+        assert_eq!(error.kind, kind);
+        assert_eq!(&source[error.span], token);
+    }
+    fails_on(
+        "(x=>@x) as @window; @window([1], step=1)",
+        Check,
+        UnknownName,
+        "step",
+    );
 }
 
 #[test_case("", &[]; "empty")]

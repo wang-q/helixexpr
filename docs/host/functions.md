@@ -101,17 +101,19 @@ fn main() {
 }
 ```
 
-`program_with_registry`、`prefix_with` 和 `sequence_with` 等入口共用这份登记。
-注册表中的数量只计算位置参数。命名参数须在位置参数之后，逐字匹配登记的名字。
-重复参数在第二个名字处报 `Duplicate`，未登记的名字报 `UnknownName`，位置参数跟在命名参数后面报 `Syntax`。
-这些检查也覆盖未执行的分支。参数值按书写顺序求出，回调收到的最后一项保留这一顺序。
+`program_with_registry`、`program_with_result_ast`、`prefix_with` 和 `sequence_with` 等入口共用这份登记。
+位置参数跟在选项后面报 `Syntax`，重复选项在第二个名字处报 `Duplicate`。
+检查签名时，先检查实参里的调用，再核对位置参数数量，最后逐字匹配登记的选项名。
+例如 `shift(by=3)` 在 `shift` 报 `Arity`，`shift(10,by=3)` 才会在 `by` 报 `UnknownName`。
+这些检查也覆盖未执行的分支。实际调用时，参数值按书写顺序求出，回调收到的最后一项保留这一顺序。
 
 `3 | shift(10,offset=_)` 与 `shift(10,offset=3)` 等价。有 `_` 时，左值只在占位处使用。
 `offset=` 不会创建同名绑定。参数中的 `as @n` 和后面对 `@n` 的引用沿用[调用的作用域](../spec/functions.md#调用约定)。
 `builtin_arity("window")` 返回 `Some(2..=2)`，`builtin_named_arguments("window")` 返回含 `"step"` 的切片。没有命名选项或找不到该内置函数时，后者返回 `None`。
-宿主覆盖内置函数时要单独登记自己的选项。hxe 和在线演示用 [`standard::source`](#注册标准环境) 启用 `print` 和 `eprint` 的 `sep`、`end`。
+宿主只登记选项名，且位置数量查询返回 `None` 时，仍采用内置签名。位置数量查询返回 `Some` 时，宿主覆盖整个签名，须单独登记自己的选项。
+hxe 和在线演示用 [`standard::source`](#注册标准环境) 启用 `print` 和 `eprint` 的 `sep`、`end`。
 普通 `parse` 已支持内置函数和匿名函数自己声明的选项。它们不需要宿主回调拆分列表。
-要同时取得结果的语法树，用 `Source::program_with_result_ast`。`Expr::NamedArgument` 保留名字和右侧表达式。
+只需在注册前预览调用时，可用 [`ast::parse`](README.md#不执行脚本也能取得列名)。要同时检查签名并取得结果的语法树，用 `Source::program_with_result_ast`。两者都通过 `Expr::NamedArgument` 保留名字和右侧表达式。
 
 ## 调用函数值
 

@@ -2,18 +2,21 @@
 use crate::{
     Error, Kind, Value,
     Value::*,
+    builtin::RegisteredSignature,
     diagnostic::{EvalState, LIMIT},
     embed, value,
 };
 use std::io::{self, Write};
 
-// Keep the lookup and handbook test names in one place.
-macro_rules! environment_arities {
-    ($($($name:literal)|+ => $range:expr,)+) => {
-        /// Accepted argument counts for the optional standard environment.
-        pub fn arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
+// Resolve positional and named arguments from the same declaration.
+macro_rules! environment_signatures {
+    ($($($name:literal)|+ => $range:expr, $options:expr;)+) => {
+        fn signature(name: &str) -> Option<RegisteredSignature> {
             match name {
-                $($($name)|+ => Some($range),)+
+                $($($name)|+ => Some(RegisteredSignature {
+                    positional: $range,
+                    options: $options,
+                }),)+
                 _ => None,
             }
         }
@@ -23,20 +26,22 @@ macro_rules! environment_arities {
     };
 }
 
-environment_arities! {
-    "print" | "eprint" => 1..=usize::MAX,
-    "env" => 1..=1,
-    "now" | "version" | "cwd" | "platform" => 0..=0,
+environment_signatures! {
+    "print" | "eprint" => 1..=usize::MAX, Some(&["sep", "end"]);
+    "env" => 1..=1, None;
+    "now" | "version" | "cwd" | "platform" => 0..=0, None;
+}
+
+/// Accepted positional argument counts for the optional standard environment.
+pub fn arity(name: &str) -> Option<std::ops::RangeInclusive<usize>> {
+    Some(signature(name)?.positional)
 }
 
 /// Named options accepted by `print` and `eprint`, for
 /// [`embed::Source::with_named_arguments`]. Other standard functions take
 /// positional arguments only.
 pub fn named_arguments(name: &str) -> Option<&'static [&'static str]> {
-    match name {
-        "print" | "eprint" => Some(&["sep", "end"]),
-        _ => None,
-    }
+    signature(name)?.options
 }
 
 /// Tokenize a script with the standard output options enabled. Pass the

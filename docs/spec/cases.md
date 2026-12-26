@@ -316,7 +316,7 @@
 | `window([1,2,3],1,step=0)` | 求值 | Domain | `0..6` |
 | `[1,2,3] \| window(1,step=null)` | 求值 | Type | `10..16` |
 | `window([1,2],1,1,step=2)` | 检查 | Arity | `0..6` |
-| `window([1,2],1,size=2)` | 语法 | UnknownName | `15..19` |
+| `window([1,2],1,size=2)` | 检查 | UnknownName | `15..19` |
 | `window([1,2],step=2)` | 检查 | Arity | `0..6` |
 | `frequency(["b","a","b"])==[["b",2],["a",1]]` | 结果 | bool | `true` |
 | `frequency([1.0,1,true,null,null])==[[1.0,2],[true,1],[null,2]]` | 结果 | bool | `true` |
@@ -581,3 +581,10 @@
 | `first([(a=1)=>@a])(错=2)` | 求值 | UnknownName | `19..22` |
 | `((a=int("错"))=>0)()` | 求值 | Type | `4..7` |
 | `((a=1)=>0)(a=int("错"))` | 求值 | Type | `13..16` |
+| `abs(-2,x=1)` | 检查 | UnknownName | `7..8` |
+| `window([1,2],size=2)` | 检查 | Arity | `0..6` |
+| `window([],1,bad=abs())` | 检查 | Arity | `16..19` |
+| `missing(错=1)` | 检查 | UnknownName | `0..7` |
+| `missing(错=1,错=2)` | 语法 | Duplicate | `14..17` |
+| `1 \| abs(错=_)` | 检查 | Arity | `4..7` |
+| `first([x=>@x])(错=1)` | 求值 | Arity | `14..15` |

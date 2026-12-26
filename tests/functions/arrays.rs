@@ -336,18 +336,19 @@ fn propagates_missing_array_with_valid_parameters(expr: &str) {
     check_array_sources(expr, "null", Null, |_| Ok(Null));
 }
 
-#[test_case("window(@xs, 3, step=2, step=1)", Duplicate, "step"; "duplicate named step")]
-#[test_case("window(@xs, 3, size=2)", UnknownName, "size"; "unknown option")]
-#[test_case("window(@xs, 3, step=2, 1)", Syntax, "1"; "positional after named option")]
-#[test_case("if(false, window([1], 1, size=2), 0)", UnknownName, "size"; "skipped branch option check")]
-#[test_case("'中'; window([1], 1, 尺=2)", UnknownName, "尺"; "multibyte option name")]
+#[test_case("window(@xs, 3, step=2, step=1)", Grammar, Duplicate, "step"; "duplicate named step")]
+#[test_case("window(@xs, 3, size=2)", Check, UnknownName, "size"; "unknown option")]
+#[test_case("window(@xs, 3, step=2, 1)", Grammar, Syntax, "1"; "positional after named option")]
+#[test_case("if(false, window([1], 1, size=2), 0)", Check, UnknownName, "size"; "skipped branch option check")]
+#[test_case("'中'; window([1], 1, 尺=2)", Check, UnknownName, "尺"; "multibyte option name")]
 fn invalid_window_options_point_at_the_offending_token(
     source: &str,
+    stage: Stage,
     kind: Kind,
     token: &str,
 ) {
     let at = source.rfind(token).unwrap();
-    fails_at(source, Grammar, kind, at..at + token.len());
+    fails_at(source, stage, kind, at..at + token.len());
 }
 
 #[test_case("window(@xs, step=2)"; "missing size")]

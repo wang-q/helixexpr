@@ -17,6 +17,13 @@ use crate::{
 };
 use std::{cmp::Ordering, ops::RangeInclusive};
 
+/// The two parts of a registered function's call signature. Only hosts with
+/// an explicit option list receive an extra argument, even when it is empty.
+pub(super) struct RegisteredSignature {
+    pub positional: RangeInclusive<usize>,
+    pub options: Option<&'static [&'static str]>,
+}
+
 macro_rules! builtins {
     ($kind:ident, $($op:ident => $name:literal, $arity:expr $(, $option:literal)?;)+) => {
         #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,7 +32,7 @@ macro_rules! builtins {
         }
 
         impl $kind {
-            fn lookup(name: &str) -> Option<Self> {
+            pub(super) fn lookup(name: &str) -> Option<Self> {
                 match name {
                     $($name => Some(Self::$op),)+
                     _ => None,
@@ -38,18 +45,12 @@ macro_rules! builtins {
                 }
             }
 
-            fn arity(self) -> RangeInclusive<usize> {
+            fn signature(self) -> RegisteredSignature {
                 match self {
-                    $(Self::$op => $arity,)+
-                }
-            }
-
-            // A built-in may declare one trailing named option. Dispatch
-            // receives its value, if supplied, after the positional values.
-            fn named_arguments(name: &str) -> Option<&'static [&'static str]> {
-                match name {
-                    $($( $name => Some(&[$option]), )?)+
-                    _ => None,
+                    $(Self::$op => RegisteredSignature {
+                        positional: $arity,
+                        options: builtins!(@options $($option)?),
+                    },)+
                 }
             }
 
@@ -57,6 +58,8 @@ macro_rules! builtins {
             pub const NAMES: &[&str] = &[$($name,)+];
         }
     };
+    (@options) => { None };
+    (@options $option:literal) => { Some(&[$option]) };
 }
 
 // These calls need their own executable nodes for branches and captures.
@@ -199,12 +202,15 @@ impl Resolved {
         }
     }
 
-    pub fn arity(&self) -> RangeInclusive<usize> {
+    pub fn signature(&self) -> RegisteredSignature {
         match *self {
-            Self::Ordinary(op) => op.arity(),
-            Self::Regex(op) => op.arity(),
-            Self::Special(op) => op.arity(),
-            Self::Array(op) => op.signature().arity(),
+            Self::Ordinary(op) => op.signature(),
+            Self::Regex(op) => op.signature(),
+            Self::Special(op) => op.signature(),
+            Self::Array(op) => RegisteredSignature {
+                positional: op.signature().arity(),
+                options: None,
+            },
         }
     }
 }
@@ -212,14 +218,12 @@ impl Resolved {
 /// Named options accepted by a built-in, before host overrides. Each option
 /// is independent of the required positional count in [builtin_arity].
 pub fn builtin_named_arguments(name: &str) -> Option<&'static [&'static str]> {
-    Builtin::named_arguments(name)
-        .or_else(|| RegexOp::named_arguments(name))
-        .or_else(|| Special::named_arguments(name))
+    Resolved::lookup(name)?.signature().options
 }
 
 /// Accepted positional argument counts for a built-in, before host overrides.
 pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
-    Resolved::lookup(name).map(|call| call.arity())
+    Resolved::lookup(name).map(|call| call.signature().positional)
 }
 
 impl Builtin {

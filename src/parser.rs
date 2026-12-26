@@ -1,7 +1,7 @@
 use crate::{
     Error, Expression, Kind, Value,
     ast::{self, BinaryOp, Precedence, UnaryOp},
-    builtin::{Resolved, Special, builtin_named_arguments},
+    builtin::{RegisteredSignature, Resolved, Special},
     diagnostic::MAX_DEPTH,
     format,
     plan::ArrayInput,
@@ -20,8 +20,10 @@ use std::{
 pub mod embed;
 mod scope;
 
-/// Parse and check static calls using only built-ins. To enable the standard
-/// environment, use [parse_with_registry] with [crate::standard::arity].
+/// Parse and check static calls using only built-ins. Nested calls are
+/// checked before the enclosing call's positional count and option names.
+/// Use [crate::standard::source] with [crate::standard::arity] to enable the
+/// standard environment including output options.
 pub fn parse(source: &str) -> Result<Expression<'_>, Error> {
     parse_with_functions(source, &[])
 }
@@ -39,8 +41,10 @@ pub fn parse_with_functions<'s>(
     })
 }
 
-/// Resolve host functions at parse time. The range includes both endpoints.
-/// Return None for names that should use the built-in implementation.
+/// Resolve positional host functions at parse time. The range includes both
+/// endpoints. Return `None` for names that should use the built-in signature
+/// and implementation. To declare host options, use
+/// [embed::Source::with_named_arguments] and [embed::Source::program_with_registry].
 /// Each named call site is resolved once. For `if` and `default`, lookup precedes
 /// argument parsing because only the built-ins introduce branch scopes.
 pub fn parse_with_registry(
@@ -286,32 +290,99 @@ enum Pipe {
     Explicit { slot: usize, single: bool },
 }
 
-#[derive(Clone, Copy)]
-enum NamedOptions {
-    Host(&'static [&'static str]),
-    Builtin(&'static [&'static str]),
-    Function,
-}
-
-// Written arguments and executable operands need not correspond one to one.
-// In particular, a host receives its options as a single association list.
+// Positional operands followed by option values, all in source order.
+// The last named.len() operands correspond to the keys in named.
 struct Arguments<'s> {
     ids: Vec<Id>,
-    positional: usize,
     named: Vec<Token<'s>>,
+    // Attribute the host's generated option list to the closing parenthesis.
+    close: Range<usize>,
+}
+
+impl Arguments<'_> {
+    fn positional(&self) -> usize {
+        self.ids.len() - self.named.len()
+    }
+
+    fn check_arity(
+        &self,
+        positional: RangeInclusive<usize>,
+        span: &Range<usize>,
+    ) -> Result<(), Error> {
+        if !positional.contains(&self.positional()) {
+            return Err(Error {
+                kind: Kind::Arity,
+                span: span.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    // A known lambda keeps the resolved indices. Registered functions only
+    // need to validate the names and collect no additional data.
+    fn check_signature<T, C: FromIterator<T>>(
+        &self,
+        positional: RangeInclusive<usize>,
+        span: &Range<usize>,
+        lookup: impl Fn(&str) -> Option<T>,
+    ) -> Result<C, Error> {
+        self.check_arity(positional, span)?;
+        self.named
+            .iter()
+            .map(|key| {
+                lookup(key.word).ok_or_else(|| Error {
+                    kind: Kind::UnknownName,
+                    span: key.span(),
+                })
+            })
+            .collect()
+    }
+
+    fn check_registered(
+        &self,
+        signature: RegisteredSignature,
+        span: &Range<usize>,
+    ) -> Result<(), Error> {
+        let names = signature.options.unwrap_or_default();
+        self.check_signature(signature.positional, span, |key| {
+            names.contains(&key).then_some(())
+        })
+    }
+
+    fn host_call(
+        mut self,
+        name: &str,
+        signature: RegisteredSignature,
+        span: &Range<usize>,
+        code: &mut Code,
+    ) -> Result<Node, Error> {
+        let empty_options = signature.options.is_some() && self.named.is_empty();
+        self.check_registered(signature, span)?;
+        // Pack options only after the written call has passed all checks.
+        if !self.named.is_empty() {
+            let mut pairs = Vec::with_capacity(self.named.len());
+            let values = self.ids.drain(self.positional()..);
+            for (key, value) in self.named.into_iter().zip(values) {
+                let text =
+                    code.push(Node::Literal(Value::Text(key.word.into())), key.span())?;
+                pairs.push(
+                    code.push(Node::Call(Call::List, vec![text, value]), key.span())?,
+                );
+            }
+            self.ids
+                .push(code.push(Node::Call(Call::List, pairs), self.close)?);
+        }
+        Ok(Node::Host(name.into(), self.ids, empty_options))
+    }
 }
 
 enum Callee<'s> {
     Value(Id),
     List,
-    Named(&'s str),
-    // Branch scopes and named arguments require an early lookup.
-    Builtin(&'s str),
-    Host {
-        name: &'s str,
-        arity: RangeInclusive<usize>,
-        names: Option<&'static [&'static str]>,
-    },
+    // Look up the host only after reading the arguments.
+    Deferred(&'s str, Option<Resolved>),
+    Builtin(Option<Resolved>),
+    Host(&'s str, RegisteredSignature),
 }
 
 // The infix and postfix operators that can follow a complete operand.
@@ -493,8 +564,43 @@ impl<'s, 'f> Reader<'s, 'f> {
         }
     }
 
-    fn host_arity(&self, name: &str) -> Option<RangeInclusive<usize>> {
-        self.registry.and_then(|lookup| lookup(name))
+    fn named_callee(&self, name: &'s str) -> Callee<'s> {
+        if self.registry.is_none() {
+            // Syntax only needs to recognize the two branch scopes.
+            return Callee::Builtin(Special::lookup(name).map(Resolved::Special));
+        }
+        let builtin = Resolved::lookup(name);
+        let options = (self.named_arguments)(name);
+        // Preserve the registry's lookup order. Branches and calls with
+        // option declarations look up their host before reading arguments.
+        if options.is_some()
+            || matches!(
+                builtin,
+                Some(Resolved::Special(Special::If | Special::Default))
+            )
+            || builtin
+                .as_ref()
+                .is_some_and(|op| op.signature().options.is_some())
+        {
+            match self.host_signature(name, options) {
+                Some(sig) => Callee::Host(name, sig),
+                None => Callee::Builtin(builtin),
+            }
+        } else {
+            Callee::Deferred(name, builtin)
+        }
+    }
+
+    fn host_signature(
+        &self,
+        name: &str,
+        options: Option<&'static [&'static str]>,
+    ) -> Option<RegisteredSignature> {
+        let positional = self.registry?(name)?;
+        Some(RegisteredSignature {
+            positional,
+            options,
+        })
     }
 
     // The colon has already been consumed.
@@ -546,39 +652,17 @@ impl<'s, 'f> Reader<'s, 'f> {
             let callee = if let Some(id) = value {
                 Callee::Value(id)
             } else {
-                let names = (self.named_arguments)(name);
-                if builtin_named_arguments(name).is_some()
-                    || name == Special::If.name()
-                    || name == Special::Default.name()
-                    || names.is_some()
-                {
-                    match self.host_arity(name) {
-                        Some(arity) => Callee::Host { name, arity, names },
-                        None => Callee::Builtin(name),
-                    }
-                } else {
-                    Callee::Named(name)
-                }
+                self.named_callee(name)
             };
             (callee, ")")
-        };
-        let options = match &callee {
-            Callee::Host {
-                names: Some(names), ..
-            } => Some(NamedOptions::Host(names)),
-            Callee::Builtin(name) => {
-                builtin_named_arguments(name).map(NamedOptions::Builtin)
-            }
-            Callee::Value(_) => Some(NamedOptions::Function),
-            _ => None,
         };
         let outer = self.pipe;
         if pipe_input.is_some() {
             self.pipe = Pipe::Implicit;
         }
         let branches = match &callee {
-            Callee::Builtin(n) if *n == Special::If.name() => Some(2),
-            Callee::Builtin(n) if *n == Special::Default.name() => Some(1),
+            Callee::Builtin(Some(Resolved::Special(Special::If))) => Some(2),
+            Callee::Builtin(Some(Resolved::Special(Special::Default))) => Some(1),
             _ => None,
         };
         // A full argument list writes the first operand explicitly, even if
@@ -600,9 +684,8 @@ impl<'s, 'f> Reader<'s, 'f> {
             }
             1 + usize::from(commas == branch_count)
         });
-        let mut args =
-            self.arguments(pipe_input, close, depth, branch_start, options)?;
-        let count = args.positional + args.named.len();
+        let mut args = self.arguments(pipe_input, close, depth, branch_start)?;
+        let count = args.ids.len();
         let pipe = pipe_input.map(|_| std::mem::replace(&mut self.pipe, outer));
         let explicit = pipe.map(|p| matches!(p, Pipe::Explicit { .. }));
         if field_pipe && let Some(has_placeholder) = explicit {
@@ -618,7 +701,6 @@ impl<'s, 'f> Reader<'s, 'f> {
         }
         if let Some(Pipe::Explicit { slot, single }) = pipe {
             let left = args.ids.remove(0);
-            args.positional -= 1;
             let binding = self.emit(Node::Bind(slot, left), span.clone())?;
             let mut node = self.call_node(callee, &span, args, scope, false)?;
             let mut array_first = false;
@@ -653,31 +735,20 @@ impl<'s, 'f> Reader<'s, 'f> {
         close: &str,
         depth: usize,
         branches: Option<usize>,
-        options: Option<NamedOptions>,
     ) -> Result<Arguments<'s>, Error> {
         let mut ids = Vec::new();
         if let Some(left) = receiver {
             ids.push(left);
         }
-        let mut positional = ids.len();
         let mut named = Vec::new();
         let mut seen = BTreeSet::new();
-        let mut pairs = Vec::new();
         if self.word() != close {
             loop {
                 let before = self.scope.len();
                 let word = self.word();
-                if let Some(options) = options
-                    && self.option_name()
-                {
+                if close == ")" && self.option_name() {
                     if word == "_" {
                         return Err(self.err(Kind::Syntax));
-                    }
-                    if let NamedOptions::Builtin(names) | NamedOptions::Host(names) =
-                        options
-                        && !names.contains(&word)
-                    {
-                        return Err(self.err(Kind::UnknownName));
                     }
                     if !seen.insert(word) {
                         return Err(self.err(Kind::Duplicate));
@@ -685,25 +756,13 @@ impl<'s, 'f> Reader<'s, 'f> {
                     named.push(self.tokens[self.i]);
                     let span = self.span();
                     self.i += 2;
-                    let value = self.read(Precedence::End, depth + 1)?;
+                    ids.push(self.read(Precedence::End, depth + 1)?);
                     self.compose(1, &span, |tree| tree.named_argument(word))?;
-                    if matches!(options, NamedOptions::Host(_)) {
-                        let key = self.emit(
-                            Node::Literal(Value::Text(word.into())),
-                            span.clone(),
-                        )?;
-                        pairs.push(
-                            self.emit(Node::Call(Call::List, vec![key, value]), span)?,
-                        );
-                    } else {
-                        ids.push(value);
-                    }
                 } else {
-                    if !seen.is_empty() {
+                    if !named.is_empty() {
                         return Err(self.err(Kind::Syntax));
                     }
                     ids.push(self.read(Precedence::End, depth + 1)?);
-                    positional += 1;
                 }
                 if branches.is_some_and(|n| ids.len() > n) {
                     self.scope.truncate(before);
@@ -716,13 +775,10 @@ impl<'s, 'f> Reader<'s, 'f> {
         }
         let end = self.span();
         self.expect(close)?;
-        if !pairs.is_empty() {
-            ids.push(self.emit(Node::Call(Call::List, pairs), end)?);
-        }
         Ok(Arguments {
             ids,
-            positional,
             named,
+            close: end,
         })
     }
 
@@ -748,28 +804,17 @@ impl<'s, 'f> Reader<'s, 'f> {
         mut args: Arguments<'s>,
         implicit_pipe: bool,
     ) -> Result<Node, Error> {
-        if let Some(arity) = self.function_arity(id)
-            && arity != args.positional
-        {
-            return Err(Error {
-                kind: Kind::Arity,
-                span: span.clone(),
-            });
-        }
         let target = if let Node::Lambda(lambda) = self.code[id].node {
             let params = &self.code.parameters[lambda.index];
-            let indices = args
-                .named
-                .iter()
-                .map(|key| {
-                    params.option_index(key.word).ok_or_else(|| Error {
-                        kind: Kind::UnknownName,
-                        span: key.span(),
-                    })
-                })
-                .collect::<Result<_, _>>()?;
+            let indices =
+                args.check_signature(lambda.arity..=lambda.arity, span, |name| {
+                    params.option_index(name)
+                })?;
             ApplyTarget::Local(indices)
         } else {
+            if let Some(arity) = self.function_arity(id) {
+                args.check_arity(arity..=arity, span)?;
+            }
             let names = args
                 .named
                 .into_iter()
@@ -798,43 +843,28 @@ impl<'s, 'f> Reader<'s, 'f> {
         scope: usize,
         implicit_pipe: bool,
     ) -> Result<Node, Error> {
-        let (name, host_arity, empty_options) = match callee {
+        let call = match callee {
             Callee::Value(id) => {
                 return self.apply_node(id, span, arguments, implicit_pipe);
             }
             Callee::List => return Ok(Node::Call(Call::List, arguments.ids)),
-            Callee::Named(name) => (name, self.host_arity(name), false),
-            Callee::Builtin(name) => (name, None, false),
-            Callee::Host { name, arity, names } => (
-                name,
-                Some(arity),
-                names.is_some() && arguments.named.is_empty(),
-            ),
-        };
-        let Arguments {
-            ids: args,
-            positional: count,
-            ..
-        } = arguments;
-        if let Some(arity) = host_arity {
-            if !arity.contains(&count) {
-                return Err(Error {
-                    kind: Kind::Arity,
-                    span: span.clone(),
-                });
+            Callee::Host(name, sig) => {
+                return arguments.host_call(name, sig, span, &mut self.code);
             }
-            return Ok(Node::Host(name.into(), args, empty_options));
+            Callee::Deferred(name, builtin) => {
+                if let Some(sig) = self.host_signature(name, None) {
+                    return arguments.host_call(name, sig, span, &mut self.code);
+                }
+                builtin
+            }
+            Callee::Builtin(builtin) => builtin,
         }
-        let call = Resolved::lookup(name).ok_or_else(|| Error {
+        .ok_or_else(|| Error {
             kind: Kind::UnknownName,
             span: span.clone(),
         })?;
-        if !call.arity().contains(&count) {
-            return Err(Error {
-                kind: Kind::Arity,
-                span: span.clone(),
-            });
-        }
+        arguments.check_registered(call.signature(), span)?;
+        let args = arguments.ids;
         let node = match call {
             Resolved::Ordinary(op) => self.code.builtin(op, args),
             Resolved::Regex(op) => self.code.regex(op, args),
@@ -1268,13 +1298,7 @@ impl<'s, 'f> Reader<'s, 'f> {
                     self.emit(Node::Call(Call::Binary(binary), vec![left, rhs]), at)?
                 }
                 Operator::Apply => {
-                    let args = self.arguments(
-                        None,
-                        ")",
-                        depth,
-                        None,
-                        Some(NamedOptions::Function),
-                    )?;
+                    let args = self.arguments(None, ")", depth, None)?;
                     self.compose(1 + args.ids.len(), &at, |tree| {
                         tree.apply(args.ids.len())
                     })?;

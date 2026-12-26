@@ -362,11 +362,12 @@ fn positional_and_option_callbacks_never_guess_from_the_last_value() {
         "plain eval has no output callback"
     );
     assert_eq!(
-        parse_with_registry(r#"print("a", end="")"#, standard::arity)
-            .unwrap_err()
-            .kind,
-        Kind::Syntax,
-        "standard::arity alone does not enable options"
+        parse_with_registry(r#"print("a", end="")"#, standard::arity).unwrap_err(),
+        Error {
+            kind: Kind::UnknownName,
+            span: 11..14
+        },
+        "standard::arity alone does not declare options"
     );
     let p = standard::source("version()")
         .unwrap()

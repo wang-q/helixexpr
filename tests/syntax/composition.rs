@@ -128,6 +128,8 @@ fn truncate_and_restore(source: &str) {
 #[test_case("(@中 | if(true,_,2)) | max(_, @外 | abs())", None; "nested placeholders")]
 #[test_case("1; { [1,2] as [@甲,@乙]; @甲+@乙 } as @总; @总", None; "destructure in a block")]
 #[test_case("if(true,1,{ @列; abs() })", Some(Kind::Arity); "invalid call in skipped block")]
+#[test_case("1 | missing(宽=_, 高=(2+3)*4)", Some(Kind::UnknownName); "unknown call with options")]
+#[test_case("window([],1,步长=abs())", Some(Kind::Arity); "inner error in unknown option")]
 fn complete_and_truncated_programs_agree_across_entry_points(
     source: &str,
     problem: Option<Kind>,
