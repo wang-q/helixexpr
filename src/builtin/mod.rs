@@ -140,6 +140,11 @@ builtins! {
     DateParse => "date:parse", 2..=2;
     DateFromRfc3339 => "date:from_rfc3339", 1..=1;
     DateFormat => "date:format", 2..=2;
+    DateMake => "date:make", 3..=3;
+    DateDaysInMonth => "date:days_in_month", 2..=2;
+    DateWeekday => "date:weekday", 1..=1;
+    DateAddSeconds => "date:add_seconds", 2..=2;
+    DateFloor => "date:floor", 2..=2;
 
     // Text operations always require the string namespace.
     Base64 => "str:base64", 1..=1;
@@ -418,6 +423,11 @@ impl Builtin {
             Self::DateParse => transform::date_parse(args, budget),
             Self::DateFromRfc3339 => transform::date_from_rfc3339(args, budget),
             Self::DateFormat => transform::date_format(args, budget),
+            Self::DateMake => transform::date_make(args, budget),
+            Self::DateDaysInMonth => transform::date_days_in_month(args, budget),
+            Self::DateWeekday => transform::date_weekday(args, budget),
+            Self::DateAddSeconds => transform::date_add_seconds(args, budget),
+            Self::DateFloor => transform::date_floor(args, budget),
             Self::Base64 => transform::base64(&args[0], budget),
             Self::Unbase64 => transform::unbase64(&args[0], budget),
             Self::Md5 => transform::md5(&args[0], budget),

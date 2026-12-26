@@ -70,21 +70,22 @@ list(@query)
 
 ### [Last Friday of each month](https://wang-q.github.io/helixexpr/#last-fridays)
 
-找出 2024 年每个月最后一个星期五。[Python 示例](https://rosettacode.org/wiki/Last_Friday_of_each_month#Python)从月末往前推。这里按日期顺序生成全年日历，筛出星期五，再按月份取最后一天。
+找出 2024 年每个月最后一个星期五。[Python 示例](https://rosettacode.org/wiki/Last_Friday_of_each_month#Python)从月末往前推。这里先求当月天数和月末的星期，再回退到上一个星期五。
 
 ```helixexpr
 2024 as @year;
-date:format(date:from_rfc3339(fmt("%(@year)-12-31T00:00:00Z")), "%j") | int() as @days;
-range(1, @days + 1)
-  | map(d => date:parse(fmt("%(@year)-%(@d:03) 00:00"), "%Y-%j %R"))
-  | filter(t => str:eq(date:format(@t, "%u"), "5"))
-  | chunk_by(t => date:format(@t, "%Y-%m"))
-  | map(month => date:format(last(@month), "%F"))
+range(1, 13)
+  | map(m => {
+      date:days_in_month(@year, @m) as @end;
+      date:make(@year, @m, @end) | date:weekday() as @w;
+      @end - ((@w - 5 + 7) % 7) as @friday;
+      date:make(@year, @m, @friday) | date:format("%F")
+    })
 ```
 
-所有日期按 UTC 处理。`%j` 是从 001 开始的年内日序，闰年 12 月 31 日为 366。`%u` 从星期一的 1 数到星期日的 7，所以用 `"5"` 筛出星期五。
+所有日期按 UTC 处理。`date:days_in_month` 返回当月天数，闰年 2 月为 29 天。`date:weekday` 从星期一的 1 数到星期日的 7，所以 5 月 31 日恰好是星期五时回退 0 天，2 月 29 日是星期四时回退 6 天。先加 7 再取余，可以避免负余数把结果推到下个月。
 
-日期按先后顺序生成，同一个月的星期五一定相邻。[chunk_by](../functions/higher-order.md#chunk_by) 在 `%Y-%m` 变化时切出新的一段，`last` 取出每段最晚的日期。键里包含年份，即使输入只列出不同年份的一月，也能分开处理。换成无序的日期时，可以先排序再切段，或用 `group_by` 收齐同月记录，对每组用 `max` 取最晚时刻。只取无序分组的最后一项可能选错日期。
+每个月只需求一次月末和星期。需要列出多个年份的月历时循环各年的月份即可；按星期筛选已有日期列表时也可以直接写 `filter(t => date:weekday(@t) == 5)`。
 
 ```text
 ["2024-01-26","2024-02-23","2024-03-29","2024-04-26",

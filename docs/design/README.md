@@ -6,7 +6,7 @@ HelixExpr 的公共核心是一门面向数据计算与变换的表达式语言�
 
 - [值和绑定](#用值表达计算过程)说明为什么语句可以丢弃结果，以及为什么新绑定不改写旧值。
 - [语言整体评审与函数组合](language-review.md)用字段查询和窗口统计说明怎样提取库函数，并记录[列表与字符串的名字空间](language-review.md#列表与字符串的名字空间)设计及旧脚本的迁移影响。
-- [日期函数的名字空间与迁移计划](date-namespace-plan.md)记录 `date:` 的解析、格式化、RFC 3339 文本入口和宿主时钟如何迁移。[第二轮候选](date-namespace-plan.md#七第二轮候选)列出建议从 lubridate 借鉴的函数，用月末倒推和航班排班验证[设计取舍](date-namespace-plan.md#从-lubridate-取哪些经验)。
+- [日期函数的名字空间与迁移计划](date-namespace-plan.md)记录 `date:` 的解析、格式化、RFC 3339 文本入口和宿主时钟如何迁移，以及第二轮从 lubridate 借鉴的 `date:make`、`date:days_in_month`、`date:weekday`、`date:add_seconds` 和 `date:floor`；用月末倒推和航班排班验证[设计取舍](date-namespace-plan.md#从-lubridate-取哪些经验)。
 - [列表转换与缺失值](list-conversion.md)记录了[保留独立 `null` 类型的决定](list-conversion.md#保留独立空值类型的理由)，说明[查找未命中时的返回值](list-conversion.md#函数没有找到结果时返回什么)、管道中的空值处理、显式 `list(x)` 和文本反转，并用[两列航班数据](list-conversion.md#先配对还是先删空)检验删空的时机。
 - [为什么用函数值组织程序库](libraries.md)对照 Nix、Dhall 和 Jsonnet，解释为何独立绑定每份源码、限制声明位置并保留普通调用。
 - [计算能力](#计算能力与终止性)和[数据处理成本](#读取值与处理数据)说明求值能力和资源边界。

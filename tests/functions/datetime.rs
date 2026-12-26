@@ -4,7 +4,7 @@ use crate::{
     errors::{Stage::Eval, fails_on},
     support::check,
 };
-use helixexpr::{Error, Kind, Value, Value::*, standard};
+use helixexpr::{Error, Kind, Kind::*, Value, Value::*, standard};
 use test_case::test_case;
 
 #[test_case("2024-04-31T01:00:00Z"; "invalid day in April")]
@@ -287,4 +287,196 @@ fn mixed_callback_runs_argument_side_effects_in_order(
         assert_eq!(actual, output);
         assert_eq!((error.kind, error.span), (kind, start..start + token.len()));
     }
+}
+
+#[test_case("date:make(2024,2,29)", "2024-02-29T00:00:00Z"; "leap day")]
+#[test_case("date:make(2000,2,29)", "2000-02-29T00:00:00Z"; "leap century")]
+#[test_case("date:make(2024,12,31)", "2024-12-31T00:00:00Z"; "year end")]
+#[test_case("date:make(1969,12,31)", "1969-12-31T00:00:00Z"; "before epoch")]
+fn date_make_constructs_utc_midnight(source: &str, utc: &str) {
+    check(source, DateTime(utc.parse().unwrap()));
+}
+
+#[test]
+fn date_make_accepts_integer_valued_floats_and_pipe_slots() {
+    let expected = DateTime("2024-02-29T00:00:00Z".parse().unwrap());
+    for source in [
+        "2024 | date:make(2,29)",
+        "2.0 | date:make(2024,_,29)",
+        "date:make(2024.0,2.0,29.0)",
+        "date:make(2024,2/1,29)",
+    ] {
+        check(source, expected.clone());
+    }
+}
+
+#[test_case("date:make(1900,2,29)", Domain; "non leap century")]
+#[test_case("date:make(2024,4,31)", Domain; "april 31")]
+#[test_case("date:make(2024,0,1)", Domain; "month zero")]
+#[test_case("date:make(2024,13,1)", Domain; "month thirteen")]
+#[test_case("date:make(2024,1,0)", Domain; "day zero")]
+#[test_case("date:make(262143,1,1)", Domain; "year past calendar range")]
+#[test_case("date:make(2024,2.5,29)", Domain; "fractional month")]
+#[test_case("date:make(2024,NaN,29)", Domain; "non finite month")]
+#[test_case("date:make(1e20,2,29)", Overflow; "float past integer range")]
+#[test_case("date:days_in_month(2024,0)", Domain; "month zero for days")]
+#[test_case("date:days_in_month(2024,13)", Domain; "month thirteen for days")]
+#[test_case("date:days_in_month(262143,1)", Domain; "year past calendar range for days")]
+#[test_case("date:days_in_month(2024,2.5)", Domain; "fractional month for days")]
+#[test_case("date:days_in_month(1e20,2)", Overflow; "float overflow for days")]
+fn date_calendar_functions_reject_invalid_fields(source: &str, kind: Kind) {
+    let call = source.split_once('(').unwrap().0;
+    fails_on(source, Eval, kind, call);
+}
+
+#[test_case("date:make(null,1,1)", Type; "null year")]
+#[test_case("date:make(2024,\"2\",1)", Type; "text month")]
+#[test_case("date:days_in_month(null,1)", Type; "null year for days")]
+#[test_case("date:days_in_month(2024,[2])", Type; "list month for days")]
+#[test_case("date:weekday(null)", Type; "null weekday")]
+#[test_case("date:weekday(\"2024-01-01\")", Type; "text weekday")]
+#[test_case("date:add_seconds(null,1)", Type; "null time")]
+#[test_case("date:add_seconds(date:from_rfc3339(\"1970-01-01T00:00:00Z\"),null)", Type; "null seconds")]
+#[test_case("date:add_seconds(date:from_rfc3339(\"1970-01-01T00:00:00Z\"),true)", Type; "boolean seconds")]
+#[test_case("date:floor(null,\"day\")", Type; "null time to floor")]
+#[test_case("date:floor(date:from_rfc3339(\"1970-01-01T00:00:00Z\"),1)", Type; "non-text unit")]
+#[test_case("date:add_seconds(date:from_rfc3339(\"1970-01-01T00:00:00Z\"),1.5)", Domain; "fractional seconds")]
+#[test_case("date:add_seconds(date:from_rfc3339(\"1970-01-01T00:00:00Z\"),NaN)", Domain; "non finite seconds")]
+#[test_case("date:floor(date:from_rfc3339(\"1970-01-01T00:00:00Z\"),\"quarter\")", Domain; "unknown unit")]
+#[test_case("date:floor(date:from_rfc3339(\"1970-01-01T00:00:00Z\"),\"\")", Domain; "empty unit")]
+fn date_operations_check_types_units_and_numbers(source: &str, kind: Kind) {
+    let call = source.split_once('(').unwrap().0;
+    fails_on(source, Eval, kind, call);
+}
+
+#[test_case("date:days_in_month(1900,2)", 28; "non leap century")]
+#[test_case("date:days_in_month(2000,2)", 29; "leap century")]
+#[test_case("date:days_in_month(2024,2)", 29; "leap year")]
+#[test_case("date:days_in_month(2024,4)", 30; "april")]
+#[test_case("date:days_in_month(2024,12)", 31; "december")]
+fn days_in_month_counts_calendar_days(source: &str, days: i64) {
+    check(source, Int(days));
+}
+
+#[test_case("date:weekday(date:make(2018,12,31))", 1; "monday across year")]
+#[test_case("date:weekday(date:make(2021,1,3))", 7; "sunday")]
+#[test_case("date:weekday(date:make(2021,1,4))", 1; "monday")]
+#[test_case("date:weekday(date:make(2024,2,29))", 4; "leap thursday")]
+fn weekday_uses_monday_as_one(source: &str, day: i64) {
+    check(source, Int(day));
+}
+
+#[test]
+fn calendar_helpers_build_the_last_fridays_of_2024() {
+    check(
+        "map([date:make(2021,1,3),date:make(2021,1,4)],date:weekday)",
+        List([Int(7), Int(1)].into()),
+    );
+    let source = "2024 as @year;\n\
+        range(1,13)\n\
+          | map(m => {\n\
+              date:days_in_month(@year,@m) as @end;\n\
+              date:make(@year,@m,@end) | date:weekday() as @w;\n\
+              @end - ((@w - 5 + 7) % 7) as @friday;\n\
+              date:make(@year,@m,@friday) | date:format(\"%F\")\n\
+            })\n\
+          | join(\",\")";
+    check(
+        source,
+        Text(
+            "2024-01-26,2024-02-23,2024-03-29,2024-04-26,2024-05-31,2024-06-28,\
+2024-07-26,2024-08-30,2024-09-27,2024-10-25,2024-11-29,2024-12-27"
+                .into(),
+        ),
+    );
+}
+
+#[test_case(
+    "date:from_rfc3339(\"1969-12-31T23:59:59.250Z\") | date:add_seconds(1) | date:format(\"%FT%T%.fZ\")",
+    "1970-01-01T00:00:00.250Z";
+    "subsecond across epoch"
+)]
+#[test_case(
+    "date:from_rfc3339(\"2016-12-31T23:59:60.250Z\") | date:add_seconds(0) | date:format(\"%FT%T%.fZ\")",
+    "2016-12-31T23:59:60.250Z";
+    "zero keeps the leap second"
+)]
+#[test_case(
+    "date:from_rfc3339(\"2016-12-31T23:59:60.250Z\") | date:add_seconds(-1) | date:format(\"%FT%T%.fZ\")",
+    "2016-12-31T23:59:59.250Z";
+    "negative from leap second"
+)]
+#[test_case(
+    "date:from_rfc3339(\"2016-12-31T23:59:60.250Z\") | date:add_seconds(1) | date:format(\"%FT%T%.fZ\")",
+    "2017-01-01T00:00:00.250Z";
+    "positive across leap second and year"
+)]
+#[test_case(
+    "date:from_rfc3339(\"2016-12-31T23:59:59.250Z\") | date:add_seconds(1) | date:format(\"%FT%T%.fZ\")",
+    "2017-01-01T00:00:00.250Z";
+    "ordinary second does not infer a leap second"
+)]
+#[test_case("date:make(2024,2,29) | date:add_seconds(86400) | date:format(\"%F\")", "2024-03-01"; "full day forward")]
+#[test_case("date:make(2024,1,1) | date:add_seconds(-86400) | date:format(\"%F\")", "2023-12-31"; "full day backward")]
+fn add_seconds_shifts_instants(source: &str, expected: &str) {
+    check(source, Text(expected.into()));
+}
+
+#[test_case(
+    "date:make(-262143,1,1) | date:add_seconds(-1)",
+    "date:add_seconds"; "before minimum instant"
+)]
+#[test_case(
+    "date:make(262142,12,31) | date:add_seconds(86400)",
+    "date:add_seconds"; "after maximum instant"
+)]
+#[test_case(
+    "date:add_seconds(date:make(1970,1,1),9223372036854775807)",
+    "date:add_seconds"; "delta outside chrono range"
+)]
+#[test_case("date:add_seconds(date:make(1970,1,1),1e20)", "date:add_seconds"; "argument outside integer range")]
+#[test_case("date:make(-262143,1,1) | date:floor(\"week\")", "date:floor"; "week floor before minimum instant")]
+fn date_arithmetic_reports_overflow(source: &str, token: &str) {
+    fails_on(source, Eval, Kind::Overflow, token);
+}
+
+#[test_case("hour", "2024-02-29T17:00:00Z"; "hour")]
+#[test_case("day", "2024-02-29T00:00:00Z"; "day")]
+#[test_case("week", "2024-02-26T00:00:00Z"; "week starts monday")]
+#[test_case("month", "2024-02-01T00:00:00Z"; "month")]
+#[test_case("year", "2024-01-01T00:00:00Z"; "year")]
+fn floor_uses_utc_calendar_boundaries(unit: &str, expected: &str) {
+    let source = format!(
+        "date:from_rfc3339(\"2024-03-01T01:04:05+08:00\") | date:floor(\"{unit}\") | date:format(\"%FT%TZ\")"
+    );
+    check(&source, Text(expected.into()));
+}
+
+#[test_case("2021-01-03T22:12:34Z", "week", "2020-12-28T00:00:00Z"; "sunday to previous monday")]
+#[test_case("2021-01-04T00:00:00Z", "week", "2021-01-04T00:00:00Z"; "monday boundary")]
+#[test_case("2024-01-01T00:00:00Z", "year", "2024-01-01T00:00:00Z"; "year boundary")]
+#[test_case("2024-03-01T00:00:00Z", "month", "2024-03-01T00:00:00Z"; "month boundary")]
+#[test_case("2024-03-01T00:00:00Z", "day", "2024-03-01T00:00:00Z"; "day boundary")]
+#[test_case("2024-03-01T12:00:00Z", "hour", "2024-03-01T12:00:00Z"; "hour boundary")]
+fn floor_keeps_boundary_instants(input: &str, unit: &str, expected: &str) {
+    let source = format!(
+        "(date:from_rfc3339(\"{input}\") | date:floor(\"{unit}\")) == date:from_rfc3339(\"{expected}\")"
+    );
+    check(&source, Bool(true));
+    let formatted = format!(
+        "date:from_rfc3339(\"{input}\") | date:floor(\"{unit}\") | date:format(\"%FT%TZ\")"
+    );
+    check(&formatted, Text(expected.into()));
+}
+
+#[test]
+fn floor_handles_leap_second_instants_by_their_utc_date() {
+    check(
+        "date:from_rfc3339(\"2016-12-31T23:59:60.250Z\") | date:floor(\"day\") | date:format(\"%FT%TZ\")",
+        Text("2016-12-31T00:00:00Z".into()),
+    );
+    check(
+        "date:from_rfc3339(\"2016-12-31T23:59:60.250Z\") | date:floor(\"hour\") | date:format(\"%FT%TZ\")",
+        Text("2016-12-31T23:00:00Z".into()),
+    );
 }

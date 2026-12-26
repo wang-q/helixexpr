@@ -184,7 +184,12 @@ Value conversion (`str`), list joining (`join`) and formatting (`fmt`) stay in `
 Read text with `date:parse(s, format)` or `date:from_rfc3339(s)`, then format
 the UTC instant with `date:format(t, format)`. For example,
 `date:from_rfc3339("2024-03-01T01:00:00+08:00") | date:format("%F")`
-returns `"2024-02-29"`. Plain `parse` has no clock. Hosts can register
+returns `"2024-02-29"`. Build UTC midnight from date fields with
+`date:make(year, month, day)`, query month lengths with
+`date:days_in_month(year, month)`, inspect weekdays with `date:weekday(t)`
+(1 for Monday through 7 for Sunday), shift by whole seconds with
+`date:add_seconds(t, n)`, and floor to UTC boundaries with
+`date:floor(t, unit)`. Plain `parse` has no clock. Hosts can register
 `date:now` on its own with exactly zero arguments and no named options,
 or use the [standard environment](docs/host/functions.md#注册标准环境).
 

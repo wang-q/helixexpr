@@ -232,9 +232,14 @@ examples! {
     "contains", ["[3,4]","4.0"], Bool(true);
     "cos", ["0"], Float(1.);
     "count", ["[1,null,3]"], Int(3);
+    "date:add_seconds", ["date:from_rfc3339('2000-01-01T00:00:00Z')","1"], DateTime("2000-01-01T00:00:01Z".parse().unwrap());
+    "date:days_in_month", ["2000","2"], Int(29);
+    "date:floor", ["date:from_rfc3339('2000-01-02T00:00:00Z')","'day'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
     "date:format", ["date:from_rfc3339('2000-01-02T00:00:00Z')","'%F'"], Text("2000-01-02".into());
     "date:from_rfc3339", ["'2000-01-02T00:00:00Z'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
+    "date:make", ["2000","1","2"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
     "date:parse", ["'2000-01-02 00:00:00'","'%F %T'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
+    "date:weekday", ["date:from_rfc3339('2000-01-02T00:00:00Z')"], Int(7);
     "default", ["0","5"], Int(0);
     "drop", ["[1,2,3]","-1"], ints(&[3]);
     "exp", ["0"], Float(1.);

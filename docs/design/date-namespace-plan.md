@@ -4,7 +4,7 @@
 
 **第一轮已实现，基线为 `f78e613`。** 前六节保留评审时的建议、拟用名字和对照预期，现行接口以[日期时间](../functions/datetime.md)和[函数索引](../functions/README.md)为准。第一轮迁入 `date:`、拆出 `date:from_rfc3339` 并启用 `date:now` 时钟。
 
-**[第二轮建议](#七第二轮候选)先借鉴 lubridate 的三个日历函数**，用 `date:make` 从年月日构造时刻，用 `date:days_in_month` 找月末，用 `date:weekday` 判断星期几。航班数据还给出了 `date:add_seconds` 和 `date:floor` 的用例。五项均待评审，可以先用[脚本原型](#用现有-hxe-试算)验证。
+**第二轮五项已实现**：从 lubridate 借鉴的三个日历函数用 `date:make` 从年月日构造时刻、用 `date:days_in_month` 找月末、用 `date:weekday` 判断星期几；航班数据给出的 `date:add_seconds` 和 `date:floor` 也一并实现。下文的拟用签名和脚本原型保留作对照，其余日历字段仍按[排期](#其余日历字段怎样排期)留待需求出现后再补。
 
 例如，按指定格式读取时间，再按 UTC 日期分组，可把 `strptime(@s,"%F %R %z") | strftime("%F")` 改成 `date:parse(@s,"%F %R %z") | date:format("%F")`。输入 `2024-03-01 01:00 +0800` 时，分组键仍为 `"2024-02-29"`。
 

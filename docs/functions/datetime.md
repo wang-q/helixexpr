@@ -1,6 +1,6 @@
 # 日期时间与 UTC
 
-[函数索引](README.md) · [日期时间](#日期时间) · [解析时间](#从文本读出时刻) · [读取 RFC 3339 文本](#读取-rfc-3339-文本) · [按时刻比较](#比较两个时刻) · [输出日期](#按指定格式输出) · [读取时钟](#读取当前时间)
+[函数索引](README.md) · [日期时间](#日期时间) · [解析时间](#从文本读出时刻) · [读取 RFC 3339 文本](#读取-rfc-3339-文本) · [构造时刻](#构造时刻) · [当月天数](#当月天数) · [星期几](#星期几) · [平移固定秒数](#平移固定秒数) · [按 UTC 取整](#按-utc-取整) · [按时刻比较](#比较两个时刻) · [输出日期](#按指定格式输出) · [读取时钟](#读取当前时间)
 
 ## 日期时间
 
@@ -64,6 +64,66 @@ $ hxe -E 'date:from_rfc3339("2024-03-01T01:00:00+08:00")'
 
 两种读取方式接受的时区写法不同。`2024-03-01T01:00:00+08:00` 两者都能读。把末尾改成 `+0800` 或 `UTC` 时，`date:parse(@s,"%+")` 仍能读取，`date:from_rfc3339(@s)` 报 `Domain`。两者都拒绝缺少分钟的 `+08`。
 
+## 构造时刻
+
+`date:make(year, month, day)` 把年、月、日组成当天 UTC 零点的时刻。非法日期报 `Domain`，例如 `date:make(1900,2,29)` 和 `date:make(2024,4,31)` 不会进位到下月；超出日历范围的年份也报 `Domain`。
+
+年月日和其他日期函数的整数参数沿用[位置与数量](sequences.md#位置与数量)：`2.0` 可用，`2.5` 和非有限数报 `Domain`，超出有符号 64 位整数范围报 `Overflow`。其他类型（含 `null`）报 `Type`。需要保留缺项时在调用处用 `if` 判断。
+
+```console
+$ hxe -E 'date:make(2024,2,29)'
+2024-02-29T00:00:00+00:00
+$ hxe -E '2024 | date:make(2,29) | date:format("%F")'
+2024-02-29
+```
+
+## 当月天数
+
+`date:days_in_month(year, month)` 返回公历年的当月天数，按公历闰年规则处理世纪年。`month` 不是 1 至 12 或年份超出日历范围报 `Domain`。
+
+```console
+$ hxe -E '[date:days_in_month(1900,2),date:days_in_month(2000,2),date:days_in_month(2024,4)]'
+28	29	30
+```
+
+## 星期几
+
+`date:weekday(t)` 按 UTC 日历日期返回周一 1 到周日 7，与 `date:format(@t,"%u")` 一致。要按记录上的原始年月日判断星期几，先构造该日期，例如 `date:weekday(date:make(@year,@month,@day))`；直接从时间值读取会得到 UTC 日期。
+
+```console
+$ hxe -E 'map([date:make(2021,1,3),date:make(2021,1,4)],date:weekday)'
+7	1
+```
+
+结合当月天数和星期可以从月末倒推每月最后一个星期五。下例对 2024 年 2 月算出 23 日；完整例子见[每月最后一个星期五](../examples/records-and-statistics.md#last-friday-of-each-month)。
+
+```console
+$ hxe -E 'date:days_in_month(2024,2) as @end; date:make(2024,2,@end) | date:weekday() as @w; @end - ((@w - 5 + 7) % 7)'
+23
+```
+
+## 平移固定秒数
+
+`date:add_seconds(t, n)` 给时间值加上整数秒 `n`，可为负，保留小数秒并允许跨日、跨年。`t` 只接受时间值，`n` 沿用[整数值规则](sequences.md#位置与数量)；类型不符（含 `null`）报 `Type`，小数或非有限数报 `Domain`，超出有符号 64 位整数或结果超出时间范围报 `Overflow`。只移动固定秒数，不推算日历月；从普通秒出发不会推算历史闰秒。加 0 保留原值，闰秒按 chrono 的表示移动。
+
+```console
+$ hxe -E 'date:from_rfc3339("1969-12-31T23:59:59.250Z") | date:add_seconds(1) | date:format("%FT%T%.3fZ")'
+1970-01-01T00:00:00.250Z
+$ hxe -E 'map([-1,0,1],n => date:from_rfc3339("2016-12-31T23:59:60.250Z") | date:add_seconds(@n) | date:format("%FT%T%.3fZ"))'
+2016-12-31T23:59:59.250Z	2016-12-31T23:59:60.250Z	2017-01-01T00:00:00.250Z
+```
+
+## 按 UTC 取整
+
+`date:floor(t, unit)` 按 UTC 向下取整到指定单位的起点。`unit` 只接受 `"hour"`、`"day"`、`"week"`、`"month"` 或 `"year"`，其他文本报 `Domain`。周从周一零点开始。`t` 只接受时间值，`unit` 只接受文本，其他类型报 `Type`。恰在边界上的值保持原样，向下取整超出时间范围报 `Overflow`。
+
+```console
+$ hxe -E '["2020-12-28T00:00:00Z","2021-01-03T22:12:34Z","2021-01-04T00:00:00Z"] | map(date:from_rfc3339) | map(t => date:floor(@t,"week") | date:format("%F"))'
+2020-12-28	2020-12-28	2021-01-04
+```
+
+取整后的时刻仍可比较、排序和作为分组键。例如用 `collect_by` 保留每周一起点，分组后需要标签时再用 `date:format("%F")`。
+
 ## 比较两个时刻
 
 两个日期时间按[时刻](../design/README.md#时间值表示一个确定的时刻)比较。下例的日期相差一天，换算后指向同一时刻。
@@ -97,7 +157,7 @@ $ hxe -E 'date:parse("2024-02-29 01:02:03","%F %T") | date:format("%Y/%m/%d")'
 
 ## 读取当前时间
 
-即使没有时钟，三个内置日期函数也能使用。hxe 和在线演示通过[标准环境](environment.md#时钟版本和进程信息)提供 `date:now()`，Rust 宿主也可[单独注册时钟](../host/functions.md#只启用时钟)。普通 `parse` 遇到 `date:now` 会报 `UnknownName`。
+即使没有时钟，除 `date:now` 外的八个内置日期函数也能使用。hxe 和在线演示通过[标准环境](environment.md#时钟版本和进程信息)提供 `date:now()`，Rust 宿主也可[单独注册时钟](../host/functions.md#只启用时钟)。普通 `parse` 遇到 `date:now` 会报 `UnknownName`。
 
 把 `date:now` 作为函数值传递时不会读钟，每次调用才读取一次。要在一次计算中反复引用同一时刻，先用 `as` 保存它，例如 `date:now() as @t; [@t,date:format(@t,"%F")]`。
 需要在多行中使用同一时刻时，可以让[宿主传入](../host/rows.md#选择输入方式)一个固定值。

@@ -5,7 +5,7 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{
-    Utc,
+    Datelike, Days, NaiveDate, TimeDelta, Timelike, Utc,
     format::{Fixed, Item, Numeric, Parsed, StrftimeItems, parse_and_remainder},
 };
 use sha2::{Digest, Sha256};
@@ -163,6 +163,99 @@ pub(super) fn date_format(
     budget.spend(fmt.len())?;
     let text = crate::format::bounded(budget, |out| dt.format(fmt).write_to(out))?;
     Ok(Text(text.into()))
+}
+
+pub(super) fn date_make(args: &[Value], _budget: &mut EvalState) -> Result<Value, Kind> {
+    let [year, month, day] = args else {
+        return Err(Kind::Type);
+    };
+    let year = exact_index(year)?;
+    let month = exact_index(month)?;
+    let day = exact_index(day)?;
+    let year = i32::try_from(year).map_err(|_| Kind::Domain)?;
+    let month = u32::try_from(month).map_err(|_| Kind::Domain)?;
+    let day = u32::try_from(day).map_err(|_| Kind::Domain)?;
+    let date = NaiveDate::from_ymd_opt(year, month, day).ok_or(Kind::Domain)?;
+    let midnight = date.and_hms_opt(0, 0, 0).ok_or(Kind::Domain)?;
+    Ok(DateTime(chrono::DateTime::from_naive_utc_and_offset(
+        midnight, Utc,
+    )))
+}
+
+pub(super) fn date_days_in_month(
+    args: &[Value],
+    _budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    let [year, month] = args else {
+        return Err(Kind::Type);
+    };
+    let year = exact_index(year)?;
+    let month = exact_index(month)?;
+    let year = i32::try_from(year).map_err(|_| Kind::Domain)?;
+    let month = u32::try_from(month).map_err(|_| Kind::Domain)?;
+    let date = NaiveDate::from_ymd_opt(year, month, 1).ok_or(Kind::Domain)?;
+    Ok(Int(i64::from(date.num_days_in_month())))
+}
+
+pub(super) fn date_weekday(
+    args: &[Value],
+    _budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    let [DateTime(dt)] = args else {
+        return Err(Kind::Type);
+    };
+    Ok(Int(i64::from(dt.weekday().number_from_monday())))
+}
+
+pub(super) fn date_add_seconds(
+    args: &[Value],
+    _budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    let [DateTime(dt), seconds] = args else {
+        return Err(Kind::Type);
+    };
+    let seconds = exact_index(seconds)?;
+    if seconds == 0 {
+        return Ok(DateTime(*dt));
+    }
+    let delta = TimeDelta::try_seconds(seconds).ok_or(Kind::Overflow)?;
+    let shifted = dt.checked_add_signed(delta).ok_or(Kind::Overflow)?;
+    Ok(DateTime(shifted))
+}
+
+pub(super) fn date_floor(
+    args: &[Value],
+    _budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    let [DateTime(dt), Text(unit)] = args else {
+        return Err(Kind::Type);
+    };
+    let date = dt.date_naive();
+    let (date, hour) = match unit.as_str() {
+        "hour" => (date, dt.hour()),
+        "day" => (date, 0),
+        "week" => {
+            let days = dt.weekday().num_days_from_monday();
+            let date = date
+                .checked_sub_days(Days::new(u64::from(days)))
+                .ok_or(Kind::Overflow)?;
+            (date, 0)
+        }
+        "month" => {
+            let date = NaiveDate::from_ymd_opt(dt.year(), dt.month(), 1)
+                .ok_or(Kind::Overflow)?;
+            (date, 0)
+        }
+        "year" => {
+            let date = NaiveDate::from_ymd_opt(dt.year(), 1, 1).ok_or(Kind::Overflow)?;
+            (date, 0)
+        }
+        _ => return Err(Kind::Domain),
+    };
+    let naive = date.and_hms_opt(hour, 0, 0).ok_or(Kind::Overflow)?;
+    Ok(DateTime(chrono::DateTime::from_naive_utc_and_offset(
+        naive, Utc,
+    )))
 }
 
 pub(super) type Pattern = std::sync::OnceLock<Result<regex::Regex, Kind>>;

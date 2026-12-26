@@ -4,6 +4,13 @@
 
 ### Expressions
 
+- Add `date:make(year, month, day)`, `date:days_in_month(year, month)`,
+  `date:weekday(t)`, `date:add_seconds(t, n)` and `date:floor(t, unit)`.
+  Date construction validates calendar fields and returns UTC midnight;
+  weekdays run Monday 1 through Sunday 7; seconds shifts preserve
+  subseconds and leap seconds; floors cover `hour`, `day`, `week`,
+  `month` and `year` in UTC. Invalid fields and units raise `Domain`,
+  invalid types raise `Type`, and out-of-range values raise `Overflow`.
 - **Breaking change**. Move date functions into the reserved `date:` namespace.
   Replace `strptime(s, format)` with `date:parse(s, format)`,
   `strftime(t, format)` with `date:format(t, format)`, and `now()` with

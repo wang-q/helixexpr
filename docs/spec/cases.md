@@ -250,6 +250,25 @@
 | `date:from_rfc3339("2024-01-01T00:00:00+08:00") \| date:format("%F")` | 结果 | string | `"2023-12-31"` |
 | `date:parse(date:format(date:from_rfc3339("1969-12-31T23:59:59Z"),"%s"),"%s")` | 结果 | datetime | `1969-12-31T23:59:59Z` |
 | `"-1.250" \| date:parse("%s%.f")` | 结果 | datetime | `1969-12-31T23:59:59.250Z` |
+| `date:make(2024,2,29)` | 结果 | datetime | `2024-02-29T00:00:00Z` |
+| `date:make(1900,2,29)` | 求值 | Domain | `0..9` |
+| `date:make(2024,2.5,29)` | 求值 | Domain | `0..9` |
+| `date:make(2024,[2],29)` | 求值 | Type | `0..9` |
+| `date:make(2024,2,29,1)` | 检查 | Arity | `0..9` |
+| `date:days_in_month(1900,2)` | 结果 | int | `28` |
+| `date:days_in_month(2000,2)` | 结果 | int | `29` |
+| `date:days_in_month(2024,0)` | 求值 | Domain | `0..18` |
+| `map([date:make(2021,1,3),date:make(2021,1,4)],date:weekday)==[7,1]` | 结果 | bool | `true` |
+| `date:weekday(date:make(2024,2,29))` | 结果 | int | `4` |
+| `date:weekday(null)` | 求值 | Type | `0..12` |
+| `date:add_seconds(date:from_rfc3339("1969-12-31T23:59:59.250Z"),1)` | 结果 | datetime | `1970-01-01T00:00:00.250Z` |
+| `date:add_seconds(date:from_rfc3339("2016-12-31T23:59:60.250Z"),-1)` | 结果 | datetime | `2016-12-31T23:59:59.250Z` |
+| `date:add_seconds(date:from_rfc3339("2016-12-31T23:59:60.250Z"),1)` | 结果 | datetime | `2017-01-01T00:00:00.250Z` |
+| `date:add_seconds(date:make(1970,1,1),1e20)` | 求值 | Overflow | `0..16` |
+| `(date:from_rfc3339("2021-01-03T22:12:34Z") \| date:floor("week")) == date:make(2020,12,28)` | 结果 | bool | `true` |
+| `date:floor(date:from_rfc3339("2024-03-01T01:04:05+08:00"),"hour")` | 结果 | datetime | `2024-02-29T17:00:00Z` |
+| `date:floor(date:from_rfc3339("2021-01-03T22:12:34Z"),"quarter")` | 求值 | Domain | `0..10` |
+| `date:floor(date:make(2024,1,1),"day")` | 结果 | datetime | `2024-01-01T00:00:00Z` |
 | `group_by(["b","a","b"],x=>@x)==[["b",["b","b"]],["a",["a"]]]` | 结果 | bool | `true` |
 | `group_by([],x=>1)==[]` | 结果 | bool | `true` |
 | `group_by(null,x=>@x)` | 结果 | null | `null` |

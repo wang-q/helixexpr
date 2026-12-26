@@ -370,9 +370,9 @@ for (const [id, pattern, input, expected] of [
   ["run-length", /"AAABBA"/, '"中中😀中"', '[[["中", 2], ["😀", 1], ["中", 1]], "中中😀中"]'],
   ["roman-decode", /^\["IV".*\]/m, '["I", "V", "VI", "IX"]', "[1, 5, 6, 9]"],
   ["pascal", /range\(0,5\)/, "range(0,0)", "[[1]]"],
-  ["last-fridays", /^[\s\S]+?(?=\| filter\()/,
-    'map(["2023-01-27T00:00:00Z","2024-01-19T00:00:00Z","2024-01-26T00:00:00Z","2024-01-27T00:00:00Z"],date:from_rfc3339)',
-    '["2023-01-27", "2024-01-26"]'],
+  ["last-fridays", /^2024 as @year;/,
+    '2023 as @year;',
+    '["2023-01-27", "2023-02-24", "2023-03-31", "2023-04-28", "2023-05-26", "2023-06-30", "2023-07-28", "2023-08-25", "2023-09-29", "2023-10-27", "2023-11-24", "2023-12-29"]'],
   ["compose", /\[1, 2, 3\]/, "[-1, 0]", "[[0, 2], [-1, 1]]"],
   ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[-8,-3,-6]", "[0, []]"],
   ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[]", "[0, []]"],
@@ -845,12 +845,14 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 119);
+assert.equal(functions.length, 124);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
 assert.equal(qualified.length, 76);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("date:")).map(f => f.signature),
-  ["date:format(t, format)", "date:from_rfc3339(s)", "date:parse(s, format)", "date:now()"]);
+  ["date:add_seconds(t, n)", "date:days_in_month(year, month)", "date:floor(t, unit)",
+    "date:format(t, format)", "date:from_rfc3339(s)", "date:make(year, month, day)",
+    "date:parse(s, format)", "date:weekday(t)", "date:now()"]);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => f.signature.split("(")[0]),
   ["str:base64", "str:byte_len", "str:concat", "str:contains", "str:drop", "str:ends_with",
     "str:eq", "str:ge", "str:gt", "str:is_empty", "str:le", "str:len", "str:lower", "str:lt",

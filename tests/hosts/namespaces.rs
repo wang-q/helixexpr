@@ -303,6 +303,11 @@ fn date_builtins_ignore_host_registrations_and_old_short_names_remain_host_only(
     assert_eq!(helixexpr::builtin_arity("date:parse"), Some(2..=2));
     assert_eq!(helixexpr::builtin_arity("date:from_rfc3339"), Some(1..=1));
     assert_eq!(helixexpr::builtin_arity("date:format"), Some(2..=2));
+    assert_eq!(helixexpr::builtin_arity("date:make"), Some(3..=3));
+    assert_eq!(helixexpr::builtin_arity("date:days_in_month"), Some(2..=2));
+    assert_eq!(helixexpr::builtin_arity("date:weekday"), Some(1..=1));
+    assert_eq!(helixexpr::builtin_arity("date:add_seconds"), Some(2..=2));
+    assert_eq!(helixexpr::builtin_arity("date:floor"), Some(2..=2));
     assert_eq!(helixexpr::builtin_arity("date:now"), None);
     for old in [
         "strptime",
