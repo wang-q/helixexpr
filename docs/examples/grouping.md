@@ -163,3 +163,32 @@ import("field_path.hxe") as @reader;
 **检查路径和检查记录是两步。** 路径来自外部时，先调用 `@reader(@path)`。路径不是数组或含非文本键时，构造结果为 `null`，用 `is_null` 检查后再传给 `map`。空路径合法，返回的函数把整条记录包成一项。查找过程中，重名键取第一项。中间值为 `null` 时按空记录继续，遇到文本或格式错误的记录会在 `assoc` 报 `Type`。
 
 这套返回值约定由示例库定义。使用时显式指定[导入目录](../cli/options.md#试用静态导入)。只读一个固定字段且无需区分缺键与空值时，直接用[字段访问](../spec/values.md#读取可缺省的嵌套字段)更简单。
+
+### 更新坐标时区分未填写和清空
+
+假设四条记录原来都有坐标 `[1,2]`。更新表中，第一条没写 `point`，沿用旧坐标。第二条明确写了 `null`，要求清空。第三条写了空数组，第四条给了新坐标。
+
+```console
+$ hxe --imports examples/library -E 'import("field_path.hxe") as @reader; import("paired.hxe") as @pair; @reader(["point"]) as @get; [[],[["point",null]],[["point",[]]],[["point",[3,4]]]] as @changes; @pair([[1,2],[1,2],[1,2],[1,2]],map(@changes,@get),(old,hit)=>if(is_empty(@hit),@old,first(@hit))) | flatten() | str()'
+[[1,2],null,[],[3,4]]
+```
+
+先检查 `@hit` 有没有元素，再取值。若写成 `default(first(@hit),@old)`，第一、二条都会沿用旧坐标。若写成 `default(@hit,@old)`，缺键时得到的 `[]` 也不会触发补值。
+
+上例要求旧坐标都有值。[配对库](flights.md#区分缺少输入和计算结果为空)会跳过输入为 `null` 的位置。如果旧表也可能缺键或存着 `null`，两边都用查询函数，保留命中结果的外层数组。以下写法要求两表行序一致且等长。
+
+```text
+@pair(map(@old,@get),map(@changes,@get),
+    (before,hit)=>if(is_empty(@hit),@before,@hit)) | flatten()
+```
+
+这次展开一层只去掉配对库加的包装。两边都缺键时该行仍是 `[]`，明确清空则是 `[null]`。如果旧值只在需要沿用时才应该读取，可以逐行处理。
+
+```text
+zip(@old,@changes) | map([before,change]=>{
+    @get(@change) as @hit;
+    if(is_empty(@hit),@get(@before),@hit)
+})
+```
+
+逐行写法在更新中已有新值时跳过旧字段，因此不会发现被覆盖的旧记录格式错误。若要求检查所有旧记录，先用 `map` 读完整列。注意 `zip` 会截到较短一列，长度未知时先比较两边的 `count`。

@@ -800,10 +800,10 @@ const FIELD_PATH: &str = include_str!("../../examples/library/field_path.hxe");
 
 fn with_example(
     entry: &str,
-    file: (&str, &str),
+    files: &[(&str, &str)],
     check: impl Fn(&helixexpr::Program<'_>, &[Value]),
 ) {
-    let g = graph(entry, &[file], Limits::default()).unwrap();
+    let g = graph(entry, files, Limits::default()).unwrap();
     let values = g
         .check(|_| None, |_| None)
         .unwrap()
@@ -828,9 +828,13 @@ fn with_example(
 #[test_case("@make(['a','b']) as @get; flat_map([[],[['a',null]],[['a',[]]],[['a',[['b',null]]]],[['a',[['b',[1,2]]]]]],@get)", "[null,[1,2]]"; "drop only misses")]
 fn field_path_example(body: &str, expected: &str) {
     let entry = format!("import('field_path.hxe') as @make; str({{ {body} }})");
-    with_example(&entry, ("field_path.hxe", FIELD_PATH), |program, values| {
-        assert_eq!(program.eval(values), Ok(Some(Value::Text(expected.into()))));
-    });
+    with_example(
+        &entry,
+        &[("field_path.hxe", FIELD_PATH)],
+        |program, values| {
+            assert_eq!(program.eval(values), Ok(Some(Value::Text(expected.into()))));
+        },
+    );
 }
 
 #[test_case("[['a','bad']]"; "non record")]
@@ -839,45 +843,53 @@ fn field_path_errors_point_into_the_library(row: &str) {
     let entry = format!(
         "import('field_path.hxe') as @make; @make(['a','b']) as @get; @get({row})"
     );
-    with_example(&entry, ("field_path.hxe", FIELD_PATH), |program, values| {
-        let err = program.eval_detailed(values).unwrap_err();
-        assert_eq!(err.source_id.as_deref(), Some("field_path.hxe"));
-        assert_eq!(err.error.kind, Kind::Type);
-        assert_eq!(&FIELD_PATH[err.error.span], "assoc");
-        let caller = err.frames.last().unwrap();
-        assert_eq!(caller.source_id.as_deref(), Some("main"));
-        assert_eq!(&entry[caller.span.clone()], "@get");
-    });
+    with_example(
+        &entry,
+        &[("field_path.hxe", FIELD_PATH)],
+        |program, values| {
+            let err = program.eval_detailed(values).unwrap_err();
+            assert_eq!(err.source_id.as_deref(), Some("field_path.hxe"));
+            assert_eq!(err.error.kind, Kind::Type);
+            assert_eq!(&FIELD_PATH[err.error.span], "assoc");
+            let caller = err.frames.last().unwrap();
+            assert_eq!(caller.source_id.as_deref(), Some("main"));
+            assert_eq!(&entry[caller.span.clone()], "@get");
+        },
+    );
 }
 
 #[test]
 fn field_path_validates_once_and_stops_at_each_rows_first_miss() {
     let entry = "import('field_path.hxe') as @make; \
         map([[],[['a',[]]],[['a',[['b',[['c',0]]]]]]],@make(['a','b','c']))";
-    with_example(entry, ("field_path.hxe", FIELD_PATH), |program, values| {
-        let mut work = WorkBudget::profiled();
-        let result = program
-            .eval_detailed_in(values, &mut |_, _| unreachable!(), &mut work)
-            .unwrap();
-        let empty = Value::List([].into());
-        assert_eq!(
-            result,
-            Some(Value::List(
-                [empty.clone(), empty, Value::List([Int(0)].into())].into()
-            ))
-        );
-        let visits = |name: &str| {
-            work.sites()
-                .filter(|s| {
-                    s.source_id.as_deref() == Some("field_path.hxe")
-                        && &FIELD_PATH[s.span.clone()] == name
-                })
-                .map(|s| s.visits)
-                .sum::<usize>()
-        };
-        assert_eq!(visits("is_string"), 3);
-        assert_eq!(visits("assoc"), 1 + 2 + 3);
-    });
+    with_example(
+        entry,
+        &[("field_path.hxe", FIELD_PATH)],
+        |program, values| {
+            let mut work = WorkBudget::profiled();
+            let result = program
+                .eval_detailed_in(values, &mut |_, _| unreachable!(), &mut work)
+                .unwrap();
+            let empty = Value::List([].into());
+            assert_eq!(
+                result,
+                Some(Value::List(
+                    [empty.clone(), empty, Value::List([Int(0)].into())].into()
+                ))
+            );
+            let visits = |name: &str| {
+                work.sites()
+                    .filter(|s| {
+                        s.source_id.as_deref() == Some("field_path.hxe")
+                            && &FIELD_PATH[s.span.clone()] == name
+                    })
+                    .map(|s| s.visits)
+                    .sum::<usize>()
+            };
+            assert_eq!(visits("is_string"), 3);
+            assert_eq!(visits("assoc"), 1 + 2 + 3);
+        },
+    );
 }
 
 const PAIRS: (&str, &str) = (
@@ -894,7 +906,7 @@ const PAIRS: (&str, &str) = (
 #[test_case("2 as @scale; @pair([1,2],[3,4],(x,y)=>[@x,@scale*@y]) | flatten()", "[[1,6],[2,8]]"; "preserve coordinates")]
 fn paired_example(body: &str, expected: &str) {
     let entry = format!("import('paired.hxe') as @pair; str({{ {body} }})");
-    with_example(&entry, PAIRS, |program, values| {
+    with_example(&entry, &[PAIRS], |program, values| {
         assert_eq!(program.eval(values), Ok(Some(Value::Text(expected.into()))));
     });
 }
@@ -903,7 +915,7 @@ fn paired_example(body: &str, expected: &str) {
 #[test_case("[],'bad'"; "text column")]
 fn paired_validates_columns(columns: &str) {
     let entry = format!("import('paired.hxe') as @pair; @pair({columns},(x,y)=>@x)");
-    with_example(&entry, PAIRS, |program, values| {
+    with_example(&entry, &[PAIRS], |program, values| {
         let err = program.eval_detailed(values).unwrap_err();
         assert_eq!(err.source_id.as_deref(), Some(PAIRS.0));
         assert_eq!(err.error.kind, Kind::Type);
@@ -915,7 +927,7 @@ fn paired_validates_columns(columns: &str) {
 fn paired_callback_failure_points_back_to_the_entry() {
     let entry =
         "import('paired.hxe') as @pair; '中'; @pair([null,1],[2,'bad'],(x,y)=>int(@y))";
-    with_example(entry, PAIRS, |program, values| {
+    with_example(entry, &[PAIRS], |program, values| {
         let err = program.eval_detailed(values).unwrap_err();
         assert_eq!(err.source_id.as_deref(), Some("main"));
         assert_eq!(err.error.kind, Kind::Type);
@@ -925,4 +937,85 @@ fn paired_callback_failure_points_back_to_the_entry() {
         assert_eq!(caller.source_id.as_deref(), Some(PAIRS.0));
         assert_eq!(&PAIRS.1[caller.span.clone()], "@f");
     });
+}
+
+const UPDATE_IMPORTS: &str =
+    "import('field_path.hxe') as @reader; import('paired.hxe') as @pair;
+    @reader(['point']) as @get;";
+const UPDATE_ROWS: &str = "zip(@old,@updates) | map([a,b]=>{
+    @get(@b) as @hit; if(is_empty(@hit),@get(@a),@hit) })";
+const UPDATE_COLUMNS: &str = "@pair(map(@old,@get),map(@updates,@get),
+    (a,b)=>if(is_empty(@b),@a,@b)) | flatten()";
+
+#[test]
+fn field_updates_preserve_presence_across_both_libraries() {
+    // Each input is a field value in source form, or an absent key.
+    let states = [
+        None,
+        Some("null"),
+        Some("[]"),
+        Some("[1,2]"),
+        Some("0"),
+        Some("false"),
+        Some("''"),
+        Some("'上海'"),
+    ];
+    let record = |value: Option<&str>| {
+        value.map_or_else(|| "[]".to_owned(), |v| format!("[['point',{v}]]"))
+    };
+    let mut old = Vec::new();
+    let mut updates = Vec::new();
+    let mut expected = Vec::new();
+    for before in states {
+        for update in states {
+            old.push(record(before));
+            updates.push(record(update));
+            expected.push(format!("[{}]", update.or(before).unwrap_or("")));
+        }
+    }
+    let entry = format!(
+        "{UPDATE_IMPORTS} [{}] as @old; [{}] as @updates; [{}] as @expected;
+        ({UPDATE_COLUMNS}) == @expected and ({UPDATE_ROWS}) == @expected",
+        old.join(","),
+        updates.join(","),
+        expected.join(",")
+    );
+    with_example(
+        &entry,
+        &[("field_path.hxe", FIELD_PATH), PAIRS],
+        |program, values| {
+            assert_eq!(program.eval(values), Ok(Some(Value::Bool(true))));
+        },
+    );
+}
+
+#[test_case("[]", false; "missing update requires the malformed original")]
+#[test_case("[['point',null]]", true; "explicit clear skips the malformed original")]
+fn field_update_reads_the_original_only_when_needed(update: &str, replaces: bool) {
+    let prefix = format!("{UPDATE_IMPORTS} ['坏'] as @old; [{update}] as @updates;");
+    for (lazy, body) in [(true, UPDATE_ROWS), (false, UPDATE_COLUMNS)] {
+        let entry = format!("{prefix} {body}");
+        with_example(
+            &entry,
+            &[("field_path.hxe", FIELD_PATH), PAIRS],
+            |program, values| {
+                let result = program.eval_detailed(values);
+                if lazy && replaces {
+                    assert_eq!(
+                        result.unwrap(),
+                        Some(Value::List([Value::List([Value::Null].into())].into()))
+                    );
+                } else {
+                    let err = result.unwrap_err();
+                    assert_eq!(err.source_id.as_deref(), Some("field_path.hxe"));
+                    assert_eq!(err.error.kind, Kind::Type);
+                    assert_eq!(&FIELD_PATH[err.error.span], "assoc");
+                    let caller = err.frames.last().unwrap();
+                    assert_eq!(caller.source_id.as_deref(), Some("main"));
+                    let start = entry.find("map").unwrap();
+                    assert_eq!(caller.span, start..start + 3);
+                }
+            },
+        );
+    }
 }
