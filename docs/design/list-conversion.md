@@ -2,7 +2,7 @@
 
 [设计原则](README.md) · [现行值类型](../spec/values.md#空值空文本和空数组) · [现行函数签名](../functions/README.md) · [缺失数据对照](comparison.md)
 
-**设计稿，尚未实施。** 建议先提供显式的 `list(x)`。是否让已有函数自动转换某些实参，另行决定。下文的现行行为以 HelixExpr 0.1.7 为准。候选写法不能直接在这个版本运行。
+**设计稿，尚未实施。** 建议先提供显式的 `list(x)`。哪些函数增加文本支持、哪些列表参数允许自动转换，分别审核。下文的现行行为以 HelixExpr 0.1.7 为准。候选写法不能直接在这个版本运行。
 
 ## 一个输入，三种形状
 
@@ -65,16 +65,55 @@ $ hxe -E 'str(zip(["a","b","c"],flatten([1,[],3])))'
 
 ### 参考实现的取舍
 
-**直接借鉴的是 [Elixir 的 `List.wrap/1`](https://github.com/elixir-lang/elixir/blob/e35ffc5a903bff3b595e323eb1ac12c4ecd515ad/lib/elixir/lib/list.ex#L609-L634)**。它原样返回列表，把 `nil` 转为空列表，把其他值包成一项。本稿将这三个分支用于 `list(x)`，以 HelixExpr 的 `null` 对应 `nil`。是否让 `map` 等已有函数自动转换输入，是本项目另行评估的兼容性问题。
+**直接借鉴的是 [Elixir 的 `List.wrap/1`](https://github.com/elixir-lang/elixir/blob/e35ffc5a903bff3b595e323eb1ac12c4ecd515ad/lib/elixir/lib/list.ex#L603-L634)**。它原样返回列表，把 `nil` 转为空列表，把其他值包成一项。本稿将这三个分支用于 `list(x)`，以 HelixExpr 的 `null` 对应 `nil`。是否让 `map` 等已有函数自动转换输入，是本项目另行评估的兼容性问题。
 
 | 设计问题 | 来源与做法 | 本稿的取舍 |
 | --- | --- | --- |
-| 何时省略缺项 | Dhall 的 [`Optional/toList`](https://github.com/dhall-lang/dhall-lang/blob/56b0997a4800bfc815ea221529a6bb2bfd6723dc/Prelude/Optional/toList.dhall#L1-L10) 把 `None` 转为零项，把 `Some x` 转为一项。[`List/filterMap`](https://github.com/dhall-lang/dhall-lang/blob/56b0997a4800bfc815ea221529a6bb2bfd6723dc/Prelude/List/filterMap.dhall#L12-L26) 对回调结果显式做这一步再合并 | 借鉴显式选择转换位置的做法。若 `x` 本身是列表，Dhall 的 `Some x` 转换后仍包一层，HelixExpr 的 `list(x)` 则保留原列表 |
+| 何时省略缺项 | Dhall 的 [`Optional/toList`](https://github.com/dhall-lang/dhall-lang/blob/56b0997a4800bfc815ea221529a6bb2bfd6723dc/Prelude/Optional/toList.dhall#L1-L12) 把 `None` 转为零项，把 `Some x` 转为一项。[`List/filterMap`](https://github.com/dhall-lang/dhall-lang/blob/56b0997a4800bfc815ea221529a6bb2bfd6723dc/Prelude/List/filterMap.dhall#L12-L17) 对回调结果显式做这一步再合并 | 借鉴显式选择转换位置的做法。若 `x` 本身是列表，Dhall 的 `Some x` 转换后仍包一层，HelixExpr 的 `list(x)` 则保留原列表 |
 | 能否用同一个值表示空表和缺失 | [PicoLisp 手册中的 NIL](https://software-lab.de/doc/ref.html#nilSym) 同时表示空表、假、空字符串和无值 | 保留表格中的缺失位置，只有明确调用转换时才把顶层 `null` 视为零项 |
 | 标量是否等于只含它的一项 | [XPath/XQuery 数据模型 3.1 §2.5](https://www.w3.org/TR/xpath-datamodel-31/#sequences) 将单项序列等同于该项。序列不能嵌套，数组却可作为其中一项 | 只借鉴按零项、一项、多项考虑输入的思路。保留可嵌套的列表，无需另设序列，`3` 和 `[3]` 仍不同 |
 | 是否按结果数量拆包 | [JSONata 的求值器](https://github.com/jsonata-js/jsonata/blob/8be5a9b5156c7daeb6f57da299a92ec3b067d565/src/jsonata.js#L136-L146) 对结果序列单独处理。零项变为无结果，单项通常拆包，`keepSingleton` 可保留外层 | 保持 `map` 结果的列表层次，需要单项时显式用 `first` 或 `item` 取出 |
 
 源码链接固定到本次核对的提交，本地检出分别在 `ref/elixir/`、`ref/dhall-lang/` 和 `ref/jsonata/`。PicoLisp 手册也可在 `ref/picolisp/doc/ref.html` 的 `nilSym` 小节查阅。
+
+## 字符串何时算一项
+
+一个城市名 `"上海"` 有两个字符，在城市名单里占一项。最早的实现（提交 `7a57f68`，`src/value.rs`）已经让 `len` 按输入类型分别计算字符数和列表长度，同时让 `count` 只接受列表。沿用这种做法，函数可以直接处理文本和列表，无需先把文本转换为列表。
+
+### 现有函数怎样区分文本和列表
+
+下表的 `x` 分别取文本和只含这段文本的列表。文本中的字符按 Unicode 标量计算。
+
+| 现行调用 | `x` 为 `"上海"` | `x` 为 `["上海"]` |
+| --- | --- | --- |
+| `len(x)` | `2` | `1` |
+| `char_len(x)` | `2` | `Type` |
+| `count(x)` | `Type` | `1` |
+| `take(x,1)` | `"上"` | `["上海"]` |
+| `drop(x,1)` | `"海"` | `[]` |
+| `contains(x,"上")` | `true` | `false` |
+
+保留 [`len`、`count` 和 `char_len` 的分工](../functions/sequences.md#lencount-和-char_len)。例如上游漏掉了名单的外层列表，`count("上海")` 报 `Type` 能暴露这个错误。若业务允许单个城市名，拟议写法 `count(list("上海"))` 得 1。要逐字处理，现版已有 [`split("上海","")`](../functions/sequences.md#split)，得 `["上","海"]`。
+
+空文本也能说明区别。现版 `len("")` 得 0，`split("","")` 得 `[]`。拟议的 `list("")` 得 `[""]`，保留一个内容为空的字段。只有 `list(null)` 才把缺失的字段转成零项。
+
+### 哪些函数值得增加文本支持
+
+优先单独评估 `first`、`last` 和 `reverse`。若先把 `"上海"` 包成一项，`first` 会取出整个城市名，`reverse` 会返回列表 `["上海"]`。直接处理文本时，首尾操作各取一个字符，反转仍返回文本。需要取整个城市名时可以明确写 `first(["上海"])`。
+
+| 输入 | 现行 | 若增加文本支持 | 现版取得候选结果的写法 |
+| --- | --- | --- | --- |
+| `first("上海")` | `Type` | `"上"` | `first(split("上海",""))` |
+| `last("上海")` | `Type` | `"海"` | `last(split("上海",""))` |
+| `reverse("上海")` | `Type` | `"海上"` | `join(reverse(split("上海","")),"")` |
+| `first("")`、`last("")` | 均报 `Type` | 均为 `null` | `first([])`、`last([])` |
+| `reverse("")` | `Type` | `""` | `join(reverse([]),"")` |
+
+空文本没有首尾字符，取一项得到 `null`，截取一段的 `take("",1)` 仍得 `""`。反转按 Unicode 标量进行，可能拆开组合重音或多码位表情。验收时应覆盖这些输入，并与上表的拆分写法对照。
+
+下标和切片留到下一组审核。若扩展 [`item` 和 `nth`](../functions/collections.md#itemnth-和-replace_nth)，建议沿用负下标和越界规则，越界时前者报 `Bounds`，后者返回 `null`。若扩展 `slice`，第三个参数仍是排除在外的终点。例如候选写法 `slice("abcd",1,3)` 取 `"bc"`，现有 `substr("abcd",1,3)` 按长度取 `"bcd"`。
+
+两组扩展都会让原先因误传文本而报错的脚本继续执行。依赖列表检查的调用者可以先用 `is_list` 判断，但无法由此保留原有诊断位置。采纳前保留现行类型检查，列表和 `null` 的处理也不变。
 
 ## 先验证显式转换
 
@@ -100,15 +139,18 @@ $ hxe -E '(v=>if(is_null(@v),[],if(is_list(@v),@v,[@v]))) as @many; str(map([nul
 | `map`、`filter`、`filter_index`、`flat_map` 的输入 | 优先试验 | 常在管道入口收集结果。只转换输入，回调返回值仍按各函数现有规则处理 |
 | `reduce`、`scan` 的输入 | 与上一组一起验证 | 初值和回调不转换。`reduce` 仍必须给初值，零项返回初值；`scan` 零项返回 `[]`。输入由 `null` 改为空列表后，回调也要按空列表检查 |
 | `any`、`all`、`take_while`、`take_until`、`partition` | 暂用显式转换 | 空集合的判断结果会影响筛选，须区分缺失和谓词未命中 |
-| `sum`、`mean`、`count` | 优先试验，单独决定 | 缺失变为零项会改变统计口径。转换不放宽元素类型检查 |
+| `sum`、`mean` | 优先试验，单独决定 | 缺失变为零项会改变统计口径。转换不放宽元素类型检查 |
 | `min`、`max` | 保持现状 | 已接受多个值并展开一层，逐个包装会与现有展开规则重叠 |
-| `first`、`last`、`nth`、`item`、`replace_nth`、`slice` | 暂用显式转换 | 越界、缺失和传错类型有不同的诊断价值 |
-| `reverse`、`flatten`、`unique`、`sort`、`sort_by`、`frequency` | 暂用显式转换 | 需确认调用者是否依赖缺失传播，`flatten` 本身仍只展开一层 |
+| `first`、`last`、`reverse` | 不自动转换 | [单独评估文本支持](#哪些函数值得增加文本支持)，包装成一项会改变操作的单位 |
+| `nth`、`item`、`slice` | 不自动转换 | 下标和切片留到下一组审核，包装成一项会改变操作的单位 |
+| `replace_nth` | 暂用显式转换 | 越界、缺失和传错类型有不同的诊断价值 |
+| `flatten`、`unique`、`sort`、`sort_by`、`frequency` | 暂用显式转换 | 需确认调用者是否依赖缺失传播，`flatten` 本身仍只展开一层 |
 | `grouped`、`window`、`chunk_by`、`group_by`、`collect_by` | 暂用显式转换 | 分组结果有明确层次，避免掩盖上游漏写的一层列表 |
 | `zip` 的每一列 | 暂用显式转换 | 单项列会把结果截短到最多一行，不能当作广播 |
 | `join` 的首参 | 暂用显式转换 | 缺失变为空文本会影响输出和后续判断 |
 | `concat` 的首参 | 保持现状 | 首参为列表才连接数组，否则按文本拼接；把 `null` 转成 `[]` 会让 `concat(null,"x")` 改走数组路径并报 `Type` |
-| `len`、`char_len`、`is_empty`、`contains`、`take`、`drop` | 保持现状 | 保留文本与列表各自的长度、查找和截取含义 |
+| `count`、`char_len` | 保持严格检查 | 分别验证列表和文本，允许单项输入时显式写 `count(list(x))` |
+| `len`、`is_empty`、`contains`、`take`、`drop` | 保持现状 | 保留文本与列表各自的长度、查找和截取含义 |
 | `assoc`、`lookup`、字段访问、定长解构 | 保持现状 | 需要验证键值对或实际列表结构 |
 
 `concat(null,"x")` 得文本 `"x"`，而 `concat([],"x")` 报 `Type`。首参类型决定文本或数组路径，所以 `concat` 不参与自动转换。
@@ -117,9 +159,9 @@ $ hxe -E '(v=>if(is_null(@v),[],if(is_list(@v),@v,[@v]))) as @many; str(map([nul
 
 ### 同一输入的行为对照
 
-右栏是假设相应实参开启自动转换后的结果，也可以在现版用上面的 `@many` 显式转换来验证。表中 `Type` 和 `Bounds` 均为求值错误。
+右栏是假设相应实参开启自动转换后的结果，也可以在现版用上面的 `@many` 显式转换来验证。表中 `Type` 表示求值阶段的类型错误。
 
-带回调的输入有一项共同变化：`null` 当前直接返回 `null`（`reduce` 返回初值），不检查回调值；自动转换后按空列表路径检查回调。`map(null,1)` 只是其中一例，`filter(null,1)`、`reduce(null,9,1)`、`scan(null,0,1)` 都会改报 `Type`。`scan(null,0,(a,x)=>@a+@x)` 本身则从 `null` 变为 `[]`。
+静态调用检查照常进行，求值时仍按原顺序计算各实参。回调表达式求值后，`null` 当前直接返回 `null`（`reduce` 返回初值），不检查回调值；自动转换后按空列表路径检查回调。`map(null,1)` 只是其中一例，`filter(null,1)`、`reduce(null,9,1)`、`scan(null,0,1)` 都会改报 `Type`。`scan(null,0,(a,x)=>@a+@x)` 本身则从 `null` 变为 `[]`。
 
 | 输入 | 现行 | 若自动转换 |
 | --- | --- | --- |
@@ -133,17 +175,15 @@ $ hxe -E '(v=>if(is_null(@v),[],if(is_list(@v),@v,[@v]))) as @many; str(map([nul
 | `sum(null)`、`mean(null)` | 都报 `Type` | 分别为 `0`、`null` |
 | `sum(3)`、`mean(3)` | 都报 `Type` | 分别为 `3`、`3.0` |
 | `sum("3")` | `Type` | `Type`，文本成为一项，仍不满足数值要求 |
-| `count(3)`、`count(null)` | 都报 `Type` | 分别为 `1`、`0` |
-| `first("abc")`、`reverse("abc")` | 都报 `Type` | 分别为 `"abc"`、`["abc"]` |
+| `map("上海",x=>@x)` | `Type` | `["上海"]`，回调只执行一次 |
 | `join(3,",")`、`join(null,",")` | `Type`、`null` | `"3"`、`""` |
 | `zip(1,[2,3])` | `Type` | `[[1,2]]` |
-| `item(null,0)` | `Type` | `Bounds` |
 
 `len("abc")` 继续得到 3。若想知道转换后有几项，写 `count(list("abc"))`，结果为 1。已经是列表的输入保持原有元素检查，例如 `mean([1,null,3])` 得 `2.0`，`mean([1,[],3])` 报 `Type`。
 
 ### 旧脚本怎样保留原意
 
-- **保留缺失**。若将来 `map` 自动转换，纯回调场景可把 `map(@xs,@f)` 改写成 `if(is_null(@xs),null,map(@xs,@f))`。若回调表达式有输出或会失败，先按原顺序把输入和回调表达式各绑定一次，再分支。直接把回调表达式放进未选分支会跳过原本应当发生的求值。`reduce` 和 `scan` 还要保留初值表达式的求值；例如 `reduce(null,print(9),f)` 当前会打印 9 再返回初值，改写时先求输入、初值和回调再分支。
+- **保留缺失**。若将来 `map` 自动转换，纯回调场景可把 `map(@xs,@f)` 改写成 `if(is_null(@xs),null,map(@xs,@f))`。若回调表达式有输出或会失败，先按原顺序把输入和回调表达式各绑定一次，再分支。直接把回调表达式放进未选分支会跳过原本应当发生的求值。`reduce` 和 `scan` 还要保留初值表达式的求值；例如 `reduce(null,print(9),(a,x)=>@a+@x)` 当前会打印 9 再返回初值，改写时先求输入、初值和回调再分支。
 - **保留跳行**。hxe 的 `-s` 会跳过 `null`，但保留结果为 `[]` 的记录。上面的显式分支也能保留输出行数。若输入中有缺失字段，`all` 从 `null` 变为 `true` 还会改变过滤结果。
 - **保留类型错误**。自动包装后，原先传错标量的脚本可能成功并执行回调。需要严格列表的调用者可先用 `is_list` 分支处理异常输入。这个检查无法还原原有错误位置和错误顺序。如需原样保留这一契约，应继续要求显式转换。
 
