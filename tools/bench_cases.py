@@ -39,7 +39,7 @@ def flight_cases():
         ("filter", ("-H", "-fE"), 'str:eq(@origin,"JFK") and is_numeric(@arr_delay) and @arr_delay >= 60'),
         ("extend", ("-H", "-aE"),
          "if(is_null(@dep_delay) or is_null(@arr_delay),null,@arr_delay - @dep_delay) as @delay_change"),
-        ("date", ("-H", "-E"), "date:format(date:from_rfc3339(@time_hour),'%F %T %z')"),
+        ("date", ("-H", "-E"), "date:format(date:from_rfc3339(@time_hour),'%F %T %z') as @utc"),
         ("state", ("-H", "-E"), "default(@__total,0)+default(@arr_delay,0) as @__total; @__total"),
     ]:
         yield Case(f"flights/{name}", source, flags, table="flights")

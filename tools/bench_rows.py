@@ -108,7 +108,7 @@ def run(command, data, stdout):
 
 def source_replacements(exe):
     # Probe each binary outside the timed run. Historical comparisons can
-    # involve two older revisions with different option and text syntax.
+    # involve two older revisions with different syntax and function names.
     def accepts(source, expected):
         proc = subprocess.run([exe, "-E", source], capture_output=True, check=False)
         return proc.returncode == 0 and proc.stdout == expected
@@ -131,7 +131,21 @@ def source_replacements(exe):
             ('str:eq(@origin,"JFK")', '@origin eq "JFK"'),
             ('str:eq(@color,"D")', '@color eq "D"'),
         ])
+    if not accepts("date:format(date:parse('0','%s'),'%F')", b"1970-01-01\n"):
+        # Legacy strftime reads RFC 3339 columns directly. Handle those
+        # before renaming calls that format an already parsed datetime.
+        replacements.extend(
+            (f"date:format(date:from_rfc3339({column}),", f"strftime({column},")
+            for column in ("@1", "@time_hour")
+        )
+        replacements.extend([("date:parse(", "strptime("), ("date:format(", "strftime(")])
     return replacements
+
+
+def adapt_source(source, replacements):
+    for current, old in replacements:
+        source = source.replace(current, old)
+    return source
 
 
 def prepare(case, directory, tables):
@@ -307,10 +321,7 @@ def main():
             commands = {tag: [exe, *args] for tag, exe in binaries.items()}
             if "-F" not in case.flags:
                 for tag, command in commands.items():
-                    source = case.source
-                    for current, old in replacements[tag]:
-                        source = source.replace(current, old)
-                    command[1 + len(case.flags)] = source
+                    command[1 + len(case.flags)] = adapt_source(case.source, replacements[tag])
             try:
                 size, digest = check_output(case, commands, data, rows)
                 if opts.check_only:

@@ -14,7 +14,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from bench_cases import Case
-from bench_rows import check_output, measure_heap, run
+from bench_rows import adapt_source, check_output, measure_heap, run, source_replacements
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,7 +63,9 @@ def main():
     if args.heap and not all(map(shutil.which, ("heaptrack", "heaptrack_print"))):
         parser.error("--heap needs heaptrack and heaptrack_print on PATH")
     tests = list(cases())
-    commands = {case.name: [args.hxe.resolve(), *case.flags, case.source, "stdin"]
+    exe = args.hxe.resolve()
+    replacements = source_replacements(exe)
+    commands = {case.name: [exe, *case.flags, adapt_source(case.source, replacements), "stdin"]
                 for case in tests}
     for case in tests:
         check_output(case, {case.name: commands[case.name]}, case.group, 1)
