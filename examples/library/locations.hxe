@@ -1,0 +1,13 @@
+import("field_path.hxe") as @reader;
+
+@reader(["address", "city"]) as @city;
+@reader(["address", "point"]) as @point;
+[
+    [],
+    [["address", null]],
+    [["address", [["city", null]]]],
+    [["address", [["city", "上海"], ["point", [121,31]]]]],
+    [["address", [["city", ""], ["point", []]]]]
+] as @rows;
+
+str([map(@rows, @city), flat_map(@rows, @city), flat_map(@rows, @point)])

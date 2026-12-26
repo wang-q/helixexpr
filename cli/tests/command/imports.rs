@@ -190,3 +190,17 @@ fn check_paths_before_reading_or_initializing() {
     assert!(error.contains("lib: Type at bytes"), "{error}");
     assert!(error.contains("called from <expression>"), "{error}");
 }
+
+#[test]
+fn field_path_example_preserves_positions_and_collects_present_fields() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/library");
+    let entry = dir.join("locations.hxe");
+    let out = run(&["--imports", dir.to_str().unwrap(), entry.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(out.stderr, b"");
+    assert_eq!(
+        out.stdout,
+        "[[[],[],[null],[\"上海\"],[\"\"]],[null,\"上海\",\"\"],[[121,31],[]]]\n"
+            .as_bytes()
+    );
+}

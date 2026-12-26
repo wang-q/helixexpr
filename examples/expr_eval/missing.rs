@@ -9,7 +9,16 @@ fn measure(
     expected: &Value,
 ) {
     let program = parse(source).unwrap().bind(names).unwrap();
-    let costs = [&program, &program.optimized()].map(|p| {
+    check_work(label, &program, columns, expected);
+}
+
+fn check_work(
+    label: &str,
+    program: &helixexpr::Program<'_>,
+    columns: &[Value],
+    expected: &Value,
+) {
+    let costs = [program, &program.optimized()].map(|p| {
         let mut work = WorkBudget::default();
         let before = work.remaining();
         let answer = p
@@ -26,6 +35,7 @@ fn measure(
 pub(super) fn compare() {
     flight_columns();
     nested_fields();
+    path_lengths();
 }
 
 fn flight_columns() {
@@ -168,6 +178,7 @@ fn nested_fields() {
         List([Text("a".into()), Text("b".into())].into()),
     ];
     let answers = List(expected.into());
+    imported_path(&inputs, &answers);
     for (label, source) in [
         (
             "fixed keys, branch",
@@ -191,5 +202,68 @@ fn nested_fields() {
         ),
     ] {
         measure(label, source, &["rows", "path"], &inputs, &answers);
+    }
+}
+
+fn imported_path(inputs: &[Value], expected: &Value) {
+    const FOLD: &str = "path => if(is_list(@path) and all(@path,key=>is_string(@key)),
+        row => reduce(@path,[@row],(hits,key)=>flat_map(@hits,record=>
+            assoc(default(@record,[]),@key) | list() | drop(1))), null)";
+    for (label, library) in [
+        ("imported fold", FOLD),
+        ("imported scan", include_str!("../library/field_path.hxe")),
+    ] {
+        measure_reader(label, library, inputs, expected);
+    }
+}
+
+fn measure_reader(label: &str, library: &str, inputs: &[Value], expected: &Value) {
+    use helixexpr::imports::{Graph, Limits};
+    let graph = Graph::load(
+        "main",
+        "import('field_path.hxe') as @make; map(@rows,@make(@path))",
+        Limits::default(),
+        |_, path| Ok(path.to_owned()),
+        |id| {
+            assert_eq!(id, "field_path.hxe");
+            Ok(library.to_owned())
+        },
+    )
+    .unwrap();
+    let mut work = WorkBudget::default();
+    let mut values = graph
+        .check(|_| None, |_| None)
+        .unwrap()
+        .initialize(&mut |_, _| unreachable!(), &mut work)
+        .unwrap();
+    let (expr, _) = graph.entry_program(|_| None, |_| None).unwrap();
+    let p = expr.bind(&["make", "rows", "path"]).unwrap();
+    values.extend_from_slice(inputs);
+    check_work(label, &p, &values, expected);
+}
+
+fn path_lengths() {
+    for depth in [2, 8, 32] {
+        let key = Text("x".into());
+        let path = List(vec![key.clone(); depth].into());
+        for hits in [0, depth / 2, depth] {
+            let mut row = if hits < depth {
+                List([].into())
+            } else {
+                Int(0)
+            };
+            for _ in 0..hits {
+                row = List([List([key.clone(), row].into())].into());
+            }
+            let result = if hits < depth {
+                List([].into())
+            } else {
+                List([Int(0)].into())
+            };
+            let inputs = [List(vec![row; 500].into()), path.clone()];
+            let expected = List(vec![result; 500].into());
+            println!("500 rows, depth {depth}, matched {hits}");
+            imported_path(&inputs, &expected);
+        }
     }
 }

@@ -151,7 +151,7 @@ hxe --imports "$dir" -E 'import("scale.hxe") as @make; @make(3)(4)'
 printf 'x\n4\n7\n' | hxe --imports "$dir" -HE 'import("scale.hxe") as @make; @make(3)(@x) as @triple' stdin
 ```
 
-第一条命令输出 12。第二条输出表头 `triple` 和两行结果 12、21。库看不到输入列，调用时要传入 `@x`。
+第一条命令输出 12。第二条输出表头 `triple` 和两行结果 12、21。库看不到输入列，调用时要传入 `@x`。仓库还提供了[按路径批量读取嵌套字段](../examples/grouping.md#按路径批量读取嵌套字段)的完整库和入口。
 
 `-E` 从 DIR 解析相对导入路径。脚本文件仍按命令行路径打开，每个文件从自身所在目录解析导入。使用 UTF-8 相对路径和正斜杠，不接受反斜杠或冒号。解析符号链接后，入口和所有依赖都必须是 DIR 下的普通文件。只运行可信代码，库和入口都能调用本机标准环境。
 

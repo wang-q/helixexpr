@@ -1,0 +1,8 @@
+// Validate the whole path before inspecting any rows.
+path => if(is_list(@path) and all(@path, key => is_string(@key)),
+    if(is_empty(@path), row => [@row],
+        row => scan(@path, [@row], (hit, key) =>
+            assoc(default(last(@hit), []), @key))
+            | take_until(hit => is_null(@hit))
+            | last() | list() | drop(1)),
+    null)

@@ -795,3 +795,83 @@ fn session_profile_separates_initialization_from_entry_work() {
     let main = charges(&work, "main");
     assert!(main > 0 && main <= before - work.remaining());
 }
+
+const FIELD_PATH: &str = include_str!("../../examples/library/field_path.hxe");
+
+fn with_field_reader(entry: &str, check: impl Fn(&helixexpr::Program<'_>, &[Value])) {
+    let g = graph(entry, &[("field_path.hxe", FIELD_PATH)], Limits::default()).unwrap();
+    let values = g
+        .check(|_| None, |_| None)
+        .unwrap()
+        .initialize(&mut |_, _| panic!(), &mut WorkBudget::default())
+        .unwrap();
+    let (expr, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let p = expr.bind(&g.aliases()).unwrap();
+    for program in [&p, &p.optimized()] {
+        check(program, &values);
+    }
+}
+
+#[test_case("is_null(@make(null))", "true"; "null path")]
+#[test_case("is_null(@make('city'))", "true"; "scalar path")]
+#[test_case("is_null(@make(['absent',1]))", "true"; "validate the tail before lookup")]
+#[test_case("@make([])(null)", "[null]"; "empty path keeps null root")]
+#[test_case("@make([])([])", "[[]]"; "empty path keeps empty root")]
+#[test_case("@make([''])([['',false]])", "[false]"; "empty key")]
+#[test_case("@make(['城市'])([['城市',null],['城市',1]])", "[null]"; "first duplicate wins")]
+#[test_case("@make(['a','b','c'])([['a',[['b',[['c',[]]]]]]])", "[[]]"; "three levels")]
+#[test_case("['a'] as @path; @make(@path) as @read; ['b'] as @path; @read([['a',0],['b',2]])", "[0]"; "capture before rebinding")]
+#[test_case("@make(['a','b']) as @get; flat_map([[],[['a',null]],[['a',[]]],[['a',[['b',null]]]],[['a',[['b',[1,2]]]]]],@get)", "[null,[1,2]]"; "drop only misses")]
+fn field_path_example(body: &str, expected: &str) {
+    let entry = format!("import('field_path.hxe') as @make; str({{ {body} }})");
+    with_field_reader(&entry, |program, values| {
+        assert_eq!(program.eval(values), Ok(Some(Value::Text(expected.into()))));
+    });
+}
+
+#[test_case("[['a','bad']]"; "non record")]
+#[test_case("[['a',[['b',1],[]]]]"; "malformed entry after match")]
+fn field_path_errors_point_into_the_library(row: &str) {
+    let entry = format!(
+        "import('field_path.hxe') as @make; @make(['a','b']) as @get; @get({row})"
+    );
+    with_field_reader(&entry, |program, values| {
+        let err = program.eval_detailed(values).unwrap_err();
+        assert_eq!(err.source_id.as_deref(), Some("field_path.hxe"));
+        assert_eq!(err.error.kind, Kind::Type);
+        assert_eq!(&FIELD_PATH[err.error.span], "assoc");
+        let caller = err.frames.last().unwrap();
+        assert_eq!(caller.source_id.as_deref(), Some("main"));
+        assert_eq!(&entry[caller.span.clone()], "@get");
+    });
+}
+
+#[test]
+fn field_path_validates_once_and_stops_at_each_rows_first_miss() {
+    let entry = "import('field_path.hxe') as @make; \
+        map([[],[['a',[]]],[['a',[['b',[['c',0]]]]]]],@make(['a','b','c']))";
+    with_field_reader(entry, |program, values| {
+        let mut work = WorkBudget::profiled();
+        let result = program
+            .eval_detailed_in(values, &mut |_, _| unreachable!(), &mut work)
+            .unwrap();
+        let empty = Value::List([].into());
+        assert_eq!(
+            result,
+            Some(Value::List(
+                [empty.clone(), empty, Value::List([Int(0)].into())].into()
+            ))
+        );
+        let visits = |name: &str| {
+            work.sites()
+                .filter(|s| {
+                    s.source_id.as_deref() == Some("field_path.hxe")
+                        && &FIELD_PATH[s.span.clone()] == name
+                })
+                .map(|s| s.visits)
+                .sum::<usize>()
+        };
+        assert_eq!(visits("is_string"), 3);
+        assert_eq!(visits("assoc"), 1 + 2 + 3);
+    });
+}
