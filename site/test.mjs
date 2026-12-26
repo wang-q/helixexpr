@@ -227,7 +227,7 @@ assert.equal(evaluate(wasm, "(a=>(x=>@a+@x)) as @make; @make(10)(5)").value, "15
 assert.equal(evaluate(wasm, "[['f',x=>@x*2]] as @r; @r:f(3)").value, "6");
 // Reading an immutable value and measuring its length do not scan it again.
 const text = "a".repeat(1000);
-for (const body of ['"' + text + '"', "@s", "str:len(@s)", "len(@s)"]) {
+for (const body of ['"' + text + '"', "@s", "str:len(@s)", "str:byte_len(@s)", "len(@s)"]) {
   const code = '"' + text + '" as @s; len(map(range(0,1001),i=>' + body + '))';
   assert.deepEqual(evaluate(wasm, code), {type:"Int", value:"1001"});
 }
@@ -535,6 +535,7 @@ for (const [source, section] of [
   ['str:is_empty("")', "functions/sequences.md#is_empty"],
   ['str:take("中😀文",-2)', "functions/sequences.md#take-和-drop"],
   ['str:len("中文")', "functions/sequences.md#lencount-和-strlen"],
+  ['str:byte_len("中文")', "functions/text.md#strbyte_len"],
   ['std:abs(-2)', "functions/numbers.md#absceilfloorround-和-sqrt"],
   ['zip([1,2],[3])', "functions/collections.md#zip"],
   ['collect_by([1,"1",1],x=>@x)', "functions/higher-order.md#collect_by"],
@@ -819,12 +820,12 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 109);
+assert.equal(functions.length, 110);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
 assert.equal(qualified.length, 78);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => f.signature.split("(")[0]),
-  ["str:base64", "str:concat", "str:contains", "str:drop", "str:ends_with", "str:is_empty",
+  ["str:base64", "str:byte_len", "str:concat", "str:contains", "str:drop", "str:ends_with", "str:is_empty",
     "str:len", "str:lower", "str:md5", "str:regex_extract", "str:regex_match", "str:regex_replace",
     "str:replace", "str:reverse", "str:sha256", "str:split", "str:starts_with", "str:substr",
     "str:take", "str:trim", "str:truncate", "str:unbase64", "str:upper", "str:wordcount"]);
@@ -845,7 +846,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 237);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 238);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 function evaluateExample(id, source) {
   const result = evaluate(wasm, source);

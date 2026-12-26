@@ -29,7 +29,7 @@ $ hxe -E '[count([]),count([null]),count([1,null]),count([1,null,3])]'
 0	1	2	3
 ```
 
-文本按 Unicode 标量计数。`str:len("👩‍💻")` 得 3，两个图形字符之间的零宽连接符也占一个位置。文本创建时已经记录字符数，反复读取无须重新扫描。
+`str:len` 按 Unicode 标量计数。`str:len("👩‍💻")` 得 3，两个图形字符之间的零宽连接符也占一个位置。计算 UTF-8 字节数用 [`str:byte_len`](text.md#strbyte_len)，同一段文本得 11。两种长度都能直接读取，无须重新扫描。
 按空白分词计数见 [`str:wordcount`](text.md#strwordcount)。要区分缺失的数组和空数组，见[数组与空值](collections.md#数组与空值)。
 
 ### is_empty

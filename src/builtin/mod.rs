@@ -142,6 +142,7 @@ builtins! {
 
     // Text operations always require the string namespace.
     Base64 => "str:base64", 1..=1;
+    ByteLen => "str:byte_len", 1..=1;
     StrConcat => "str:concat", 1..=usize::MAX;
     StrContains => "str:contains", 2..=2;
     StrDrop => "str:drop", 2..=2;
@@ -376,8 +377,9 @@ impl Builtin {
             Self::Concat => sequences::concat(args, budget),
             Self::StrConcat => text::concat(args, budget),
             Self::StrContains => text::contains(args, budget),
-            Self::StrIsEmpty => Ok(Bool(text::char_len(&args[0])? == 0)),
-            Self::StrLen => Ok(Int(text::char_len(&args[0])? as i64)),
+            Self::StrIsEmpty => Ok(Bool(text::require(&args[0])?.is_empty())),
+            Self::StrLen => Ok(Int(text::require(&args[0])?.char_len() as i64)),
+            Self::ByteLen => Ok(Int(text::require(&args[0])?.len() as i64)),
             Self::StrReverse => text::reverse(&args[0], budget),
             Self::StrTake => text::substr(&args[0], &Int(0), Some(&args[1]), budget),
             Self::StrDrop | Self::Substr => {

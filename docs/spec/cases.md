@@ -591,7 +591,7 @@
 
 ## 15 函数全名与计数
 
-[注册函数的全名](functions.md#注册函数的全名) · [名字空间](evaluation.md#名字空间) · [长度和空值](../functions/sequences.md#长度和空值) · [查找、截取和拼接](../functions/sequences.md#contains) · [反转](../functions/collections.md#flatten-和-reverse) · [回调检查](../functions/higher-order.md#实参和回调何时执行)
+[注册函数的全名](functions.md#注册函数的全名) · [名字空间](evaluation.md#名字空间) · [长度和空值](../functions/sequences.md#长度和空值) · [UTF-8 字节数](../functions/text.md#strbyte_len) · [查找、截取和拼接](../functions/sequences.md#contains) · [反转](../functions/collections.md#flatten-和-reverse) · [回调检查](../functions/higher-order.md#实参和回调何时执行)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -672,3 +672,7 @@
 | `map(["ß","中"],str:upper)==["SS","中"]` | 结果 | bool | `true` |
 | `" a,b " \| str:trim() \| str:split(",") \| join("-")` | 结果 | string | `"a-b"` |
 | `std:join([true,null,3],",")` | 结果 | string | `"true,,3"` |
+| `str:byte_len("上海")` | 结果 | int | `6` |
+| `"中😀" \| str:byte_len(_)` | 结果 | int | `7` |
+| `map(["","abc","👩‍💻"],str:byte_len)==[0,3,11]` | 结果 | bool | `true` |
+| `"中"; str:byte_len(null)` | 求值 | Type | `7..19` |

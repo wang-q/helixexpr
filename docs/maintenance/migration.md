@@ -53,7 +53,7 @@ $ hxe -E '[1 + +2,1 - -2,join([1,2],""),type(join([1,2],""))]'
 | --- | --- |
 | `1/0`、`1%0` | 现在分别得到 `Inf`、`NaN`。需要拦截时检查除数，或用 [is_finite](../spec/values.md#非有限浮点数) 检查结果 |
 | `5 == 5.0` | 从假变为真。[数值比较](../spec/operators.md#比较)保留大整数的低位，复查筛选条件 |
-| `len("中文")` | 现在整段文本算 1 项。要数两个字，写 `str:len("中文")`。TVA 曾按字节返回 6。[文本长度](../functions/sequences.md#lencount-和-strlen)按 Unicode 标量计数 |
+| `len("中文")`、`char_len("中文")` | 保留 TVA 的 UTF-8 字节数用 [`str:byte_len("中文")`](../functions/text.md#strbyte_len)，得 6。保留字符数用 [`str:len("中文")`](../functions/sequences.md#lencount-和-strlen)，得 2。现版 `len("中文")` 把整段文本算作 1 项 |
 | `nth([10,20,30],1.7)` | 从 30 改为报 `Domain`。为保留第 3 项，写 `nth([10,20,30],round(1.7))`。其他操作见[原版对照](tva.md#位置与数量要求整数值) |
 | `nth(null,null)`、`grouped(null,0)`、`join(null,1)` | [数组缺失时仍检查其他参数](../functions/collections.md#数组与空值)。修正参数，或在允许缺失时用 `if(is_null(@xs),null,nth(@xs,@i))` 跳过整个调用 |
 | `unique([1,"1",1.0])` | 从 `[1]` 变为 `[1,"1"]`。[去重和查找](../functions/collections.md#去重和查找)区分文本与数值 |

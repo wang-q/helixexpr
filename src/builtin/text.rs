@@ -23,11 +23,11 @@ pub(super) fn trim(s: &str) -> String {
     s.trim().to_owned()
 }
 
-pub(super) fn char_len(input: &Value) -> Result<usize, Kind> {
+pub(super) fn require(input: &Value) -> Result<&SharedText, Kind> {
     let Text(s) = input else {
         return Err(Kind::Type);
     };
-    Ok(s.char_len())
+    Ok(s)
 }
 
 pub(super) fn reverse(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {

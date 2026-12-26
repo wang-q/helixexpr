@@ -1,6 +1,6 @@
 # 文本处理与编码
 
-[函数索引](README.md) · [大小写](#strtrimstrupper-和-strlower) · [词数](#strwordcount) · [匹配与替换](#strstarts_withstrends_with-和-strreplace) · [参数类型](#文本参数的类型) · [编码和摘要](#编码和摘要)
+[函数索引](README.md) · [大小写](#strtrimstrupper-和-strlower) · [UTF-8 字节数](#strbyte_len) · [词数](#strwordcount) · [匹配与替换](#strstarts_withstrends_with-和-strreplace) · [参数类型](#文本参数的类型) · [编码和摘要](#编码和摘要)
 
 清理首尾空白、统一大小写、检查前后缀或替换固定子串时，直接使用本章的函数。
 按位置操作见[计算长度和截取](sequences.md#位置与数量)，将一段文本拆成数组或拼回文本见[拆分和拼接](sequences.md#拆分和拼接)。
@@ -23,6 +23,20 @@
 
 大小写转换可能改变字符数。`str:upper("ﬃ")` 得 `"FFI"`，`str:lower("İ")` 得字母 i 和组合点 U+0307。
 希腊字母 Σ 的小写取决于位置，`str:lower("ΟΣ")` 得 `"ος"`，`str:lower("ΟΣΑ")` 得 `"οσα"`。
+
+### str:byte_len
+
+检查字段是否超过字节上限时，用 `str:byte_len` 读取文本的 UTF-8 字节数。空文本得 0，传入 `null` 或其他非文本值报 `Type`。
+例如 `"上海"` 整体算一项，含两个 Unicode 标量，每个汉字占 3 字节。
+
+```console
+$ hxe -E '[len("上海"),str:len("上海"),str:byte_len("上海")]'
+1	2	6
+$ hxe -E 'map(["","abc","中😀","👩‍💻"],str:byte_len)'
+0	3	7	11
+```
+
+按字符[截取文本](sequences.md#strsubstr)时用 [`str:len`](sequences.md#lencount-和-strlen) 计算长度，和 `str:take`、`str:drop`、`str:substr` 一样按 Unicode 标量计数。
 
 ### str:wordcount
 

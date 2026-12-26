@@ -22,7 +22,7 @@
 
 ## 内置函数
 
-表中 78 个短名属于默认名字空间 `std`。调用时可以写 `abs(-2)` 或 `std:abs(-2)`，传递函数值时要写[全名](../spec/functions.md#注册函数的全名)，如 `map([-2,3],std:abs)`。字符串库的 24 个函数始终保留 `str:` 前缀。例如 `reverse(@cities)` 颠倒城市顺序，`map(@cities,str:reverse)` 逐个反转城市名。
+表中 78 个短名属于默认名字空间 `std`。调用时可以写 `abs(-2)` 或 `std:abs(-2)`，传递函数值时要写[全名](../spec/functions.md#注册函数的全名)，如 `map([-2,3],std:abs)`。字符串库的 25 个函数始终保留 `str:` 前缀。例如 `reverse(@cities)` 颠倒城市顺序，`map(@cities,str:reverse)` 逐个反转城市名。
 
 `str(x)` 转换任意值，`join` 用分隔符连接数组中的各项，`fmt` 按模板排版。这三个函数都属于 `std`。处理文本本身时写全名，例如 `str:upper("abc")` 和 `str:split("a,b",",")`。
 
@@ -100,6 +100,7 @@
 | [`sqrt(x)`](numbers.md#absceilfloorround-和-sqrt) | 浮点 | 平方根，负数得 `NaN` |
 | [`str(x)`](../spec/values.md#文本表示) | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
 | [`str:base64(s)`](text.md#编码和摘要) | 文本 | 将 UTF-8 编码成 Base64 |
+| [`str:byte_len(s)`](text.md#strbyte_len) | 整数 | 文本的 UTF-8 字节数，空文本为 0 |
 | [`str:concat(s, ...)`](sequences.md#concat) | 文本 | 按顺序拼接一个或多个文本 |
 | [`str:contains(s, part)`](sequences.md#contains) | 布尔 | 按字面查找子串，区分大小写 |
 | [`str:drop(s, n)`](sequences.md#take-和-drop) | 文本 | 从切分点取到文本末尾 |

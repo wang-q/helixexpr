@@ -280,6 +280,11 @@ def boundaries():
         expected=((0, b"6\t0\t3\t4\t0\t1\t8\n", None, b""),
                   (0, b"1\t1\t1\t1\t0\t1\t1\n", None, b"")),
     )
+    # Preserve both TVA text measurements on the same mixed-width input.
+    yield Case(
+        ["-E", '[len("A中😀"),char_len("A中😀")]'],
+        hxe_args=["-E", '[str:byte_len("A中😀"),str:len("A中😀")]'],
+    )
     # Direct projections retain the difference between CR and backslash-r.
     yield Case(["-H", "-E", "[@1,@2]", "stdin"], b"a\rb\ta\\rb\n1\t2\n")
     # TVA emitted the tab inside the first input name as an extra TSV separator.

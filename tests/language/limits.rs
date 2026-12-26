@@ -55,12 +55,12 @@ fn reading_a_text_value_has_fixed_cost(source: &str, count: i64) {
     check(&source.replace("TEXT", &"a".repeat(1000)), Int(count));
 }
 
-#[test_case("str:len"; "qualified text length")]
-#[test_case("str:len"; "character length")]
-fn cached_lengths_are_independent_of_the_source_of_text(function: &str) {
+#[test_case("str:len", 1000; "character length")]
+#[test_case("str:byte_len", 2665; "byte length")]
+fn cached_lengths_are_independent_of_the_source_of_text(function: &str, expected: i64) {
     let text = "a中😀".repeat(333) + "b";
     let source = format!(
-        r#""{text}" as @s; all(range(0,1001),i=>{function}(if(@1,"{text}",@s)) == 1000)"#
+        r#""{text}" as @s; all(range(0,1001),i=>{function}(if(@1,"{text}",@s)) == {expected})"#
     );
     let p = parse(&source).unwrap().bind_row(&["flag"], &[]).unwrap();
     for program in [&p, &p.optimized()] {

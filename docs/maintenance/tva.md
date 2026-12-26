@@ -42,7 +42,7 @@
 | 19 | 常量折叠与普通求值结果一致 | [优化约束](../spec/evaluation.md#优化约束) |
 | 20 | 条件只求值选中的分支，仍提前检查调用、绑定名字和转换引用的字段 | [未选分支](../spec/evaluation.md#为什么没选中的分支也会报错) |
 | 21 | 时间按 UTC 保存和输出，换算时计入数字偏移量 | [日期时间](../functions/datetime.md#日期时间) |
-| 22 | `len` 按 `list(x)` 计项，`str:len` 和文本截取按 Unicode 标量计数 | [长度](../functions/sequences.md#长度和空值)、[函数全名与计数](#函数全名与计数) |
+| 22 | `len` 按 `list(x)` 计项，`str:len` 和文本截取按 Unicode 标量计数，`str:byte_len` 计 UTF-8 字节 | [长度](../functions/sequences.md#长度和空值)、[函数全名与计数](#函数全名与计数) |
 | 23 | `sum`、`mean`、`min` 和 `max` 都跳过候选项中的 `null`。极值展开一层数组，拒绝函数，只对同组数值或同组日期时间取极值 | [极值参数修订](#极值参数修订) |
 | 24 | 数值默认右对齐，文本与布尔值默认左对齐，显式对齐优先 | [格式说明符](../functions/fmt.md#格式说明符) |
 | 25 | 按函数签名分别检查位置参数数量和命名选项 | [函数索引](../functions/README.md#内置函数)、[命名选项](#命名选项) |
@@ -70,7 +70,9 @@ TVA `5cd509f` 和 HelixExpr `93c970e` 对 `upper(true)`、`trim(123)` 和 `lower
 
 复核第 22 项时分别在 TVA `5cd509f`、HelixExpr `ec6ab4a` 和现版运行相同的输入。`len("上海")` 依次得到 6、2、1，分别数 UTF-8 字节、Unicode 标量和最外层的项。现版确认 `len(x)` 和 `std:len(x)` 与 `count(list(x))` 同义。`null` 是零项，`[null]` 是一项，空文本和函数也各算一项。`count` 仍要求数组。字符数改用 `str:len`，旧名 `char_len` 已[合入字符串库](#字符串库和文本参数)。
 
-原来用于核对字符数的迁移用例改用 `str:len`，涉及其他标量的用例显式写出文本转换。保留原测试名和边界值，另用[第 15 组](../spec/cases.md#15-函数全名与计数)核对新语义。[命令行对照](../../tools/compare_tva.py)增加同源计数用例，六条文本表头用例分别调用 TVA 的 `len` 和 hxe 的 `str:len`，继续核对转义和数据行。
+TVA 对文本的 `len` 和 `char_len` 分别对应现版的 [`str:byte_len`](../functions/text.md#strbyte_len) 和 `str:len`。[命令行对照](../../tools/compare_tva.py)用 `"A中😀"` 核对两版的字节数 8 和字符数 3。两种文本计数都要求实际文本，传入 `null` 报 `Type`。
+
+原来用于核对字符数的迁移用例改用 `str:len`，涉及其他标量的用例显式写出文本转换。保留原测试名和边界值，另用[第 15 组](../spec/cases.md#15-函数全名与计数)核对新语义。六条文本表头用例分别调用 TVA 的 `len` 和 hxe 的 `str:len`，继续核对转义和数据行。
 
 `map([-2,3],std:abs)` 在 `ec6ab4a` 的 `11..14` 报 `Syntax`，现版得 `[2,3]`。`1 | m:f()` 原在 `5..6` 报 `Syntax`，现版按完整名字查找宿主，未注册时在 `4..7` 报 `UnknownName`。短名仍由宿主优先，`std:` 和 `str:` 固定查内置库。Rust 语法树增加 `Expr::FunctionRef(String)`，直接调用和管道仍用原分支。见[升级说明](migration.md#区分项数和字符数)。
 

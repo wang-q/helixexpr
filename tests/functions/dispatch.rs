@@ -289,6 +289,7 @@ examples! {
     "sqrt", ["9"], Float(3.);
     "str", ["[1.0,'x']"], Text("[1.0,\"x\"]".into());
     "str:base64", ["'中'"], Text("5Lit".into());
+    "str:byte_len", ["'中😀'"], Int(7);
     "str:concat", ["'a'","''","'中'","'b'"], Text("a中b".into());
     "str:contains", ["'上海'","'海'"], Bool(true);
     "str:drop", ["'甲乙丙'","-1"], Text("丙".into());

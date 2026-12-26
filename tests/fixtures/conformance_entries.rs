@@ -549,4 +549,8 @@
 #[test_case(547; "case_0547_ch15_bool_map_str_upper_ss")] // (15, "结果", "bool", "map([\"ß\",\"中\"],str:upper)==[\"SS\",\"中\"]")
 #[test_case(548; "case_0548_ch15_string_a_b_str_trim_str_split_join")] // (15, "结果", "string", "\" a,b \" | str:trim() | str:split(\",\") | join(\"-\")")
 #[test_case(549; "case_0549_ch15_string_std_join_true_null_3")] // (15, "结果", "string", "std:join([true,null,3],\",\")")
+#[test_case(550; "case_0550_ch15_int_str_byte_len")] // (15, "结果", "int", "str:byte_len(\"上海\")")
+#[test_case(551; "case_0551_ch15_int_str_byte_len")] // (15, "结果", "int", "\"中😀\" | str:byte_len(_)")
+#[test_case(552; "case_0552_ch15_bool_map_abc_str_byte_len_0_3_11")] // (15, "结果", "bool", "map([\"\",\"abc\",\"👩\u{200d}💻\"],str:byte_len)==[0,3,11]")
+#[test_case(553; "case_0553_ch15_type_str_byte_len_null")] // (15, "求值", "Type", "\"中\"; str:byte_len(null)")
 fn regression(index: usize) { check(index); }

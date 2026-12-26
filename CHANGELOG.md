@@ -4,6 +4,8 @@
 
 ### Expressions
 
+- Add `str:byte_len(s)` to count UTF-8 bytes in a string. For example,
+  `str:byte_len("上海")` returns 6 and `str:len("上海")` returns 2.
 - **Breaking change**. Use the `str:` prefix for `trim`, `upper`, `lower`,
   `wordcount`, `starts_with`, `ends_with`, `replace`, `split`, `substr`,
   `truncate`, `regex_match`, `regex_extract`, `regex_replace`, `base64`,

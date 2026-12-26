@@ -247,6 +247,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `str:lower("WORLD")` | Text | `"world"` |
 | `str:len("hello")` | Int | `5` |
 | `str:len("中文")` | Int | `2` |
+| `str:byte_len("中文")` | Int | `6` |
 | `str:contains("中文","文")` | Bool | `true` |
 | `str:starts_with("sample.tsv","sample")` | Bool | `true` |
 | `str:ends_with("sample.tsv",".tsv")` | Bool | `true` |

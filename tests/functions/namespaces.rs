@@ -144,6 +144,8 @@ fn calls_and_values(source: &str, expected: helixexpr::Value) {
 #[test_case("false and str:concat()", Arity, "str:concat"; "nonempty argument list")]
 #[test_case("std:print('x')", UnknownName, "std:print"; "no implicit environment")]
 #[test_case("str:char_len('中')", UnknownName, "str:char_len"; "use str len")]
+#[test_case("byte_len('中')", UnknownName, "byte_len"; "byte length needs the string namespace")]
+#[test_case("std:byte_len('中')", UnknownName, "std:byte_len"; "no byte length in std")]
 #[test_case("str:join([],',')", UnknownName, "str:join"; "join belongs to std")]
 #[test_case("str:fmt('')", UnknownName, "str:fmt"; "fmt belongs to std")]
 fn check_registered_names(source: &str, kind: helixexpr::Kind, token: &str) {
@@ -161,6 +163,7 @@ fn bound_reference_retains_its_static_signature() {
 #[test_case("str:len(null)", "str:len"; "null is not text")]
 #[test_case("str:len(123)", "str:len"; "no implicit string conversion")]
 #[test_case("map(['中',1],str:len)", "str:len"; "callback body location")]
+#[test_case("map(['中',null],str:byte_len)", "str:byte_len"; "byte length callback location")]
 #[test_case("count('上海')", "count"; "strict array count")]
 #[test_case("count(null)", "count"; "strict count rejects missing")]
 #[test_case("std:abs == std:abs", "=="; "function equality")]

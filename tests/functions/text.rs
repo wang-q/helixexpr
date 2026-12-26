@@ -4,6 +4,25 @@ use crate::support::check;
 use helixexpr::{Value::*, parse};
 use test_case::test_case;
 
+#[test_case("", 0, 0; "empty text")]
+#[test_case("a\0b", 3, 3; "embedded NUL")]
+#[test_case("é", 1, 2; "precomposed accent")]
+#[test_case("e\u{301}", 2, 3; "combining accent")]
+#[test_case("A中😀", 3, 8; "mixed UTF-8 widths")]
+#[test_case("👩\u{200d}💻", 3, 11; "joined emoji")]
+fn text_lengths_preserve_the_original_encoding(s: &str, scalars: i64, bytes: i64) {
+    let p = parse("[len(@s),str:len(@s),str:byte_len(@s)]")
+        .unwrap()
+        .bind(&["s"])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(
+            program.eval(&[Text(s.into())]),
+            Ok(Some(List([Int(1), Int(scalars), Int(bytes)].into())))
+        );
+    }
+}
+
 #[test_case("\t\n\u{b}\u{c}\r ", true; "ASCII white space")]
 #[test_case("\u{85}\u{a0}\u{1680}", true; "next line nonbreaking space and ogham")]
 #[test_case("\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}", true; "typographic spaces")]

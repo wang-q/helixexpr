@@ -162,8 +162,9 @@ under a qualified name outside `std:` and `str:`.
 
 `len(x)` and `std:len(x)` now count the outer items of `list(x)`.
 Both `null` and `[]` count as zero. A string, including `""`, counts as one.
-Use `str:len("上海")` to count Unicode scalar values (2) and `count(xs)`
-to require an actual list.
+Use `str:len("上海")` to count Unicode scalar values (2) or
+[`str:byte_len("上海")`](docs/functions/text.md#strbyte_len) to count UTF-8 bytes (6).
+Use `count(xs)` to require an actual list.
 
 Use `take`, `drop`, `reverse`, `contains` and `concat` for lists. Use their
 `str:` counterparts for strings. For example, `reverse(["上海","北京"])`
