@@ -2,7 +2,7 @@
 
 [设计原则](README.md) · [现行值类型](../spec/values.md#空值空文本和空数组) · [现行函数签名](../functions/README.md) · [缺失数据对照](comparison.md)
 
-**开发版已实现[显式转换 `list(x)`](../functions/collections.md#list)。** `reverse` 已支持文本。`first`、`last`、`item`、`nth` 和 `slice` 保留原有类型检查。列表参数的自动转换仍待审核。
+**开发版已实现[显式转换 `list(x)`](../functions/collections.md#list)。** `reverse` 已支持文本。`first`、`last`、`item`、`nth` 和 `slice` 保留原有类型检查。经[航班样本验证](#航班样本验证)，建议继续显式调用 `list`，暂不增加自动转换。
 
 ## 一个输入，三种形状
 
@@ -115,16 +115,36 @@ HelixExpr 0.1.7 的普通入口对 `list(3)` 在 `0..4` 报 `UnknownName`，开�
 
 按[注册表优先级](../spec/functions.md#核心和注册表)，已有同名宿主回调仍优先。用 `builtin_arity` 拒绝重名的宿主需检查新增的名字。局部绑定 `@list` 和字段 `:list` 保持原义。
 
+## 航班样本验证
+
+[航班样本](../examples/flights.md)的 27,004 条记录中，606 条缺少到达延误，505 条正好准点。下面用同一列构造可缺失的数组，比较保留缺失和在 `map` 入口按零项处理的结果。两条命令只差一次 `list` 调用。
+
+```sh
+input=docs/data/nyc-flights-2013-01.tsv
+hxe -HsE 'if(is_null(@arr_delay),null,[@arr_delay]) as @xs; @xs | map(x=>@x)' "$input"
+hxe -HsE 'if(is_null(@arr_delay),null,[@arr_delay]) as @xs; list(@xs) | map(x=>@x)' "$input"
+```
+
+扣除表头，第一条输出 26,398 行，第二条输出 27,004 行。第二条多出 606 行 `[]`，其余各行逐行相同。`-s` 跳过 `null`，保留空数组。两条命令都能运行，改变转换规则会直接改变已有脚本的输出行数。
+
+统计时也要决定如何解释缺失。对每行取 `sum(list(@arr_delay))`，结果为 0 的记录从实际准点的 505 条增加到 1,111 条。若要计算每趟航班的正延误分钟数，且约定缺失也计 0，可以在管道入口写一次 `list`，后续筛选和求和直接使用数组。
+
+```sh
+hxe -HE 'list(@arr_delay) | filter(x=>@x>0) | sum()' "$input"
+```
+
+这次试验没有发现需要在同一条管道中反复转换的场景。[矩阵示例](../examples/sequences-and-matrices.md)中的 `is_list` 用来检查行结构，[中位数示例](../examples/records-and-statistics.md)中的筛选要去掉数组内部的缺失项，自动包装最外层都无法替代这些检查。建议保留显式转换，等出现需要重复转换的实际脚本再评估。
+
 ## 哪些实参值得自动转换
 
 自动转换的候选规则是，仅对指定的列表参数按 `list(x)` 的结果处理。它不改变参数个数、求值次数或其他参数的职责。自动转换只附加在裸名字解析到内置函数的调用上：宿主注册同名函数后，普通调用、管道和命名参数都按宿主签名处理，不套用内置转换；通过绑定、形参、容器或调用结果取得的函数值调用也不转换。`window` 的 `step=` 仍只对裸名字的内置 `window` 生效。下面按[函数索引](../functions/README.md)分组，供逐组审核。
 
 | 参数或操作 | 建议 | 判断依据 |
 | --- | --- | --- |
-| `map`、`filter`、`filter_index`、`flat_map` 的输入 | 优先试验 | 常在管道入口收集结果。只转换输入，回调返回值仍按各函数现有规则处理 |
-| `reduce`、`scan` 的输入 | 与上一组一起验证 | 初值和回调不转换。`reduce` 仍必须给初值，零项返回初值；`scan` 零项返回 `[]`。输入由 `null` 改为空列表后，回调也要按空列表检查 |
+| `map`、`filter`、`filter_index`、`flat_map` 的输入 | 保留显式转换 | 入口转换一次即可。自动包装标量会让原本报错的调用执行回调，缺失转为空数组还会改变跳行行为 |
+| `reduce`、`scan` 的输入 | 保留显式转换 | 初值和回调不转换。`reduce` 仍必须给初值，零项返回初值；`scan` 零项返回 `[]`。输入由 `null` 改为空列表后，回调也要按空列表检查 |
 | `any`、`all`、`take_while`、`take_until`、`partition` | 暂用显式转换 | 空集合的判断结果会影响筛选，须区分缺失和谓词未命中 |
-| `sum`、`mean` | 优先试验，单独决定 | 缺失变为零项会改变统计口径。转换不放宽元素类型检查 |
+| `sum`、`mean` | 保留显式转换 | 缺失变为零项会改变统计口径。转换不放宽元素类型检查 |
 | `min`、`max` | 保持现状 | 已接受多个值并展开一层，逐个包装会与现有展开规则重叠 |
 | `reverse` | 不自动转换 | [直接反转文本](#反转与首尾取值)，包装成一项会改变操作的单位 |
 | `first`、`last`、`nth`、`item`、`slice` | 不自动转换 | [保留数组检查](#下标和切片保留数组检查)，误传文本仍报 `Type` |
@@ -152,6 +172,8 @@ HelixExpr 0.1.7 的普通入口对 `list(3)` 在 `0..4` 报 `UnknownName`，开�
 | --- | --- | --- |
 | `map(3,x=>@x*2)` | `Type` | `[6]` |
 | `map(null,x=>@x)` | `null` | `[]` |
+| `filter(null,x=>true)`、`filter_index(null,x=>true)`、`flat_map(null,x=>[@x])` | 都是 `null` | 都是 `[]` |
+| `filter_index(3,x=>@x>0)` | `Type` | `[0]`，单项输入也会产生下标 |
 | `map(null,1)` | `null` | `Type`，空列表仍检查回调 |
 | `flat_map([1],x=>null)` | `[null]` | `[null]` |
 | `reduce(null,9,(a,x)=>@a+@x)` | `9` | `9` |
