@@ -1,0 +1,38 @@
+// Script prototypes for valid sample inputs, not built-in argument checks.
+((year,month,day) =>
+  date:parse(fmt("%(@year)-%(@month)-%(@day) 00:00"), "%F %R")
+) as @make;
+
+((year,month) => {
+  // Validate the month before item can interpret a negative index from the end.
+  @make(@year,@month,1);
+  @year % 400 == 0 or (@year % 4 == 0 and @year % 100 != 0) as @leap;
+  item([31,if(@leap,29,28),31,30,31,30,31,31,30,31,30,31], @month - 1)
+}) as @days_in_month;
+
+// %s folds a leap second onto the preceding second. Keep the original
+// instant for zero and account for the extra second when moving backwards.
+((t,n) => if(@n == 0, @t, {
+  if(@n < 0 and str:eq(date:format(@t,"%S"),"60"),1,0) as @extra;
+  int(date:format(@t,"%s")) + @n + @extra as @s;
+  date:parse(str:concat(str(@s),date:format(@t,".%f")), "%s%.f")
+})) as @add_seconds;
+
+((t,unit) => {
+  lookup([
+    ["hour",  ["%F %H:00",      "%F %R"]],
+    ["day",   ["%F 00:00",      "%F %R"]],
+    ["week",  ["%G-W%V-1 00:00","%G-W%V-%u %R"]],
+    ["month", ["%Y-%m-01 00:00","%F %R"]],
+    ["year",  ["%Y-01-01 00:00","%F %R"]]
+  ], @unit) as [@write,@read];
+  date:parse(date:format(@t,@write), @read)
+}) as @floor;
+
+[
+  ["make", @make],
+  ["days_in_month", @days_in_month],
+  ["weekday", t => int(date:format(@t,"%u"))],
+  ["add_seconds", @add_seconds],
+  ["floor", @floor]
+]
