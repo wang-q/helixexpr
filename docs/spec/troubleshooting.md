@@ -58,10 +58,10 @@ hxe: Type at bytes 9..10
 `9..10` 从 0 开始计，不包括末端。Rust 中可以[直接用这个范围截取原文](../host/README.md#定位输入错误)。
 如果第一列就报 `Syntax`，终端标出 `0..3`，却看不到字符，检查文件开头是否有 UTF-8 字节顺序标记（BOM）。将脚本另存为不带 BOM 的 UTF-8 再运行。
 
-`Type` 表示这次加法收到了不合用的类型。如果想得到标签，改用 `concat`。如果想计算字数再加一，先取长度。
+`Type` 表示这次加法收到了不合用的类型。如果想得到标签，先用 `str` 把数字转成文本，再用 `str:concat` 拼接。如果想计算字数再加一，先取长度。
 
 ```console
-$ hxe -E 'concat("中文",1)'
+$ hxe -E 'str:concat("中文",str(1))'
 中文1
 $ hxe -E 'str:len("中文") + 1'
 3
@@ -251,7 +251,7 @@ $ hxe -E 'sum(range(1,101))'
 | `Duplicate` | `(x,x)=>@x` 使用两个同名参数，或尝试写入 `@__index` | 给参数取不同名字，另取[跨行变量](rows.md#跨行变量)保存计数 |
 | `Arity` | `substr("a")` 少了起点，`window(@xs,size=2)` 少了宽度，或管道已传入一个参数 | 按[签名](functions.md#调用约定)只数位置参数，计入[管道传值](functions.md#管道)。宽度写成 `window(@xs,2)` |
 | `Bounds` | 只有一列却取 `@2`，或数组下标越界 | 检查[行宽](../cli/input.md#列顺序和行宽变化)。数组下标从 0 开始，允许缺项时用 [nth](../functions/collections.md#itemnth-和-replace_nth) |
-| `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](values.md#类型判断) 看输入。数字文本可先转成数值，拼接用 [concat](../functions/sequences.md#concat) |
+| `Type` | `"hello" + 5` 混用了文本和数值 | 先用 [type](values.md#类型判断) 看输入。数字文本可先转成数值，拼接文本用 [str:concat](../functions/sequences.md#concat) |
 | `Domain` | `range(0,3,step=0)` 的步长为零，或日期与格式不符 | 改用[非零步长](../functions/collections.md#范围生成)，核对[时间格式](../functions/datetime.md#从文本读出时刻) |
 | `Overflow` | 整数超出范围，或编号被当成数字 | 检查[数值精度](../functions/numbers.md#int-和-float)，编号可[指定为文本列](../cli/input.md#指定文本列) |
 | `Limit` | 调用或值嵌套过深、工作量超限或保留了太多状态 | 看到 `Nesting depth exceeds 96` 时也要检查数组和闭包的[嵌套层数](diagnostics.md#深度)。其他情况检查[工作量和容量](diagnostics.md#工作量和容量) |

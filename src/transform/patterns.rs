@@ -14,7 +14,7 @@ thread_local! {
 #[test_case("map(range(0,4),x=>regex_match('a',@p))", 3; "input per traversal")]
 #[test_case("map(range(0,4),x=>regex_extract('a',@p))", 3; "extract")]
 #[test_case("map(range(0,4),x=>regex_replace('a',@p,'b'))", 3; "replace")]
-#[test_case("map(range(0,4),x=>regex_match('a',concat(@p,'')))", 12; "computed pattern")]
+#[test_case("map(range(0,4),x=>regex_match('a',str:concat(@p,'')))", 12; "computed pattern")]
 #[test_case("map(range(0,4),x=>[regex_match('a',@p),regex_extract('a',@q)])", 24; "alternating inputs")]
 #[test_case("map(range(0,4),x=>[regex_match('a',@p),regex_extract('a',@p)])", 3; "one input across operations")]
 #[test_case("map(range(0,4),x=>regex_match('a',@p)); map(range(0,4),x=>regex_match('a',@p))", 6; "sibling traversals")]

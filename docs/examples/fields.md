@@ -80,11 +80,11 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields;
 ```
 
 `split` 保留末尾空项。`002,` 的第二项是 `""`，`003` 的第二项不存在，`nth` 返回 `null`。
-如果三种缺失都要显示为 `NA`，用 [`is_empty`](../functions/sequences.md#is_empty) 判断空文本和空值，再单独判断 `"NA"`。
+如果三种缺失都要显示为 `NA`，先用 `default` 将缺列补成空文本，再用 [`str:is_empty`](../functions/sequences.md#is_empty) 判断空字段，单独判断 `"NA"`。
 本例的数量是整数。需要保留小数时，把 `int` 换成 `float`。
 
 ```console
-$ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields; nth(@fields,1) as @v; [first(@fields),if(is_empty(@v) or @v == "NA","NA",int(@v))]'
+$ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields; default(nth(@fields,1),"") as @v; [first(@fields),if(str:is_empty(@v) or @v == "NA","NA",int(@v))]'
 001	0
 002	NA
 003	NA
@@ -98,7 +98,7 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields;
 ["001,0","002,","003","004,NA","005,12"]
   | map(line => split(@line,","))
   | map(row => [first(@row),
-      if(is_empty(nth(@row,1) as @v) or @v == "NA",null,int(@v))])
+      if(str:is_empty(default(nth(@row,1),"") as @v) or @v == "NA",null,int(@v))])
 ```
 
 网页示例直接按逗号拆分。hxe 已把内联记录拆成字段，再用制表符拼成 [`@0`](../cli/input.md#字段转换)。
@@ -113,7 +113,7 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'split(@0,"\t") as @fields;
 每条记录有一个编号和五笔以分为单位的金额。录入错误要标出具体位置，同一行的其他金额和下一行仍要处理。约定空字段和 `NA` 表示缺失，金额只能写成带可选正负号的十进制整数。[试算](https://wang-q.github.io/helixexpr/#check-amounts)
 
 ```helixexpr
-(s => if(is_empty(@s) or @s == "NA", ["missing",null],
+(s => if(str:is_empty(default(@s,"")) or @s == "NA", ["missing",null],
   if(not regex_match(@s, "\\A[+-]?[0-9]+\\z"), ["format",null], {
     regex_replace(@s, "\\A[+-]?0*", "") as @digits;
     if(starts_with(@s, "-"), "9223372036854775808", "9223372036854775807") as @limit;

@@ -46,7 +46,9 @@ fn replace_with_literal_computed_and_input_patterns(
         want.clone(),
     );
     check(
-        &format!("concat('','{pattern}') | regex_replace('{subject}',_,'{template}')"),
+        &format!(
+            "str:concat('','{pattern}') | regex_replace('{subject}',_,'{template}')"
+        ),
         want.clone(),
     );
     let p = parse("@s | regex_replace(@pattern,@template)")

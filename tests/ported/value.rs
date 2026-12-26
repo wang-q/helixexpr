@@ -169,15 +169,23 @@ fn test_eq_comparison() {
 }
 #[test]
 fn test_value_concat() {
-    // Test string concatenation
+    // Value::concat follows list concatenation. Text must be explicit.
     let a = Value::Text("hello".into());
     let b = Value::Text("world".into());
-    assert_eq!(a.concat(&b).unwrap(), Value::Text("helloworld".into()));
+    assert_eq!(a.concat(&b), Err(Kind::Type));
+    assert_eq!(
+        call("str:concat", &[a, b]).unwrap(),
+        Value::Text("helloworld".into())
+    );
 
-    // Test concatenation with non-strings (should convert to string)
     let a = Value::Int(42);
     let b = Value::Text("test".into());
-    assert_eq!(a.concat(&b).unwrap(), Value::Text("42test".into()));
+    assert_eq!(a.concat(&b), Err(Kind::Type));
+    let text = call("str", &[a]).unwrap();
+    assert_eq!(
+        call("str:concat", &[text, b]).unwrap(),
+        Value::Text("42test".into())
+    );
 }
 #[test]
 fn test_value_modulo() {

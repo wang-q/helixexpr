@@ -51,7 +51,7 @@ fn expr_global_var_accumulation(rows: &[&str], expr: &str, expected: &[&str]) {
 )]
 #[test_case(
     &["alice", "bob", "charlie"],
-    "concat(default(@__names, ''),@name,',') as @__names",
+    "str:concat(default(@__names, ''),@name,',') as @__names",
     &["alice,", "alice,bob,", "alice,bob,charlie,"]
     ; "string_concat"
 )]

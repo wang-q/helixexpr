@@ -24,11 +24,42 @@ pub(super) fn trim(s: &str) -> String {
     s.trim().to_owned()
 }
 
-pub(super) fn char_len(input: &Value) -> Result<Value, Kind> {
+pub(super) fn char_len(input: &Value) -> Result<usize, Kind> {
     let Text(s) = input else {
         return Err(Kind::Type);
     };
-    Ok(Int(s.char_len() as i64))
+    Ok(s.char_len())
+}
+
+pub(super) fn reverse(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
+    let Text(s) = input else {
+        return Err(Kind::Type);
+    };
+    // Charge the scan and the equal-sized output before allocating.
+    budget.spend(s.len())?;
+    budget.spend(s.len())?;
+    let mut reversed = String::with_capacity(s.len());
+    reversed.extend(s.chars().rev());
+    Ok(Text(reversed.into()))
+}
+
+pub(super) fn concat(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
+    let mut out = String::new();
+    for arg in args {
+        let Text(s) = arg else {
+            return Err(Kind::Type);
+        };
+        budget.append_text(&mut out, s.as_str())?;
+    }
+    Ok(Text(out.into()))
+}
+
+pub(super) fn contains(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
+    let [Text(s), Text(part)] = args else {
+        return Err(Kind::Type);
+    };
+    budget.spend(s.len() + part.len())?;
+    Ok(Bool(s.as_str().contains(part.as_str())))
 }
 
 pub(super) fn wordcount(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
@@ -151,12 +182,17 @@ pub(super) fn has_affix(
     }))
 }
 
-pub(super) fn substr(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
-    let [Text(s), start, rest @ ..] = args else {
+pub(super) fn substr(
+    input: &Value,
+    start: &Value,
+    length: Option<&Value>,
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    let Text(s) = input else {
         return Err(Kind::Type);
     };
     let start = exact_index(start)?;
-    let len = rest.first().map(exact_index).transpose()?;
+    let len = length.map(exact_index).transpose()?;
     // Resolve both endpoints before clipping a partially overlapping span.
     let size = s.char_len() as i64;
     let start = if start < 0 { size + start } else { start };

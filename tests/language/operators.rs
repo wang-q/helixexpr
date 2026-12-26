@@ -51,7 +51,7 @@ fn invalid_power_token() {
 #[test_case("2**+3", Int(8); "positive exponent")]
 #[test_case("-2**2", Int(-4); "minus after power")]
 #[test_case("2 as @x; [+ +@x,@x]", List([Int(2), Int(2)].into()); "prefix leaves name unchanged")]
-#[test_case("concat(1,2+3)", Text("15".into()); "addition in concat")]
+#[test_case("str:concat(str(1),str(2+3))", Text("15".into()); "addition in concat")]
 #[test_case("'++'", Text("++".into()); "quoted signs")]
 #[test_case("1 - -2", Int(3); "separate minuses")]
 #[test_case("1-\t-2", Int(3); "tab between minuses")]
@@ -75,14 +75,14 @@ fn unary_plus_requires_a_number(source: &str) {
     fails_at(source, Eval, Type, at..at + 1);
 }
 
-#[test_case(r#"concat("a",1 + 2)"#, Text("a3".into()); "concat arithmetic")]
-#[test_case("concat(1, 2 + 3)", Text("15".into()); "concat numbers")]
+#[test_case(r#"str:concat("a",str(1 + 2))"#, Text("a3".into()); "concat arithmetic")]
+#[test_case("str:concat(str(1), str(2 + 3))", Text("15".into()); "concat numbers")]
 #[test_case(r#""001" ne 1"#, Bool(true); "ne retains leading zeroes")]
 #[test_case("10 lt 2", Bool(true); "lt lexical order")]
 #[test_case("2 ge 2", Bool(true); "ge equality")]
 #[test_case("q(abc) eq 'abc'", Bool(true); "eq quoted text")]
 #[test_case(
-    "concat(q(a // b), // hi\n q(c))",
+    "str:concat(q(a // b), // hi\n q(c))",
     Text("a // bc".into());
     "comments inside and outside q"
 )]

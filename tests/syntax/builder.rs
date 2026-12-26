@@ -363,8 +363,8 @@ fn test_parse_all_operators() {
 
 #[test]
 fn test_parse_string_concat() {
-    let expr = parse("concat(@first,' ',@last)").unwrap();
-    assert!(matches!(expr,Expr::Call{name,args} if name=="concat" && args.len()==3));
+    let expr = parse("str:concat(@first,' ',@last)").unwrap();
+    assert!(matches!(expr,Expr::Call{name,args} if name=="str:concat" && args.len()==3));
 }
 
 #[test]

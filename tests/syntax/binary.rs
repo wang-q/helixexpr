@@ -165,17 +165,20 @@ fn test_comparison_chain_not_supported() {
 #[test]
 fn test_concat_simple() {
     assert_eq!(
-        parse("concat('hello','world')").unwrap(),
-        Expr::call("concat", vec![Expr::string("hello"), Expr::string("world")])
+        parse("str:concat('hello','world')").unwrap(),
+        Expr::call(
+            "str:concat",
+            vec![Expr::string("hello"), Expr::string("world")]
+        )
     );
 }
 
 #[test]
 fn test_concat_multiple() {
     assert_eq!(
-        parse("concat('a','b','c')").unwrap(),
+        parse("str:concat('a','b','c')").unwrap(),
         Expr::call(
-            "concat",
+            "str:concat",
             vec![Expr::string("a"), Expr::string("b"), Expr::string("c")]
         )
     );

@@ -103,7 +103,7 @@ fn using_a_shared_array_does_not_walk_all_items(source: &str, expected: i64) {
 
 #[test_case(r#"len(map(range(0,1001),i=>wordcount("TEXT")))"#, "wordcount"; "literal scan")]
 #[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>wordcount(@s)))"#, "wordcount"; "slot scan")]
-#[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>contains(@s,"z")))"#, "contains"; "substring search")]
+#[test_case(r#""TEXT" as @s; len(map(range(0,1001),i=>str:contains(@s,"z")))"#, "str:contains"; "substring search")]
 #[test_case(r#"len(map(range(0,1001),i=>substr("TEXT",0)))"#, "substr"; "new substring")]
 #[test_case("len(reverse(range(0,600000)))", "reverse"; "new order")]
 #[test_case("range(0,1000) as @a; len(flat_map(range(0,1000),i=>@a))", "flat_map"; "expand arrays")]

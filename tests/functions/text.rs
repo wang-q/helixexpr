@@ -42,7 +42,7 @@ fn whitespace_agrees_at_the_edges_and_between_words(chars: &str, whitespace: boo
 #[test_case("a中😀e\u{301}\0"; "one to four bytes with combining mark and NUL")]
 #[test_case("👩\u{200d}💻\r\n🇨🇳"; "joined emoji CRLF and regional indicators")]
 fn cuts_and_substrings_select_original_scalars(s: &str) {
-    let source = "split(@s,'') as @xs; [substr(@s,@i,length=@n),take(@s,@i),drop(@s,@i),\
+    let source = "split(@s,'') as @xs; [substr(@s,@i,length=@n),str:take(@s,@i),str:drop(@s,@i),\
         join(take(@xs,@i),''),join(drop(@xs,@i),''),join(slice(@xs,@i,end=@n),'')]";
     let p = parse(source).unwrap().bind(&["s", "i", "n"]).unwrap();
     let optimized = p.optimized();

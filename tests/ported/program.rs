@@ -145,7 +145,7 @@ fn lambda_parameter_does_not_escape() {
 fn fold_arithmetic_and_literals() {
     for (src, expected) in [
         ("-1.25", Float(-1.25)),
-        ("concat('a','b')", Text("ab".into())),
+        ("str:concat('a','b')", Text("ab".into())),
         ("(1+2)*3", Int(9)),
         ("[2*3,1+2]", List([Int(6), Int(3)].into())),
         ("2**1000", Float(2f64.powi(1000))),
@@ -225,7 +225,7 @@ fn pipe_in_nested_operations() {
         ("5 | first([-_])", Int(-5)),
         ("3 | first([_*2])", Int(6)),
         ("true | first([not _])", Bool(false)),
-        ("'a' | first([concat(_,'b')])", Text("ab".into())),
+        ("'a' | first([str:concat(_,'b')])", Text("ab".into())),
         ("2 | max(_+1,_*3)", Int(6)),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
@@ -585,7 +585,7 @@ fn logical_operations() {
 #[test]
 fn function_calls() {
     check_row(&[
-        ("concat('a','b')", Text("ab".into())),
+        ("str:concat('a','b')", Text("ab".into())),
         ("abs(-3)", Int(3)),
         ("max(@1,2)", Int(100)),
     ]);

@@ -157,9 +157,9 @@ fn test_method_chain_three_levels() {
 fn test_method_call_with_column_arg() {
     reject(r#""hello".concat(@name)"#, Kind::Syntax, 7..8);
     assert_eq!(
-        parse(r#"concat("hello", @name)"#).unwrap(),
+        parse(r#"str:concat("hello", @name)"#).unwrap(),
         Expr::call(
-            "concat",
+            "str:concat",
             vec![Expr::string("hello"), Expr::col_name("name")]
         )
     );

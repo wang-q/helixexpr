@@ -39,7 +39,7 @@
 | [12 复合语句](../spec/evaluation.md#复合语句) | [语法扩展](tva.md#复合语句) | [语法树与显示](../../tests/syntax/blocks.rs)、[词法作用域与额度](../../tests/language/blocks.rs)、[闭包与会话](../../tests/hosts/blocks.rs)、[执行顺序](../../tests/conformance/evaluation.rs) | 内外分号、局部遮蔽、短路、管道占位、静态检查、跨行保存和首次错误 |
 | [13 字段函数管道](../spec/functions.md#调用字段中的函数) | [语法扩展](tva.md#字段函数管道) | [分组和显示](../../tests/syntax/field_pipe.rs)、[调用顺序](../../tests/conformance/evaluation.rs)、[库调用](../../tests/hosts/imports.rs)、[宿主边界](../../tests/hosts/embedding.rs) | 路径和实参的归属、占位符、字段与调用的错误位置、跨文件调用栈 |
 | [14 命名选项](../spec/functions.md#声明命名选项) | [位置数量和选项名](tva.md#命名选项) | [语法树](../../tests/syntax/options.rs)、[内置签名](../../tests/functions/options.rs)、[默认表达式](../../tests/language/options.rs)、[宿主调用](../../tests/hosts/named_arguments.rs) | 默认值作用域、显式空值、回调与管道、静态与动态诊断 |
-| [15 函数全名与计数](../spec/functions.md#注册函数的全名) | [第 22 项与全名](tva.md#函数全名与计数) | [语法树](../../tests/syntax/namespaces.rs)、[注册表遍历](../../tests/functions/dispatch.rs)、[项数与字符数](../../tests/functions/namespaces.rs)、[宿主和嵌入](../../tests/hosts/namespaces.rs) | 直接调用、函数值、同名覆盖、取项与文本长度、逐项截取和错误范围 |
+| [15 函数全名与计数](../spec/functions.md#注册函数的全名) | [第 22 项与全名](tva.md#函数全名与计数) | [语法树](../../tests/syntax/namespaces.rs)、[注册表遍历](../../tests/functions/dispatch.rs)、[项数与字符数](../../tests/functions/namespaces.rs)、[宿主和嵌入](../../tests/hosts/namespaces.rs) | 直接调用、函数值、同名覆盖、项数与字符数、数组和文本操作、判空、逐项截取和错误范围 |
 
 ## 反查实现
 

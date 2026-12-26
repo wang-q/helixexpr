@@ -215,7 +215,7 @@ fn test_parse_lambda_no_param() {
 
 #[test]
 fn test_parse_string_concat() {
-    let result = parse("concat('hello',' world')");
+    let result = parse("str:concat('hello',' world')");
     assert!(result.is_ok());
 }
 

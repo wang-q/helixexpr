@@ -164,12 +164,12 @@ def matrix_group(group, *, historical=False):
         for name, value in [("asc", "ACGT" * 4000), ("uni", "中😄Ωa" * 2000), ("tiny", "alpha1234")]:
             for op, source in [
                 ("subleft", "substr(@1,2,length=3)"), ("subright", "substr(@1,-5,length=3)"),
-                ("end", "drop(@1,-5)"), ("take", "char_len(take(@1,-6))"),
+                ("end", "str:drop(@1,-5)"), ("take", "char_len(str:take(@1,-6))"),
                 ("full", "char_len(substr(@1,0))"), ("truncate", "truncate(@1,7)"),
             ]:
                 yield rows(f"{name}-{op}", 70_000 if name == "tiny" else 280, source, value + "\n")
         yield rows("middle", 480, "char_len(substr(@1,1000,length=4700))", "中😄Ωa" * 2000 + "\n")
-        yield table("diamonds", "[substr(@cut,-2),take(@clarity,1),drop(@clarity,1)]")
+        yield table("diamonds", "[substr(@cut,-2),str:take(@clarity,1) as @initial,str:drop(@clarity,1) as @rest]")
     elif group == "text":
         yield table("one", "@cut")
         yield table("three", "[@cut,@color,@clarity]")
@@ -190,15 +190,15 @@ def matrix_group(group, *, historical=False):
         row = "AA,B,AB,X,BB,C," * 12 + "\n"
         yield rows("sort", 2300, "len(sort(split(@1,',')))", row)
         yield rows("by", 2400, "len(group_by(split(@1,','),x=>@x))", row)
-        yield rows("concat", 38_000, "concat(@1,@2,@1,@2)")
+        yield rows("concat", 38_000, "str:concat(@1,@2,@1,@2)")
         yield rows("upper", 52_000, "upper(@1)")
     elif group == "date":
         for name, source in [
             ("parse", "strptime(@1,'%Y-%m-%dT%H:%M:%S%:z')"),
             ("output", "strftime(@1,'%F %T %z')"),
             ("dynamic", "strptime(@1,@2)"),
-            ("unix", "strptime(concat(@3,''),'%s')"),
-            ("negative", "strptime(concat('-',@3),'%s')"),
+            ("unix", "strptime(str(@3),'%s')"),
+            ("negative", "strptime(str:concat('-',str(@3)),'%s')"),
             ("chain", "strftime(strptime(@1,'%Y-%m-%dT%H:%M:%S%:z'),'%Y/%m/%d %H:%M:%S')"),
             ("utc", "strftime(@1,'%s')"),
             ("format-tag", "strftime(@1,'Year %Y Month %m Day %d')"),
@@ -224,13 +224,13 @@ def matrix_group(group, *, historical=False):
     elif group == "numbers":
         slots = ",".join(["%(1)"] * 20)
         for name, n, source in [
-            ("short", 75_000, "concat('a',@1,@2)"),
+            ("short", 75_000, "str:concat('a',str(@1),str(@2))"),
             ("mixed", 48_000, "join([@1,true,null,@2],'~')"),
             ("ints", 1600, "char_len(join(range(0,500),','))"),
             ("float", 1300, "char_len(join(map(range(0,100),i=>@i/3.0),','))"),
             ("20fields", 24_000, f"fmt('{slots}',@1)"),
             ("20words", 32_000, f"fmt('{slots}',@3)"),
-            ("plain", 70_000, "concat(@3,@3,@3,@3)"),
+            ("plain", 70_000, "str:concat(@3,@3,@3,@3)"),
             ("pad", 41_000, "fmt('%(1:06) %(@1:06)',@1)"),
         ]:
             yield rows(name, n, source, "42\t-123.5\tword\n")

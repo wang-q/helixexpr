@@ -875,6 +875,8 @@ fn prefix_pipeline_preserves_the_failing_callback_origin(
 #[test_case("pow(mark(1),mark(2))", &[1,2]; "eager second argument")]
 #[test_case("pow(mark(1),mark(2))", &[1]; "failure before second argument")]
 #[test_case("concat(mark(1),mark(2),mark(3))", &[1,2,3]; "variadic fallback")]
+#[test_case("str:concat(mark(1),mark(2),mark(3))", &[1,2,3]; "variadic text before type check")]
+#[test_case("str:contains(mark(1),mark(2))", &[1,2]; "substring search before type check")]
 fn eager_builtin_stops_at_the_first_failing_argument(source: &str, expected: &[i64]) {
     let p = parse_with_functions(source, &[("mark", 1)])
         .unwrap()

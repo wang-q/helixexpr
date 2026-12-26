@@ -152,7 +152,7 @@ fn test_expr_with_real_file_string_concat() {
     let (stdout, _) = run(&[
         "-H",
         "-E",
-        "concat(@NAME,\": \",@variable)",
+        "str:concat(@NAME,\": \",@variable)",
         "tests/data/expr/us_rent_income.tsv",
     ]);
     assert!(

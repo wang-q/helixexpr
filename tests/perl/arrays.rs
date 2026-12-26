@@ -16,7 +16,7 @@ fn join(src: &str, want: &str) {
 #[test_case("reverse([null])",List([Null].into()); "singleton")]
 #[test_case("reverse([[1,2],null,[3]])",List([List([Int(3)].into()),Null,List([Int(1),Int(2)].into())].into()); "only outer order")]
 #[test_case("[1,2] as @xs; [reverse(@xs),@xs]",List([List([Int(2),Int(1)].into()),List([Int(1),Int(2)].into())].into()); "original remains bound")]
-#[test_case("reverse('ab')",Text("ba".into()); "text argument")]
+#[test_case("str:reverse('ab')",Text("ba".into()); "text argument")]
 fn reverse(src: &str, want: Value) {
     check(src, want);
 }

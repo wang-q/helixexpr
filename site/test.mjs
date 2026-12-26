@@ -135,14 +135,24 @@ assert.deepEqual(evaluate(wasm, "'中'; nth([1,2],0.9)"), {error:"Domain", start
 assert.deepEqual(evaluate(wasm, "substr('a中😀b',-3,length=-1.9)"), {error:"Domain", start:0, end:6});
 assert.equal(evaluate(wasm, "substr('a中😀b',-3.0,length=-1.0)").value, '"中😀"');
 assert.equal(evaluate(wasm, "substr('abc',-1)").value, '"c"');
-assert.deepEqual(evaluate(wasm, "[take(null,2),take(null,-1),drop(null,2),contains([null],null),contains('null','ul')]"), {
+assert.deepEqual(evaluate(wasm, "[take(null,2),take(null,-1),drop(null,2),contains([null],null),str:contains('null','ul')]"), {
   type:"List", value:"[null, null, null, true, true]"
 });
 assert.deepEqual(evaluate(wasm, "contains(null,'ul')"), {error:"Type", start:0, end:8});
-assert.deepEqual(evaluate(wasm, "'中'; contains('null',null)"), {error:"Type", start:5, end:13});
+assert.deepEqual(evaluate(wasm, "'中'; str:contains('null',null)"), {error:"Type", start:5, end:17});
 assert.equal(evaluate(wasm, "[is_finite(0),is_inf(-Inf),is_nan(0/0)]").value, "[true, true, true]");
 assert.deepEqual(evaluate(wasm, '"中文" + 1'), {error:"Type", start:5, end:6});
-assert.deepEqual(evaluate(wasm, "is_empty(x=>@x)"), {error:"Type", start:0, end:8});
+assert.deepEqual(evaluate(wasm, "[is_empty(x=>@x),is_empty(''),str:is_empty('')]"), {
+  type:"List", value:"[false, false, true]"
+});
+assert.deepEqual(evaluate(wasm, "['中😀文' | str:take(2),str:drop('中😀文',-2),map(['上海'],str:reverse)]"), {
+  type:"List", value:'["中😀", "😀文", ["海上"]]'
+});
+assert.deepEqual(evaluate(wasm, "[concat(null,[1]),concat(null,null),str:concat('a',str(2))]"), {
+  type:"List", value:'[[1], [], "a2"]'
+});
+assert.deepEqual(evaluate(wasm, "reverse('上海')"), {error:"Type", start:0, end:7});
+assert.deepEqual(evaluate(wasm, "str:concat('a',null)"), {error:"Type", start:0, end:10});
 assert.deepEqual(evaluate(wasm, "😀"), {error:"Syntax", start:0, end:2});
 assert.deepEqual(evaluate(wasm, "\uFEFF1"), {error:"Syntax", start:0, end:1});
 assert.equal(evaluate(wasm, "@missing").error, "UnknownName");
@@ -501,11 +511,14 @@ for (const [source, section] of [
   ['2 + 3 * 4', "spec/operators.md#分组规则"],
   ['"10" lt "2"', "spec/operators.md#比较"],
   ['false or false', "spec/operators.md#条件选择与短路"],
-  ['concat(1,2,3)', "functions/sequences.md#concat"],
+  ['str:concat("count: ",str(42))', "functions/sequences.md#concat"],
+  ['join([1,2,3],"")', "functions/sequences.md#join"],
   ['split("1,2,3", ",")', "functions/sequences.md#split"],
   ['item([1, 2, 3], 1)', "functions/collections.md#itemnth-和-replace_nth"],
   ['slice([10,20,30],-3,end=-1)', "functions/sequences.md#slice"],
   ['substr("abcdef",-3)', "functions/sequences.md#substr"],
+  ['str:is_empty("")', "functions/sequences.md#is_empty"],
+  ['str:take("中😀文",-2)', "functions/sequences.md#take-和-drop"],
   ['str:len("中文")', "functions/sequences.md#lencount-和-char_len"],
   ['std:abs(-2)', "functions/numbers.md#absceilfloorround-和-sqrt"],
   ['zip([1,2],[3])', "functions/collections.md#zip"],
@@ -784,10 +797,12 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 104);
+assert.equal(functions.length, 110);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
 assert.equal(qualified.length, 96);
+assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => f.signature.split("(")[0]),
+  ["str:concat", "str:contains", "str:drop", "str:is_empty", "str:len", "str:reverse", "str:take"]);
 assert.ok(qualified.includes("std:abs(x)"));
 assert.ok(!qualified.some(name => name.startsWith("std:print(") || name.startsWith("std:str:")));
 assert.deepEqual(functions.filter(f => f.section === "functions/sequences.md#substr")
@@ -803,7 +818,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 231);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 235);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 function evaluateExample(id, source) {
   const result = evaluate(wasm, source);

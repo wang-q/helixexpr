@@ -269,17 +269,20 @@ $ hxe -E 'str([null | default(9) | list(),null | list() | default(9)])'
 | `len(x)`、`std:len(x)` | `1` | `1` |
 | `str:len(x)`、`char_len(x)` | `2` | `Type` |
 | `count(x)` | `Type` | `1` |
-| `take(x,1)` | `"上"` | `["上海"]` |
-| `drop(x,1)` | `"海"` | `[]` |
-| `contains(x,"上")` | `true` | `false` |
+| `take(x,1)` | `Type` | `["上海"]` |
+| `str:take(x,1)` | `"上"` | `Type` |
+| `drop(x,1)` | `Type` | `[]` |
+| `str:drop(x,1)` | `"海"` | `Type` |
+| `contains(x,"上")` | `Type` | `false` |
+| `str:contains(x,"上")` | `true` | `Type` |
 
 现版可以用 [`count` 和 `str:len`](../functions/sequences.md#lencount-和-char_len) 检查输入类型。例如上游漏掉了名单的外层列表，`count("上海")` 报 `Type` 能暴露这个错误。若业务允许单个城市名，写 `len("上海")` 得 1，与 `count(list("上海"))` 一致。要逐字处理，现版已有 [`split("上海","")`](../functions/sequences.md#split)，得 `["上","海"]`。
 
-空文本也能说明区别。`len("")` 得 1，`str:len("")` 得 0，`split("","")` 得 `[]`。`list("")` 得 `[""]`，保留一个内容为空的字段。只有 `list(null)` 才把缺失的字段转成零项。
+空文本也能说明区别。`len("")` 得 1，`is_empty("")` 为假。`str:len("")` 得 0，`str:is_empty("")` 为真。`split("","")` 得 `[]`。`list("")` 得 `[""]`，保留一个内容为空的字段。只有 `list(null)` 才把缺失的字段转成零项。
 
 ### 反转与首尾取值
 
-`reverse` 保留输入的类型。对文本按 Unicode 标量反转，对数组只反转最外层的元素。`reverse("上海")` 得 `"海上"`，`reverse(["上海"])` 仍得 `["上海"]`。反转空文本得到空文本。直接反转文本与 `join(reverse(split(@s,"")),"")` 的结果一致，省去了中间数组，也同样可能拆开组合重音或多码位表情。
+`reverse` 只反转数组最外层的元素，`reverse(["上海"])` 仍得 `["上海"]`。`str:reverse` 按 Unicode 标量反转文本，`str:reverse("上海")` 得 `"海上"`。反转空文本得到空文本。直接反转文本与 `join(reverse(split(@s,"")),"")` 的结果一致，省去了中间数组，也同样可能拆开组合重音或多码位表情。
 
 `first` 和 `last` 与 `item` 和 `nth` 一样用于取数组元素。直接传入文本一律报 `Type`，包括空文本。要取首尾字符，用 `substr(@s,0,length=1)` 和 `substr(@s,-1)`，空文本得到 `""`。若希望空文本得到 `null`，可用 `first(split(@s,""))` 和 `last(split(@s,""))`。
 
@@ -417,9 +420,9 @@ cargo run --locked --release --example expr_eval -- missing
 | `filter_index(3,x=>@x>0)` | `Type` | `[0]` | 标量也会产生下标 |
 | `zip(1,[2,3])` | `Type` | `[[1,2]]` | 单项列截短结果，不会广播 |
 | `sum(3)`、`mean(3)` | 都报 `Type` | `3`、`3.0` | `sum("3")` 仍报 `Type`，转换不解析文本 |
-| `concat(null,"x")` | `"x"` | `Type` | 首参为列表会切换到数组拼接 |
+| `concat(null,"x")` | `Type` | `["x"]` | 自动包装会把误传的文本作为单项拼入列表 |
 
-**按用途保留约束。** `count`、下标、切片、解构和关联列表访问检查实际结构。`window`、分组和排序依赖明确的输入层次。`len` 按 `list` 的规则数项。`take`、`drop`、`contains`、`is_empty` 和 `reverse` 已经按输入类型选择操作单位。`min`、`max` 有自己的多参数和单层展开规则。以上入口均不插入自动包装。算术和比较也不逐项广播。
+**按用途保留约束。** `count`、下标、切片、解构和关联列表访问检查实际结构。`window`、分组和排序依赖明确的输入层次。`len` 和 `is_empty` 按 `list` 的规则数项。[截取、查找、反转和拼接](language-review.md#由函数名选择列表或文本操作)由函数名确定是处理列表还是文本。`min`、`max` 有自己的多参数和单层展开规则。以上入口均不插入自动包装。算术和比较也不逐项广播。
 
 [宿主注册表](../spec/functions.md#核心和注册表)仍决定短名调用指向哪里。`list` 只改变显式传给它的值，不改变命名参数、回调、库结果或会话初值。
 

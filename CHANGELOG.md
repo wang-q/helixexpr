@@ -10,7 +10,14 @@
   string and functions. Use `str:len(s)` or `char_len(s)` for Unicode
   scalar counts, `str:len(str(n))` for formatted numbers and `count(xs)`
   to require a list.
-- Call built-ins by short or qualified name. `len` can still be overridden
+- **Breaking change**. `take`, `drop`, `reverse`, `contains` and `concat`
+  now operate on lists. `concat` skips `null` in any position and returns
+  `[]` if all arguments are null. `is_empty(x)` now means `len(x) == 0`,
+  so both `""` and functions give `false`.
+  Use `str:take`, `str:drop`, `str:reverse`, `str:contains`, `str:concat`
+  and `str:is_empty` for strings. Text arguments require actual strings.
+  Use `str:concat("id=",str(42))` or `join(["id=",42],"")` for mixed inputs.
+- Call `std` built-ins by short or qualified name. `len` can still be overridden
   by a host. `std:len` always selects the built-in. Pass fixed-arity
   functions by full name, as in `map([-2,3],std:abs)` and
   `sort_by(@words,str:len)`. Use a lambda for `if`, `default`, `fmt`
@@ -39,14 +46,15 @@
 - Add `list(x)` to turn `null` into `[]`, reuse an existing list, or wrap
   any other value as one item. Strings stay intact. Hosts that check
   `builtin_arity` for name conflicts should account for the new name.
-- `reverse` now accepts strings that previously raised `Type`. It reverses
-  Unicode scalar values and preserves the empty string.
 - Pipe a value into a function stored in a field, including nested fields.
   Use `@rows` as the first argument in `@rows | @lib:stats:mean()` or use
   `_` to choose its position. The left operand runs once before field lookup.
 
 ### Rust library
 
+- **Breaking change**. `Value::concat` follows list concatenation and
+  skips `Value::Null` on either side. Two nulls produce an empty list.
+  Other non-list operands return `Kind::Type`. Use `format!` for strings.
 - **Breaking change** for exhaustive matches on `ast::Expr`. Handle
   `FunctionRef(String)` for a qualified function value. Direct calls and
   pipe targets keep the qualified name in the existing call variants.

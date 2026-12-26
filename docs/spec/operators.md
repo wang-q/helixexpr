@@ -90,7 +90,7 @@ $ hxe -E '[10+5,10-5,10*5,10/4,10%3]'
 ```
 
 数值只包括 `int` 和 `float`。其他类型的操作数报 `Type`。布尔和数字文本须先[显式转换](../functions/numbers.md#int-和-float)。
-连接文本用 [`concat`](../functions/sequences.md#concat) 或 [`fmt`](../functions/fmt.md#格式模板)。
+连接文本用 [`str:concat`](../functions/sequences.md#concat) 或 [`fmt`](../functions/fmt.md#格式模板)。
 
 | 运算 | 两个整数或一元整数 | 有浮点操作数 |
 | --- | --- | --- |
@@ -136,10 +136,10 @@ $ hxe -E '18014398509481986 as @n; @n % 1024 as @low; [floor(@n / 2),int((@n - @
 | `<`、`<=`、`>`、`>=` | 两个数值，或两个日期时间 | 数值大小或 UTC 先后 |
 | `eq`、`ne`、`lt`、`le`、`gt`、`ge` | 文本、整数、浮点、布尔、日期时间，可混合 | 各自转换为标量文本后进行字典序比较 |
 
-按文本比较时，开头的 `1` 排在 `2` 前面。按数值比较时，10 比 2 大。最后一项用 `concat` 拼成标签。[试算](https://wang-q.github.io/helixexpr/#compare)
+按文本比较时，开头的 `1` 排在 `2` 前面。按数值比较时，10 比 2 大。最后一项用 `str:concat` 拼成标签。[试算](https://wang-q.github.io/helixexpr/#compare)
 
 ```helixexpr
-["10" lt "2", 10 < 2, concat("John",".","Smith")]
+["10" lt "2", 10 < 2, str:concat("John",".","Smith")]
 ```
 
 `"10" < "2"` 会报 `Type`。下面对照文字运算符和按值相等的区别。

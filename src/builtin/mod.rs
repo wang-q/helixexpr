@@ -110,7 +110,7 @@ builtins! {
     Max => "max", 1..=usize::MAX;
     Range => "range", 2..=2, "step";
 
-    // Arrays and shared operations on sequences.
+    // Lists and item counts.
     Count => "count", 1..=1;
     Len => "len", 1..=1;
     First => "first", 1..=1;
@@ -133,6 +133,15 @@ builtins! {
     Sort => "sort", 1..=1;
     Concat => "concat", 1..=usize::MAX;
     Zip => "zip", 2..=usize::MAX;
+
+    // These operations always require the string namespace.
+    StrConcat => "str:concat", 1..=usize::MAX;
+    StrContains => "str:contains", 2..=2;
+    StrDrop => "str:drop", 2..=2;
+    StrIsEmpty => "str:is_empty", 1..=1;
+    StrLen => "str:len", 1..=1;
+    StrReverse => "str:reverse", 1..=1;
+    StrTake => "str:take", 2..=2;
 
     // Text, formats and transformations.
     Str => "str", 1..=1;
@@ -193,8 +202,8 @@ pub(super) enum Resolved {
 impl Resolved {
     pub fn lookup(name: &str) -> Option<Self> {
         let name = match name.split_once(':') {
-            Some(("std", member)) => member,
-            Some(("str", "len")) => return Some(Self::Ordinary(Builtin::CharLen)),
+            Some(("std", member)) if !member.contains(':') => member,
+            Some(("str", _)) => return Builtin::lookup(name).map(Self::Ordinary),
             Some(_) => return None,
             None => name,
         };
@@ -263,7 +272,8 @@ impl Builtin {
         match self {
             Self::Type => Some(Text("lambda".into())),
             Self::Len => Some(Int(1)),
-            Self::IsFinite
+            Self::IsEmpty
+            | Self::IsFinite
             | Self::IsNaN
             | Self::IsInf
             | Self::IsNull
@@ -292,7 +302,7 @@ impl Builtin {
             Self::IsNumeric => Ok(Bool(matches!(args[0], Int(_) | Float(_)))),
             Self::IsString => Ok(Bool(matches!(args[0], Text(_)))),
             Self::IsList => Ok(Bool(matches!(args[0], List(_)))),
-            Self::IsEmpty => sequences::is_empty(&args[0]),
+            Self::IsEmpty => Ok(Bool(sequences::item_count(&args[0]) == 0)),
             Self::ToList => match std::mem::replace(&mut args[0], Null) {
                 Null => Ok(List([].into())),
                 list @ List(_) => Ok(list),
@@ -330,7 +340,11 @@ impl Builtin {
             Self::Range | Self::Window | Self::Zip => {
                 Ok(self.series(args, budget)?.map_or(Null, Series::materialize))
             }
-            Self::Count | Self::Len => sequences::length(&args[0], self == Self::Count),
+            Self::Len => Ok(Int(sequences::item_count(&args[0]) as i64)),
+            Self::Count => match &args[0] {
+                List(items) => Ok(Int(items.len() as i64)),
+                _ => Err(Kind::Type),
+            },
             Self::First | Self::Last => {
                 sequences::endpoint(&args[0], self == Self::First)
             }
@@ -359,18 +373,25 @@ impl Builtin {
                 budget,
             ),
             Self::Concat => sequences::concat(args, budget),
+            Self::StrConcat => text::concat(args, budget),
+            Self::StrContains => text::contains(args, budget),
+            Self::StrIsEmpty => Ok(Bool(text::char_len(&args[0])? == 0)),
+            Self::StrLen | Self::CharLen => Ok(Int(text::char_len(&args[0])? as i64)),
+            Self::StrReverse => text::reverse(&args[0], budget),
+            Self::StrTake => text::substr(&args[0], &Int(0), Some(&args[1]), budget),
+            Self::StrDrop | Self::Substr => {
+                text::substr(&args[0], &args[1], args.get(2), budget)
+            }
             Self::Str => stringify(&args[0], budget).map(|s| Text(s.into())),
             Self::Upper => text::map_scalar(&args[0], str::to_uppercase, budget),
             Self::Lower => text::map_scalar(&args[0], str::to_lowercase, budget),
             Self::Trim => text::map_scalar(&args[0], text::trim, budget),
-            Self::CharLen => text::char_len(&args[0]),
             Self::Wordcount => text::wordcount(&args[0], budget),
             Self::Split => text::split(args, budget),
             Self::Join => text::join(args, budget),
             Self::StartsWith | Self::EndsWith => {
                 text::has_affix(args, self == Self::StartsWith, budget)
             }
-            Self::Substr => text::substr(args, budget),
             Self::Truncate => text::truncate(args, budget),
             Self::Replace => text::replace(args, budget),
             Self::Strptime => transform::strptime(args, budget),

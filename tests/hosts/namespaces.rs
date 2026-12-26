@@ -65,6 +65,9 @@ fn reserved_names_cannot_be_supplied_by_hosts(source: &str) {
 #[test_case("str:len('上海')", Int(2); "call")]
 #[test_case("map(['上海'],str:len)", List([Int(2)].into()); "reference")]
 #[test_case("'上海' | str:len(_)", Int(2); "pipe")]
+#[test_case("str:concat('上','海') | str:reverse()", Text("海上".into()); "two text calls")]
+#[test_case("str:take('中😀',1)", Text("中".into()); "text cut")]
+#[test_case("map(['上海'],str:is_empty)", List([Bool(false)].into()); "text predicate")]
 #[test_case("([['len',x=>3]]:len('上海'))", Int(3); "field call")]
 fn prefix_consumes_qualified_names_before_outer_colon(
     value: &str,

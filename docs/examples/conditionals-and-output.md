@@ -22,7 +22,7 @@
 ```helixexpr
 range(1, 101)
   | map(n =>
-      concat(if(@n % 3 == 0, "Fizz", ""),
+      str:concat(if(@n % 3 == 0, "Fizz", ""),
              if(@n % 5 == 0, "Buzz", ""))
         | if(_, _, @n))
   | join("\n")

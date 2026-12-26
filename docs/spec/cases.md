@@ -271,13 +271,13 @@
 | `take(null,2)` | 结果 | null | `null` |
 | `take(null,-1)` | 结果 | null | `null` |
 | `drop(null,2)` | 结果 | null | `null` |
-| `take("null",-1)` | 结果 | string | `"nul"` |
+| `str:take("null",-1)` | 结果 | string | `"nul"` |
 | `drop(null,NaN)` | 求值 | Domain | `0..4` |
-| `contains(null,"ul")` | 求值 | Type | `0..8` |
-| `contains("null",null)` | 求值 | Type | `0..8` |
-| `contains(null,"")` | 求值 | Type | `0..8` |
-| `not is_null(null) and not contains(null,"ul")` | 结果 | bool | `false` |
-| `contains("","")` | 结果 | bool | `true` |
+| `str:contains(null,"ul")` | 求值 | Type | `0..12` |
+| `str:contains("null",null)` | 求值 | Type | `0..12` |
+| `str:contains(null,"")` | 求值 | Type | `0..12` |
+| `not is_null(null) and not str:contains(null,"ul")` | 结果 | bool | `false` |
+| `str:contains("","")` | 结果 | bool | `true` |
 | `contains([null],null)` | 结果 | bool | `true` |
 | `nth(null,2)` | 结果 | null | `null` |
 | `null as @xs; nth(@xs,null)` | 求值 | Type | `13..16` |
@@ -353,10 +353,10 @@
 | `list(int("中"))` | 求值 | Type | `5..8` |
 | `first("中😀")` | 求值 | Type | `0..5` |
 | `last("中😀")` | 求值 | Type | `0..4` |
-| `reverse("中😀")` | 结果 | string | `"😀中"` |
+| `str:reverse("中😀")` | 结果 | string | `"😀中"` |
 | `first("")` | 求值 | Type | `0..5` |
 | `last("")` | 求值 | Type | `0..4` |
-| `reverse("")` | 结果 | string | `""` |
+| `str:reverse("")` | 结果 | string | `""` |
 
 ## 08 错误
 
@@ -591,7 +591,7 @@
 
 ## 15 函数全名与计数
 
-[注册函数的全名](functions.md#注册函数的全名) · [名字空间](evaluation.md#名字空间) · [长度和空值](../functions/sequences.md#长度和空值)
+[注册函数的全名](functions.md#注册函数的全名) · [名字空间](evaluation.md#名字空间) · [长度和空值](../functions/sequences.md#长度和空值) · [查找、截取和拼接](../functions/sequences.md#contains) · [反转](../functions/collections.md#flatten-和-reverse)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -626,3 +626,31 @@
 | `std:concat` | 检查 | Type | `0..10` |
 | `str:len(null)` | 求值 | Type | `0..7` |
 | `count("上海")` | 求值 | Type | `0..5` |
+| `is_empty(null)` | 结果 | bool | `true` |
+| `is_empty([])` | 结果 | bool | `true` |
+| `is_empty([null])` | 结果 | bool | `false` |
+| `std:is_empty("")` | 结果 | bool | `false` |
+| `is_empty(std:abs)` | 结果 | bool | `false` |
+| `str:is_empty("")` | 结果 | bool | `true` |
+| `str:is_empty(null)` | 求值 | Type | `0..12` |
+| `take(["上海","北京"],1)==["上海"]` | 结果 | bool | `true` |
+| `take("上海",1)` | 求值 | Type | `0..4` |
+| `"中😀文" \| str:take(-1)` | 结果 | string | `"中😀"` |
+| `str:take(123,1)` | 求值 | Type | `0..8` |
+| `"中😀文" \| str:drop(_,-2)` | 结果 | string | `"😀文"` |
+| `drop("上海",1)` | 求值 | Type | `0..4` |
+| `str:drop(null,1)` | 求值 | Type | `0..8` |
+| `map(["上海","北京"],str:reverse)==["海上","京北"]` | 结果 | bool | `true` |
+| `reverse("上海")` | 求值 | Type | `0..7` |
+| `str:reverse(["上海"])` | 求值 | Type | `0..11` |
+| `contains(["上海"],"上")` | 结果 | bool | `false` |
+| `str:contains("上海","上")` | 结果 | bool | `true` |
+| `contains("上海","上")` | 求值 | Type | `0..8` |
+| `contains(null,1)` | 求值 | Type | `0..8` |
+| `str:contains("123",1)` | 求值 | Type | `0..12` |
+| `concat(null,[1],null,[2])==[1,2]` | 结果 | bool | `true` |
+| `concat(null,null)==[]` | 结果 | bool | `true` |
+| `concat("上","海")` | 求值 | Type | `0..6` |
+| `str:concat("上","海",str(1))` | 结果 | string | `"上海1"` |
+| `str:concat("上",null)` | 求值 | Type | `0..10` |
+| `str:concat` | 检查 | Type | `0..10` |

@@ -60,7 +60,7 @@ fn test_operator_arithmetic(expr: &str, expected: &str) {
 // String concatenation
 #[test]
 fn test_operator_string_concat() {
-    let (stdout, _) = run(&["-E", "concat(\"hello\",\" \",\"world\")"]);
+    let (stdout, _) = run(&["-E", "str:concat(\"hello\",\" \",\"world\")"]);
     assert!(
         stdout.contains("hello world"),
         "Expected 'hello world', got: {}",

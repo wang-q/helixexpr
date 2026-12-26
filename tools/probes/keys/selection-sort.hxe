@@ -27,7 +27,7 @@ split(@a, "") as @chars;
 range(1, len(@chars) + 1)
   | flat_map(n => range(0,len(@chars) - @n + 1)
       | map(i => join(slice(@chars, @i, end=@i + @n), "")))
-  | filter(s => contains(@b, @s))
+  | filter(s => str:contains(@b, @s))
   | sort_by(s => -str:len(@s))
   | first()
 

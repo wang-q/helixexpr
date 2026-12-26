@@ -70,7 +70,7 @@ fn test_split() {
 fn test_contains() {
     assert_eq!(
         call(
-            "contains",
+            "str:contains",
             &[
                 Value::Text("hello world".into()),
                 Value::Text("world".into()),
@@ -288,7 +288,10 @@ fn test_substr_partial() {
 #[test]
 fn test_take_string_with_float() {
     assert_eq!(
-        call("take", &[Value::Text("hello".into()), Value::Float(2.5)]),
+        call(
+            "str:take",
+            &[Value::Text("hello".into()), Value::Float(2.5)]
+        ),
         Err(Kind::Domain)
     );
 }
@@ -296,7 +299,7 @@ fn test_take_string_with_float() {
 #[test]
 fn test_take_string_negative() {
     assert_eq!(
-        call("take", &[Value::Text("hello".into()), Value::Int(-1)]).unwrap(),
+        call("str:take", &[Value::Text("hello".into()), Value::Int(-1)]).unwrap(),
         Value::Text("hell".into())
     );
 }
@@ -304,7 +307,7 @@ fn test_take_string_negative() {
 #[test]
 fn test_take_string_type_error() {
     let result = call(
-        "take",
+        "str:take",
         &[Value::Text("hello".into()), Value::Text("2".into())],
     );
     assert!(result.is_err());
@@ -313,7 +316,10 @@ fn test_take_string_type_error() {
 #[test]
 fn test_drop_string_with_float() {
     assert_eq!(
-        call("drop", &[Value::Text("hello".into()), Value::Float(2.5)]),
+        call(
+            "str:drop",
+            &[Value::Text("hello".into()), Value::Float(2.5)]
+        ),
         Err(Kind::Domain)
     );
 }
@@ -321,7 +327,7 @@ fn test_drop_string_with_float() {
 #[test]
 fn test_drop_string_negative() {
     assert_eq!(
-        call("drop", &[Value::Text("hello".into()), Value::Int(-1)]).unwrap(),
+        call("str:drop", &[Value::Text("hello".into()), Value::Int(-1)]).unwrap(),
         Value::Text("o".into())
     );
 }
@@ -329,7 +335,7 @@ fn test_drop_string_negative() {
 #[test]
 fn test_drop_string_type_error() {
     let result = call(
-        "drop",
+        "str:drop",
         &[Value::Text("hello".into()), Value::Text("2".into())],
     );
     assert!(result.is_err());
@@ -337,12 +343,14 @@ fn test_drop_string_type_error() {
 
 #[test]
 fn test_concat_with_numbers() {
+    let numbers = [1, 2, 3].map(|n| call("str", &[Value::Int(n)]).unwrap());
     assert_eq!(
-        call("concat", &[Value::Int(1), Value::Int(2), Value::Int(3)]).unwrap(),
+        call("str:concat", &numbers).unwrap(),
         Value::Text("123".into())
     );
+    let count = call("str", &[Value::Int(42)]).unwrap();
     assert_eq!(
-        call("concat", &[Value::Text("count: ".into()), Value::Int(42)]).unwrap(),
+        call("str:concat", &[Value::Text("count: ".into()), count]).unwrap(),
         Value::Text("count: 42".into())
     );
 }

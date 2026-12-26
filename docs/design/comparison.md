@@ -161,7 +161,7 @@ HelixExpr 的 [`default`](../spec/operators.md#选择备用值) 仅在原值为 
 
 子串查找还要考虑反向筛选。[CEL 的文本查找](https://github.com/cel-expr/cel-spec/blob/18643d305660e8db1c6f13d6d176c33b5241edda/doc/langdef.md#string-functions)要求原文和子串都是文本。JSONata 的 `$contains` 对缺项返回无结果，对显式 `null` 报签名错误。R 的 `grepl` 在原文为 `NA` 时返回假，取反会选中该项。SQLite 的 `instr` 在任一侧为 `NULL` 时返回 `NULL`，取反仍是 `NULL`，两种 `WHERE` 条件都会跳过该行。
 
-HelixExpr 的 `not null` 为真，所以仅把查找结果改为 `null` 无法得到 SQLite 的筛选行为。现行[文本版 `contains`](../functions/sequences.md#contains)对缺失的原文或子串报错。需要正反两次筛选都跳过缺失时，在查找前显式检查 `is_null`。数组成员查找仍支持 `contains([null],null)`。
+HelixExpr 的 `not null` 为真，所以仅把查找结果改为 `null` 无法得到 SQLite 的筛选行为。现行[`str:contains`](../functions/sequences.md#contains)对缺失的原文或子串报错。需要正反两次筛选都跳过缺失时，在查找前显式检查 `is_null`。数组成员查找仍支持 `contains([null],null)`。
 
 ## 数字文本和零怎么处理
 

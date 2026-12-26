@@ -380,6 +380,22 @@ def boundaries():
             (f"[{late},null,{early}]", b"null\n", winner),
         ]:
             yield Case(["-E", f"{name}({args})"], expected=((0, old, None, b""), new))
+    # Keep identical sources for the list/text split, including the
+    # cases where evaluation still succeeds with a different result.
+    for expr, old in [
+        ('take("abc",1)', b"a\n"),
+        ('drop("abc",1)', b"bc\n"),
+        ('contains("abc","b")', b"true\n"),
+        ('concat("a","b")', b"ab\n"),
+    ]:
+        yield Case(["-E", expr], expected=((0, old, None, b""), (1, b"", None, "type")))
+    yield Case(["-E", 'reverse("abc")'])
+    for expr, old, new in [
+        ('is_empty("")', b"true\n", b"false\n"),
+        ("concat(null,[1])", b"null[Int(1)]\n", b"1\n"),
+        ("concat(null,null)", b"nullnull\n", b"[]\n"),
+    ]:
+        yield Case(["-E", expr], expected=((0, old, None, b""), (0, new, None, b"")))
     yield Case(["-E", "take(null,-1)"])
     for expr, old, new in [
         ("take(null,2)", b"nu\n", b"\n"),
@@ -395,7 +411,10 @@ def boundaries():
         ("contains(null,null)", b"true\n"),
         ("contains(null,1)", b"false\n"),
     ]:
-        yield Case(["-E", expr], expected=((0, old, None, b""), (1, b"", None, "type")))
+        yield Case(
+            ["-E", expr], hxe_args=["-E", "str:" + expr],
+            expected=((0, old, None, b""), (1, b"", None, "type")),
+        )
     header = b"id\tname\tpattern\n"
     matches = b"B\tnull\tul\n"
     misses = b"C\tabc\tul\n"
@@ -403,13 +422,17 @@ def boundaries():
         data = header + matches + misses + missing
         for prefix, old, new in [("", matches + missing, matches), ("not ", misses, misses)]:
             search = prefix + "contains(@name,@pattern)"
+            text_search = prefix + "str:contains(@name,@pattern)"
             yield Case(
                 ["-H", "-m", "f", "-E", search, "stdin"],
-                data,
+                data, hxe_args=["-H", "-m", "f", "-E", text_search, "stdin"],
                 expected=((0, header + old, None, b""), (1, header + new, None, "type")),
             )
             guard = "not is_null(@name) and not is_null(@pattern) and "
-            yield Case(["-H", "-m", "f", "-E", guard + search, "stdin"], data)
+            yield Case(
+                ["-H", "-m", "f", "-E", guard + search, "stdin"],
+                data, hxe_args=["-H", "-m", "f", "-E", guard + text_search, "stdin"],
+            )
     for expr, kind in [
         ("nth(null,null)", "type"),
         ('nth(null,"2")', "type"),

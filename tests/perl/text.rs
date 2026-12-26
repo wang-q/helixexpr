@@ -29,10 +29,10 @@ fn substr(src: &str, want: &str) {
 }
 
 // index.t: check membership through the public predicate.
-#[test_case("contains('','')",true; "empty in empty")]
-#[test_case("contains('a\0b','\0b')",true; "across nul")]
-#[test_case("contains('aaab','aab')",true; "second candidate")]
-#[test_case("contains('é','e\u{301}')",false; "no normalization")]
+#[test_case("str:contains('','')",true; "empty in empty")]
+#[test_case("str:contains('a\0b','\0b')",true; "across nul")]
+#[test_case("str:contains('aaab','aab')",true; "second candidate")]
+#[test_case("str:contains('é','e\u{301}')",false; "no normalization")]
 fn contains(src: &str, want: bool) {
     check(src, Bool(want));
 }

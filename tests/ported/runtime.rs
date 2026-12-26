@@ -381,7 +381,7 @@ fn test_eval_string_operations() {
 
     // String concatenation
     assert_eq!(
-        eval_expr("concat(\"hello\",\" world\")", &row, None)
+        eval_expr("str:concat(\"hello\",\" world\")", &row, None)
             .unwrap()
             .to_string(),
         "hello world"
@@ -793,13 +793,13 @@ fn test_eval_contains() {
     let row: Vec<String> = vec![];
 
     assert_eq!(
-        eval_expr("contains(\"hello world\", \"world\")", &row, None)
+        eval_expr("str:contains(\"hello world\", \"world\")", &row, None)
             .unwrap()
             .to_string(),
         "true"
     );
     assert_eq!(
-        eval_expr("contains(\"hello world\", \"foo\")", &row, None)
+        eval_expr("str:contains(\"hello world\", \"foo\")", &row, None)
             .unwrap()
             .to_string(),
         "false"

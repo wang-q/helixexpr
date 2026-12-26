@@ -95,7 +95,7 @@ fn missing_field_stays_missing_through_a_tsv_pipeline() {
     assert_eq!(checked.stdout, b"missing\ntrue\nfalse\n");
 
     let filtered = piped(
-        &["-HfE", "not is_null(@name) and contains(@name,'ul')"],
+        &["-HfE", "not is_null(@name) and str:contains(@name,'ul')"],
         &written.stdout,
     );
     assert!(

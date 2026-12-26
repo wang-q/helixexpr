@@ -22,7 +22,7 @@
 
 ## 内置函数
 
-表中 96 个短名属于默认名字空间 `std`。调用时可以写 `abs(-2)` 或 `std:abs(-2)`，传递函数值时要写[全名](../spec/functions.md#注册函数的全名)，如 `map([-2,3],std:abs)`。字符串库的 `str:len(s)` 需要保留前缀。
+表中 96 个短名属于默认名字空间 `std`。调用时可以写 `abs(-2)` 或 `std:abs(-2)`，传递函数值时要写[全名](../spec/functions.md#注册函数的全名)，如 `map([-2,3],std:abs)`。字符串库的 7 个函数始终保留 `str:` 前缀。例如 `reverse(@cities)` 颠倒城市顺序，`map(@cities,str:reverse)` 逐个反转城市名。
 
 位置参数必须传入，`...` 允许追加位置实参。`名字=默认值` 标记只能按名字传入的选项，`=…` 表示省略时取到末尾。
 例如 `substr("abc",1,length=1)` 取一个字符，省略 `length` 时取到末尾。`zip(xs, ys, ...)` 至少需要两个。
@@ -39,12 +39,12 @@
 | [`char_len(s)`](sequences.md#lencount-和-char_len) | 整数 | 与 `str:len(s)` 一样，只接受文本 |
 | [`chunk_by(xs, key)`](higher-order.md#chunk_by) | 数组 | 把相邻且键相同的原值放在同一段，按输入顺序返回各段 |
 | [`collect_by(xs, key)`](higher-order.md#collect_by) | 数组 | 按集合比较分组，按首次出现顺序返回原键和该组的全部记录 |
-| [`concat(x, ...)`](sequences.md#concat) | 文本或数组 | 按首参拼接文本或连接数组 |
-| [`contains(x, part)`](sequences.md#contains) | 布尔 | 检查子串或数组成员，子串查找遇到 `null` 报 `Type` |
+| [`concat(xs, ...)`](sequences.md#concat) | 数组 | 按顺序连接数组，跳过任意位置的 `null` |
+| [`contains(xs, value)`](sequences.md#contains) | 布尔 | 按集合比较查找数组成员 |
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
 | [`count(xs)`](sequences.md#lencount-和-char_len) | 整数 | 元素总数，`null` 元素也计入 |
 | [`default(value, fallback)`](../spec/operators.md#条件选择与短路) | 值 | 仅当原值为 `null` 时计算并返回备用值 |
-| [`drop(x, n)`](sequences.md#take-和-drop) | 文本、数组或空值 | 从切分点取到末尾，负数从末尾倒数 |
+| [`drop(xs, n)`](sequences.md#take-和-drop) | 数组或空值 | 从切分点取到数组末尾，负数从末尾倒数 |
 | [`ends_with(s, suffix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查后缀 |
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |
 | [`filter(xs, predicate)`](higher-order.md#filter-和-filter_index) | 数组 | 保留满足条件的原元素 |
@@ -61,7 +61,7 @@
 | [`if(condition, yes, no)`](../spec/operators.md#条件选择与短路) | 值 | 只求选中一支，三个实参都要写 |
 | [`int(x)`](numbers.md#int-和-float) | 整数 | 向零截断，整数文本保留全部有效位 |
 | [`is_bool(x)`](../spec/values.md#类型判断) | 布尔 | 是否为布尔值 |
-| [`is_empty(x)`](sequences.md#is_empty) | 布尔 | 检查空值、空文本或空数组 |
+| [`is_empty(x)`](sequences.md#is_empty) | 布尔 | 是否为零项，仅 `null` 和 `[]` 为真 |
 | [`is_finite(x)`](../spec/values.md#非有限浮点数) | 布尔 | 是否为有限数值 |
 | [`is_float(x)`](../spec/values.md#类型判断) | 布尔 | 是否为浮点数 |
 | [`is_inf(x)`](../spec/values.md#非有限浮点数) | 布尔 | 是否为正无穷或负无穷 |
@@ -95,7 +95,7 @@
 | [`regex_replace(s, pattern, replacement)`](regex.md#替换模板) | 文本 | 替换全部匹配，替换文本可引用捕获组 |
 | [`replace(s, from, to)`](text.md#starts_withends_with-和-replace) | 文本 | 替换全部不重叠的匹配 |
 | [`replace_nth(xs, index, value)`](collections.md#itemnth-和-replace_nth) | 数组 | 生成替换一项后的新数组 |
-| [`reverse(x)`](collections.md#flatten-和-reverse) | 文本、数组或空值 | 反转字符或最外层元素的顺序 |
+| [`reverse(xs)`](collections.md#flatten-和-reverse) | 数组或空值 | 颠倒数组最外层元素的顺序 |
 | [`round(x)`](numbers.md#absceilfloorround-和-sqrt) | 整数 | 舍入到最近整数，正好居中时远离零 |
 | [`scan(xs, initial, f)`](higher-order.md#scan) | 数组 | 从左向右保留每步的新累计值，结果不含初值 |
 | [`sha256(s)`](text.md#编码和摘要) | 文本 | SHA-256 摘要 |
@@ -109,12 +109,18 @@
 | [`sqrt(x)`](numbers.md#absceilfloorround-和-sqrt) | 浮点 | 平方根，负数得 `NaN` |
 | [`starts_with(s, prefix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查前缀 |
 | [`str(x)`](../spec/values.md#文本表示) | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
+| [`str:concat(s, ...)`](sequences.md#concat) | 文本 | 按顺序拼接一个或多个文本 |
+| [`str:contains(s, part)`](sequences.md#contains) | 布尔 | 按字面查找子串，区分大小写 |
+| [`str:drop(s, n)`](sequences.md#take-和-drop) | 文本 | 从切分点取到文本末尾 |
+| [`str:is_empty(s)`](sequences.md#is_empty) | 布尔 | 文本是否为空字符串 |
 | [`str:len(s)`](sequences.md#lencount-和-char_len) | 整数 | 文本的 Unicode 标量数，空文本为 0 |
+| [`str:reverse(s)`](collections.md#flatten-和-reverse) | 文本 | 按 Unicode 标量反转文本 |
+| [`str:take(s, n)`](sequences.md#take-和-drop) | 文本 | 取文本切分点之前的部分 |
 | [`strftime(time, format)`](datetime.md#按指定格式输出) | 文本 | 将时间或 RFC 3339 文本格式化为 UTC 文本 |
 | [`strptime(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按格式解析时间，换算到 UTC |
 | [`substr(s, start, length=…)`](sequences.md#substr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
 | [`sum(xs)`](numbers.md#sum-和-mean) | 数值 | 数组求和，空数组得整数 0 |
-| [`take(x, n)`](sequences.md#take-和-drop) | 文本、数组或空值 | 取切分点以前的部分，负数从末尾倒数 |
+| [`take(xs, n)`](sequences.md#take-和-drop) | 数组或空值 | 取数组切分点之前的部分，负数从末尾倒数 |
 | [`take_until(xs, predicate)`](higher-order.md#take_until) | 数组 | 取开头到第一个满足停止条件的项，保留该项 |
 | [`take_while(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 取开头到第一个不满足保留条件的项之前 |
 | [`tan(x)`](numbers.md#三角函数) | 浮点 | 正切，输入弧度 |

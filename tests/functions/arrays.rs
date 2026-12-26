@@ -431,8 +431,8 @@ fn numeric_ordering_rejects_text() {
     fails_on("1 < '2'", Eval, Type, "<");
 }
 
-#[test_case("take('中😀文',-1.0)", Text("中😀".into()); "take negative integer valued float")]
-#[test_case("drop('中😀文',-1.0)", Text("文".into()); "drop negative integer valued float")]
+#[test_case("str:take('中😀文',-1.0)", Text("中😀".into()); "take negative integer valued float")]
+#[test_case("str:drop('中😀文',-1.0)", Text("文".into()); "drop negative integer valued float")]
 #[test_case("take([1,2],-5)", List([].into()); "take before start")]
 #[test_case("drop([1,2],-5)", List([Int(1), Int(2)].into()); "drop before start")]
 #[test_case("truncate('中文本',1.0,suffix='')", Text("中".into()); "truncate integer valued float")]

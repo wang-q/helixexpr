@@ -51,8 +51,8 @@ fn stdin_decodes_retained_fields() {
     assert_eq!(out.stdout, b"\xef\xbf\xbd\t007\n");
 }
 
-#[test_case::test_case("not is_null(@name) and not is_null(@pattern) and contains(@name,@pattern)", b"literal\tnull\tul\n"; "matching text")]
-#[test_case::test_case("not is_null(@name) and not is_null(@pattern) and not contains(@name,@pattern)", b"another\tother\tul\n"; "nonmatching text")]
+#[test_case::test_case("not is_null(@name) and not is_null(@pattern) and str:contains(@name,@pattern)", b"literal\tnull\tul\n"; "matching text")]
+#[test_case::test_case("not is_null(@name) and not is_null(@pattern) and not str:contains(@name,@pattern)", b"another\tother\tul\n"; "nonmatching text")]
 fn filter_guards_missing_text(source: &str, kept: &[u8]) {
     let out = piped(
         &["-HfE", source],
@@ -66,10 +66,10 @@ fn filter_guards_missing_text(source: &str, kept: &[u8]) {
     );
 }
 
-#[test_case::test_case("contains(@name,@pattern)", b"missing\t\tul\n", "0..8"; "missing text")]
-#[test_case::test_case("contains(@name,@pattern)", b"missing\tnull\t\n", "0..8"; "missing pattern")]
-#[test_case::test_case("not contains(@name,@pattern)", b"missing\t\tul\n", "4..12"; "negated match with missing text")]
-#[test_case::test_case("not contains(@name,@pattern)", b"missing\tnull\t\n", "4..12"; "negated match with missing pattern")]
+#[test_case::test_case("str:contains(@name,@pattern)", b"missing\t\tul\n", "0..12"; "missing text")]
+#[test_case::test_case("str:contains(@name,@pattern)", b"missing\tnull\t\n", "0..12"; "missing pattern")]
+#[test_case::test_case("not str:contains(@name,@pattern)", b"missing\t\tul\n", "4..16"; "negated match with missing text")]
+#[test_case::test_case("not str:contains(@name,@pattern)", b"missing\tnull\t\n", "4..16"; "negated match with missing pattern")]
 fn filter_reports_missing_text(source: &str, missing: &[u8], span: &str) {
     let header = b"id\tname\tpattern\n";
     let previous: &[u8] = if source.starts_with("not ") {

@@ -101,6 +101,9 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 
 `len` 和 `std:len` 按[列表项数](../functions/sequences.md#长度和空值)计数，整段文本算一项。`str:len` 属于字符串库，前缀必须保留。`"上海" | str:len()` 和 `"上海" | str:len(_)` 都得到 2。`str:len()` 单独调用缺少参数，报 `Arity`。
 
+函数名决定操作的对象。截取、反转、查找和拼接数组用 `take`、`drop`、`reverse`、`contains` 和 `concat`。处理文本时，给这些名字加上 `str:`。例如 `contains(["上海"],"上")` 找不到这样的数组元素，`str:contains("上海","上")` 能找到子串。
+[判空](../functions/sequences.md#is_empty)与计数使用同一单位。`is_empty("")` 为假，`str:is_empty("")` 为真。
+
 下面分别数城市和每个城市名里的字。把第二行的 `str:len` 换成 `std:len`，观察 `[2,3]` 怎样变成 `[1,1]`。[试算](https://wang-q.github.io/helixexpr/#count-items)
 
 ```helixexpr
@@ -116,7 +119,7 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 | --- | --- |
 | `if` 和 `default` 的分支求值 | 用 `x=>default(@x,0)` 固定备用值 |
 | `fmt` 的模板捕获 | 用 `x=>fmt("%(:.2)",@x)` 指定模板 |
-| `concat`、`min`、`max`、`zip` 的可变位置参数数量 | 用 `(x,y)=>max(@x,@y)` 明确接收两个参数 |
+| `concat`、`str:concat`、`min`、`max`、`zip` 的可变位置参数数量 | 用 `(x,y)=>max(@x,@y)` 明确接收两个参数 |
 
 直接写出的内置调用保留各自的求值规则。通过函数值调用时先取得完整实参。例如 `std:map(@xs,@f) | take_while(@p)` 可以[逐项截取](#逐项处理与截取)，把 `std:map` 绑定为 `@m` 再调用 `@m(@xs,@f)` 会先算出整个映射结果。
 

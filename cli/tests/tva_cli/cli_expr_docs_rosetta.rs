@@ -22,7 +22,7 @@ fn rosetta_hello_world() {
 fn rosetta_99_bottles_of_beer() {
     let (stdout, _) = run(&[
         "-E",
-        "concat(99,\" bottles of beer on the wall,\\n\",99,\" bottles of beer!\")",
+        "str:concat(str(99),\" bottles of beer on the wall,\\n\",str(99),\" bottles of beer!\")",
     ]);
     assert!(
         stdout.contains("99 bottles of beer on the wall"),
@@ -270,7 +270,7 @@ fn rosetta_gcd_tests(expr: &str, expected: &str) {
     ; "reduce_sum"
 )]
 #[test_case(
-    "concat(\"Hello\",\" \",\"World\")",
+    "str:concat(\"Hello\",\" \",\"World\")",
     "Hello World"
     ; "string_concat"
 )]

@@ -67,7 +67,7 @@ datetime	lambda	false	true	false	true	true
 ["", [], null]
 ```
 
-三项在[条件判断](operators.md#真假)中都为假。[`is_empty`](../functions/sequences.md#is_empty) 对这三项都返回真，对数值 0 和布尔值 `false` 返回假。
+三项在[条件判断](operators.md#真假)中都为假。[`is_empty`](../functions/sequences.md#is_empty) 判断是否为零项，只有 `[]` 和 `null` 为真。空文本占一项，`is_empty("")` 为假，`str:is_empty("")` 为真。
 数组里只要有一个元素，即使是 `null`，数组也不再为空。见[怎样区分数组缺失、数组为空和首项为空](../functions/collections.md#数组与空值)。
 
 需要把缺失值当作零项时，显式调用 [`list(x)`](../functions/collections.md#list)。`list(null)` 得 `[]`，`list("")` 得 `[""]`，`list([null])` 保留这一项。
@@ -174,7 +174,7 @@ $ hxe -E 'str([["f",x=>1]])'
 ```
 
 [拼接](../functions/sequences.md#concat)或[格式化](../functions/fmt.md#格式说明符)时，要把数组或函数放进文本，先用 `str` 转换。
-例如 `concat("x=",str([1,2]))` 得 `"x=[1,2]"`。直接把数组交给 hxe 时，命令还会[把结果分列](../cli/output.md#数组和输出字段)。
+例如 `str:concat("x=",str([1,2]))` 得 `"x=[1,2]"`。直接把数组交给 hxe 时，命令还会[把结果分列](../cli/output.md#数组和输出字段)。
 
 ## 关联列表
 

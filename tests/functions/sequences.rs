@@ -94,8 +94,8 @@ fn sequences_and_text(source: &str, expected: Value) {
 #[test_case("substr('abc',1,length=false)", Eval, Type; "substr boolean length")]
 #[test_case("substr('abc',1.9,length=1)", Eval, Domain; "substr fractional start")]
 #[test_case("substr('a中😀b',-3,length=-1.9)", Eval, Domain; "substr negative fractional length")]
-#[test_case("take('中文',0.5)", Eval, Domain; "take less than one scalar")]
-#[test_case("drop('中😀文',-1.9)", Eval, Domain; "drop fractional cut point")]
+#[test_case("str:take('中文',0.5)", Eval, Domain; "take less than one scalar")]
+#[test_case("str:drop('中😀文',-1.9)", Eval, Domain; "drop fractional cut point")]
 #[test_case("truncate('中文本',1.9,suffix='')", Eval, Domain; "truncate fractional length")]
 #[test_case("truncate('中',-1)", Eval, Bounds; "truncate negative width")]
 #[test_case("truncate(1,2)", Eval, Type; "truncate numeric input")]
@@ -122,10 +122,10 @@ fn sequences_and_text(source: &str, expected: Value) {
 #[test_case("split(1,'')", Eval, Type; "split number on empty text")]
 #[test_case("split(1,2)", Eval, Type; "split numeric arguments")]
 #[test_case("join(1,2)", Eval, Type; "join numeric arguments")]
-#[test_case("reverse(fmt('%(:500001)',0))", Eval, Limit; "reverse text budget")]
+#[test_case("str:reverse(fmt('%(:500001)',0))", Eval, Limit; "reverse text budget")]
 #[test_case("reverse(42)", Eval, Type; "reverse number")]
 #[test_case("sort('ab')", Eval, Type; "sort still requires a list")]
-#[test_case("is_empty(x=>@x)", Eval, Type; "function has no empty state")]
+#[test_case("str:is_empty(x=>@x)", Eval, Type; "functions are not text")]
 fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
     fails_at_call(source, stage, kind);
 }
@@ -140,14 +140,14 @@ fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
     "replace_nth preserves input"
 )]
 #[test_case("take([1],-1)", List([].into()); "take negative count")]
-#[test_case("take('甲乙丙',-1)", Text("甲乙".into()); "negative cut counts characters")]
+#[test_case("str:take('甲乙丙',-1)", Text("甲乙".into()); "negative cut counts characters")]
 #[test_case("take([1,2,3],-1)", List([Int(1), Int(2)].into()); "negative cut counts list items")]
 #[test_case("drop([1],9223372036854775807)", List([].into()); "drop maximum count")]
-#[test_case("take('中😀a',2)", Text("中😀".into()); "take unicode scalars")]
-#[test_case("drop('中😀a',2)", Text("a".into()); "drop unicode scalars")]
+#[test_case("str:take('中😀a',2)", Text("中😀".into()); "take unicode scalars")]
+#[test_case("str:drop('中😀a',2)", Text("a".into()); "drop unicode scalars")]
 #[test_case("is_empty([])", Bool(true); "is_empty list")]
-#[test_case("is_empty(' ')", Bool(false); "is_empty space")]
-#[test_case("concat('中','a')", Text("中a".into()); "concat unicode text")]
+#[test_case("str:is_empty(' ')", Bool(false); "is_empty space")]
+#[test_case("str:concat('中','a')", Text("中a".into()); "concat unicode text")]
 #[test_case("concat([1],[],[2])", List([Int(1), Int(2)].into()); "concat lists")]
 #[test_case("flatten([1,[],[[2]]])", List([Int(1), List([Int(2)].into())].into()); "flatten one level")]
 #[test_case(
@@ -218,9 +218,9 @@ fn replace_counts_utf8_bytes_around_empty_matches(
     }
 }
 
-#[test_case("take('甲乙丙',1.5)", 0..4; "ordinary")]
-#[test_case("'甲乙丙' | take(1.5)", 14..18; "implicit pipe")]
-#[test_case("'甲乙丙' | take(_,1.5)", 14..18; "explicit pipe")]
+#[test_case("str:take('甲乙丙',1.5)", 0..8; "ordinary")]
+#[test_case("'甲乙丙' | str:take(1.5)", 14..22; "implicit pipe")]
+#[test_case("'甲乙丙' | str:take(_,1.5)", 14..22; "explicit pipe")]
 fn fractional_cut_points_report_the_call_name(
     source: &str,
     span: std::ops::Range<usize>,
@@ -228,7 +228,13 @@ fn fractional_cut_points_report_the_call_name(
     fails_at(source, Eval, Domain, span);
 }
 
-#[test_case(Text("甲".into()), Null, Ok(Text("甲".into())); "missing text")]
+#[test_case(List([Null].into()), List([Int(1)].into()), Ok(List([Null,Int(1)].into())); "null member retained")]
+#[test_case(Int(42), Text("甲".into()), Err(Type); "no scalar conversion")]
+#[test_case(Text("甲".into()), Null, Err(Type); "text is not a list")]
+#[test_case(Text("甲".into()), Text("乙".into()), Err(Type); "two strings")]
+#[test_case(Null, Null, Ok(List([].into())); "two missing lists")]
+#[test_case(Null, List([Int(1)].into()), Ok(List([Int(1)].into())); "missing first list")]
+#[test_case(Null, Text("甲".into()), Err(Type); "missing list then text")]
 #[test_case(List([Int(1)].into()), Null, Ok(List([Int(1)].into())); "missing list")]
 #[test_case(List([Int(1)].into()), Text("甲".into()), Err(Type); "mixed inputs")]
 fn value_concat_agrees_with_the_builtin(
@@ -264,9 +270,9 @@ fn missing_sequence_remains_null(source: &str) {
 #[test_case("'中'; null | take(0.5)", Domain, 14..18; "fractional cut point after unicode text")]
 #[test_case("null | drop(-1.9)", Domain, 7..11; "fractional cut point in pipe")]
 #[test_case("drop(null,1e30)", Overflow, 0..4; "out of range cut point")]
-#[test_case("contains(null,[])", Type, 0..8; "array is not a text pattern")]
-#[test_case("contains(null,x=>@x)", Type, 0..8; "function is not a text pattern")]
-#[test_case("contains(x=>@x,null)", Type, 0..8; "function is not text input")]
+#[test_case("str:contains(null,[])", Type, 0..12; "array is not a text pattern")]
+#[test_case("str:contains(null,x=>@x)", Type, 0..12; "function is not a text pattern")]
+#[test_case("str:contains(x=>@x,null)", Type, 0..12; "function is not text input")]
 fn missing_sequence_preserves_other_argument_errors(
     source: &str,
     kind: Kind,
@@ -275,14 +281,14 @@ fn missing_sequence_preserves_other_argument_errors(
     fails_at(source, Eval, kind, span);
 }
 
-#[test_case("contains(null,'ul')", 0..8; "missing text")]
-#[test_case("contains(null,'')", 0..8; "empty pattern against missing text")]
-#[test_case("contains('null',null)", 0..8; "missing pattern")]
-#[test_case("contains(null,null)", 0..8; "both text arguments are missing")]
-#[test_case("'ul' | contains(null,_)", 7..15; "piped pattern on missing text")]
-#[test_case("null | contains('ul')", 7..15; "missing text in an implicit pipe")]
-#[test_case("'null' | contains(_,null)", 9..17; "missing pattern in an explicit pipe")]
-#[test_case("'中'; contains(null,'ul')", 7..15; "missing text after multibyte source")]
+#[test_case("str:contains(null,'ul')", 0..12; "missing text")]
+#[test_case("str:contains(null,'')", 0..12; "empty pattern against missing text")]
+#[test_case("str:contains('null',null)", 0..12; "missing pattern")]
+#[test_case("str:contains(null,null)", 0..12; "both text arguments are missing")]
+#[test_case("'ul' | str:contains(null,_)", 7..19; "piped pattern on missing text")]
+#[test_case("null | str:contains('ul')", 7..19; "missing text in an implicit pipe")]
+#[test_case("'null' | str:contains(_,null)", 9..21; "missing pattern in an explicit pipe")]
+#[test_case("'中'; str:contains(null,'ul')", 7..19; "missing text after multibyte source")]
 fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
     fails_at(source, Eval, Type, span);
 }
@@ -308,15 +314,15 @@ fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
 #[test_case("contains([],null)", Bool(false); "contains empty list")]
 #[test_case("contains([null],null)", Bool(true); "null matches a null member")]
 #[test_case("contains([null],'null')", Bool(false); "literal text differs from a null member")]
-#[test_case("contains('null','ul')", Bool(true); "literal text still matches")]
-#[test_case("contains('','')", Bool(true); "empty text still matches an empty substring")]
-#[test_case("contains('123',2)", Bool(true); "numeric text pattern")]
-#[test_case("contains(123,'2')", Bool(true); "numeric text input")]
-#[test_case("take('null',-1)", Text("nul".into()); "take literal null text")]
-#[test_case("drop('null',2)", Text("ll".into()); "drop literal null text")]
-#[test_case("take('',2)", Text("".into()); "take empty text is text")]
-#[test_case("drop('',-1)", Text("".into()); "drop empty text is text")]
-#[test_case("contains('中文','文')", Bool(true); "contains unicode text")]
+#[test_case("str:contains('null','ul')", Bool(true); "literal text still matches")]
+#[test_case("str:contains('','')", Bool(true); "empty text still matches an empty substring")]
+#[test_case("str:contains('123',str(2))", Bool(true); "numeric text pattern")]
+#[test_case("str:contains(str(123),'2')", Bool(true); "numeric text input")]
+#[test_case("str:take('null',-1)", Text("nul".into()); "take literal null text")]
+#[test_case("str:drop('null',2)", Text("ll".into()); "drop literal null text")]
+#[test_case("str:take('',2)", Text("".into()); "take empty text is text")]
+#[test_case("str:drop('',-1)", Text("".into()); "drop empty text is text")]
+#[test_case("str:contains('中文','文')", Bool(true); "contains unicode text")]
 #[test_case("starts_with('中文','中')", Bool(true); "starts_with unicode prefix")]
 #[test_case("ends_with('中文','中')", Bool(false); "ends_with mismatched suffix")]
 #[test_case("char_len('中😀')", Int(2); "char_text length counts unicode scalars")]
@@ -392,11 +398,11 @@ fn text_ordering_requires_word_operators(op: &str, word: &str, expected: bool) {
     }
 }
 
-#[test_case("concat('a',null)", "a"; "concat trailing null")]
-#[test_case("concat(null,null)", ""; "concat two nulls")]
-#[test_case("concat('a','null')", "anull"; "concat literal null text")]
-#[test_case("concat('a',null,'b')", "ab"; "concat middle null")]
-#[test_case("concat(null,'x')", "x"; "concat leading null")]
+#[test_case("str:concat('a',str(null))", "a"; "concat trailing null")]
+#[test_case("str:concat(str(null),str(null))", ""; "concat two nulls")]
+#[test_case("str:concat('a','null')", "anull"; "concat literal null text")]
+#[test_case("str:concat('a',str(null),'b')", "ab"; "concat middle null")]
+#[test_case("str:concat(str(null),'x')", "x"; "concat leading null")]
 #[test_case("join([1,null,3],',')", "1,,3"; "join middle null")]
 #[test_case("join([1,'null',3],',')", "1,null,3"; "join literal null text")]
 #[test_case("join([null,null],',')", ","; "join two nulls")]
@@ -414,8 +420,8 @@ fn null_in_text_output(source: &str, expected: &str) {
 #[test]
 fn null_bound_as_an_input() {
     let p = parse(concat!(
-        "[@x,type(@x),@x=='',@x=='null',is_null(@x),concat('a',@x),",
-        "join([1,@x,3],','),fmt('%()',@x),concat(@x,'b'),join(@x,',')]",
+        "[@x,type(@x),@x=='',@x=='null',is_null(@x),str:concat('a',str(@x)),",
+        "join([1,@x,3],','),fmt('%()',@x),str:concat(str(@x),'b'),join(@x,',')]",
     ))
     .unwrap()
     .bind(&["x"])
@@ -484,11 +490,11 @@ fn explicit_list_conversion(source: &str, expected: Value) {
     check(source, expected);
 }
 
-#[test_case("reverse('ab')", Text("ba".into()); "reverse text")]
-#[test_case("reverse('')", Text("".into()); "empty text")]
-#[test_case("'中😀' | reverse()", Text("😀中".into()); "reverse multibyte text")]
-#[test_case("reverse('é')", Text("\u{301}e".into()); "combining mark")]
-#[test_case("reverse('👩‍💻')", Text("💻‍👩".into()); "zero width joiner")]
+#[test_case("str:reverse('ab')", Text("ba".into()); "reverse text")]
+#[test_case("str:reverse('')", Text("".into()); "empty text")]
+#[test_case("'中😀' | str:reverse()", Text("😀中".into()); "reverse multibyte text")]
+#[test_case("str:reverse('é')", Text("\u{301}e".into()); "combining mark")]
+#[test_case("str:reverse('👩‍💻')", Text("💻‍👩".into()); "zero width joiner")]
 fn text_reversal(source: &str, expected: Value) {
     check(source, expected);
 }

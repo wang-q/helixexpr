@@ -36,7 +36,7 @@ $ hxe -E 'null | map(_,print(8) as @x); @x'
 
 ### 核对计算结果
 
-先搜 `++`。TVA 的 `1++2` 得到文本 `"12"`，hxe 在两个加号处报 `Syntax`。按原来的分组用 `concat` 拼接，例如 `1 ++ 2 + 3` 改成 `concat(1,2 + 3)`。
+先搜 `++`。TVA 的 `1++2` 得到文本 `"12"`，hxe 在两个加号处报 `Syntax`。按原来的分组拼接文本，例如 `1 ++ 2 + 3` 改成 `join([1,2 + 3],"")`。两个操作数都是文本时可直接用 `str:concat`。
 早期 HelixExpr 曾把 `1++2` 算作整数加法。保留这个算术结果时，写 `1 + +2` 或 `1 + (+2)`。
 TVA 和早期 HelixExpr 的 `1--2` 都得到 3。现版在 `--` 处报 `Syntax`，保留原结果时写 `1 - -2` 或 `1 - (-2)`。
 
@@ -45,7 +45,7 @@ $ hxe -E '1++2'
 hxe: Syntax at bytes 1..3
 $ hxe -E '1--2'
 hxe: Syntax at bytes 1..3
-$ hxe -E '[1 + +2,1 - -2,concat(1,2),type(concat(1,2))]'
+$ hxe -E '[1 + +2,1 - -2,join([1,2],""),type(join([1,2],""))]'
 3	3	12	string
 ```
 
@@ -59,8 +59,8 @@ $ hxe -E '[1 + +2,1 - -2,concat(1,2),type(concat(1,2))]'
 | `unique([1,"1",1.0])` | 从 `[1]` 变为 `[1,"1"]`。[去重和查找](../functions/collections.md#去重和查找)区分文本与数值 |
 | `min`、`max` 的参数含函数，或同时有日期时间和数值 | 现在报 `Type`。如果本来只需统计数组中的数字，可先筛选，例如 `@xs \| filter(x=>is_numeric(@x)) \| min()`。整组都是日期时间时，[极值](../functions/numbers.md#min-和-max)返回最早或最晚的 `datetime` |
 | `fmt` | [首个参数](../functions/fmt.md#占位符)从 `%(0)` 改为 `%(1)`。要在文本中嵌入数组，先用 `str` 转成文本 |
-| `concat`、`join` | [拼接文本](../functions/sequences.md#拆分和拼接)时 `null` 写成空串，要保留标记可写 `if(is_null(@x),"null",@x)` |
-| `take`、`drop` 或文本版 `contains` 收到 `null` | [截取](../functions/sequences.md#take-和-drop)保留缺失的原文，[查找子串](../functions/sequences.md#contains)报 `Type`。筛选时可先用 `is_null` 跳过缺失值。需要查找四个字符 `"null"` 时，在相应实参位置写 `if(is_null(@x),"null",@x)` |
+| `concat`、`join` | [连接数组](../functions/sequences.md#concat)用 `concat`，跳过任意位置的 `null`。拼接文本用 `str:concat`。`join` 将 `null` 元素写成空串，要保留标记可写 `default(@x,"null")` |
+| `take`、`drop` 或文本版 `contains` 收到 `null` | [截取文本](../functions/sequences.md#take-和-drop)和[查找子串](../functions/sequences.md#contains)都用 `str:` 全名，缺失时报 `Type`。筛选可先检查 `is_null`。需要查找四个字符 `"null"` 时，在对应的实参位置写 `default(@x,"null")` |
 | 带时区的日期 | 数字偏移量参与 [UTC 换算](../functions/datetime.md#从文本读出时刻)，按当地日期分组时先保留原日期 |
 
 `fmt("%(@1)")` 现在读转换后的第一列。下例依次输出转换值、补足三位的编号和[保留原始位数的编号](../examples/fields.md#保留编号开头的零)。`@0` 取整行。
@@ -114,11 +114,6 @@ $ hxe -r 10 -r 20 -r 30 -fE 'default(@__sum,0)+@1 as @__sum; @__sum >= 30'
 
 空文本和空数组也会保留。需要按真假回退时写 `@x | if(_,_,9)`。若备用计算必须每次执行，按原顺序先绑定两项，例如 `@x as @v; print(9) as @alt; if(@v,@v,@alt)`。若后续要使用选中的结果，把绑定移到调用外，如 `default(@x,2) as @result`。
 
-**文本反转**
-
-HelixExpr 0.1.7 对 `reverse("上海")` 报 `Type`，开发版得到 `"海上"`。
-原来用 `join(reverse(split(@s,"")),"")` 反转文本的脚本可简写为 `reverse(@s)`。若只允许数组，先检查 `is_list(@xs)`，例如 `if(is_list(@xs),reverse(@xs),null)` 将异常输入标为缺失。需要拒绝输入并保留诊断时，在调用前由宿主校验类型。
-
 **绑定与调用**
 
 把 `3 as @a as @b` 拆成两次绑定。调用保存在变量里的函数写 `@f(3)`，裸写 `f(3)` 可能调用同名的内置或宿主函数。
@@ -150,6 +145,27 @@ printf 'code\n003\n上海\n' | hxe -H --text-column @code -E '[len(@code),str:le
 ```
 
 注册函数作为值传递时写全名，例如 `map(@xs,std:abs)`。宿主若覆盖短名 `abs`，原先 `x=>abs(@x)` 会调用宿主，替换前先确认目标。Rust 端穷举匹配 `ast::Expr` 时补上 `FunctionRef(name)`，它是没有子表达式的叶节点。直接调用和管道的名字也可能带名字空间。见[注册函数的全名](../spec/functions.md#注册函数的全名)。
+
+### 区分数组操作和文本操作
+
+检查短名、`std:` 全名和作为回调传入的函数。下表以开发版 `0c3109b` 为对照。数组调用保留原名，文本调用使用 `str:` 全名。
+
+| 旧输入 | `0c3109b` | 现版 | 保留原结果的写法 |
+| --- | --- | --- | --- |
+| `take("上海",1)` | `"上"` | `Type` | `str:take("上海",1)` |
+| `drop("上海",1)` | `"海"` | `Type` | `str:drop("上海",1)` |
+| `reverse("上海")` | `"海上"` | `Type` | `str:reverse("上海")` |
+| `contains("上海","上")` | `true` | `Type` | `str:contains("上海","上")` |
+| `concat("id=",42)` | `"id=42"` | `Type` | `str:concat("id=",str(42))` 或 `join(["id=",42],"")` |
+| `is_empty("")` | `true` | `false` | `str:is_empty("")` |
+
+**先查判空。** `is_empty(@x)` 仍能运行，只有 `null` 和 `[]` 为真。它对函数也返回假，原来会报 `Type`。例如清理单词列表时，`filter(w=>not is_empty(@w))` 现在会留下空单词。字段可能缺失时，用 `str:is_empty(default(@v,""))` 同时识别缺列和空文本。见[字段清洗](../examples/fields.md#区分缺列空字段和缺失标记)。
+
+**再查缺失值。** `take(null,1)`、`drop(null,1)` 和 `reverse(null)` 保留 `null`。文本操作要求原文为文本，需要传递缺失时写 `if(is_null(@s),null,str:take(@s,1))`。
+`concat(null,[1])` 从 `Type` 变为 `[1]`，`concat(null,null)` 从 `""` 变为 `[]`。原来要拼文本并略过缺失值时用 `join([@a,@b],"")`。
+
+HelixExpr 0.1.7 的 `reverse("上海")` 也报 `Type`。原来的 `join(reverse(split(@s,"")),"")` 可简写为 `str:reverse(@s)`。
+Rust 的 `Value::concat` 同步改为连接数组，略过任一侧的 `Value::Null`。原来的文本拼接和数值拼接都会返回 `Kind::Type`。宿主可用 `format!` 组装文本。
 
 ### 固定位置参数和命名选项
 

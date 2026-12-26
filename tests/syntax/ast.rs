@@ -107,9 +107,11 @@ fn test_format_binary() {
     let mul = Expr::binary(BinaryOp::Mul, Expr::col_name("price"), Expr::int(2));
     assert_eq!(mul.format(), "@price * 2");
 
-    let concat =
-        Expr::call("concat", vec![Expr::string("hello"), Expr::string("world")]);
-    assert_eq!(concat.format(), "concat(\"hello\", \"world\")");
+    let concat = Expr::call(
+        "str:concat",
+        vec![Expr::string("hello"), Expr::string("world")],
+    );
+    assert_eq!(concat.format(), "str:concat(\"hello\", \"world\")");
 }
 
 #[test]
@@ -281,8 +283,8 @@ fn test_binary_operators() {
     let pow = Expr::binary(BinaryOp::Pow, Expr::int(2), Expr::int(3));
     assert_eq!(pow.format(), "2 ** 3");
 
-    let concat = Expr::call("concat", vec![Expr::string("a"), Expr::string("b")]);
-    assert_eq!(concat.format(), "concat(\"a\", \"b\")");
+    let concat = Expr::call("str:concat", vec![Expr::string("a"), Expr::string("b")]);
+    assert_eq!(concat.format(), "str:concat(\"a\", \"b\")");
 }
 
 #[test]
@@ -537,8 +539,8 @@ fn test_all_arithmetic_ops() {
     let pow = Expr::binary(BinaryOp::Pow, Expr::int(2), Expr::int(3));
     assert_eq!(pow.format(), "2 ** 3");
 
-    let concat = Expr::call("concat", vec![Expr::string("a"), Expr::string("b")]);
-    assert_eq!(concat.format(), "concat(\"a\", \"b\")");
+    let concat = Expr::call("str:concat", vec![Expr::string("a"), Expr::string("b")]);
+    assert_eq!(concat.format(), "str:concat(\"a\", \"b\")");
 }
 
 #[test]

@@ -161,7 +161,7 @@ JSONata 的 `evaluateFunction` 也先求各实参，
 
 还要考虑键或位置是否存在。需要保留这条信息时，用 [`assoc`](../spec/values.md#重名键和缺键) 取得整对键值，或用 [`item`](../functions/collections.md#itemnth-和-replace_nth) 让越界显式报错。只给 `null` 补值时，用 [`default`](../spec/operators.md#选择备用值)，这样可以保留零、假和空文本，只在需要时计算备用值。
 
-[文本截取](../functions/sequences.md#take-和-drop)可以把缺失保留到派生列。[子串查找](../functions/sequences.md#contains)需要原文和子串都有值。缺失原文时无法判断是否匹配，正向和反向筛选都可以先检查 `is_null`，明确跳过缺失项。
+[截取文本](../functions/sequences.md#take-和-drop)时需要保留缺失值，可以写 `if(is_null(@s),null,str:take(@s,2))`。[子串查找](../functions/sequences.md#contains)需要原文和子串都有值。缺失原文时无法判断是否匹配，正向和反向筛选都可以先检查 `is_null`，明确跳过缺失项。
 
 ## 共享语义按数据精度设计
 
@@ -205,7 +205,7 @@ JSONata 的 `evaluateFunction` 也先求各实参，
 给新函数起名时，先把它放进管道里读一遍。处理输入的动作通常用动词原形，如 `@xs | filter(x=>@x>0)` 和 `@xs | sort()`。
 用名词表示操作或统计量时，沿用 `range`、`window`、`frequency` 这样的单数形式。返回多项也沿用同一个名字，例如 `filter_index` 可以返回多个下标。
 
-判断输入的性质时，可以把管道左侧读成主语。`@s | starts_with("A")` 问的是文本是否以 A 开头，和 `ends_with`、`contains`、`is_empty` 一样，谓语的形式能提示调用者结果是布尔值。
+判断输入的性质时，可以把管道左侧读成主语。`@s | starts_with("A")` 问的是文本是否以 A 开头，和 `ends_with`、`str:contains`、`str:is_empty` 一样，谓语的形式能提示调用者结果是布尔值。
 
 ### 宿主调用中的命名参数
 

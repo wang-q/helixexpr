@@ -84,7 +84,7 @@ fn test_string_basic(expr: &str, expected: &str) {
 
 // String manipulation functions
 #[test_case("substr(\"hello world\", 0, length=5)", "hello" ; "substr")]
-#[test_case("contains(\"hello\", \"ll\")", "true" ; "contains")]
+#[test_case("str:contains(\"hello\", \"ll\")", "true" ; "contains")]
 #[test_case("starts_with(\"hello\", \"he\")", "true" ; "starts_with")]
 #[test_case("ends_with(\"hello\", \"lo\")", "true" ; "ends_with")]
 #[test_case("replace(\"hello\", \"l\", \"x\")", "hexxo" ; "replace")]
@@ -129,15 +129,15 @@ fn test_string_fmt(expr: &str, expected: &str) {
     );
 }
 
-#[test_case("is_empty(\"\")", "true" ; "is_empty_string_true")]
-#[test_case("is_empty(\"hello\")", "false" ; "is_empty_string_false")]
+#[test_case("str:is_empty(\"\")", "true" ; "is_empty_string_true")]
+#[test_case("str:is_empty(\"hello\")", "false" ; "is_empty_string_false")]
 #[test_case("is_empty([])", "true" ; "is_empty_list_true")]
 #[test_case("is_empty([1, 2, 3])", "false" ; "is_empty_list_false")]
-#[test_case("take(\"hello\", 3)", "hel" ; "take_string")]
+#[test_case("str:take(\"hello\", 3)", "hel" ; "take_string")]
 #[test_case("take([1, 2, 3, 4, 5], 3) | join(_, \", \")", "1, 2, 3" ; "take_list")]
-#[test_case("drop(\"hello\", 2)", "llo" ; "drop_string")]
+#[test_case("str:drop(\"hello\", 2)", "llo" ; "drop_string")]
 #[test_case("drop([1, 2, 3, 4, 5], 2) | join(_, \", \")", "3, 4, 5" ; "drop_list")]
-#[test_case("concat(\"hello\", \" \", \"world\")", "hello world" ; "concat_strings_multi")]
+#[test_case("str:concat(\"hello\", \" \", \"world\")", "hello world" ; "concat_strings_multi")]
 #[test_case("concat([1, 2], [3, 4], [5, 6]) | join(_, \", \")", "1, 2, 3, 4, 5, 6" ; "concat_lists_multi")]
 fn test_generic(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
@@ -246,7 +246,7 @@ fn test_logic_control(expr: &str, expected: &str) {
 #[test_case("filter_index([10, 15, 20, 25, 30], x => @x > 18) | join(_, \", \")", "2, 3, 4" ; "filter_index_basic")]
 #[test_case("filter_index([1, 2, 3, 4, 5], x => @x % 2 == 0) | join(_, \", \")", "1, 3" ; "filter_index_even")]
 #[test_case("concat([1, 2], [3, 4]) | join(_, \", \")", "1, 2, 3, 4" ; "concat_lists")]
-#[test_case("concat(\"hello\", \" \", \"world\")", "hello world" ; "concat_strings")]
+#[test_case("str:concat(\"hello\", \" \", \"world\")", "hello world" ; "concat_strings")]
 fn test_higher_order(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(

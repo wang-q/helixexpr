@@ -138,7 +138,7 @@ fn oversized_literal_pattern_warns_about_the_limit() {
 
 #[test]
 fn inspect_only_builtin_calls_with_literal_patterns() {
-    let source = r#"regex_match("x","["); regex_extract("x",concat("[","")); regex_replace("x",@pattern,"")"#;
+    let source = r#"regex_match("x","["); regex_extract("x",str:concat("[","")); regex_replace("x",@pattern,"")"#;
     let expr =
         parse_with_registry(source, |name| (name == "regex_match").then_some(2..=2))
             .unwrap();
@@ -179,7 +179,7 @@ fn date_warnings_follow_the_resolved_literal(
 #[test_case("strptime('x','%%Z')"; "escaped percent")]
 #[test_case("strptime('x','%F %T %:z')"; "data is not checked")]
 #[test_case("strptime('x',@pattern)"; "column")]
-#[test_case("strptime('x',concat('%','Z'))"; "computed format")]
+#[test_case("strptime('x',str:concat('%','Z'))"; "computed format")]
 #[test_case("'%Z' | strptime('x',_)"; "format read through a placeholder")]
 #[test_case("strptime('%Z',123)"; "type check remains dynamic")]
 fn date_inspection_skips_valid_or_nonliteral_formats(source: &str) {
@@ -304,7 +304,7 @@ fn malformed_placeholder_stops_capture_discovery() {
 }
 
 #[test_case(r#""%(" | fmt(_,1)"#; "pipe placeholder supplies a dynamic template")]
-#[test_case(r#"fmt(concat("%(",""),1)"#; "computed template")]
+#[test_case(r#"fmt(str:concat("%(",""),1)"#; "computed template")]
 #[test_case(r#"fmt(@template,1)"#; "template from input")]
 #[test_case(r#"fmt("%%z %{2} %() %[@x] %[:中^4.2]",1,2)"#; "escaped percent and all delimiters")]
 #[test_case(r#"fmt("%(:x)","text")"#; "argument type is a runtime concern")]

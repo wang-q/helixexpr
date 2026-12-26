@@ -441,8 +441,8 @@ fn invalid_utc_offsets(zone: &str, fmt: &str) {
     "str preserves order and numeric types"
 )]
 #[test_case("str([null,'null',''])", r#"[null,"null",""]"#; "str distinguishes null from text")]
-#[test_case("concat('x=',str([1,2]))", "x=[1,2]"; "concat explicit list text")]
-#[test_case("concat(123,str([]))", "123[]"; "concat number and list text")]
+#[test_case("str:concat('x=',str([1,2]))", "x=[1,2]"; "concat explicit list text")]
+#[test_case("str:concat(str(123),str([]))", "123[]"; "concat number and list text")]
 #[test_case("fmt('%()',str([1,2,3]))", "[1,2,3]"; "fmt explicit list text")]
 #[test_case("[[1,2],[3]] | map(x=>str(@x)) | join(';')", "[1,2];[3]"; "join after mapping str")]
 fn explicit_text_conversion(source: &str, expected: &str) {
@@ -456,9 +456,9 @@ fn concat_preserves_list_arguments() {
 
 #[test_case("str()", Check, Arity, "str"; "str no arguments")]
 #[test_case("str(1,2)", Check, Arity, "str"; "str extra argument")]
-#[test_case("concat('x=',[1])", Eval, Type, "concat"; "concat text and list")]
+#[test_case("str:concat('x=',[1])", Eval, Type, "str:concat"; "concat text and list")]
 #[test_case("join([[1]],',')", Eval, Type, "join"; "join nested list")]
-#[test_case("concat('x=',[['a',1]])", Eval, Type, "concat"; "concat text and association")]
+#[test_case("str:concat('x=',[['a',1]])", Eval, Type, "str:concat"; "concat text and association")]
 #[test_case("fmt('%()',[['x',1]])", Eval, Type, "fmt"; "fmt association")]
 fn text_conversion_errors(source: &str, stage: Stage, kind: Kind, token: &str) {
     fails_on(source, stage, kind, token);
@@ -609,7 +609,7 @@ fn template_captures_label_and_parameter() {
     assert_eq!(closure.call(Int(3)), Ok(Text("A:3".into())));
 }
 
-#[test_case("1 as @x; fmt(concat('%(@x)',''))", Syntax; "name in dynamic template")]
+#[test_case("1 as @x; fmt(str:concat('%(@x)',''))", Syntax; "name in dynamic template")]
 #[test_case("1 as @x; fmt('%(@x) %(1)')", Arity; "missing indexed argument")]
 #[test_case("1 as @x; fmt('%(@x) %()')", Arity; "missing implicit argument")]
 fn template_argument_errors(source: &str, kind: Kind) {

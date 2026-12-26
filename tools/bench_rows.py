@@ -50,7 +50,7 @@ def sequences():
     yield "control/unicode", 480, "中😄Ωa".encode() * 2000 + b"\n", b"4700\n", [
         "-E", "char_len(substr(@1,1000,length=4700))"]
     yield "control/text", 75_000, b"42\t-123.5\tword\n", b"a42-123.5\n", [
-        "-E", "concat('a',@1,@2)"]
+        "-E", "str:concat('a',str(@1),str(@2))"]
     date = b"2026-03-12T09:21:43+07:00\t%Y-%m-%dT%H:%M:%S%:z\t86400\n"
     yield "control/date", 26_000, date, b"2026-03-12T02:21:43+00:00\n", [
         "-E", "strptime(@1,@2)"]
@@ -106,16 +106,19 @@ def run(command, data, stdout):
     return proc.stdout, elapsed
 
 
-def positional_baseline(exe):
-    # Probe outside the timed run, independently of the development version.
-    proc = subprocess.run([exe, "-E", "range(0,2,1)"], capture_output=True, check=False)
-    return proc.returncode == 0 and proc.stdout == b"0\t1\n"
+def source_replacements(exe):
+    # Probe each binary outside the timed run. Historical comparisons can
+    # involve two older revisions with different option and text syntax.
+    def accepts(source, expected):
+        proc = subprocess.run([exe, "-E", source], capture_output=True, check=False)
+        return proc.returncode == 0 and proc.stdout == expected
 
-
-def baseline_source(source):
-    # These exact spellings occur only in the generated -E benchmark inputs.
-    # Both engines accept an explicit range origin. Keep it in both variants.
-    return source.replace(",step=", ",").replace(",length=", ",").replace(",end=", ",")
+    replacements = []
+    if accepts("range(0,2,1)", b"0\t1\n"):
+        replacements.extend((f",{name}=", ",") for name in ("step", "length", "end"))
+    if not accepts("str:take('abc',1)", b"a\n"):
+        replacements.extend((f"str:{name}(", f"{name}(") for name in ("take", "drop", "concat"))
+    return replacements
 
 
 def prepare(case, directory, tables):
@@ -270,7 +273,7 @@ def main():
     for path in binaries.values():
         if not path.is_file():
             parser.error(f"missing executable {path}")
-    old_signatures = "baseline" in binaries and positional_baseline(binaries["baseline"])
+    replacements = {tag: source_replacements(exe) for tag, exe in binaries.items()}
     rng = random.Random(182337 if opts.suite == "matrix" else 405)
     if opts.check_only:
         headings = ("bytes", "sha256")
@@ -289,8 +292,12 @@ def main():
         for case in available:
             args, data, rows = prepare(case, directory, tables)
             commands = {tag: [exe, *args] for tag, exe in binaries.items()}
-            if old_signatures and "-F" not in case.flags:
-                commands["baseline"][1 + len(case.flags)] = baseline_source(case.source)
+            if "-F" not in case.flags:
+                for tag, command in commands.items():
+                    source = case.source
+                    for current, old in replacements[tag]:
+                        source = source.replace(current, old)
+                    command[1 + len(case.flags)] = source
             try:
                 size, digest = check_output(case, commands, data, rows)
                 if opts.check_only:

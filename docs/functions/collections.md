@@ -114,11 +114,13 @@ hxe: Domain at bytes 0..3
 
 ### flatten 和 reverse
 
-`flatten` 只展开一层，遇到普通值就原样保留。`reverse` 对数组只颠倒最外层的顺序，对文本按 Unicode 标量反转，空文本仍得空文本。两者收到 `null` 都返回 `null`。
+`flatten` 只展开一层，遇到普通值就原样保留。`reverse` 只颠倒数组最外层的顺序。两者收到 `null` 都返回 `null`。
+
+`str:reverse` 只接受文本，按 Unicode 标量反转，空文本仍得空文本。
 组合重音和由零宽连接符连接的表情可能含多个标量，反转时这些标量会分别移动。要保留每段文本的内部顺序，把各段放入数组再反转。
 
 ```console
-$ hxe -E 'str([reverse("上海"),reverse(["上海","北京"]),reverse("")])'
+$ hxe -E 'str([str:reverse("上海"),reverse(["上海","北京"]),str:reverse("")])'
 ["海上",["北京","上海"],""]
 ```
 
@@ -241,8 +243,8 @@ $ hxe -E 'map([null,[],[null]],xs=>[is_null(@xs),len(@xs),first(@xs),reverse(@xs
 需要按键读取时，[`assoc` 和 `lookup`](../spec/values.md#关联列表) 接受空数组，拒绝 `null`。
 数组中的空值是否参与计算，见[数值统计](numbers.md#数值与缺省值)和[高阶函数的回调](higher-order.md#实参和回调何时执行)。
 
-`nth`、`replace_nth`、`grouped`、`window`、[`slice`](sequences.md#slice) 和 [`join`](sequences.md#join) 都先[求出全部实参](../spec/evaluation.md#一次求值)。
-首参为 `null` 时，仍检查下标、组长、窗口宽度和步长或分隔符。参数符合要求就返回 `null`，越界等依赖数组内容的检查只对实际数组进行。
+`nth`、`replace_nth`、`grouped`、`window`、[`slice`](sequences.md#slice)、[`take` 和 `drop`](sequences.md#take-和-drop) 以及 [`join`](sequences.md#join) 都先[求出全部实参](../spec/evaluation.md#一次求值)。
+首参为 `null` 时，仍检查下标、组长、窗口宽度和步长、切分点或分隔符。参数符合要求就返回 `null`，越界等依赖数组内容的检查只对实际数组进行。
 
 ```console
 $ hxe -E 'str([nth(null,2),replace_nth(null,999,42)])'

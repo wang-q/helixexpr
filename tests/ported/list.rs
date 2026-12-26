@@ -606,11 +606,14 @@ fn test_contains_various() {
         Err(Kind::Type)
     );
 
-    // The public dispatcher handles scalar arguments as strings.
+    // Numeric substring searches require explicit text conversion.
     assert_eq!(
         call("contains", &[Value::Int(123), Value::Int(1)]),
-        Ok(Value::Bool(true))
+        Err(Kind::Type)
     );
+    let s = call("str", &[Value::Int(123)]).unwrap();
+    let part = call("str", &[Value::Int(1)]).unwrap();
+    assert_eq!(call("str:contains", &[s, part]), Ok(Value::Bool(true)));
 }
 
 #[test]
@@ -870,7 +873,12 @@ fn test_take_with_null() {
 #[test]
 fn test_take_scalar_dispatch() {
     let result = call("take", &[Value::Int(123), Value::Int(2)]);
-    assert_eq!(result, Ok(Value::Text("12".into())));
+    assert_eq!(result, Err(Kind::Type));
+    let text = call("str", &[Value::Int(123)]).unwrap();
+    assert_eq!(
+        call("str:take", &[text, Value::Int(2)]),
+        Ok(Value::Text("12".into()))
+    );
 }
 
 #[test]
@@ -881,7 +889,12 @@ fn test_drop_with_null() {
 #[test]
 fn test_drop_scalar_dispatch() {
     let result = call("drop", &[Value::Int(123), Value::Int(2)]);
-    assert_eq!(result, Ok(Value::Text("3".into())));
+    assert_eq!(result, Err(Kind::Type));
+    let text = call("str", &[Value::Int(123)]).unwrap();
+    assert_eq!(
+        call("str:drop", &[text, Value::Int(2)]),
+        Ok(Value::Text("3".into()))
+    );
 }
 
 #[test]

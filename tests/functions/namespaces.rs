@@ -33,6 +33,29 @@ fn len_counts_outer_items_like_list(input: &str, expected: i64) {
     ] {
         check(&source, Int(expected));
     }
+    for source in [
+        format!("is_empty({input})"),
+        format!("std:is_empty({input})"),
+        format!("first(map([{input}],std:is_empty))"),
+    ] {
+        check(&source, Bool(expected == 0));
+    }
+}
+
+#[test_case("contains(['上海'],'上')", Bool(false); "whole item")]
+#[test_case("str:contains('上海','上')", Bool(true); "substring")]
+#[test_case("concat(null,[1])", List([Int(1)].into()); "missing first list")]
+#[test_case("concat(null,null)", List([].into()); "all lists missing")]
+#[test_case("str:concat('')", Text("".into()); "one empty string")]
+#[test_case("str:take('中😀',-9223372036854775808)", Text("".into()); "minimum cut")]
+#[test_case("str:drop('中😀',9223372036854775807)", Text("".into()); "maximum cut")]
+#[test_case("str:is_empty(default(null,''))", Bool(true); "missing field treated as empty")]
+#[test_case("map(['','中'],str:is_empty)", List([Bool(true),Bool(false)].into()); "empty strings")]
+#[test_case("map(['上海','中😀'],str:reverse)", List([Text("海上".into()),Text("😀中".into())].into()); "reverse each string")]
+#[test_case("str:take as @f; 1 | @f('中😀',_)", Text("中".into()); "bound text operation")]
+#[test_case("if(false,str:reverse([1]),42)", Int(42); "skipped type check")]
+fn operation_selected_by_name(source: &str, expected: helixexpr::Value) {
+    check(source, expected);
 }
 
 #[test_case("map([-2,3],std:abs)", List([Int(2), Int(3)].into()); "pass function")]
@@ -65,6 +88,8 @@ fn calls_and_values(source: &str, expected: helixexpr::Value) {
 #[test_case("std:default", Type, "std:default"; "fallback")]
 #[test_case("std:fmt", Type, "std:fmt"; "template")]
 #[test_case("std:min", Type, "std:min"; "variable arity")]
+#[test_case("str:concat", Type, "str:concat"; "variadic text operation")]
+#[test_case("false and str:concat()", Arity, "str:concat"; "nonempty argument list")]
 #[test_case("std:print('x')", UnknownName, "std:print"; "no implicit environment")]
 fn check_registered_names(source: &str, kind: helixexpr::Kind, token: &str) {
     fails_on(source, Check, kind, token);
@@ -84,6 +109,26 @@ fn bound_reference_retains_its_static_signature() {
 #[test_case("count('上海')", "count"; "strict array count")]
 #[test_case("count(null)", "count"; "strict count rejects missing")]
 #[test_case("std:abs == std:abs", "=="; "function equality")]
+#[test_case("take('上海',1)", "take"; "take whole items only")]
+#[test_case("drop('上海',1)", "drop"; "drop whole items only")]
+#[test_case("'上海' | std:reverse()", "std:reverse"; "list reversal only")]
+#[test_case("contains('上海','上')", "contains"; "membership only")]
+#[test_case("concat('上','海')", "concat"; "list concatenation only")]
+#[test_case("concat(null,1)", "concat"; "missing first list cannot enable text output")]
+#[test_case("std:take(123,1)", "std:take"; "no implicit list wrapping")]
+#[test_case("str:take([1],1)", "str:take"; "no lists for text prefix")]
+#[test_case("str:drop(null,1)", "str:drop"; "no missing text")]
+#[test_case("str:reverse(['上海'])", "str:reverse"; "no lists for text reversal")]
+#[test_case("map(['上海',[1]],str:reverse)", "str:reverse"; "heterogeneous text callback")]
+#[test_case("map([[1],'上海'],std:reverse)", "std:reverse"; "heterogeneous list callback")]
+#[test_case("str:contains([1],1)", "str:contains"; "no membership fallback")]
+#[test_case("str:contains('123',1)", "str:contains"; "no implicit substring conversion")]
+#[test_case("str:concat([1],[2])", "str:concat"; "no list fallback")]
+#[test_case("str:concat('a',null)", "str:concat"; "no implicit empty text")]
+#[test_case("str:concat('a',42)", "str:concat"; "no implicit numeric formatting")]
+#[test_case("str:is_empty([])", "str:is_empty"; "no empty list")]
+#[test_case("str:is_empty(null)", "str:is_empty"; "no missing string")]
+#[test_case("str:is_empty(split('', ''))", "str:is_empty"; "no split query optimization")]
 fn runtime_type_checks(source: &str, token: &str) {
     fails_on(source, Eval, Type, token);
 }
@@ -95,6 +140,10 @@ fn public_signatures_accept_only_canonical_names_and_short_builtins() {
     for name in [
         "str:abs",
         "std:str:len",
+        "std:str:take",
+        "str:std:reverse",
+        "str:str:concat",
+        "str:char_len",
         "std:std:abs",
         "str:len()",
         "std: abs",

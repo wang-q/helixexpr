@@ -60,6 +60,8 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
 | `is_empty([])` | Bool | `true` |
+| `is_empty("")` | Bool | `false` |
+| `str:is_empty("")` | Bool | `true` |
 | `type(null)` | Text | `"null"` |
 | `type([["x",1]])` | Text | `"list"` |
 | `is_null(nth([],0))` | Bool | `true` |
@@ -192,7 +194,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `2 \| max(_+1,_*3)` | Int | `6` |
 | `"abc" \| first([upper(_)])` | Text | `"ABC"` |
 | `10 \| max(2 \| pow(_,_))` | Int | `10` |
-| `"中😀" \| reverse()` | Text | `"😀中"` |
+| `"中😀" \| str:reverse()` | Text | `"😀中"` |
 | `[1, 2, 3] \| reverse()` | List | `[3, 2, 1]` |
 
 ## 数值与统计
@@ -245,7 +247,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `lower("WORLD")` | Text | `"world"` |
 | `str:len("hello")` | Int | `5` |
 | `str:len("中文")` | Int | `2` |
-| `contains("中文","文")` | Bool | `true` |
+| `str:contains("中文","文")` | Bool | `true` |
 | `starts_with("sample.tsv","sample")` | Bool | `true` |
 | `ends_with("sample.tsv",".tsv")` | Bool | `true` |
 | `replace("a,b,c",",","/")` | Text | `"a/b/c"` |
@@ -260,7 +262,8 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `substr("abcdef",-3)` | Text | `"def"` |
 | `substr("a中😀b",-3.0,length=-1.0)` | Text | `"中😀"` |
 | `truncate("中文示例",3,suffix="…")` | Text | `"中文…"` |
-| `drop("中😀文",-2)` | Text | `"😀文"` |
+| `str:take("中😀文",-2)` | Text | `"中"` |
+| `str:drop("中😀文",-2)` | Text | `"😀文"` |
 | `split("1,2,3", ",")` | List | `["1", "2", "3"]` |
 | `split("1,2,3", ",") \| join("-")` | Text | `"1-2-3"` |
 | `len(split("a,b,c", ","))` | Int | `3` |
@@ -269,11 +272,11 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
-| `concat("count: ",42)` | Text | `"count: 42"` |
-| `concat(1,2,3)` | Text | `"123"` |
-| `concat("hello"," ","world")` | Text | `"hello world"` |
-| `concat("a",null)` | Text | `"a"` |
-| `concat("a",null,"b")` | Text | `"ab"` |
+| `str:concat("count: ",str(42))` | Text | `"count: 42"` |
+| `join([1,2,3],"")` | Text | `"123"` |
+| `str:concat("hello"," ","world")` | Text | `"hello world"` |
+| `str:concat("a",str(null))` | Text | `"a"` |
+| `join(["a",null,"b"],"")` | Text | `"ab"` |
 | `join([1,null,3],",")` | Text | `"1,,3"` |
 | `join(["a", "b", "c"], "-")` | Text | `"a-b-c"` |
 
@@ -382,6 +385,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | 表达式 | 类型 | 结果 |
 | --- | --- | --- |
 | `concat([1],[2])` | List | `[1, 2]` |
+| `concat(null,[null],[2])` | List | `[null, 2]` |
 | `flatten([[1],2])` | List | `[1, 2]` |
 | `zip([1,2],[3])` | List | `[[1, 3]]` |
 | `grouped([1,2,3],2)` | List | `[[1, 2], [3]]` |

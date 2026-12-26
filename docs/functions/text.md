@@ -36,7 +36,7 @@ $ hxe -E '[char_len("中😀"),wordcount("中文　English")]'
 
 ### starts_with、ends_with 和 replace
 
-[`contains`](sequences.md#contains)、`starts_with` 和 `ends_with` 分别检查子串、前缀和后缀，区分大小写，空文本也能匹配。
+[`str:contains`](sequences.md#contains)、`starts_with` 和 `ends_with` 分别检查子串、前缀和后缀，区分大小写，空文本也能匹配。
 查找时原文或模式为 `null` 都报 `Type`。
 `replace("aaa","aa","x")` 从左到右替换不重叠的匹配，得到 `"xa"`。空模式在首尾
 和相邻字符之间插入替换文本。结果超过求值预算时报 `Limit`。
@@ -54,14 +54,15 @@ true	true	xa
 | 函数 | 可接受的文本参数 |
 | --- | --- |
 | `trim`、`upper`、`lower` | 接受[标量](../spec/values.md#文本表示)并转成文本。传入 `null` 返回 `null` |
+| [`str:len`](sequences.md#lencount-和-char_len)、[`str:is_empty`](sequences.md#is_empty)、[`str:reverse`](collections.md#flatten-和-reverse)、[`str:take` 和 `str:drop`](sequences.md#take-和-drop) | 原文须为文本 |
 | [`char_len`](sequences.md#lencount-和-char_len)、`wordcount`、[`substr`](sequences.md#substr)、[`truncate`](sequences.md#truncate) | 原文须为文本，`truncate` 的可选后缀也须为文本 |
-| `starts_with`、`ends_with`、[`split`](sequences.md#split)、`replace` | 所有参数都须为文本 |
+| [`str:contains`](sequences.md#contains)、[`str:concat`](sequences.md#concat)、`starts_with`、`ends_with`、[`split`](sequences.md#split)、`replace` | 所有参数都须为文本 |
 
 要求文本的位置收到其他类型，包括 `null`，报 `Type`。例如 `char_len(123)`、`substr(123,1,length=1)` 和 `starts_with("123",1)`。
 对照[文本与数组的长度和截取](sequences.md)，`len(123)` 把整数算作一项。要数十进制位数，先用 `str` 转成文本。
 
 ```console
-$ hxe -E '[take(123,1),len(123),str:len(str(123)),contains("123",1),substr(str(123),1,length=1)]'
+$ hxe -E '[str:take(str(123),1),len(123),str:len(str(123)),str:contains("123",str(1)),substr(str(123),1,length=1)]'
 1	1	3	true	2
 ```
 

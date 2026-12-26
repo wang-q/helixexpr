@@ -105,7 +105,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
  [50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]]
   | reduce([@n, ""], ([left, text], [value, symbol]) =>
       [@left % @value,
-       concat(@text,
+       str:concat(@text,
          map(range(0,floor(@left / @value)), i => @symbol) | join(""))])
   | last()
 ```
@@ -121,7 +121,7 @@ zip(split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
   | chunk_by([x,i] => @x - @i)
   | map(run => map(@run, pair => first(@pair)))
   | map(run => if(count(@run) < 3, join(@run, ","),
-      concat(first(@run), "-", last(@run))))
+      join([first(@run),last(@run)], "-")))
   | join(",")) as @pack;
 
 @pack([0, 1, 2, 4, 6, 7, 8, 11, 12, 14, 15, 16, 17, 18, 19, 20,

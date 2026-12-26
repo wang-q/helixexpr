@@ -151,6 +151,14 @@ functions = {
 }
 # Keep existing quick-reference links when updating example syntax.
 published_ids = {
+    "quick-e0de681659": "quick-d58ed4aacd",  # "中😀" | str:reverse()
+    "quick-df37840513": "quick-7cc96e3f99",  # str:contains("中文","文")
+    "quick-45a7151f68": "quick-d030f3ec44",  # str:drop("中😀文",-2)
+    "quick-aa183da317": "quick-43237ba72b",  # str:concat("count: ",str(42))
+    "quick-75031eadf5": "quick-a3023ed996",  # join([1,2,3],"")
+    "quick-e2c6a298c9": "quick-c275a0c79c",  # str:concat("hello"," ","world")
+    "quick-f3b4e9d053": "quick-b959da43c6",  # str:concat("a",str(null))
+    "quick-111b095217": "quick-f53a2a2b2c",  # join(["a",null,"b"],"")
     "quick-927b2621f8": "quick-8d5b9deee2",  # str:len("hello")
     "quick-ee41a1b661": "quick-79278845ce",  # str:len("中文")
     "quick-657ba1fd1b": "quick-a0dfd8fd91",  # substr

@@ -274,6 +274,8 @@ fn main() {
 Rust 的 `.into()` 负责包装数据，可以创建超过求值深度的数组。求值器接收宿主值、构造数组或闭包时，以及 Rust 的 `Value::concat` 产生新数组时，
 都检查 [`helixexpr::MAX_DEPTH` 的 96 层上限](../spec/diagnostics.md#深度)。普通标量占 0 层，每层数组和闭包各加 1，超过上限返回 `Kind::Limit`。
 
+`Value::concat` 与脚本中的双参数 [`std:concat`](../functions/sequences.md#concat) 共用数组拼接规则。任一侧的 `Value::Null` 都略过，两侧都是 `Value::Null` 得到空数组。其他非数组值返回 `Kind::Type`。宿主可用 Rust 的 `format!` 拼接文本，脚本中用 `str:concat`。
+
 ## 读取和比较值
 
 要确认返回的类型，用 `match` 匹配 `Value` 的变体，或用 `type_name()` 取得和 [`type`](../spec/values.md#类型判断) 相同的名字。

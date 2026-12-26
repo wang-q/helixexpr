@@ -3,8 +3,8 @@
 [函数索引](README.md) · [取长度](#长度和空值) · [查找](#contains) · [截取](#位置与数量) · [拆分和拼接](#拆分和拼接) · [数组操作](collections.md) · [文本处理](text.md)
 
 从第二项取到第四项，数组写 `slice(@xs,1,end=4)`，文本写 `substr(@s,1,length=3)`。数组用结束位置，文本用长度。
-只需要开头或末尾的一段时，两种输入都可以用 [`take` 和 `drop`](#take-和-drop)。
-本章的标量指文本、整数、浮点数、布尔值和日期时间。接受隐式文本转换的操作按[文本表示](../spec/values.md#文本表示)处理标量，函数不能隐式转成文本。
+只需要开头或末尾的一段时，用 [`take` 和 `drop`](#take-和-drop) 截取数组，用 `str:take` 和 `str:drop` 截取文本。
+`str:` 函数要求文本参数是实际的文本。需要把数值等转成文本时，显式调用 [`str`](../spec/values.md#文本表示)。
 
 ## 长度和空值
 
@@ -34,35 +34,39 @@ $ hxe -E '[count([]),count([null]),count([1,null]),count([1,null,3])]'
 
 ### is_empty
 
-只对 `null`、`""` 和 `[]` 返回真。`0`、`false` 和 `[null]` 都返回假，函数值报 `Type`。
-空文本的内容为空，所以 `is_empty("")` 为真。作为一项输入时，`len("")` 仍为 1。
+`is_empty(x)` 与 `len(x) == 0` 的结果相同。只有 `null` 和 `[]` 为真。`[null]`、`""`、`0`、`false` 和函数各有一项，都为假。
 只想知道某个值是否为 `null` 时，用 [`is_null`](../spec/values.md#类型判断)。
 
+`str:is_empty(s)` 判断文本是否有零个字符。空文本为真，只含空格的文本为假。传入 `null` 报 `Type`。
+[缺列和空字段](../examples/fields.md#区分缺列空字段和缺失标记)都算空时，先用 `default` 给缺列补上空文本。
+
 ```console
-$ hxe -E '[is_empty([]),is_empty([null]),is_empty(0),is_empty(false)]'
-true	false	false	false
+$ hxe -E 'map([null,[],[null],"",0,false,std:abs],std:is_empty)'
+true	true	false	false	false	false	false
+$ hxe -E '[str:is_empty(""),str:is_empty(" "),str:is_empty(default(null,""))]'
+true	false	true
 ```
 
 ## contains
 
-首参为数组时，按[集合比较](../spec/operators.md#集合比较)找元素。数值 `1` 和 `1.0` 视为同一个值，文本 `"1"` 不匹配它们。
-查找子串时，两个实参都须为标量，按文本表示转换后区分大小写。原文或子串为 `null` 时，求值报 `Type`。
-空子串匹配任何有效原文，所以 `contains("","")` 为真。任一实参为函数或内含函数时报 `Type`。
+`contains(xs,value)` 按[集合比较](../spec/operators.md#集合比较)查找数组中的完整元素。数值 `1` 和 `1.0` 视为同一个值，文本 `"1"` 不匹配它们。
+数组可以含 `null`，查找的值也可以是 `null`。首参必须是数组。任一实参为函数或内含函数时报 `Type`。
+
+`str:contains(s,part)` 在文本中按字面查找子串，区分大小写。两个实参都须为文本。空子串匹配任何文本，`str:contains("","")` 也为真。
 
 ```console
-$ hxe -E '[contains("abc","b"),contains("123",1),contains([1],1.0),contains([1],"1")]'
-true	true	true	false
-$ hxe -E '[contains("null","ul"),contains([null],null)]'
-true	true
+$ hxe -E '[contains(["上海"],"上"),str:contains("上海","上")]'
+false	true
+$ hxe -E '[contains([1],1.0),contains([1],"1"),contains([null],null),str:contains("123",str(1))]'
+true	false	true	true
 $ hxe -E 'contains(null,"ul")'
 hxe: Type at bytes 0..8
-$ hxe -E 'contains("null",null)'
-hxe: Type at bytes 0..8
+$ hxe -E 'str:contains("null",null)'
+hxe: Type at bytes 0..12
 ```
 
-数组里的缺失值仍可参与成员查找，`contains([null],null)` 为真，`contains([null],"null")` 为假。
-筛选时如果缺失原文应当跳过，写 `not is_null(@name) and contains(@name,"ul")`。
-要保留有原文但未匹配的行，把 `not` 加在 `contains` 前。子串来自另一列且也可能缺失时，调用前同时检查那一列。
+筛选时如果缺失原文应当跳过，写 `not is_null(@name) and str:contains(@name,"ul")`。
+要保留有原文但未匹配的行，把 `not` 加在 `str:contains` 前。子串来自另一列且也可能缺失时，调用前同时检查那一列。
 检测前缀或后缀见 [`starts_with` 和 `ends_with`](text.md#starts_withends_with-和-replace)。
 
 ## 位置与数量
@@ -76,15 +80,15 @@ hxe: Type at bytes 0..8
 
 ```helixexpr
 [slice([1,2,3,4,5],1,end=3), substr("abcde",1,length=3),
- take("abcde",-2), drop("abcde",-2)]
+ str:take("abcde",-2), str:drop("abcde",-2)]
 ```
 
 | 函数 | 怎样确定区间 | 上例结果 |
 | --- | --- | --- |
 | [`slice`](#slice) | 从位置 1 到位置 3 之前 | `[2,3]` |
 | [`substr`](#substr) | 从位置 1 起取 3 个字符 | `"bcd"` |
-| [`take`](#take-和-drop) | 取倒数第二个字符之前的部分 | `"abc"` |
-| [`drop`](#take-和-drop) | 从倒数第二个字符取到末尾 | `"de"` |
+| [`str:take`](#take-和-drop) | 取倒数第二个字符之前的部分 | `"abc"` |
+| [`str:drop`](#take-和-drop) | 从倒数第二个字符取到末尾 | `"de"` |
 
 ### slice
 
@@ -117,13 +121,16 @@ $ hxe -E '[substr("a中😀b",1,length=2),substr("abc",-4,length=2),substr("abcd
 
 ### take 和 drop
 
-`take` 取切分点之前的部分，`drop` 取从切分点开始的部分。第二个参数给出切分点，[负位置](#位置与数量)从末尾倒数。
-切分点超出序列范围时移到最近的一端。首参为数组时返回数组，标量按文本截取。首参为 `null` 时仍先检查切分点是否为有效的整数值，通过后返回 `null`。
+`take` 取数组切分点之前的部分，`drop` 取从切分点开始的部分。第二个参数给出切分点，[负位置](#位置与数量)从末尾倒数。
+切分点超出范围时移到最近的一端。首参为 `null` 时仍先检查切分点是否为有效的整数值，通过后返回 `null`。
+
+`str:take` 和 `str:drop` 按相同的位置规则切分文本，单位是 Unicode 标量。
+`str:take(@s,@n)` 等价于 `substr(@s,0,length=@n)`，`str:drop(@s,@n)` 等价于 `substr(@s,@n)`。两者的首参都须为文本。
 
 ```console
-$ hxe -E '[take("abcdef",-2),drop("abcdef",-2),take([1,2],8),drop([1,2],8)]'
+$ hxe -E '[str:take("abcdef",-2),str:drop("abcdef",-2),take([1,2],8),drop([1,2],8)]'
 abcd	ef	[1,2]	[]
-$ hxe -E '[take(null,2),take(null,-1),drop(null,2),take("",2),drop("",2)] | str()'
+$ hxe -E '[take(null,2),take(null,-1),drop(null,2),str:take("",2),str:drop("",2)] | str()'
 [null,null,null,"",""]
 ```
 
@@ -139,7 +146,7 @@ he...	中文…	...
 
 ## 拆分和拼接
 
-把文本变成数组用 `split`。把数组变成文本用 `join`。直接拼接多个数组或标量用 `concat`。
+把文本变成数组用 `split`。把数组变成文本用 `join`。连接数组用 `concat`，拼接文本用 `str:concat`。
 
 ### split
 
@@ -180,16 +187,16 @@ $ hxe -E '[join([1,null,3],","),join([null,null],"-"),join([],","),join(null,","
 
 ### concat
 
-`concat` 的首参为数组时连接各数组，跳过 `null`。首参为标量或 `null` 时按文本拼接，
-例如 `concat("count: ",42)` 得 `"count: 42"`。混用数组和非空标量报 `Type`。
-`concat([1],null)` 得 `[1]`。`concat(null,[2])` 选定文本拼接后，数组不能隐式转成文本，报 `Type`。
+`concat` 按顺序连接一个或多个数组，只合并最外层。任何位置的 `null` 实参都跳过，全部为 `null` 时得到 `[]`。数组中的 `null` 元素保留。传入文本或其他非空标量报 `Type`。
 
-`concat([1],[2])` 得数组 `[1,2]`。要在文本中拼入数组，先[转成文本](../spec/values.md#文本表示)。
-文本版 `concat` 遇到 `null` 时写入空文本，`concat("a",null)` 得 `"a"`，`concat("a","null")` 得 `"anull"`。
+`str:concat` 按顺序拼接一个或多个文本。传入 `null`、数字或数组等都报 `Type`。要拼入其他类型的值，先用 [`str`](../spec/values.md#文本表示) 转成文本，例如 `str(null)` 得空文本。
+手里已有一组标量时也可以用 [`join`](#join) 指定分隔符。
 
 ```console
 $ hxe -E 'concat([1,2],null,[3])'
 1	2	3
-$ hxe -E '[concat("a",null),concat("a","null"),concat([1],null),concat("x=",str([1,2]))]'
-a	anull	[1]	x=[1,2]
+$ hxe -E '[concat(null,[1]),concat([1],null),concat(null,null),concat([null],[2])]'
+[1]	[1]	[]	[null,2]
+$ hxe -E '[str:concat("a","b"),str:concat("count: ",str(42)),str:concat("x=",str([1,2])),join(["a",null,"b"],"")]'
+ab	count: 42	x=[1,2]	ab
 ```

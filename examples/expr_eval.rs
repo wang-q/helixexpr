@@ -298,7 +298,7 @@ fn main() {
         ("arithmetic_complex", "(@1 + @5) * 3 - @5 / 2", Float(405.)),
         (
             "string_concat",
-            "concat(@3,' suffix')",
+            "str:concat(@3,' suffix')",
             Text("hello world suffix".into()),
         ),
         ("func_call_trim", "trim(@3)", Text("hello world".into())),

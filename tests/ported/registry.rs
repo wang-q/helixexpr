@@ -12,9 +12,15 @@ fn test_string_functions_registered() {
         "upper",
         "lower",
         "len",
+        "str:len",
+        "str:is_empty",
+        "str:take",
+        "str:drop",
+        "str:reverse",
+        "str:concat",
+        "str:contains",
         "substr",
         "split",
-        "contains",
         "starts_with",
         "ends_with",
         "replace",
@@ -56,6 +62,11 @@ fn test_list_functions_registered() {
         "first",
         "last",
         "reverse",
+        "contains",
+        "concat",
+        "take",
+        "drop",
+        "is_empty",
         "nth",
         "replace_nth",
         "sort",
@@ -172,10 +183,10 @@ fn test_polymorphic_len_with_list() {
 }
 #[test]
 fn test_polymorphic_is_empty_with_string() {
-    let result = call("is_empty", &[Value::Text("".into())]).unwrap();
+    let result = call("str:is_empty", &[Value::Text("".into())]).unwrap();
     assert_eq!(result, Value::Bool(true));
 
-    let result = call("is_empty", &[Value::Text("hello".into())]).unwrap();
+    let result = call("str:is_empty", &[Value::Text("hello".into())]).unwrap();
     assert_eq!(result, Value::Bool(false));
 }
 #[test]
@@ -191,7 +202,7 @@ fn test_polymorphic_is_empty_with_list() {
 #[test]
 fn test_polymorphic_contains_with_string() {
     let result = call(
-        "contains",
+        "str:contains",
         &[
             Value::Text("hello world".into()),
             Value::Text("world".into()),
@@ -212,7 +223,8 @@ fn test_polymorphic_contains_with_list() {
 }
 #[test]
 fn test_polymorphic_take_with_string() {
-    let result = call("take", &[Value::Text("hello".into()), Value::Int(3)]).unwrap();
+    let result =
+        call("str:take", &[Value::Text("hello".into()), Value::Int(3)]).unwrap();
     assert_eq!(result, Value::Text("hel".into()));
 }
 #[test]
@@ -231,7 +243,8 @@ fn test_polymorphic_take_with_list() {
 }
 #[test]
 fn test_polymorphic_drop_with_string() {
-    let result = call("drop", &[Value::Text("hello".into()), Value::Int(2)]).unwrap();
+    let result =
+        call("str:drop", &[Value::Text("hello".into()), Value::Int(2)]).unwrap();
     assert_eq!(result, Value::Text("llo".into()));
 }
 #[test]
@@ -251,7 +264,7 @@ fn test_polymorphic_drop_with_list() {
 #[test]
 fn test_polymorphic_concat_with_strings() {
     let result = call(
-        "concat",
+        "str:concat",
         &[
             Value::Text("hello".into()),
             Value::Text(" ".into()),

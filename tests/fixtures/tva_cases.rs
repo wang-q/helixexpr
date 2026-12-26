@@ -153,7 +153,7 @@ fn strings(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("trim(true)", Ok(Text("true".into())));
     check("upper(123)", Ok(Text("123".into())));
     check("lower(123)", Ok(Text("123".into())));
-    check("contains(\"hello world\", \"foo\")", Ok(Bool(false)));
+    check("str:contains(\"hello world\", \"foo\")", Ok(Bool(false)));
     check("starts_with(\"hello\", \"lo\")", Ok(Bool(false)));
     check("ends_with(\"hello\", \"he\")", Ok(Bool(false)));
     check("wordcount(\"hello\")", Ok(Int(1)));
@@ -162,24 +162,24 @@ fn strings(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("upper(\"hello\")", Ok(Text("HELLO".into())));
     check("lower(\"HELLO\")", Ok(Text("hello".into())));
     check("str:len(\"hello\")", Ok(Int(5)));
-    check("is_empty(\"\")", Ok(Bool(true)));
-    check("is_empty(\"hello\")", Ok(Bool(false)));
+    check("str:is_empty(\"\")", Ok(Bool(true)));
+    check("str:is_empty(\"hello\")", Ok(Bool(false)));
     check("is_empty(null)", Ok(Bool(true)));
     check("is_empty(123)", Ok(Bool(false)));
     check("is_empty(true)", Ok(Bool(false)));
-    check("take(\"hello\", 2)", Ok(Text("he".into())));
-    check("take(\"hello\", 10)", Ok(Text("hello".into())));
-    check("take(\"hello\", 0)", Ok(Text("".into())));
-    check("drop(\"hello\", 2)", Ok(Text("llo".into())));
-    check("drop(\"hello\", 10)", Ok(Text("".into())));
-    check("drop(\"hello\", 0)", Ok(Text("hello".into())));
+    check("str:take(\"hello\", 2)", Ok(Text("he".into())));
+    check("str:take(\"hello\", 10)", Ok(Text("hello".into())));
+    check("str:take(\"hello\", 0)", Ok(Text("".into())));
+    check("str:drop(\"hello\", 2)", Ok(Text("llo".into())));
+    check("str:drop(\"hello\", 10)", Ok(Text("".into())));
+    check("str:drop(\"hello\", 0)", Ok(Text("hello".into())));
     check(
-        "concat(\"hello\", \"world\")",
+        "str:concat(\"hello\", \"world\")",
         Ok(Text("helloworld".into())),
     );
-    check("concat(\"a\", \"b\", \"c\")", Ok(Text("abc".into())));
+    check("str:concat(\"a\", \"b\", \"c\")", Ok(Text("abc".into())));
     check("concat()", Err(Arity)); // tva function directly returned empty text
-    check("concat(\"hello\")", Ok(Text("hello".into())));
+    check("str:concat(\"hello\")", Ok(Text("hello".into())));
     check("fmt(\"hello\")", Ok(Text("hello".into())));
     check(
         "fmt(\"Hello, %()!\", \"world\")",
@@ -443,10 +443,10 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("fmt(\"%()\",42)", Ok(Text("42".into())));
     check("fmt(\"%()\",3.14)", Ok(Text("3.14".into())));
     check("fmt(\"%()\",\"hello\")", Ok(Text("hello".into())));
-    check("concat(\"\",\"hello\")", Ok(Text("hello".into())));
-    check("concat(\"\",42)", Ok(Text("42".into())));
-    check("concat(\"\",null)", Ok(Text("".into()))); // tva: Ok(Text("null".into()))
-    check("concat(\"\",true)", Ok(Text("true".into())));
+    check("str:concat(\"\",\"hello\")", Ok(Text("hello".into())));
+    check("str:concat(\"\",str(42))", Ok(Text("42".into())));
+    check("str:concat(\"\",str(null))", Ok(Text("".into()))); // tva: Ok(Text("null".into()))
+    check("str:concat(\"\",str(true))", Ok(Text("true".into())));
     check("1++2", Err(Syntax)); // tva: Ok(Text("12".into()))
     check("int(42)", Ok(Int(42)));
     check("int(3.7)", Ok(Int(3)));
@@ -819,13 +819,13 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         check(source, Ok(Text(out.into())));
     }
     check("truncate('hello world',8.7)", Err(Domain));
-    check("take('hello',2.5)", Err(Domain));
-    check("take('hello',-1)", Ok(Text("hell".into())));
-    check("drop('hello',2.5)", Err(Domain));
-    check("drop('hello',-1)", Ok(Text("o".into())));
+    check("str:take('hello',2.5)", Err(Domain));
+    check("str:take('hello',-1)", Ok(Text("hell".into())));
+    check("str:drop('hello',2.5)", Err(Domain));
+    check("str:drop('hello',-1)", Ok(Text("o".into())));
     for (source, out) in [
-        ("concat(1,2,3)", "123"),
-        ("concat('count: ',42)", "count: 42"),
+        ("str:concat(str(1),str(2),str(3))", "123"),
+        ("str:concat('count: ',str(42))", "count: 42"),
     ] {
         check(source, Ok(Text(out.into())));
     }
@@ -844,7 +844,7 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         check(source, Ok(Int(n)));
     }
     for source in [
-        "contains('hello world','world')",
+        "str:contains('hello world','world')",
         "starts_with('hello','he')",
         "ends_with('hello','lo')",
     ] {
@@ -862,8 +862,8 @@ fn text_cases(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     );
     for source in [
         "truncate('hello','5')",
-        "take('hello','2')",
-        "drop('hello','2')",
+        "str:take('hello','2')",
+        "str:drop('hello','2')",
     ] {
         check(source, Err(Type));
     }
@@ -1107,16 +1107,16 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("contains(['a','b'],'a')", Ok(Bool(true))),
         ("contains(['a','b'],'c')", Ok(Bool(false))),
         ("contains(null,1)", Err(Type)),
-        ("contains(123,1)", Ok(Bool(true))),
-        ("contains(1,2)", Ok(Bool(false))),
+        ("str:contains(str(123),str(1))", Ok(Bool(true))),
+        ("str:contains(str(1),str(2))", Ok(Bool(false))),
     ] {
         check(source, expected);
     }
     for (source, expected) in [
         ("take(null,2)", Null),
         ("drop(null,2)", Null),
-        ("take(123,2)", Text("12".into())),
-        ("drop(123,2)", Text("3".into())),
+        ("str:take(str(123),2)", Text("12".into())),
+        ("str:drop(str(123),2)", Text("3".into())),
     ] {
         check(source, Ok(expected));
     }

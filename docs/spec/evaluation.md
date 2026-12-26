@@ -64,7 +64,7 @@
 下面两条命令先保存再使用中间结果。第三条省去分号，把刚保存的数组继续交给 `len`。
 
 ```console
-$ hxe -n name -r John_Smith -E '@name | split("_") as @parts; concat(first(@parts),".",last(@parts))'
+$ hxe -n name -r John_Smith -E '@name | split("_") as @parts; str:concat(first(@parts),".",last(@parts))'
 John.Smith
 $ hxe -n price,qty,discount -r 100,5,0.1 -E '@price * @qty as @subtotal; @subtotal * (1 - @discount)'
 450

@@ -40,7 +40,6 @@ fn handbook_lists_every_registered_function() {
         RegexOp::NAMES,
         Special::NAMES,
         Operation::NAMES,
-        &["str:len"],
     ]
     .concat();
     let tables = [

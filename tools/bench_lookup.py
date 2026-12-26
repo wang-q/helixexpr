@@ -18,7 +18,7 @@ BATCH = (ROOT / "tools/probes/storage/lookup-batch.hxe").read_text(encoding="utf
 GROUPS = """
 split(@1, ",") as @origins;
 zip(range(0,count(@origins)), @origins, split(@2, ","))
-  | group_by([i,o,d] => concat(@o, "/", @d))
+  | group_by([i,o,d] => str:concat(@o, "/", @d))
   | map([route,rows] => [@route, map(@rows, [i,o,d] => @i)]) as @routes;
 split(@3, ",") as @queries;
 """

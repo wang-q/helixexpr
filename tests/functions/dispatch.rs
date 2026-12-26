@@ -11,25 +11,29 @@ use test_case::test_case;
 macro_rules! examples {
     ($($name:literal, [$($arg:literal),*], $expected:expr;)+) => {
         #[test]
-        fn one_example_per_default_namespace_builtin() {
+        fn one_example_per_builtin() {
             // The library checks the index against the complete registry.
             let documented: Vec<_> = include_str!("../../docs/functions/README.md")
                 .lines()
                 .filter_map(|line| line.strip_prefix("| [`")?.split_once('(').map(|s| s.0))
-                .filter(|name| !name.contains(':') && builtin_arity(name).is_some())
+                .filter(|name| builtin_arity(name).is_some())
                 .collect();
             assert_eq!(documented, [$($name),+]);
         }
 
         $(#[test_case($name, &[$($arg),*], $expected; $name)])+
         fn call_and_pipe_positions(name: &str, args: &[&str], expected: Value) {
-            let full = format!("std:{name}");
+            let full = qualified(name);
             assert_eq!(builtin_arity(&full), builtin_arity(name));
             assert_eq!(
                 helixexpr::builtin_named_arguments(&full),
                 helixexpr::builtin_named_arguments(name)
             );
-            for source in calls(name, args).into_iter().chain(calls(&full, args)) {
+            let mut examples = calls(name, args);
+            if full != name {
+                examples.extend(calls(&full, args));
+            }
+            for source in examples {
                 ast::parse(&source).expect(&source);
                 check(&source, expected.clone());
             }
@@ -37,7 +41,7 @@ macro_rules! examples {
 
         $(#[test_case($name, &[$($arg),*], $expected; $name)])+
         fn qualified_value(name: &str, args: &[&str], expected: Value) {
-            let full = format!("std:{name}");
+            let full = qualified(name);
             let arity = builtin_arity(name).unwrap();
             if arity.start() != arity.end() || matches!(name, "if" | "default" | "fmt") {
                 fails_at(&full, Check, Kind::Type, 0..full.len());
@@ -58,10 +62,18 @@ macro_rules! examples {
         }
 
         $(#[test_case($name)])+
-        fn host_definition_takes_precedence(name: &str) {
+        fn only_short_names_can_be_overridden(name: &str) {
             check_override(name);
         }
     };
+}
+
+fn qualified(name: &str) -> String {
+    if name.contains(':') {
+        name.to_owned()
+    } else {
+        format!("std:{name}")
+    }
 }
 
 fn calls(name: &str, args: &[&str]) -> Vec<String> {
@@ -122,8 +134,15 @@ fn check_arity(name: &str) {
 }
 
 fn check_override(name: &str) {
-    // An incompatible host signature suppresses even a valid built-in overload.
     let count = *builtin_arity(name).unwrap().start();
+    for source in calls(&qualified(name), &vec!["null"; count]) {
+        parse_with_registry(&source, |_| panic!("host lookup for {source}"))
+            .expect(&source);
+    }
+    if name.contains(':') {
+        return;
+    }
+    // An incompatible host signature suppresses even a valid short name.
     let required = count + 1;
     for source in calls(name, &vec!["null"; count]) {
         let at = source.find(name).unwrap();
@@ -187,12 +206,12 @@ examples! {
         List([Int(1), ints(&[1, 1])].into()),
         List([Int(2), ints(&[2])].into()),
     ].into());
-    "concat", ["'a'","null","3","'b'"], Text("a3b".into());
+    "concat", ["null","[1]","null","[2]"], ints(&[1,2]);
     "contains", ["[3,4]","4.0"], Bool(true);
     "cos", ["0"], Float(1.);
     "count", ["[1,null,3]"], Int(3);
     "default", ["0","5"], Int(0);
-    "drop", ["'甲乙丙'","-1"], Text("丙".into());
+    "drop", ["[1,2,3]","-1"], ints(&[3]);
     "ends_with", ["'abc'","'bc'"], Bool(true);
     "exp", ["0"], Float(1.);
     "filter", ["[3,1,2]","x=>@x>1"], ints(&[3,2]);
@@ -257,11 +276,18 @@ examples! {
     "sqrt", ["9"], Float(3.);
     "starts_with", ["'abc'","'ab'"], Bool(true);
     "str", ["[1.0,'x']"], Text("[1.0,\"x\"]".into());
+    "str:concat", ["'a'","''","'中'","'b'"], Text("a中b".into());
+    "str:contains", ["'上海'","'海'"], Bool(true);
+    "str:drop", ["'甲乙丙'","-1"], Text("丙".into());
+    "str:is_empty", ["''"], Bool(true);
+    "str:len", ["'中😀'"], Int(2);
+    "str:reverse", ["'中😀'"], Text("😀中".into());
+    "str:take", ["'a中b'","-1"], Text("a中".into());
     "strftime", ["'2000-01-02T00:00:00Z'","'%F'"], Text("2000-01-02".into());
     "strptime", ["'2000-01-02 00:00:00'","'%F %T'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
     "substr", ["'a中b'","1","length=1"], Text("中".into());
     "sum", ["[1,null,4]"], Int(5);
-    "take", ["'a中b'","-1"], Text("a中".into());
+    "take", ["[1,2,3]","-1"], ints(&[1,2]);
     "take_until", ["[3,0,2]","x=>not @x"], ints(&[3,0]);
     "take_while", ["[3,0,2]","x=>@x"], ints(&[3]);
     "tan", ["-0.0"], Float(-0.);

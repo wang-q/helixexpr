@@ -165,6 +165,12 @@ Both `null` and `[]` count as zero. A string, including `""`, counts as one.
 To count Unicode scalar values, use `str:len("上海")` or `char_len("上海")`.
 Both return `2`. Use `count(xs)` to require an actual list.
 
+Use `take`, `drop`, `reverse`, `contains` and `concat` for lists. Use their
+`str:` counterparts for strings. For example, `reverse(["上海","北京"])`
+reorders the cities and `map(["上海","北京"],str:reverse)` reverses the
+characters in each name. `is_empty("")` is false because the string counts
+as one item. `str:is_empty("")` is true.
+
 Built-ins and lambdas can take [named options](docs/spec/functions.md#声明命名选项).
 For example, `((x, factor=2) => @x * @factor) as @scale; 3 | @scale(factor=4)`
 returns `12`. The same function works as a unary callback in `map([1,2], @scale)`.

@@ -1,9 +1,9 @@
-//! Array operations and the rules shared by arrays and text.
+//! List operations and outer item counts.
 use crate::{
     Kind, SharedList, Value,
     Value::*,
     diagnostic::{EvalState, LIMIT},
-    value::{compare_int_float, exact_index, output_text, scalar_text},
+    value::{compare_int_float, exact_index},
 };
 
 use std::sync::{
@@ -11,26 +11,13 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-pub(super) fn is_empty(input: &Value) -> Result<Value, Kind> {
+// Count the outer items of list(input) without wrapping the value.
+pub(super) fn item_count(input: &Value) -> usize {
     match input {
-        List(items) => Ok(Bool(items.is_empty())),
-        Text(s) => Ok(Bool(s.is_empty())),
-        Null => Ok(Bool(true)),
-        Int(_) | Float(_) | Bool(_) | DateTime(_) => Ok(Bool(false)),
-        Lambda(_) => Err(Kind::Type),
-    }
-}
-
-pub(super) fn length(input: &Value, list_only: bool) -> Result<Value, Kind> {
-    // len(x) counts the outer items of list(x) without wrapping the value.
-    // count(x) requires a list, including when x is null.
-    let len = match input {
         List(items) => items.len(),
-        _ if list_only => return Err(Kind::Type),
         Null => 0,
         _ => 1,
-    };
-    Ok(Int(len as i64))
+    }
 }
 
 // Validate the receiver first. A missing array still requires valid indices.
@@ -142,29 +129,11 @@ pub(super) fn cut(
     take: bool,
     budget: &mut EvalState,
 ) -> Result<Value, Kind> {
-    let split = |size| exact_index(index).map(|i| clamped_index(i, size));
-    match input {
-        Null => exact_index(index).map(|_| Null),
-        List(items) => {
-            let (prefix, suffix) = items.split_at(split(items.len())?);
-            copy_slice(if take { prefix } else { suffix }, budget)
-        }
-        v => {
-            let s = scalar_text(v)?;
-            let size = if let Text(t) = v {
-                t.char_len()
-            } else {
-                s.chars().count()
-            };
-            let position = split(size)?;
-            budget.spend(s.len())?;
-            let byte = s.char_indices().nth(position).map_or(s.len(), |(i, _)| i);
-            let (prefix, suffix) = s.split_at(byte);
-            let part = if take { prefix } else { suffix };
-            budget.spend(part.len())?;
-            Ok(Text(part.into()))
-        }
-    }
+    let items = optional_list(input)?;
+    let index = exact_index(index)?;
+    let Some(items) = items else { return Ok(Null) };
+    let (prefix, suffix) = items.split_at(clamped_index(index, items.len()));
+    copy_slice(if take { prefix } else { suffix }, budget)
 }
 
 // Deduplication and counting compare integer and float keys exactly.
@@ -291,10 +260,7 @@ pub(crate) fn contains(
     index: Option<&MemberIndex>,
 ) -> Result<Value, Kind> {
     let List(items) = input else {
-        let text = scalar_text(input)?;
-        let part = scalar_text(target)?;
-        budget.spend(text.len() + part.len())?;
-        return Ok(Bool(text.contains(part.as_ref())));
+        return Err(Kind::Type);
     };
     // A match must not hide a function in a later item.
     budget.charge(input)?;
@@ -350,14 +316,6 @@ pub(super) fn reorder(
 ) -> Result<Value, Kind> {
     match arg {
         Null => Ok(Null),
-        Text(s) if !sort => {
-            // Charge the scan and the equal-sized output before allocating.
-            budget.spend(s.len())?;
-            budget.spend(s.len())?;
-            let mut reversed = String::with_capacity(s.len());
-            reversed.extend(s.chars().rev());
-            Ok(Text(reversed.into()))
-        }
         List(items) => {
             budget.spend(items.len())?;
             if sort {
@@ -379,13 +337,6 @@ pub(super) fn reorder(
 }
 
 pub(super) fn concat(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
-    if !matches!(args[0], List(_)) {
-        let mut out = String::new();
-        for v in args {
-            budget.append_text(&mut out, &output_text(v)?)?;
-        }
-        return Ok(Text(out.into()));
-    }
     // A later type error takes precedence over the cost of earlier copies.
     let mut len = 0usize;
     for arg in args {
@@ -413,7 +364,9 @@ pub(super) fn concat(args: &[Value], budget: &mut EvalState) -> Result<Value, Ki
 }
 
 impl Value {
-    /// Apply the two-argument form of `concat` with a fresh work budget.
+    /// Concatenate two lists with a fresh work budget, skipping nulls on
+    /// either side. Two nulls produce an empty list. All other non-list
+    /// operands, including strings, return [Kind::Type].
     /// As in an expression, the result must fit [crate::MAX_DEPTH].
     pub fn concat(&self, other: &Self) -> Result<Self, Kind> {
         let mut budget = EvalState::new(LIMIT);

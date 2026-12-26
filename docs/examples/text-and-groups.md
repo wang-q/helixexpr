@@ -13,7 +13,7 @@
 "The  quick brown fox jumps over the lazy dog the quick brown fox"
   | lower()
   | split(" ")
-  | filter(word => not is_empty(@word))
+  | filter(word => not str:is_empty(@word))
   | frequency()
   | sort_by([word,n] => [-@n, @word])
 ```
@@ -101,7 +101,7 @@ split("abcdefghijklmnopqrstuvwxyz", "") as @letters;
 ["The quick brown fox jumps over the lazy dog.",
  "The quick brown fox jumps over the lazy cat."]
   | map(line => lower(@line))
-  | map(line => all(@letters, ch => contains(@line, @ch)))
+  | map(line => all(@letters, ch => str:contains(@line, @ch)))
 ```
 
 结果是 `[true,false]`。把 `dog` 换成 `cat` 后，句子里少了哪些字母？把 `all` 换成 `filter`，再给 `contains` 加上前缀 `not`，就能列出缺少的字母 `d` 和 `g`。
@@ -117,7 +117,7 @@ split(@a, "") as @chars;
 range(len(@chars), 0, step=-1)
   | flat_map(n => range(0,len(@chars) - @n + 1)
       | map(i => join(slice(@chars, @i, end=@i + @n), "")))
-  | filter(s => contains(@b, @s))
+  | filter(s => str:contains(@b, @s))
   | take_until(s => true)
   | first()
 ```
@@ -169,7 +169,7 @@ range(len(@chars), 0, step=-1)
 ```helixexpr
 ((words,width) =>
   reduce(@words, ["",[]], ([line,lines],word) =>
-    if(is_empty(@line), [@word,@lines],
+    if(str:is_empty(@line), [@word,@lines],
       if(str:len(@line)+1+str:len(@word) <= @width,
         [join([@line,@word]," "),@lines],
         [@word,concat(@lines,[@line])]))) ) as @wrap;

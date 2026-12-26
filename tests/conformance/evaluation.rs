@@ -22,10 +22,10 @@ use test_case::test_case;
 #[test_case("emit(2) | default(0,_)", Int(0), vec![2]; "pipe evaluated before fallback")]
 #[test_case("0 | default(emit(2))", Int(0), vec![]; "skip piped fallback")]
 #[test_case("5 as @x; fmt('%(@x) %()',emit(7) as @x)", Text("5 7".into()), vec![7]; "format captures before argument rebinding")]
-#[test_case("take(null,emit(2))", Null, vec![2]; "missing text still evaluates the cut point")]
+#[test_case("take(null,emit(2))", Null, vec![2]; "missing list still evaluates the cut point")]
 #[test_case("null as @xs; nth(@xs,emit(2))", Null, vec![2]; "missing bound array still evaluates the index")]
 #[test_case("if(is_null(null),null,nth(null,emit(2)+int('bad')))", Null, vec![]; "guard skips indexing and its arguments")]
-#[test_case("not is_null(null) and contains(null,emit(1))", Bool(false), vec![]; "guard skips text search and its arguments")]
+#[test_case("not is_null(null) and str:contains(null,emit(1))", Bool(false), vec![]; "guard skips text search and its arguments")]
 #[test_case("if(emit(1),emit(2),emit(3))", Int(2), vec![1,2]; "lazy if")]
 #[test_case("[['z',emit(1)],['a',emit(2)]]:a", Int(2), vec![1,2]; "source field order")]
 #[test_case("[['x',emit(1)],['x',emit(2)]]:x", Int(1), vec![1,2]; "duplicate values are evaluated")]
@@ -342,9 +342,9 @@ fn eager_arguments_stop_at_the_first_error(source: &str) {
     check_event_error(source, Kind::Type, "int", &[1]);
 }
 
-#[test_case("contains(last([emit(1),null]),emit(2))", 0..8; "missing text still evaluates both arguments")]
-#[test_case("contains(last([emit(1),'null']),last([emit(2),null]))", 0..8; "missing pattern still evaluates both arguments")]
-#[test_case("'中'; contains(last([emit(1),null]),emit(2)+int('bad'))", 45..48; "error in the second argument comes first")]
+#[test_case("str:contains(last([emit(1),null]),emit(2))", 0..12; "missing text still evaluates both arguments")]
+#[test_case("str:contains(last([emit(1),'null']),last([emit(2),null]))", 0..12; "missing pattern still evaluates both arguments")]
+#[test_case("'中'; str:contains(last([emit(1),null]),emit(2)+int('bad'))", 49..52; "error in the second argument comes first")]
 fn contains_checks_types_after_argument_evaluation(
     source: &str,
     span: std::ops::Range<usize>,

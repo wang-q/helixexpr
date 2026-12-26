@@ -121,6 +121,8 @@ python3 tools/check_eval.py work --baseline cfb8f1c --candidate 61b304c
 
 复测[固定位置参数](migration.md#固定位置参数和命名选项)时运行 `python3 tools/check_eval.py work --baseline c93e3ef`。只对照签名检查顺序调整前后的求值时，基线换成 `ed7ffd6`。[`work` 探针](../../tools/probes/work.rs)在两版都写明起点，旧版和按位置接收步长的宿主用等长空格替代 `step=`，让实参的错误范围仍可逐字节比较。779 条脚本的 329,280 组记录完全一致。
 
+以 `0c3109b` 为基线复测[数组和文本操作](migration.md#区分数组操作和文本操作)时，`work` 保留旧脚本以暴露语义变化。两版各自的 329,280 组记录中，普通程序与优化程序均一致。跨版本只有两条脚本的内置调用发生变化。`concat(null,[1,2])` 现在跳过缺失数组，额度足够时得到 `[1,2]`。`first(split(concat('',''),','))` 现在在 `concat` 报 `Type`，拼接空文本须用 `str:concat`。宿主覆盖时结果不变。
+
 日期和额度对照打印完整记录的摘要，有差异时报告第一个不同的输入。额度探针依赖求值器的内部接口，改动内部结构后需同步调整对应探针。扩展批次不计入工作区测试数，日常复测用 `cargo test --locked -p helixexpr --lib eval::work::` 和相应的集成测试。
 
 以下摘要用于核对复测输入。`work` 原始批次使用迁移前的探针。改用显式起点后，复测 `cfb8f1c` 与 `61b304c` 得到的摘要与新旧签名对照一致。
@@ -338,6 +340,8 @@ HelixExpr `61b304c` 与上述 TVA 基线的 1,364 条对照中，899 条成功�
 
 加入这 3 条表头对照和 1 条[同源计数对照](tva.md#函数全名与计数)后，共 1,368 条，899 条成功一致，254 条失败一致，215 条差异符合预期。六条文本转义用例在 hxe 一侧用 `str:len` 保留原字符数，预期列名也带 `str:`。
 
+区分数组和文本后，原有 13 条缺失子串和筛选对照在 hxe 一侧改用 `str:contains`，覆盖有无缺失保护的正反两种筛选。另加 8 条同源对照，核对[六个函数](migration.md#区分数组操作和文本操作)及拼接时首参缺失的两种情况。共 1,376 条，899 条成功一致，255 条失败一致，222 条差异符合预期。
+
 ## Perl 边界用例
 
 [独立测试](../../tests/perl/main.rs)借鉴 Perl 5.42.0 的 `t/op/` 和 `t/re/`，按本语言规范编写预期。运行 `cargo test --test perl` 可检查优化前后的结果，无须安装 Perl。
@@ -347,7 +351,7 @@ Perl 源码来自 CPAN 的 `https://www.cpan.org/src/5.0/perl-5.42.0.tar.xz`。�
 
 | 参考文件 | 检查范围 |
 | --- | --- |
-| split.t、split_unicode.t、substr.t、index.t | [文本](../../tests/perl/text.rs)中的空字段、Unicode 标量、NUL 和区间交集。搜索通过 contains 检查是否匹配 |
+| split.t、split_unicode.t、substr.t、index.t | [文本](../../tests/perl/text.rs)中的空字段、Unicode 标量、NUL 和区间交集。搜索通过 `str:contains` 检查是否匹配 |
 | sort.t、pow.t、arith2.t | [排序与数值](../../tests/perl/order.rs)中的相同键、公共前缀、指数奇偶、整数边界与极小浮点数 |
 | sprintf.t | [格式化](../../tests/perl/format.rs)中的符号、进制前缀、宽度、精度和字符计数 |
 | op/lc.t | [大小写转换](../../tests/perl/text.rs)中的字符展开、词尾形式和 NUL |
