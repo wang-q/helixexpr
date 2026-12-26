@@ -16,7 +16,7 @@ HelixExpr 的 Cargo 包名和 Rust 引用名都是 `helixexpr`。同一个包还
 
 ```toml
 [dependencies]
-helixexpr = { version = "0.1.6", default-features = false }
+helixexpr = { version = "0.1.7", default-features = false }
 ```
 
 ### 从本地源码引入

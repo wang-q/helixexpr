@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.1.7 - 2026-12-26
+
 ### Rust library
 
 - Use `WorkBudget::remaining()` before and after a call to measure evaluation
