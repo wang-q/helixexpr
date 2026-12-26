@@ -117,3 +117,28 @@ fn library_work_limits_the_entry_after_its_first_segment() {
         assert!(err.frames.is_empty());
     }
 }
+
+#[test]
+fn remaining_tracks_only_charged_work() {
+    let p = parse("range(600000)").unwrap().bind(&[]).unwrap();
+    let mut readings = Vec::new();
+    for program in [&p, &p.optimized()] {
+        let mut work = WorkBudget::default();
+        let start = work.remaining();
+        assert_eq!(start, 1_000_000);
+        let mut host = |_: &str, _: &[Value]| unreachable!();
+        program.eval_detailed_in(&[], &mut host, &mut work).unwrap();
+        let after = work.remaining();
+        assert!(start - after >= 600_000);
+        assert_eq!(work.remaining(), after);
+        let err = program
+            .eval_bindings_in(&[], &mut host, &mut work)
+            .unwrap_err();
+        assert_eq!(err.error.kind, Kind::Limit);
+        assert_eq!(err.error.span, 0..5);
+        assert_eq!(err.limit_reason, Some(LimitReason::Work));
+        assert!(work.remaining() > 0 && work.remaining() <= after);
+        readings.push((after, work.remaining()));
+    }
+    assert_eq!(readings[0], readings[1]);
+}

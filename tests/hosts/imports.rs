@@ -101,10 +101,13 @@ fn diamond_initializes_once_and_calls_twice() {
         };
         let mut work = WorkBudget::default();
         let values = plan.initialize(&mut host, &mut work).unwrap();
+        let after_init = work.remaining();
+        assert!(after_init < WorkBudget::default().remaining());
         assert_eq!(
             p.eval_detailed_in(&values, &mut host, &mut work).unwrap(),
             Some(Value::List([Int(12), Int(24)].into()))
         );
+        assert!(work.remaining() < after_init);
         assert_eq!(events, [Int(0), Int(12), Int(24)]);
     }
 }

@@ -20,6 +20,16 @@ pub struct WorkBudget {
     observation: usize,
 }
 
+impl WorkBudget {
+    /// Returns the remaining evaluation work, excluding the separate allowance
+    /// for intermediate segment observations. Subtract the reading after a call
+    /// from the reading before it to measure work charged, even on error.
+    /// A rejected charge can leave a nonzero balance.
+    pub fn remaining(&self) -> usize {
+        self.remaining
+    }
+}
+
 impl Default for WorkBudget {
     fn default() -> Self {
         Self {

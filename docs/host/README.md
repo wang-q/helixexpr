@@ -77,14 +77,19 @@ fn main() {
     let mut work = WorkBudget::default();
     let a = parse("len(range(600000))").unwrap().bind(&[]).unwrap();
     let b = parse("range(600000)").unwrap().bind(&[]).unwrap();
+    let start = work.remaining();
     a.eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work).unwrap();
+    let after_a = work.remaining();
+    assert!(start - after_a >= 600_000);
     let err = b.eval_bindings_in(&[], &mut |_, _| unreachable!(), &mut work).unwrap_err();
     assert_eq!(err.limit_reason, Some(LimitReason::Work));
+    assert!(work.remaining() > 0 && work.remaining() <= after_a);
     assert!(b.eval(&[]).is_ok());
 }
 ```
 
 `eval_detailed_in` 取结果，`eval_bindings_in` 同时取可见绑定，`eval_segments_in` 在额度参数后还接收每段的回调。
+开发版的 `WorkBudget::remaining()` 返回普通求值的剩余额度。用调用前的读数减去调用后的读数，可得这次调用实际扣除的工作量。一次申请超过余额时，这笔申请不会扣除，所以超限后余额仍可能大于零。读数不含分段导出的额外额度，也无法区分同一次调用里的各个函数。
 三者都保留失败前已扣除的工作量。各次调用有独立的局部绑定、源码位置和调用栈。
 分段执行时，导出中间函数的额外额度也在同一个 `WorkBudget` 内跨程序累计，单独计量。
 普通求值入口仍各自创建额度，下一次独立操作也可用 `WorkBudget::default()` 重新开始。

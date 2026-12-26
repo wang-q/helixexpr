@@ -607,7 +607,7 @@ fn observation_failure_preserves_the_execution_allowance() {
         .unwrap_err();
     assert_eq!(err.limit_reason, Some(LimitReason::Work));
     assert_eq!(work.observation, 0);
-    assert!(work.remaining > LIMIT / 2);
+    assert!(work.remaining() > LIMIT / 2);
 }
 
 #[test]
@@ -632,6 +632,7 @@ fn intermediate_exports_share_observation_work_across_programs() {
         .eval_segments_in(&[], &mut no_host, &mut work, |_| {})
         .unwrap();
     assert_eq!(work.observation, 0);
+    assert!(work.remaining() > 0);
     let err = second
         .eval_segments_in(&[], &mut no_host, &mut work, |_| panic!())
         .unwrap_err();
