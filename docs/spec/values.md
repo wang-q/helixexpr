@@ -242,12 +242,21 @@ $ hxe -E '[["y",null]] as @r; str([@r:y,@r:z,assoc(@r,"y"),assoc(@r,"z")])'
 ### 读取可缺省的嵌套字段
 
 连续后缀逐层执行。`@r:address:city` 在没有地址时先得到 `null`，再查 `city` 就会报 `Type`。
-先在条件中给地址[取名](evaluation.md#引入绑定)，只在有地址时查找城市。
+如果缺地址和缺城市都显示为 `"NA"`，可以分两步[补值](operators.md#选择备用值)。空数组是合法的关联列表，第一步用它代替缺失的地址，第二步给缺失的城市补上显示文本。
+
+```console
+$ hxe -E 'str(map([[],[["address",null]],[["address",[]]],[["address",[["city",""]]]],[["address",[["city","北京"]]]]],r=>default(@r:address,[]):city | default("NA")))'
+["NA","NA","NA","","北京"]
+```
+
+前三条记录依次缺少地址、地址为 `null`、地址中缺少城市。第四条记录的城市是空文本，原样保留。若地址是 `"oops"`，读取 `city` 仍报 `Type`。
+
+如果缺少地址时要跳过查找，可以在条件中给地址[取名](evaluation.md#引入绑定)，只在有地址时查找城市。
 
 ```console
 $ hxe -E 'map([[["address",[["city","Paris"]]]],[]],r=>if(is_null(@r:address as @addr),null,@addr:city)) | str()'
 ["Paris",null]
 ```
 
-这里的 `@addr` 在两个分支中都可见。要区分缺键与空地址，沿用上面的 `assoc` 写法。
+这里的 `@addr` 在两个分支中都可见。如果用表达式计算键名，即使记录为空，`lookup([],str(@id))` 仍会计算键。把查找放在 `if` 的未选分支中就能跳过这次计算。要区分缺键与空地址，沿用上面的 `assoc` 写法。
 命中、缺键与格式错误见[函数用例](cases.md#07-函数)。处理多笔订单，见[按金额排序和汇总](../examples/grouping.md#关联列表的映射与归约)。

@@ -34,6 +34,10 @@ use test_case::test_case;
 #[test_case("map([[['qty',null],['qty',emit(3)]],[],[['qty',0]]], \
     r=>if(is_null(assoc(@r,'qty') as @hit),emit(1),last(@hit)))",
     List([Null,Int(1),Int(0)].into()), vec![3,1]; "only a missing key evaluates the fallback")]
+#[test_case("lookup(default(null,[]),str(emit(1))) | default(emit(2))",
+    Int(2), vec![1,2]; "empty record still evaluates the key")]
+#[test_case("null | if(is_null(_),null,lookup(_,str(emit(1)))) | default(emit(2))",
+    Int(2), vec![2]; "guard skips the key but continues the pipe")]
 #[test_case("if(false,lookup([1],'x'),emit(1))", Int(1), vec![1]; "skip malformed association list")]
 #[test_case("first([(a,b)=>[@a,@b]]) as @f; emit(1) | @f(emit(2))", List([Int(1),Int(2)].into()), vec![1,2]; "dynamic implicit pipe")]
 #[test_case("first([(a,b)=>[@a,@b]]) as @f; emit(1) | @f(emit(2),_)", List([Int(2),Int(1)].into()), vec![1,2]; "dynamic explicit pipe")]

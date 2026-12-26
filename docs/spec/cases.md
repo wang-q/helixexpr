@@ -149,6 +149,14 @@
 | `([1,2,3,"bad"] \| map(x=>int(@x)) \| filter(_,x=>@x%2!=0) \| scan(0,(s,x)=>@s+@x) \| take_until(s=>@s>=4))==[1,4]` | 结果 | bool | `true` |
 | `take_while(flat_map([1,"bad"],x=>[int(@x),@x*10]),x=>@x<10)==[1]` | 结果 | bool | `true` |
 | `"中"; [1,2,"bad"] \| map(x=>int(@x)) as @values; @values \| take_until(x=>@x==2)` | 求值 | Type | `28..31` |
+| `0 \| default(int("bad"))` | 结果 | int | `0` |
+| `default(false,9)` | 结果 | bool | `false` |
+| `default(null,int("bad"))` | 求值 | Type | `13..16` |
+| `default(0,@missing)` | 绑定 | UnknownName | `10..18` |
+| `default(null,2 as @x); @x` | 绑定 | UnknownName | `23..25` |
+| `default(null,[]):city \| default("NA")` | 结果 | string | `"NA"` |
+| `default([["city",""]],[]):city \| default("NA")` | 结果 | string | `""` |
+| `default("oops",[]):city \| default("NA")` | 求值 | Type | `19..23` |
 
 ## 06 运算符
 

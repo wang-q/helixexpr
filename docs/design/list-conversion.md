@@ -136,6 +136,13 @@ $ hxe -E 'str(map([[],[["address",null]],[["address",[]]],[["address",[["city","
 
 第一步遇到 `null` 就返回 `null`，第二步仍须运行。若地址是 `"oops"`，字段访问应报 `Type`，不能用 `"NA"` 掩盖数据错误。若把整个管道改成一遇到 `null` 就停止，连补值也会被跳过。
 
+固定字段还可以写成 [`default(@r:address,[]):city | default("NA")`](../spec/values.md#读取可缺省的嵌套字段)。这里允许把缺失的地址当作空记录。它对上面五条输入给出相同结果，但仍执行查找。换成动态键时，[调用顺序测试](../../tests/conformance/evaluation.rs)可以观察到区别。
+
+| 表达式 | 宿主收到的 `emit` 参数 | 结果 |
+| --- | --- | --- |
+| `lookup(default(null,[]),str(emit(1))) \| default(emit(2))` | 1、2 | 2 |
+| `null \| if(is_null(_),null,lookup(_,str(emit(1)))) \| default(emit(2))` | 2 | 2 |
+
 **跳过调用会改变错误和副作用。** 例如 `nth(null,1.5)` 仍检查下标并报 `Domain`。写成 `null | if(is_null(_),null,nth(_,1.5))` 才会跳过整个调用。类似地，`map(null,int("bad"))` 在求回调实参时失败，外层显式分支可以跳过这次求值。保留普通管道和各函数现有的检查顺序。
 
 补值的位置也决定结果。先补值，9 会成为数组中的一项。先转成空数组，后续就没有空值可补。
