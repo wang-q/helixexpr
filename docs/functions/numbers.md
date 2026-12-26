@@ -120,12 +120,17 @@ mean(@xs)
 余下的项可以全是数值，也可以全是日期时间。日期时间按[实际时刻](datetime.md#比较两个时刻)比较，返回最早或最晚的 `datetime`。
 数值与日期时间混用、传入函数或在数组内再放数组，都报 `Type`。
 
-单独传入的数字文本按数值比较，布尔值按 1 或 0 处理。日期文本须先解析成日期时间。数组内的文本和布尔值报 `Type`，例如 `min(["2",3])`。
 合法的数值输入含 NaN 时，结果为 NaN。大小相等时保留第一个，结果保留选中值的类型。
+
+文本和布尔值无论直接传入还是放在数组里都报 `Type`。要按数值比较，先用 [`int` 或 `float`](#int-和-float) 转换。日期文本须先解析成日期时间。按字典序选取原文用 [`str:min` 和 `str:max`](text.md#strmin-和-strmax)。
 
 ```console
 $ hxe -E 'str([min([4,null,2]),max([4,null,2]),min([null])])'
 [2,4,null]
+$ hxe -E 'min("10","2")'
+hxe: Type at bytes 0..3
+$ hxe -E 'str([min(int("10"),int("2")),max(int(true),int(false)),min(map(["2.5","1.5"],std:float))])'
+[2,1,1.5]
 $ hxe -E 'min([x=>1,2])'
 hxe: Type at bytes 0..3
 ```

@@ -7,7 +7,7 @@ fn test_min_no_args() {
 
 #[test]
 fn test_min_with_null_and_list() {
-    // Null should be skipped, List should be skipped
+    // Null and empty lists contribute no candidates.
     assert_eq!(
         call(
             "min",
@@ -83,9 +83,16 @@ fn test_exp_zero() {
 
 #[test]
 fn test_max_string_values() {
+    let row = [
+        Value::Null,
+        Value::Text("10".into()),
+        Value::Text("5".into()),
+    ];
+    assert_eq!(call("max", &row[1..]), Err(Kind::Type));
+    assert_eq!(call("str:max", &row[1..]), Ok(Value::Text("5".into())));
     assert_eq!(
-        call("max", &[Value::Text("10".into()), Value::Text("5".into())]).unwrap(),
-        Value::Int(10)
+        evaluate("max(int(@1),int(@2))", &row, &["", ""]),
+        Ok(Value::Int(10))
     );
 }
 

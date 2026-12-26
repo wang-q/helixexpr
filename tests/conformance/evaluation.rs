@@ -374,6 +374,9 @@ fn array_parameters_are_validated_after_argument_evaluation(
 }
 
 #[test_case("min(emit(1),x=>emit(2),emit(3))", "min", &[1,3]; "reject function after evaluating arguments")]
+#[test_case("min('2',emit(1),emit(2))", "min", &[1,2]; "reject numeric text after evaluating arguments")]
+#[test_case("str:max(emit(1),emit(2))", "str:max", &[1,2]; "validate both texts after evaluation")]
+#[test_case("'中'; str:min(emit(1),emit(2)+int('bad'))", "int", &[1,2]; "second argument error precedes text check")]
 #[test_case("max(x=>emit(1),emit(2)+int('bad'),emit(3))", "int", &[2]; "first argument error precedes extrema type check")]
 fn extrema_check_types_after_argument_evaluation(
     source: &str,

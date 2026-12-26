@@ -127,6 +127,8 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 | `fmt` 的模板捕获 | 用 `x=>fmt("%(:.2)",@x)` 指定模板 |
 | `concat`、`str:concat`、`min`、`max`、`zip` 的可变位置参数数量 | 用 `(x,y)=>max(@x,@y)` 明确接收两个参数 |
 
+[`str:min` 和 `str:max`](../functions/text.md#strmin-和-strmax) 固定接收两个文本，可以直接传给 `reduce` 和 `scan`。例如 `reduce(["10","2"],"",str:max)` 得 `"2"`。
+
 直接写出的内置调用保留各自的求值规则。通过函数值调用时先取得完整实参。例如 `std:map(@xs,@f) | take_while(@p)` 可以[逐项截取](#逐项处理与截取)，把 `std:map` 绑定为 `@m` 再调用 `@m(@xs,@f)` 会先算出整个映射结果。
 
 ## 核心和注册表

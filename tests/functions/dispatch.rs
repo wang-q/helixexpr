@@ -297,7 +297,9 @@ examples! {
     "str:is_empty", ["''"], Bool(true);
     "str:len", ["'中😀'"], Int(2);
     "str:lower", ["'Aa'"], Text("aa".into());
+    "str:max", ["'10'","'2'"], Text("2".into());
     "str:md5", ["''"], Text("d41d8cd98f00b204e9800998ecf8427e".into());
+    "str:min", ["'10'","'2'"], Text("10".into());
     "str:regex_extract", ["'a10b'","'a([0-9]+)'","group=1"], Text("10".into());
     "str:regex_match", ["'甲'","'^.$'"], Bool(true);
     "str:regex_replace", ["'a10b'","'([0-9]+)'","'<$1>'"], Text("a<10>b".into());

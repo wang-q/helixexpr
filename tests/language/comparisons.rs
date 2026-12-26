@@ -41,8 +41,14 @@ fn ordered_keys() -> Vec<Vec<Value>> {
         vec![Text("".into())],
         vec![Text("\0".into())],
         vec![Text("1".into())],
+        vec![Text("10".into())],
+        vec![Text("2".into())],
         vec![Text("e\u{301}".into())],
         vec![Text("é".into())],
+        vec![Text("中".into())],
+        vec![Text("中文".into())],
+        vec![Text("\u{e000}".into())],
+        vec![Text("😀".into())],
         vec![List([].into())],
         vec![List([Null].into())],
         vec![List([Int(1)].into()), List([Float(1.0)].into())],
@@ -278,6 +284,33 @@ fn extrema_keep_the_first_tie_and_propagate_nan(name: &str, preferred: Ordering)
             assert!(
                 values::equivalent(&actual, &expected),
                 "{input:?}: got {actual:?}, expected {expected:?}"
+            );
+        }
+    });
+}
+
+#[test_case("str:min", Ordering::Less)]
+#[test_case("str:max", Ordering::Greater)]
+fn text_extrema_require_two_strings(name: &str, preferred: Ordering) {
+    let source = format!("{name}(@甲,@乙)");
+    let p = parse(&source).unwrap().bind(&["甲", "乙"]).unwrap();
+    let optimized = p.optimized();
+    pairs(|a, b, order| {
+        let expected = match (a, b) {
+            (Text(_), Text(_)) => {
+                let chosen = if order.reverse() == preferred { b } else { a };
+                Ok(Some(chosen.clone()))
+            }
+            _ => Err(Error {
+                kind: Kind::Type,
+                span: 0..name.len(),
+            }),
+        };
+        for program in [&p, &optimized] {
+            assert_eq!(
+                program.eval(&[a.clone(), b.clone()]),
+                expected,
+                "{name}({a:?}, {b:?})"
             );
         }
     });

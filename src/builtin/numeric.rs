@@ -359,7 +359,6 @@ pub(super) fn extrema(
                 budget.spend(items.len())?;
                 items.iter().cloned().try_for_each(&mut consider)?;
             }
-            Text(_) | Bool(_) => consider(scalar(item, budget)?)?,
             item => consider(item.clone())?,
         }
     }

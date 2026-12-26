@@ -6,6 +6,7 @@ use crate::{
     diagnostic::EvalState,
     value::{exact_index, output_text},
 };
+use std::cmp::Ordering;
 
 pub(super) fn map_text(
     input: &Value,
@@ -28,6 +29,19 @@ pub(super) fn require(input: &Value) -> Result<&SharedText, Kind> {
         return Err(Kind::Type);
     };
     Ok(s)
+}
+
+pub(super) fn extrema(
+    args: &[Value],
+    preferred: Ordering,
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    let [Text(a), Text(b)] = args else {
+        return Err(Kind::Type);
+    };
+    budget.spend(a.len().min(b.len()))?;
+    let chosen = if b.cmp(a) == preferred { b } else { a };
+    Ok(Text(chosen.clone()))
 }
 
 pub(super) fn reverse(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {

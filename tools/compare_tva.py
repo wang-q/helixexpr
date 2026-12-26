@@ -400,6 +400,22 @@ def boundaries():
     early = 'strptime("2000-01-01 00:00:00","%F %T")'
     late = 'strptime("2025-01-01 00:00:00","%F %T")'
     rejected_extremum = (1, b"", None, "type")
+    # The old numeric result requires an explicit conversion. Text extrema
+    # instead follow the same order as the two word comparisons.
+    for expr, result in [
+        ('min("10","2")', b"2\n"), ('max("10","2")', b"10\n"),
+        ("min(true,false)", b"0\n"), ("max(true,false)", b"1\n"),
+    ]:
+        yield Case(["-E", expr], expected=((0, result, None, b""), rejected_extremum))
+    yield Case(
+        ["-E", '[min("10","2"),max("10","2"),min(true,false),max(true,false)]'],
+        hxe_args=["-E", '[min(int("10"),int("2")),max(int("10"),int("2")),'
+                        'min(int(true),int(false)),max(int(true),int(false))]'],
+    )
+    yield Case(
+        ["-E", '[if("10" lt "2","10","2"),if("10" gt "2","10","2")]'],
+        hxe_args=["-E", '[str:min("10","2"),str:max("10","2")]'],
+    )
     for name, result in [("min", b"2000-01-01T00:00:00+00:00\n"),
                          ("max", b"2025-01-01T00:00:00+00:00\n")]:
         winner = (0, result, None, b"")

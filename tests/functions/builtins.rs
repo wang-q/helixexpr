@@ -193,6 +193,13 @@ fn datetime_aggregate_errors(source: &str, token: &str) {
 
 #[test_case("min([true,2])", "min"; "boolean in list")]
 #[test_case("max([1,'2'])", "max"; "numeric text in list")]
+#[test_case("min('2',3)", "min"; "direct numeric text")]
+#[test_case("max(true,false)", "max"; "direct booleans")]
+#[test_case("min(null,'5.0',true)", "min"; "missing value before numeric text")]
+#[test_case("max('NaN',1)", "max"; "nan text is not parsed")]
+#[test_case("min('9223372036854775808',1)", "min"; "unparsed text cannot overflow")]
+#[test_case("'中'; '10' | std:max(5)", "std:max"; "numeric text in implicit pipe")]
+#[test_case("'中'; false | std:min([null,1],_)", "std:min"; "boolean in explicit pipe")]
 #[test_case("sum([x=>1,2])", "sum"; "sum rejects function")]
 #[test_case("mean([x=>1,2])", "mean"; "mean rejects function")]
 fn aggregate_element_errors(source: &str, token: &str) {

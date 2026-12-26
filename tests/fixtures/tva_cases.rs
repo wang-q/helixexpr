@@ -50,16 +50,16 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("min(42)", Ok(Int(42)));
     check("min(null)", Ok(Null));
     check("min(null, null)", Ok(Null));
-    check("min(true, false)", Ok(Int(0)));
-    check("min(\"10\", \"5\")", Ok(Int(5)));
-    check("min(3, 1.5, \"2\")", Ok(Float(1.5)));
+    check("min(true, false)", Err(Type)); // tva: Ok(Int(0))
+    check("min(\"10\", \"5\")", Err(Type)); // tva: Ok(Int(5))
+    check("min(3, 1.5, \"2\")", Err(Type)); // tva: Ok(Float(1.5))
     check("max(3, 5, 2)", Ok(Int(5)));
     check("max(3.5, 5.2, 2.8)", Ok(Float(5.2)));
     check("max(42)", Ok(Int(42)));
     check("max(null)", Ok(Null));
     check("max(null, null)", Ok(Null));
-    check("max(true, false)", Ok(Int(1)));
-    check("max(\"10\", \"5\")", Ok(Int(10)));
+    check("max(true, false)", Err(Type)); // tva: Ok(Int(1))
+    check("max(\"10\", \"5\")", Err(Type)); // tva: Ok(Int(10))
     check("int(3.7)", Ok(Int(3)));
     check("int(-3.7)", Ok(Int(-3)));
     check("int(42)", Ok(Int(42)));
@@ -1206,8 +1206,8 @@ fn numeric_edges(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     ] {
         check(src, Ok(Float(x)));
     }
+    check("max('10','5')", Err(Type)); // tva: Ok(Int(10))
     for (source, n) in [
-        ("max('10','5')", 10),
         ("int(9007199254740992)", 9007199254740992),
         ("min(3,1,2)", 1),
         ("min(10,5)", 5),

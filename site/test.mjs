@@ -127,6 +127,12 @@ assert.deepEqual(evaluate(wasm, 'print(eprint(x=>int("bad")))'), {
 assert.equal(evaluate(wasm, 'str([[["f",x=>1]]])').value, JSON.stringify('[[["f",<lambda>]]]'));
 assert.equal(evaluate(wasm, 'fmt("%()",x=>1)').error, "Type");
 assert.deepEqual(evaluate(wasm, 'min([x=>1,2])'), {error:"Type", start:0, end:3});
+assert.deepEqual(evaluate(wasm, 'min("10","2")'), {error:"Type", start:0, end:3});
+assert.deepEqual(evaluate(wasm, 'std:max(true,false)'), {error:"Type", start:0, end:7});
+assert.deepEqual(evaluate(wasm, 'scan(["10","2","12"],"",str:max)'), {
+  type:"List", value:'["10", "2", "2"]'
+});
+assert.deepEqual(evaluate(wasm, 'reduce(["中",null],"😀",str:min)'), {error:"Type", start:23, end:30});
 const earlyDate = 'strptime("2024-03-01 01:00 +0800","%F %R %z")';
 const lateDate = 'strptime("2024-02-29 18:00 +0000","%F %R %z")';
 assert.deepEqual(evaluate(wasm, `min([${lateDate},null,${earlyDate}])`), {
@@ -536,6 +542,8 @@ for (const [source, section] of [
   ['str:take("中😀文",-2)', "functions/sequences.md#take-和-drop"],
   ['str:len("中文")', "functions/sequences.md#lencount-和-strlen"],
   ['str:byte_len("中文")', "functions/text.md#strbyte_len"],
+  ['str:min("10","2")', "functions/text.md#strmin-和-strmax"],
+  ['str:max("10","2")', "functions/text.md#strmin-和-strmax"],
   ['std:abs(-2)', "functions/numbers.md#absceilfloorround-和-sqrt"],
   ['zip([1,2],[3])', "functions/collections.md#zip"],
   ['collect_by([1,"1",1],x=>@x)', "functions/higher-order.md#collect_by"],
@@ -820,13 +828,14 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 110);
+assert.equal(functions.length, 112);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
 assert.equal(qualified.length, 78);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => f.signature.split("(")[0]),
   ["str:base64", "str:byte_len", "str:concat", "str:contains", "str:drop", "str:ends_with", "str:is_empty",
-    "str:len", "str:lower", "str:md5", "str:regex_extract", "str:regex_match", "str:regex_replace",
+    "str:len", "str:lower", "str:max", "str:md5", "str:min",
+    "str:regex_extract", "str:regex_match", "str:regex_replace",
     "str:replace", "str:reverse", "str:sha256", "str:split", "str:starts_with", "str:substr",
     "str:take", "str:trim", "str:truncate", "str:unbase64", "str:upper", "str:wordcount"]);
 assert.ok(qualified.includes("std:abs(x)"));
@@ -846,7 +855,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 238);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 240);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 function evaluateExample(id, source) {
   const result = evaluate(wasm, source);

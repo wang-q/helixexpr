@@ -1,6 +1,6 @@
 # 文本处理与编码
 
-[函数索引](README.md) · [大小写](#strtrimstrupper-和-strlower) · [UTF-8 字节数](#strbyte_len) · [词数](#strwordcount) · [匹配与替换](#strstarts_withstrends_with-和-strreplace) · [参数类型](#文本参数的类型) · [编码和摘要](#编码和摘要)
+[函数索引](README.md) · [大小写](#strtrimstrupper-和-strlower) · [字典序](#strmin-和-strmax) · [UTF-8 字节数](#strbyte_len) · [词数](#strwordcount) · [匹配与替换](#strstarts_withstrends_with-和-strreplace) · [参数类型](#文本参数的类型) · [编码和摘要](#编码和摘要)
 
 清理首尾空白、统一大小写、检查前后缀或替换固定子串时，直接使用本章的函数。
 按位置操作见[计算长度和截取](sequences.md#位置与数量)，将一段文本拆成数组或拼回文本见[拆分和拼接](sequences.md#拆分和拼接)。
@@ -23,6 +23,33 @@
 
 大小写转换可能改变字符数。`str:upper("ﬃ")` 得 `"FFI"`，`str:lower("İ")` 得字母 i 和组合点 U+0307。
 希腊字母 Σ 的小写取决于位置，`str:lower("ΟΣ")` 得 `"ος"`，`str:lower("ΟΣΑ")` 得 `"οσα"`。
+
+### str:min 和 str:max
+
+`str:min` 返回两段文本中按字典序排在前面的原文，`str:max` 返回排在后面的原文。顺序与两个文本之间的 [`lt` 和 `gt`](../spec/operators.md#比较) 一致。逐个比较 Unicode 标量，区分大小写，公共前缀相同时较短者在前。空文本排在所有非空文本之前。
+
+两个参数都必须是文本。传入数字、布尔值、数组或 `null` 都报 `Type`。例如 `"10"` 的首字符 `1` 排在 `2` 前面。要按数值大小比较，使用[数值极值](numbers.md#min-和-max)。
+
+```console
+$ hxe -E 'str([min(10,2),str:min("10","2"),max(10,2),str:max("10","2")])'
+[2,"10",10,"2"]
+$ hxe -E 'str:max("abc",null)'
+hxe: Type at bytes 0..7
+```
+
+对一组编号，用 [`reduce`](higher-order.md#reduce) 选出字典序最小或最大的编号。取首项作初值时，第一步将它和自身比较。空数组的初值为 `null`，没有比较，结果也是 `null`。数组中有缺失项时，比较会报 `Type`。
+
+```console
+$ hxe -E '["S03","S01","S04"] as @xs; [reduce(@xs,first(@xs),str:min),reduce(@xs,first(@xs),str:max)]'
+S01	S04
+```
+
+用 [`scan`](higher-order.md#scan) 可以从上一批的最小编号 `"S05"` 开始，查看每次读入新编号后的最小值。
+
+```console
+$ hxe -E 'scan(["S03","S01","S04"],"S05",str:min) | str()'
+["S03","S01","S01"]
+```
 
 ### str:byte_len
 

@@ -4,6 +4,15 @@
 
 ### Expressions
 
+- Add `str:min(a, b)` and `str:max(a, b)`. They compare two strings in
+  Unicode scalar order and return the selected string. Both work as
+  callbacks in `reduce` and `scan`. For example, `str:min("10","2")`
+  returns `"10"`.
+- **Breaking change**. `min` and `max` reject strings and booleans with
+  `Type`, whether passed directly or inside a list. To compare by number,
+  use `min(int("10"),int("2"))` or `max(int(true),int(false))`. Use
+  `float` for fractional values. Both functions still skip `null` and
+  accept either numbers or datetimes.
 - Add `str:byte_len(s)` to count UTF-8 bytes in a string. For example,
   `str:byte_len("上海")` returns 6 and `str:len("上海")` returns 2.
 - **Breaking change**. Use the `str:` prefix for `trim`, `upper`, `lower`,

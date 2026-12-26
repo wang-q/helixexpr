@@ -179,6 +179,13 @@ Text arguments must be strings, including for `str:trim`, `str:upper` and
 `str:lower`. Convert explicitly with `str:upper(str(true))` to get `"TRUE"`.
 Value conversion (`str`), list joining (`join`) and formatting (`fmt`) stay in `std`.
 
+[`min` and `max`](docs/functions/numbers.md#min-和-max) compare numbers or
+datetimes and skip `null`. Convert numeric strings and booleans explicitly.
+For example, `min(int("10"),int("2"))` returns `2`.
+[`str:min` and `str:max`](docs/functions/text.md#strmin-和-strmax) compare
+two strings in Unicode scalar order. `str:min("10","2")` returns `"10"`.
+Both work as callbacks, as in `reduce(["S03","S01"],"S05",str:min)`.
+
 Built-ins and lambdas can take [named options](docs/spec/functions.md#声明命名选项).
 For example, `((x, factor=2) => @x * @factor) as @scale; 3 | @scale(factor=4)`
 returns `12`. The same function works as a unary callback in `map([1,2], @scale)`.

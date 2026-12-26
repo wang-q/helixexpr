@@ -43,7 +43,7 @@
 | 20 | 条件只求值选中的分支，仍提前检查调用、绑定名字和转换引用的字段 | [未选分支](../spec/evaluation.md#为什么没选中的分支也会报错) |
 | 21 | 时间按 UTC 保存和输出，换算时计入数字偏移量 | [日期时间](../functions/datetime.md#日期时间) |
 | 22 | `len` 按 `list(x)` 计项，`str:len` 和文本截取按 Unicode 标量计数，`str:byte_len` 计 UTF-8 字节 | [长度](../functions/sequences.md#长度和空值)、[函数全名与计数](#函数全名与计数) |
-| 23 | `sum`、`mean`、`min` 和 `max` 都跳过候选项中的 `null`。极值展开一层数组，拒绝函数，只对同组数值或同组日期时间取极值 | [极值参数修订](#极值参数修订) |
+| 23 | `sum`、`mean`、`min` 和 `max` 都跳过候选项中的 `null`。`min` 和 `max` 展开一层数组，只比较同组数值或同组日期时间。两段文本用 `str:min` 和 `str:max` 比较 | [极值参数修订](#极值参数修订) |
 | 24 | 数值默认右对齐，文本与布尔值默认左对齐，显式对齐优先 | [格式说明符](../functions/fmt.md#格式说明符) |
 | 25 | 按函数签名分别检查位置参数数量和命名选项 | [函数索引](../functions/README.md#内置函数)、[命名选项](#命名选项) |
 | 26 | 加减号可作前缀。`1 + +2` 和 `1 - -2` 都得 3。`++` 和 `--` 为绘图语法预留，表达式中报 `Syntax` | [乘方和前缀](../spec/operators.md#乘方和前缀)、[HelixLang 兼容性](#helixlang-兼容性) |
@@ -196,10 +196,14 @@ TVA `5cd509f` 和 HelixExpr `198c3cf` 都在 `1 as @x; @x+1;` 的末尾报语法
 ### 极值参数修订
 
 决定 23 原先允许跳过函数。复核第 4 项涉及 N06–N08，确认 `min` 和 `max` 对函数报 `Type`，对一组日期时间取最早或最晚时刻，日期时间与数值混合时报 `Type`。
-展开一层数组、跳过 `null` 和标量数值转换保持原规则。见[函数规则](../functions/numbers.md#min-和-max)和[旧脚本改法](migration.md#核对计算结果)。
+保留展开一层数组和跳过 `null` 的规则。见[函数规则](../functions/numbers.md#min-和-max)和[旧脚本改法](migration.md#核对计算结果)。
 
 TVA `5cd509f` 和修订前的 HelixExpr 都让 `min(x=>1,2)` 返回 `2`。改用数组参数 `min([x=>1,2])` 时，TVA 忽略整个数组并返回 `null`，修订前的 HelixExpr 返回 `2`。现在两种写法都报 `Type`。
 设 `@a` 和 `@b` 是日期时间，混合数值的 `min(@a,5)` 由两版都返回 `5` 改为报 `Type`。`min(@a,@b)` 原来返回 `null`，现在返回最早的 `datetime`。
+
+再次复核第 23 项时，TVA `5cd509f` 和 HelixExpr `012269e` 对 `min("10","2")`、`max(true,false)` 分别返回整数 2、1。现版对直接传入的文本或布尔值也报 `Type`，与数组内的候选项一致。按字典序比较用固定二元的 [`str:min` 和 `str:max`](../functions/text.md#strmin-和-strmax)。保留原数值结果见[显式转换](migration.md#区分数值极值和文本极值)。
+
+[通用回归](../../tests/fixtures/tva_cases.rs)保留编号 0025–0027、0033–0034、0839 的源码和原预期注释，改查 `Type`。[迁入的类型化测试](../../tests/ported/numeric.rs)保留 `test_max_string_values`，分别核对原输入报错、显式转换得整数 10、按文本比较得 `"5"`。
 
 ### 文本截取和查找中的缺失值
 

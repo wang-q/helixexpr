@@ -53,17 +53,17 @@ fn positions() {
     }
 }
 
-#[test_case("min('10','5')", Int(5); "min numeric text")]
-#[test_case("min(null,'5.0',true)", Int(1); "min null numeric text and boolean")]
+#[test_case("min(int('10'),int('5'))", Int(5); "min numeric text")]
+#[test_case("min(null,float('5.0'),int(true))", Int(1); "min null numeric text and boolean")]
 #[test_case("max(null,2.0)", Float(2.0); "max skips null")]
 #[test_case("min(1,[2])", Int(1); "min scalar and list")]
 #[test_case(
-    "max('9007199254740993',9007199254740992.0)",
+    "max(int('9007199254740993'),9007199254740992.0)",
     Int(9007199254740993);
     "max large positive integer text"
 )]
 #[test_case(
-    "min(-9007199254740992.0,'-9007199254740993')",
+    "min(-9007199254740992.0,int('-9007199254740993'))",
     Int(-9007199254740993);
     "min large negative integer text"
 )]

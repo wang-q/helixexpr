@@ -10,7 +10,7 @@ const NEG: f64 = f64::NEG_INFINITY;
 
 #[test_case("1e309", INF; "literal overflow")]
 #[test_case("1e308 * 1e308", INF; "multiplication overflow")]
-#[test_case("max('NaN',1)", NAN; "max parses nan text")]
+#[test_case("max(float('NaN'),1)", NAN; "max propagates explicitly parsed nan")]
 #[test_case("pow(0,-1)", INF; "pow zero to negative one")]
 #[test_case("float('NaN')", NAN; "float nan text")]
 #[test_case("Inf", INF; "positive infinity literal")]

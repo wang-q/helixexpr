@@ -59,6 +59,7 @@ $ hxe -E '[1 + +2,1 - -2,join([1,2],""),type(join([1,2],""))]'
 | `unique([1,"1",1.0])` | 从 `[1]` 变为 `[1,"1"]`。[去重和查找](../functions/collections.md#去重和查找)区分文本与数值 |
 | `partition([true,1,false],x=>@x)` | 从 `[[true],[1,false]]` 变为 `[[true,1],[false]]`。要保留原来的分组，用 `x=>is_bool(@x) and @x`。一般谓词见[回调实参](#高阶函数的回调实参) |
 | `min`、`max` 的参数含函数，或同时有日期时间和数值 | 现在报 `Type`。如果本来只需统计数组中的数字，可先筛选，例如 `@xs \| filter(x=>is_numeric(@x)) \| min()`。整组都是日期时间时，[极值](../functions/numbers.md#min-和-max)返回最早或最晚的 `datetime` |
+| `min("10","2")`、`max(true,false)` | 都报 `Type`。保留原结果时先[显式转为数值](#区分数值极值和文本极值) |
 | `fmt` | [首个参数](../functions/fmt.md#占位符)从 `%(0)` 改为 `%(1)`。要在文本中嵌入数组，先用 `str` 转成文本 |
 | `concat`、`join` | [连接数组](../functions/sequences.md#concat)用 `concat`，跳过任意位置的 `null`。拼接文本用 `str:concat`。`join` 将 `null` 元素写成空串，要保留标记可写 `default(@x,"null")` |
 | `take`、`drop` 或文本版 `contains` 收到 `null` | [截取文本](../functions/sequences.md#take-和-drop)和[查找子串](../functions/sequences.md#contains)都用 `str:` 全名，缺失时报 `Type`。筛选可先检查 `is_null`。需要查找四个字符 `"null"` 时，在对应的实参位置写 `default(@x,"null")` |
@@ -201,6 +202,25 @@ $ hxe -E 'str:upper(str(true))'
 TRUE
 $ hxe -E 'null as @s; is_null(if(is_null(@s),null,str:lower(@s)))'
 true
+```
+
+### 区分数值极值和文本极值
+
+检查传给 `min`、`max` 及其 `std:` 全名的每个参数。数字文本和布尔值现在与数组中的同类值一样报 `Type`，即使这一项不会胜出。按原列的含义选择 `int` 或 `float`，整数编号超过 2⁵³ 时用 `int` 保留低位。
+
+| 旧输入 | `012269e` | 现版 | 保留原数值或错误类别 |
+| --- | --- | --- | --- |
+| `min("10","2")` | `2` | `Type` | `min(int("10"),int("2"))` |
+| `max(true,false)` | `1` | `Type` | `max(int(true),int(false))` |
+| `min(3,1.5,"2")` | `1.5` | `Type` | `min(3,1.5,int("2"))` |
+| `max("NaN",1)` | `NaN` | `Type` | `max(float("NaN"),1)` |
+| `min("9223372036854775808",1)` | `Overflow` | `Type` | `min(int("9223372036854775808"),1)`，溢出位置移到 `int` |
+
+如果要选出原编号，读入时用 [`--text-column`](../cli/input.md#字段转换) 保留前导零，再用 [`str:min` 和 `str:max`](../functions/text.md#strmin-和-strmax) 按字典序比较。下例还显示了按数值比较的结果。
+
+```console
+$ hxe --text-column @1 --text-column @2 -r 007,02 -E 'str([str:min(@1,@2),str:max(@1,@2),min(int(@1),int(@2))])'
+["007","02",2]
 ```
 
 ### 固定位置参数和命名选项
