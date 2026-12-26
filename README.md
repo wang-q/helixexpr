@@ -142,6 +142,8 @@ returns the optional result and all visible `as` bindings in one run. Use
 
 The development version lets hosts share a [`WorkBudget`](docs/host/README.md#跨程序共享工作量)
 across programs with `eval_detailed_in`, `eval_bindings_in` and `eval_segments_in`.
+Use `remaining()` to measure charges across calls. For a [breakdown by source location](docs/host/README.md#按源码位置查看工作量),
+create the budget with `WorkBudget::profiled()` and read `sites()` after success or failure.
 
 It also provides [`embed::Source`](docs/host/README.md#从宿主文档读取表达式)
 for reading individual expressions at byte offsets in a host document.

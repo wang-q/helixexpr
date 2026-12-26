@@ -45,7 +45,7 @@ pub use diagnostic::{
     FormatError, Kind, LimitReason, MAX_DEPTH, NumericError, NumericTarget,
     SessionFailure,
 };
-pub use eval::{Evaluation, Host, WorkBudget, eval_row};
+pub use eval::{Evaluation, Host, WorkBudget, WorkSite, eval_row};
 pub use function::{Closure, Function};
 pub use inspect::{DateWarning, FormatWarning, Reference, ReferenceKind};
 pub use parser::{

@@ -94,6 +94,35 @@ fn main() {
 分段执行时，导出中间函数的额外额度也在同一个 `WorkBudget` 内跨程序累计，单独计量。
 普通求值入口仍各自创建额度，下一次独立操作也可用 `WorkBudget::default()` 重新开始。
 
+### 按源码位置查看工作量
+
+开发版可用 `WorkBudget::profiled()` 代替 `WorkBudget::default()`，额度相同。每次求值返回后，包括出错时，用 `sites()` 读取这份额度累计的统计。默认额度不保存位置记录。下面的 `len` 在同一位置执行三次。
+
+```rust
+use helixexpr::{WorkBudget, parse};
+
+fn main() {
+    let text = "map([1,2,3], x => len(range(@x)))";
+    let program = parse(text).unwrap().with_source_id("main").bind(&[]).unwrap();
+    let mut work = WorkBudget::profiled();
+    let start = work.remaining();
+    program.eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work).unwrap();
+    let len = work.sites().find(|s| &text[s.span.clone()] == "len").unwrap();
+    assert_eq!(len.visits, 3);
+    let assigned: usize = work.sites().map(|s| s.exclusive).sum();
+    assert_eq!(assigned, start - work.remaining());
+}
+```
+
+每条 `WorkSite` 按 `source_id` 和 UTF-8 字节范围 `span` 合并。多个程序共用额度时，给每份源码分配不同的标识，否则相同范围会合并。循环执行同一位置只更新计数。记录数随不同位置数增长，宿主可在求值结束后按 `exclusive` 排序。
+
+- `visits` 统计进入该复合表达式的次数，包括参数求值失败的尝试。宿主回调可能尚未执行。
+- `inclusive` 包含在此位置求值期间执行的子表达式和库函数。外层和内层的这个数不能相加。
+- `exclusive` 扣除已记录的子表达式用量。总扣费减去全部 `exclusive` 是未归入位置的用量，例如装入外部输入的开销。分段导出的独立额度不参与计算。
+
+统计跟随实际执行。单独读取常量和变量、分组花括号不产生位置。折叠后直接取值或合并执行时，工作量归入实际执行的位置，原来各个子表达式可能不再出现。比较两份报告时应保持优化方式相同。
+
+
 ## 判断程序有没有返回值
 
 `Program::eval`、`Session::eval` 和独立的 `eval_row` 都把成功的结果放在 `Option<Value>` 中。

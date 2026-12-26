@@ -231,7 +231,7 @@ impl<'s> Session<'s> {
         host: &mut Host<'_>,
         work: &mut WorkBudget,
     ) -> Result<Option<Value>, Box<crate::SessionFailure>> {
-        EvalState::session_report(&self.program.code, &mut work.remaining, |state| {
+        EvalState::session_report(&self.program.code, work, |state| {
             if self.program.code.layout.arity != 1 + self.names.len() {
                 return Err(Error {
                     kind: Kind::Arity,
@@ -350,8 +350,7 @@ impl<'s> Session<'s> {
         host: &mut Host<'_>,
     ) -> Result<Option<Value>, Box<crate::SessionFailure>> {
         let code = self.program.code.clone();
-        let mut remaining = LIMIT;
-        EvalState::session_report(&code, &mut remaining, |state| {
+        EvalState::session_report(&code, &mut WorkBudget::default(), |state| {
             self.eval_fields_in(fields, index, file, parse_field, host, state)
         })
     }

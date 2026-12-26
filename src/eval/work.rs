@@ -601,6 +601,7 @@ fn observation_failure_preserves_the_execution_allowance() {
     let mut work = WorkBudget {
         remaining: LIMIT,
         observation: 0,
+        ..WorkBudget::profiled()
     };
     let err = program
         .eval_segments_in(&[], &mut no_host, &mut work, |_| panic!())

@@ -52,7 +52,7 @@ fn failed_calls_still_charge_work_and_segments_stop_at_first_error() {
         .unwrap()
         .bind(&[])
         .unwrap();
-    let mut work = WorkBudget::default();
+    let mut work = WorkBudget::profiled();
     let before = work.remaining();
     let err = first
         .eval_segments_in(&[], &mut |_, _| unreachable!(), &mut work, |_| panic!())
@@ -76,6 +76,7 @@ fn failed_calls_still_charge_work_and_segments_stop_at_first_error() {
         )
         .unwrap_err();
     assert_eq!((calls, parts), (1, 1));
+    assert!(work.sites().any(|s| s.span == (0..3) && s.visits == 1));
     assert_eq!(err.limit_reason, Some(LimitReason::Work));
     assert_eq!(&text[err.error.span], "range");
 }
@@ -128,7 +129,7 @@ fn remaining_tracks_only_charged_work() {
     let p = parse("range(600000)").unwrap().bind(&[]).unwrap();
     let mut readings = Vec::new();
     for program in [&p, &p.optimized()] {
-        let mut work = WorkBudget::default();
+        let mut work = WorkBudget::profiled();
         let start = work.remaining();
         assert_eq!(start, 1_000_000);
         let mut host = |_: &str, _: &[Value]| unreachable!();
@@ -143,7 +144,50 @@ fn remaining_tracks_only_charged_work() {
         assert_eq!(err.error.span, 0..5);
         assert_eq!(err.limit_reason, Some(LimitReason::Work));
         assert!(work.remaining() > 0 && work.remaining() <= after);
+        assert_eq!(work.sites().next().unwrap().visits, 2);
         readings.push((after, work.remaining()));
     }
     assert_eq!(readings[0], readings[1]);
+}
+
+#[test]
+fn profile_groups_repeated_sites_and_excludes_nested_charges() {
+    let text = "map([1,2,3], x => len(range(@x)))";
+    let p = parse(text)
+        .unwrap()
+        .with_source_id("main")
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut plain = WorkBudget::default();
+        let mut work = WorkBudget::profiled();
+        let mut host = |_: &str, _: &[Value]| unreachable!();
+        let start = work.remaining();
+        let expected = program
+            .eval_detailed_in(&[], &mut host, &mut plain)
+            .unwrap();
+        assert_eq!(
+            program.eval_detailed_in(&[], &mut host, &mut work).unwrap(),
+            expected
+        );
+        assert_eq!(work.remaining(), plain.remaining());
+        assert_eq!(plain.sites().count(), 0);
+        let sites: Vec<_> = work.sites().collect();
+        assert!(sites.iter().all(|s| s.source_id.as_deref() == Some("main")));
+        let outer = sites
+            .iter()
+            .find(|s| &text[s.span.clone()] == "map")
+            .unwrap();
+        let inner = sites
+            .iter()
+            .find(|s| &text[s.span.clone()] == "len")
+            .unwrap();
+        assert_eq!(inner.visits, 3);
+        assert_eq!(outer.visits, 1);
+        assert!(outer.inclusive >= outer.exclusive + inner.inclusive);
+        assert_eq!(
+            sites.iter().map(|s| s.exclusive).sum::<usize>(),
+            start - work.remaining()
+        );
+    }
 }

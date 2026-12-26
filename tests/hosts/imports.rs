@@ -99,7 +99,7 @@ fn diamond_initializes_once_and_calls_twice() {
             events.push(v[0].clone());
             Ok(v[0].clone())
         };
-        let mut work = WorkBudget::default();
+        let mut work = WorkBudget::profiled();
         let values = plan.initialize(&mut host, &mut work).unwrap();
         let after_init = work.remaining();
         assert!(after_init < WorkBudget::default().remaining());
@@ -108,6 +108,10 @@ fn diamond_initializes_once_and_calls_twice() {
             Some(Value::List([Int(12), Int(24)].into()))
         );
         assert!(work.remaining() < after_init);
+        assert!(
+            work.sites()
+                .any(|s| s.source_id.as_deref() == Some("c") && s.visits == 2)
+        );
         assert_eq!(events, [Int(0), Int(12), Int(24)]);
     }
 }

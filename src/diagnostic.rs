@@ -1,6 +1,6 @@
 //! Optional evaluation diagnostics. Collect frames only while returning an error.
 use crate::{
-    Value,
+    Value, WorkBudget,
     program::{BoundCode, Term},
     transform::LoopPattern,
 };
@@ -208,6 +208,8 @@ enum Diagnostics {
 /// into functions from other programs. Ordinary execution allocates no trace.
 pub(super) struct EvalState {
     pub remaining: usize,
+    pub observation: usize,
+    pub profile: Option<Box<crate::eval::Profile>>,
     diagnostics: Diagnostics,
     pub loop_pattern: LoopPattern,
 }
@@ -216,6 +218,8 @@ impl EvalState {
     pub fn new(remaining: usize) -> Self {
         Self {
             remaining,
+            observation: LIMIT,
+            profile: None,
             diagnostics: Diagnostics::None,
             loop_pattern: LoopPattern::Inactive,
         }
@@ -240,29 +244,32 @@ impl EvalState {
         code: &BoundCode,
         run: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, DetailedError> {
-        let mut remaining = LIMIT;
-        Self::detailed_in(code, &mut remaining, run)
+        Self::detailed_in(code, &mut WorkBudget::default(), run)
     }
 
     pub fn detailed_in<T>(
         code: &BoundCode,
-        remaining: &mut usize,
+        work: &mut WorkBudget,
         run: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, DetailedError> {
-        Self::session_report(code, remaining, run).map_err(|report| report.detail)
+        Self::session_report(code, work, run).map_err(|report| report.detail)
     }
 
     pub fn session_report<T>(
         code: &BoundCode,
-        remaining: &mut usize,
+        work: &mut WorkBudget,
         run: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Box<SessionFailure>> {
         let mut state = Self {
             diagnostics: Diagnostics::Trace(Trace::default()),
-            ..Self::new(*remaining)
+            profile: work.profile.take(),
+            observation: work.observation,
+            ..Self::new(work.remaining)
         };
         let result = run(&mut state);
-        *remaining = state.remaining;
+        work.remaining = state.remaining;
+        work.observation = state.observation;
+        work.profile = state.profile;
         result.map_err(|error| {
             let Diagnostics::Trace(trace) = state.diagnostics else {
                 unreachable!();

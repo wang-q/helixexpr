@@ -11,16 +11,77 @@ use crate::{
 };
 use std::collections::{BTreeMap, btree_map::Entry};
 
+/// Work aggregated by source label and byte span across one budget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct WorkSite {
+    /// Assigned by [crate::Expression::with_source_id].
+    pub source_id: Option<std::sync::Arc<str>>,
+    /// Half-open UTF-8 byte range of the evaluated site.
+    pub span: std::ops::Range<usize>,
+    /// Visits, including failed attempts and folded replays.
+    pub visits: usize,
+    /// Work charged here, including nested sites.
+    pub inclusive: usize,
+    /// Work charged here, excluding nested sites.
+    pub exclusive: usize,
+}
+
+type SiteKey = (Option<std::sync::Arc<str>>, usize, usize);
+
+#[derive(Default)]
+pub(crate) struct Profile {
+    sites: BTreeMap<SiteKey, WorkSite>,
+    attributed: usize,
+}
+
+impl Profile {
+    fn record(&mut self, code: &BoundCode, term: &Term, inclusive: usize, prior: usize) {
+        // Completed descendants have already attributed their exclusive costs.
+        let exclusive = inclusive - (self.attributed - prior);
+        self.attributed += exclusive;
+        let span = &term.span;
+        let key = (code.source_id.clone(), span.start, span.end);
+        let site = self.sites.entry(key).or_insert_with(|| WorkSite {
+            source_id: code.source_id.clone(),
+            span: span.clone(),
+            visits: 0,
+            inclusive: 0,
+            exclusive: 0,
+        });
+        site.visits += 1;
+        site.inclusive += inclusive;
+        site.exclusive += exclusive;
+    }
+}
+
 /// Work shared across program evaluations. Create one with `WorkBudget::default()`
 /// per host operation. Completed work remains charged on error. Locals and
 /// diagnostic frames belong to each call. Intermediate segment observations
 /// share a separate allowance across the same calls.
 pub struct WorkBudget {
     pub(crate) remaining: usize,
-    observation: usize,
+    pub(crate) observation: usize,
+    pub(crate) profile: Option<Box<Profile>>,
 }
 
 impl WorkBudget {
+    /// Start with the default allowances and collect work by source location.
+    pub fn profiled() -> Self {
+        Self {
+            profile: Some(Box::default()),
+            ..Self::default()
+        }
+    }
+
+    /// Aggregates for executed composite expressions, ordered by source and span.
+    /// Empty for a default budget. Folded or fused work belongs to the executing
+    /// site. Input loading and other work outside sites are not attributed.
+    /// Subtract summed exclusive costs from total charges to find that remainder.
+    pub fn sites(&self) -> impl Iterator<Item = &WorkSite> {
+        self.profile.iter().flat_map(|p| p.sites.values())
+    }
+
     /// Returns the remaining evaluation work, excluding the separate allowance
     /// for intermediate segment observations. Subtract the reading after a call
     /// from the reading before it to measure work charged, even on error.
@@ -35,6 +96,7 @@ impl Default for WorkBudget {
         Self {
             remaining: LIMIT,
             observation: LIMIT,
+            profile: None,
         }
     }
 }
@@ -106,6 +168,32 @@ impl Term {
     // allocate a stack frame for the whole evaluator. Keep recursion out of line.
     #[inline(always)]
     pub(super) fn run(
+        &self,
+        terms: &BoundCode,
+        slots: &mut [Value],
+        budget: &mut EvalState,
+        host: &mut Host<'_>,
+        depth: usize,
+    ) -> Result<Value, Error> {
+        let before = budget.remaining;
+        let prior = budget.profile.as_ref().map(|p| p.attributed);
+        let result = self.run_inner(terms, slots, budget, host, depth);
+        if let (Some(prior), Some(profile)) = (prior, &mut budget.profile)
+            && !matches!(
+                self.node,
+                Node::Literal(_)
+                    | Node::Slot(_)
+                    | Node::Input(_)
+                    | Node::Compound { .. }
+            )
+        {
+            profile.record(terms, self, before - budget.remaining, prior);
+        }
+        result
+    }
+
+    #[inline(always)]
+    fn run_inner(
         &self,
         terms: &BoundCode,
         slots: &mut [Value],
@@ -311,7 +399,7 @@ impl Program<'_> {
         host: &mut Host<'_>,
         work: &mut WorkBudget,
     ) -> Result<Option<Value>, DetailedError> {
-        EvalState::detailed_in(&self.code, &mut work.remaining, |state| {
+        EvalState::detailed_in(&self.code, work, |state| {
             self.eval_in(inputs, host, state)
         })
     }
@@ -350,7 +438,7 @@ impl Program<'_> {
         host: &mut Host<'_>,
         work: &mut WorkBudget,
     ) -> Result<Evaluation, DetailedError> {
-        EvalState::detailed_in(&self.code, &mut work.remaining, |state| {
+        EvalState::detailed_in(&self.code, work, |state| {
             let mut slots = self.eval_statements(inputs, host, state)?;
             let result = self.eval_result(&mut slots, state, host)?;
             self.collect_bindings(
@@ -394,7 +482,7 @@ impl Program<'_> {
             visit(self.eval_bindings_in(inputs, host, work)?);
             return Ok(());
         }
-        EvalState::detailed_in(&self.code, &mut work.remaining, |state| {
+        EvalState::detailed_in(&self.code, work, |state| {
             let mut slots = self.load_inputs(inputs, state)?;
             let mut exports = Exports::default();
             let mut start = 0;
@@ -404,7 +492,8 @@ impl Program<'_> {
                 start = segment.end;
                 exports.intermediate = i + 1 < self.segments.len();
                 if exports.intermediate {
-                    std::mem::swap(&mut work.observation, &mut state.remaining);
+                    std::mem::swap(&mut state.observation, &mut state.remaining);
+                    let profile = state.profile.take();
                     let changes = self.collect_bindings(
                         &segment.bindings,
                         None,
@@ -413,7 +502,8 @@ impl Program<'_> {
                         host,
                         &mut exports,
                     );
-                    std::mem::swap(&mut work.observation, &mut state.remaining);
+                    std::mem::swap(&mut state.observation, &mut state.remaining);
+                    state.profile = profile;
                     visit(changes?);
                 } else {
                     let result = match self.code.result {
