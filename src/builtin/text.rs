@@ -31,17 +31,21 @@ pub(super) fn require(input: &Value) -> Result<&SharedText, Kind> {
     Ok(s)
 }
 
+pub(super) fn compare(args: &[Value], budget: &mut EvalState) -> Result<Ordering, Kind> {
+    let [Text(a), Text(b)] = args else {
+        return Err(Kind::Type);
+    };
+    budget.spend(a.len().min(b.len()))?;
+    Ok(a.cmp(b))
+}
+
 pub(super) fn extrema(
     args: &[Value],
     preferred: Ordering,
     budget: &mut EvalState,
 ) -> Result<Value, Kind> {
-    let [Text(a), Text(b)] = args else {
-        return Err(Kind::Type);
-    };
-    budget.spend(a.len().min(b.len()))?;
-    let chosen = if b.cmp(a) == preferred { b } else { a };
-    Ok(Text(chosen.clone()))
+    let take_second = compare(args, budget)?.reverse() == preferred;
+    Ok(args[usize::from(take_second)].clone())
 }
 
 pub(super) fn reverse(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {

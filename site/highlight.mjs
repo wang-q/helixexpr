@@ -10,8 +10,7 @@ const tokens = new RegExp([
   new RegExp("(?<word>" + identifier.source + ")", "u")
 ].map(re => re.source).join("|"), "gu");
 
-const keywords = new Set(["as", "true", "false", "null", "NaN", "Inf", "not", "and", "or",
-  "eq", "ne", "lt", "le", "gt", "ge"]);
+const keywords = new Set(["as", "true", "false", "null", "NaN", "Inf", "not", "and", "or"]);
 
 // Match the lexer's whitespace and line comments between name parts.
 const gap = /(?:\p{White_Space}|\/\/[^\n]*\n)*/u.source;

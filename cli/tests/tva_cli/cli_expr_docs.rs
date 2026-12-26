@@ -86,9 +86,9 @@ fn test_operator_comparison(expr: &str, expected: &str) {
     );
 }
 
-// String comparison operators
-#[test_case("\"apple\" eq \"apple\"", "true" ; "str_eq")]
-#[test_case("\"apple\" lt \"banana\"", "true" ; "str_lt")]
+// String comparison functions
+#[test_case("str:eq(\"apple\",\"apple\")", "true" ; "str_eq")]
+#[test_case("str:lt(\"apple\",\"banana\")", "true" ; "str_lt")]
 fn test_operator_string_comparison(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(

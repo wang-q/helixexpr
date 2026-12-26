@@ -14,6 +14,13 @@ assert.deepEqual(colors(commentedCall), [
 ]);
 assert.deepEqual(evaluate(wasm, commentedCall), {type:"Text", value:'"a"'});
 assert.deepEqual(colors("trim // ("), [["comment", "// ("]]);
+for (const op of ["eq", "ne", "lt", "le", "gt", "ge"]) {
+  const name = "str:" + op;
+  assert.deepEqual(colors(name + "(@a,@b)"), [["word", name], ["var", "@a"], ["var", "@b"]]);
+  assert.deepEqual(colors("'中😀' " + op + " ''"), [["text", "'中😀'"], ["text", "''"]]);
+  assert.deepEqual(evaluate(wasm, "'中😀' " + op + " ''"), {error:"Syntax", start:6, end:8});
+  assert.deepEqual(evaluate(wasm, "'中😀'; " + name + "('a',null)"), {error:"Type", start:7, end:13});
+}
 assert.deepEqual(colors("abs\u0085(-1)"), [["word", "abs"], ["num", "1"]]);
 assert.deepEqual(evaluate(wasm, "abs\u0085(-1)"), {type:"Int", value:"1"});
 assert.deepEqual(colors("abs\uFEFF(-1)"), [["num", "1"]]);
@@ -133,6 +140,11 @@ assert.deepEqual(evaluate(wasm, 'scan(["10","2","12"],"",str:max)'), {
   type:"List", value:'["10", "2", "2"]'
 });
 assert.deepEqual(evaluate(wasm, 'reduce(["中",null],"😀",str:min)'), {error:"Type", start:23, end:30});
+assert.deepEqual(evaluate(wasm, `[str:eq("",""),str:ne("A","a"),"10" | str:lt("2"),str:le("a","a"),
+  "中" | str:gt("中文",_),str:ge("A","a"),10 == "10",str:eq(str(10),"10")]`), {
+  type:"List", value:"[true, true, true, true, true, false, false, true]"
+});
+assert.deepEqual(evaluate(wasm, 'str:lt as @f; @f("10","2")'), {type:"Bool", value:"true"});
 const earlyDate = 'strptime("2024-03-01 01:00 +0800","%F %R %z")';
 const lateDate = 'strptime("2024-02-29 18:00 +0000","%F %R %z")';
 assert.deepEqual(evaluate(wasm, `min([${lateDate},null,${earlyDate}])`), {
@@ -276,6 +288,7 @@ assert.equal(evaluate(wasm, offsets.replace("180000000", "179999999")).value, "[
 assert.equal(catalog.find(e => e.id === "quick-9c365b414e").expected, '"ABC"');
 assert.equal(catalog.find(e => e.id === "quick-9682d813e3").expected, '[[1, "a"], [2, "b"], [3, "c"]]');
 assert.equal(catalog.find(e => e.id === "quick-d957fac6ec").section, "functions/collections.md#window");
+assert.equal(catalog.find(e => e.id === "quick-61b321a5d9").source, 'str:lt("10","2")');
 for (const {id, name, source, section} of examples) {
   assert.ok(catalog.some(e => e.id === id && e.source === source && e.section === section),
     name + " should use the program from its handbook section");
@@ -530,7 +543,8 @@ for (const {name, section} of [...catalog, ...examples]) {
 }
 for (const [source, section] of [
   ['2 + 3 * 4', "spec/operators.md#分组规则"],
-  ['"10" lt "2"', "spec/operators.md#比较"],
+  ['str:lt("10","2")', "functions/text.md#文本比较"],
+  ['str:eq("hello","hello")', "functions/text.md#文本比较"],
   ['false or false', "spec/operators.md#条件选择与短路"],
   ['str:concat("count: ",str(42))', "functions/sequences.md#concat"],
   ['join([1,2,3],"")', "functions/sequences.md#join"],
@@ -828,13 +842,14 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 112);
+assert.equal(functions.length, 118);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
 assert.equal(qualified.length, 78);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => f.signature.split("(")[0]),
-  ["str:base64", "str:byte_len", "str:concat", "str:contains", "str:drop", "str:ends_with", "str:is_empty",
-    "str:len", "str:lower", "str:max", "str:md5", "str:min",
+  ["str:base64", "str:byte_len", "str:concat", "str:contains", "str:drop", "str:ends_with",
+    "str:eq", "str:ge", "str:gt", "str:is_empty", "str:le", "str:len", "str:lower", "str:lt",
+    "str:max", "str:md5", "str:min", "str:ne",
     "str:regex_extract", "str:regex_match", "str:regex_replace",
     "str:replace", "str:reverse", "str:sha256", "str:split", "str:starts_with", "str:substr",
     "str:take", "str:trim", "str:truncate", "str:unbase64", "str:upper", "str:wordcount"]);

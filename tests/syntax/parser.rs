@@ -233,23 +233,20 @@ fn test_parse_modulo_operator() {
 
 #[test]
 fn test_parse_string_comparison_operators() {
-    let result = parse("\"a\" eq \"b\"");
-    assert!(result.is_ok());
-
-    let result = parse("\"a\" ne \"b\"");
-    assert!(result.is_ok());
-
-    let result = parse("\"a\" lt \"b\"");
-    assert!(result.is_ok());
-
-    let result = parse("\"a\" le \"b\"");
-    assert!(result.is_ok());
-
-    let result = parse("\"a\" gt \"b\"");
-    assert!(result.is_ok());
-
-    let result = parse("\"a\" ge \"b\"");
-    assert!(result.is_ok());
+    for op in ["eq", "ne", "lt", "le", "gt", "ge"] {
+        let src = format!(r#"str:{op}("a","b")"#);
+        assert!(parse(&src).is_ok());
+        assert_eq!(
+            parse(&format!("str:{op}")).unwrap(),
+            Expr::FunctionRef(format!("str:{op}"))
+        );
+        let prefix = "if(false,'中文' ";
+        reject(
+            &format!("{prefix}{op} 'b',true)"),
+            Kind::Syntax,
+            prefix.len()..prefix.len() + 2,
+        );
+    }
 }
 
 #[test]

@@ -67,12 +67,6 @@ binary_operators! {
     Le    => ("<=", COMPARISON, Bool(false)),
     Gt    => (">",  COMPARISON, Bool(true)),
     Ge    => (">=", COMPARISON, Bool(true)),
-    StrEq => ("eq", COMPARISON, Bool(false)),
-    StrNe => ("ne", COMPARISON, Bool(true)),
-    StrLt => ("lt", COMPARISON, Bool(false)),
-    StrLe => ("le", COMPARISON, Bool(false)),
-    StrGt => ("gt", COMPARISON, Bool(true)),
-    StrGe => ("ge", COMPARISON, Bool(true)),
     Add   => ("+", 4, Int(7)),
     Sub   => ("-", 4, Int(3)),
     Mul   => ("*", 5, Int(10)),
@@ -82,7 +76,7 @@ binary_operators! {
 }
 
 // Perl t/op/cmpchain.t pairs operators. HelixExpr disallows all ungrouped
-// comparison pairs, including a numeric operator next to a text operator.
+// comparison pairs, including equality next to ordering.
 fn check_pair(first: BinaryOp, second: BinaryOp) {
     let (a, left_level) = operator(first);
     let (b, right_level) = operator(second);
@@ -130,11 +124,8 @@ fn check_pair(first: BinaryOp, second: BinaryOp) {
 
 fn compare_boolean(source: &str, outer: BinaryOp, boolean_on_left: bool) {
     match outer {
-        Eq | StrEq => value(source, Bool(false)),
-        Ne | StrNe => value(source, Bool(true)),
-        // Both "true" and "false" sort after a decimal digit.
-        StrGt | StrGe => value(source, Bool(boolean_on_left)),
-        StrLt | StrLe => value(source, Bool(!boolean_on_left)),
+        Eq => value(source, Bool(false)),
+        Ne => value(source, Bool(true)),
         Lt | Le | Gt | Ge => {
             let (op, _) = operator(outer);
             let at = if boolean_on_left {
@@ -274,8 +265,8 @@ fn signed_powers_under_not(a: UnaryOp, b: UnaryOp, c: UnaryOp, d: UnaryOp) {
     display::round_trip(&tree);
 }
 
-#[test_case("not -@中 ** +2 < -3 * +4 ", "eq"; "numeric then text")]
-#[test_case("not +1 ge -2 ** -3 + @中 ", "<="; "text then numeric")]
+#[test_case("not -@中 ** +2 < -3 * +4 ", "=="; "ordering then equality")]
+#[test_case("not +1 >= -2 ** -3 + @中 ", "<="; "two order comparisons")]
 #[test_case("not not -@中 == +2 ** -3 ", ">"; "double not")]
 fn signs_do_not_separate_comparisons(left: &str, op: &str) {
     let source = format!("{left}{op} -5");
@@ -342,8 +333,8 @@ fn check_prefix(unary: UnaryOp, binary: BinaryOp) {
 // An inner 'not' starts a new relation. Moving it to the front leaves
 // both comparisons at the same level, so the second one is illegal.
 #[test_matrix(
-    [Eq, Ne, Lt, Le, Gt, Ge, StrEq, StrNe, StrLt, StrLe, StrGt, StrGe],
-    [Eq, Ne, Lt, Le, Gt, Ge, StrEq, StrNe, StrLt, StrLe, StrGt, StrGe]
+    [Eq, Ne, Lt, Le, Gt, Ge],
+    [Eq, Ne, Lt, Le, Gt, Ge]
 )]
 fn comparison_under_not(first: BinaryOp, second: BinaryOp) {
     let (a, _) = operator(first);

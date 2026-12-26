@@ -151,6 +151,9 @@ functions = {
 }
 # Keep existing quick-reference links when updating example syntax.
 published_ids = {
+    "quick-c6ba5ed418": "quick-b5c6f15ea4",  # str:lt("apple","banana")
+    "quick-969bd4d572": "quick-05304b3b14",  # str:eq("hello","hello")
+    "quick-be8b66572e": "quick-61b321a5d9",  # str:lt("10","2")
     "quick-538a3f1039": "quick-beb8266bac",  # str:split("上海","")
     "quick-43a2641474": "quick-e09f3881cf",  # "hello" | str:upper()
     "quick-aafae83328": "quick-492f103ad1",  # "  hello  " | str:trim() | str:upper()

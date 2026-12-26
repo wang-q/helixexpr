@@ -39,7 +39,7 @@ JFK	BQN	B6	725	-1	-18
 找出从 JFK 出发、到达延误至少 60 分钟的航班。`is_numeric` 先判断是否有可比较的延误值，`-f` 保留匹配记录的原有 19 列及列名。
 
 ```sh
-hxe -HfE '@origin eq "JFK" and is_numeric(@arr_delay) and @arr_delay >= 60' \
+hxe -HfE 'str:eq(@origin,"JFK") and is_numeric(@arr_delay) and @arr_delay >= 60' \
   "$input" -o "$scratch/jfk-late.tsv"
 wc -l < "$scratch/jfk-late.tsv"
 ```
@@ -122,7 +122,7 @@ $ hxe --imports examples/library -E 'import("sample_stats.hxe") as @stats; [1,nu
 hxe -HE 'print(@arr_delay);' docs/data/nyc-flights-2013-01.tsv |
     paste -sd, - |
     hxe --imports examples/library -E 'import("sample_stats.hxe") as @stats;
-        str:split(@1,",") | map(x => if(@x eq "", null, int(@x)))
+        str:split(@1,",") | map(x => if(str:eq(@x,""), null, int(@x)))
           | window(10, step=10) | map(@stats:summary) as @groups;
         [count(@groups), count(filter(@groups, [n,avg] => @n == 0)),
          first(@groups), last(@groups)]' stdin

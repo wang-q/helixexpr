@@ -294,12 +294,18 @@ examples! {
     "str:contains", ["'上海'","'海'"], Bool(true);
     "str:drop", ["'甲乙丙'","-1"], Text("丙".into());
     "str:ends_with", ["'abc'","'bc'"], Bool(true);
+    "str:eq", ["'上海'","'上海'"], Bool(true);
+    "str:ge", ["'A'","'a'"], Bool(false);
+    "str:gt", ["'中文'","'中'"], Bool(true);
     "str:is_empty", ["''"], Bool(true);
+    "str:le", ["'中'","'中'"], Bool(true);
     "str:len", ["'中😀'"], Int(2);
     "str:lower", ["'Aa'"], Text("aa".into());
+    "str:lt", ["'10'","'2'"], Bool(true);
     "str:max", ["'10'","'2'"], Text("2".into());
     "str:md5", ["''"], Text("d41d8cd98f00b204e9800998ecf8427e".into());
     "str:min", ["'10'","'2'"], Text("10".into());
+    "str:ne", ["''","' '"], Bool(true);
     "str:regex_extract", ["'a10b'","'a([0-9]+)'","group=1"], Text("10".into());
     "str:regex_match", ["'甲'","'^.$'"], Bool(true);
     "str:regex_replace", ["'a10b'","'([0-9]+)'","'<$1>'"], Text("a<10>b".into());

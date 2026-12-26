@@ -147,12 +147,18 @@ builtins! {
     StrContains => "str:contains", 2..=2;
     StrDrop => "str:drop", 2..=2;
     EndsWith => "str:ends_with", 2..=2;
+    StrEq => "str:eq", 2..=2;
+    StrGe => "str:ge", 2..=2;
+    StrGt => "str:gt", 2..=2;
     StrIsEmpty => "str:is_empty", 1..=1;
+    StrLe => "str:le", 2..=2;
     StrLen => "str:len", 1..=1;
     Lower => "str:lower", 1..=1;
+    StrLt => "str:lt", 2..=2;
     StrMax => "str:max", 2..=2;
     Md5 => "str:md5", 1..=1;
     StrMin => "str:min", 2..=2;
+    StrNe => "str:ne", 2..=2;
     Replace => "str:replace", 3..=3;
     StrReverse => "str:reverse", 1..=1;
     Sha256 => "str:sha256", 1..=1;
@@ -382,6 +388,12 @@ impl Builtin {
             Self::StrIsEmpty => Ok(Bool(text::require(&args[0])?.is_empty())),
             Self::StrLen => Ok(Int(text::require(&args[0])?.char_len() as i64)),
             Self::ByteLen => Ok(Int(text::require(&args[0])?.len() as i64)),
+            Self::StrEq => Ok(Bool(text::compare(args, budget)?.is_eq())),
+            Self::StrNe => Ok(Bool(text::compare(args, budget)?.is_ne())),
+            Self::StrLt => Ok(Bool(text::compare(args, budget)?.is_lt())),
+            Self::StrLe => Ok(Bool(text::compare(args, budget)?.is_le())),
+            Self::StrGt => Ok(Bool(text::compare(args, budget)?.is_gt())),
+            Self::StrGe => Ok(Bool(text::compare(args, budget)?.is_ge())),
             Self::StrMin => text::extrema(args, Ordering::Less, budget),
             Self::StrMax => text::extrema(args, Ordering::Greater, budget),
             Self::StrReverse => text::reverse(&args[0], budget),

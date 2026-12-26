@@ -1,6 +1,16 @@
 use super::{piped, run};
 
 #[test]
+fn text_comparison_keeps_the_identifier_and_one_result_column() {
+    let out = piped(
+        &["--text-column", "@code", "-HE", "str:lt(@code,'2')"],
+        b"code\n10\n2\n003\n",
+    );
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(out.stdout, b"str:lt(@code, \"2\")\ntrue\nfalse\ntrue\n");
+}
+
+#[test]
 fn qualified_calls_and_references_keep_their_names_in_result_headers() {
     let script = "[len(@city),std:len(@city),str:len(@city),map([-2,3],std:abs)]";
     let out = piped(&["-HE", script], "city\n上海\n".as_bytes());

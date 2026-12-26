@@ -27,8 +27,8 @@ sort_by(@routes, [key,rows] => @key) as @ordered;
 ((find, key, lo, end) => if(@lo >= @end, null, {
   floor((@lo + @end) / 2) as @mid;
   item(@ordered, @mid) as [@route,@rows];
-  if(@key eq @route, @rows,
-    if(@key lt @route, @find(@find,@key,@lo,@mid), @find(@find,@key,@mid + 1,@end)))
+  if(str:eq(@key,@route), @rows,
+    if(str:lt(@key,@route), @find(@find,@key,@lo,@mid), @find(@find,@key,@mid + 1,@end)))
 })) as @find;
 str(map(@queries, key => @find(@find, @key, 0, count(@ordered))))
 """

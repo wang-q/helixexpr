@@ -10,7 +10,8 @@
 | --- | --- |
 | 认出空值，决定要不要填补 | [类型判断](../spec/values.md#类型判断)、[空字段](../spec/rows.md#字段什么时候变成值)、[选择备用值](../spec/operators.md#选择备用值) |
 | 转换数字、取整或汇总 | [数值函数](numbers.md)、[统计时怎样处理空值](numbers.md#数值与缺省值)、[无穷和 NaN](../spec/values.md#非有限浮点数) |
-| 取最小值或最大值 | [数值和日期时间](numbers.md#min-和-max)、[按字典序比较两段文本](text.md#strmin-和-strmax) |
+| 判断相等或先后 | [按值比较、数值和日期时间的顺序](../spec/operators.md#比较)、[文本比较](text.md#文本比较) |
+| 取最小值或最大值 | [数值和日期时间](numbers.md#min-和-max)、[按字典序选取文本](text.md#strmin-和-strmax) |
 | 测量、查找或截取文本和数组 | [长度和空值](sequences.md#长度和空值)、[查子串或数组成员](sequences.md#contains)、[按终点或长度截取](sequences.md#位置与数量) |
 | 清理文本、提取内容或生成标签 | [大小写与替换](text.md#文本处理)、[正则表达式](regex.md#正则表达式)、[拆分和拼接](sequences.md#拆分和拼接)、[格式化](fmt.md)、[编码和摘要](text.md#编码和摘要) |
 | 计算日期和时间 | [解析、比较与显示](datetime.md)、[读取当前时间](datetime.md#读取当前时间) |
@@ -23,7 +24,7 @@
 
 ## 内置函数
 
-表中 78 个短名属于默认名字空间 `std`。调用时可以写 `abs(-2)` 或 `std:abs(-2)`，传递函数值时要写[全名](../spec/functions.md#注册函数的全名)，如 `map([-2,3],std:abs)`。字符串库的 27 个函数始终保留 `str:` 前缀。例如 `reverse(@cities)` 颠倒城市顺序，`map(@cities,str:reverse)` 逐个反转城市名。
+表中 78 个短名属于默认名字空间 `std`。调用时可以写 `abs(-2)` 或 `std:abs(-2)`，传递函数值时要写[全名](../spec/functions.md#注册函数的全名)，如 `map([-2,3],std:abs)`。字符串库的 33 个函数始终保留 `str:` 前缀。例如 `reverse(@cities)` 颠倒城市顺序，`map(@cities,str:reverse)` 逐个反转城市名。
 
 `str(x)` 转换任意值，`join` 用分隔符连接数组中的各项，`fmt` 按模板排版。这三个函数都属于 `std`。处理文本本身时写全名，例如 `str:upper("abc")` 和 `str:split("a,b",",")`。
 
@@ -106,12 +107,18 @@
 | [`str:contains(s, part)`](sequences.md#contains) | 布尔 | 按字面查找子串，区分大小写 |
 | [`str:drop(s, n)`](sequences.md#take-和-drop) | 文本 | 从切分点取到文本末尾 |
 | [`str:ends_with(s, suffix)`](text.md#strstarts_withstrends_with-和-strreplace) | 布尔 | 检查后缀 |
+| [`str:eq(a, b)`](text.md#文本比较) | 布尔 | 两段文本是否完全相同 |
+| [`str:ge(a, b)`](text.md#文本比较) | 布尔 | 按字典序，`a` 是否在 `b` 之后或与它相同 |
+| [`str:gt(a, b)`](text.md#文本比较) | 布尔 | 按字典序，`a` 是否在 `b` 之后 |
 | [`str:is_empty(s)`](sequences.md#is_empty) | 布尔 | 文本是否为空字符串 |
+| [`str:le(a, b)`](text.md#文本比较) | 布尔 | 按字典序，`a` 是否在 `b` 之前或与它相同 |
 | [`str:len(s)`](sequences.md#lencount-和-strlen) | 整数 | 文本的 Unicode 标量数，空文本为 0 |
 | [`str:lower(s)`](text.md#strtrimstrupper-和-strlower) | 文本 | 转小写 |
+| [`str:lt(a, b)`](text.md#文本比较) | 布尔 | 按字典序，`a` 是否在 `b` 之前 |
 | [`str:max(a, b)`](text.md#strmin-和-strmax) | 文本 | 返回两段文本中字典序靠后的原文 |
 | [`str:md5(s)`](text.md#编码和摘要) | 文本 | MD5 摘要 |
 | [`str:min(a, b)`](text.md#strmin-和-strmax) | 文本 | 返回两段文本中字典序靠前的原文 |
+| [`str:ne(a, b)`](text.md#文本比较) | 布尔 | 两段文本是否不同 |
 | [`str:regex_extract(s, pattern, group=0)`](regex.md#捕获组和空结果) | 文本或空值 | 首次匹配的全文或指定捕获组 |
 | [`str:regex_match(s, pattern)`](regex.md#正则表达式) | 布尔 | 字符串中是否有匹配 |
 | [`str:regex_replace(s, pattern, replacement)`](regex.md#替换模板) | 文本 | 替换全部匹配，替换文本可引用捕获组 |

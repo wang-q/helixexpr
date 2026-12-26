@@ -4,6 +4,12 @@
 
 ### Expressions
 
+- **Breaking change**. Replace infix `eq`, `ne`, `lt`, `le`, `gt` and `ge`
+  with `str:eq`, `str:ne`, `str:lt`, `str:le`, `str:gt` and `str:ge`.
+  Each takes exactly two strings and returns a boolean. Rewrite `"10" lt "2"`
+  as `str:lt("10","2")` and `10 eq "10"` as `str:eq(str(10),"10")`.
+  The old syntax raises `Syntax`. Non-string arguments raise `Type`.
+  Symbolic comparisons are unchanged.
 - Add `str:min(a, b)` and `str:max(a, b)`. They compare two strings in
   Unicode scalar order and return the selected string. Both work as
   callbacks in `reduce` and `scan`. For example, `str:min("10","2")`
@@ -87,6 +93,10 @@
 
 ### Rust library
 
+- **Breaking change**. Remove `StrEq`, `StrNe`, `StrLt`, `StrLe`, `StrGt`
+  and `StrGe` from `ast::BinaryOp`. Build text comparisons with
+  `Expr::call("str:lt", vec![a, b])` and match `Expr::Call`.
+  `embed::is_infix` returns false for all six former operators.
 - **Breaking change**. `Value::concat` follows list concatenation and
   skips `Value::Null` on either side. Two nulls produce an empty list.
   Other non-list operands return `Kind::Type`. Use `format!` for strings.

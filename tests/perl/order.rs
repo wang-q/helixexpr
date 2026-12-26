@@ -16,10 +16,10 @@ fn shared_prefix() {
     );
 }
 
-#[test_case("'10' lt '2'"; "lexical digits")]
+#[test_case("str:lt('10','2')"; "lexical digits")]
 #[test_case("10 > 2"; "numeric digits")]
-#[test_case("'a\0b' gt 'a\0a'"; "suffix after nul")]
-#[test_case("'中' lt '中🙂'"; "proper prefix")]
+#[test_case("str:gt('a\0b','a\0a')"; "suffix after nul")]
+#[test_case("str:lt('中','中🙂')"; "proper prefix")]
 fn compare(src: &str) {
     check(src, Bool(true));
 }

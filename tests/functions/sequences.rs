@@ -381,10 +381,10 @@ fn inspect_types_without_coercion(source: &str, expected: Value) {
 #[test_case("<=", "le", true; "less or equal")]
 #[test_case(">", "gt", false; "greater than")]
 #[test_case(">=", "ge", false; "greater or equal")]
-fn text_ordering_requires_word_operators(op: &str, word: &str, expected: bool) {
+fn text_ordering_requires_string_functions(op: &str, name: &str, expected: bool) {
     let source = format!("'10' {op} '2'");
     fails_at(&source, Eval, Type, 5..5 + op.len());
-    let source = format!("@左 {word} @右");
+    let source = format!("str:{name}(@左,@右)");
     let p = parse(&source).unwrap().bind(&["左", "右"]).unwrap();
     for q in [&p, &p.optimized()] {
         assert_eq!(

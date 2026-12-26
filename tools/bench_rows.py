@@ -126,6 +126,11 @@ def source_replacements(exe):
         ))
     if not accepts("str:len('ab')", b"2\n"):
         replacements.append(("str:len(", "char_len("))
+    if not accepts("str:eq('a','a')", b"true\n"):
+        replacements.extend([
+            ('str:eq(@origin,"JFK")', '@origin eq "JFK"'),
+            ('str:eq(@color,"D")', '@color eq "D"'),
+        ])
     return replacements
 
 

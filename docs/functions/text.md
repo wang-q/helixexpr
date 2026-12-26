@@ -1,6 +1,6 @@
 # 文本处理与编码
 
-[函数索引](README.md) · [大小写](#strtrimstrupper-和-strlower) · [字典序](#strmin-和-strmax) · [UTF-8 字节数](#strbyte_len) · [词数](#strwordcount) · [匹配与替换](#strstarts_withstrends_with-和-strreplace) · [参数类型](#文本参数的类型) · [编码和摘要](#编码和摘要)
+[函数索引](README.md) · [大小写](#strtrimstrupper-和-strlower) · [文本比较](#文本比较) · [取极值](#strmin-和-strmax) · [UTF-8 字节数](#strbyte_len) · [词数](#strwordcount) · [匹配与替换](#strstarts_withstrends_with-和-strreplace) · [参数类型](#文本参数的类型) · [编码和摘要](#编码和摘要)
 
 清理首尾空白、统一大小写、检查前后缀或替换固定子串时，直接使用本章的函数。
 按位置操作见[计算长度和截取](sequences.md#位置与数量)，将一段文本拆成数组或拼回文本见[拆分和拼接](sequences.md#拆分和拼接)。
@@ -24,11 +24,48 @@
 大小写转换可能改变字符数。`str:upper("ﬃ")` 得 `"FFI"`，`str:lower("İ")` 得字母 i 和组合点 U+0307。
 希腊字母 Σ 的小写取决于位置，`str:lower("ΟΣ")` 得 `"ος"`，`str:lower("ΟΣΑ")` 得 `"οσα"`。
 
+### 文本比较
+
+比较编号时，`str:lt("10","2")` 得 `true`，因为第一个字符 `1` 排在 `2` 前面。按[数值大小](../spec/operators.md#比较)比较，`10 < 2` 得 `false`。
+
+| 文本顺序 | 返回 `true` 的函数 | 示例 |
+| --- | --- | --- |
+| 第一段在前 | `str:lt`、`str:le`、`str:ne` | `"中"` 和 `"中文"` |
+| 两段相等 | `str:eq`、`str:le`、`str:ge` | `"甲"` 和 `"甲"` |
+| 第一段在后 | `str:gt`、`str:ge`、`str:ne` | `"a"` 和 `"A"` |
+
+按 Unicode 标量逐个比较，以第一个不同的标量决定先后。公共前缀相同时较短者在前，空文本排在所有非空文本之前。
+比较区分大小写，不做 Unicode 规范化，也不按地区或拼音排序。单个字符 `é` 与 `e` 后接组合重音符的文本不同。
+
+六个函数都要求两个文本，返回布尔值。任一参数是数字、布尔值、日期时间、数组、函数或 `null` 都报 `Type`。
+只想知道两个值是否相等时可以用 [`==`](../spec/operators.md#比较)。例如 `10 == "10"` 得 `false`。要比较数字的十进制写法，先用 [`str`](../spec/values.md#文本表示) 转换。编号中的前导零要在[读表时保留](../cli/input.md#字段转换)。
+
+```console
+$ hxe -E '[str:lt("10","2"),str:le("甲","甲"),str:ne("A","a"),str:eq(str(10),"10")]'
+true	true	true	true
+$ hxe -E 'str:eq(10,"10")'
+hxe: Type at bytes 0..6
+```
+
+管道默认传入第一个参数，`_` 可以指定第二个参数。下面两种写法都判断 `"10"` 是否排在 `"2"` 前面。
+
+```console
+$ hxe -E '["10" | str:lt("2"),"2" | str:lt("10",_)]'
+true	true
+```
+
+给 `@pick` 传入不同的比较函数，分别选出排在 `"S02"` 之前和之后的编号。
+
+```console
+$ hxe -E '["S01","S03","S02"] as @xs; (cmp => filter(@xs, x => @cmp(@x,"S02"))) as @pick; [@pick(str:lt),@pick(str:gt)] | str()'
+[["S01"],["S03"]]
+```
+
 ### str:min 和 str:max
 
-`str:min` 返回两段文本中按字典序排在前面的原文，`str:max` 返回排在后面的原文。顺序与两个文本之间的 [`lt` 和 `gt`](../spec/operators.md#比较) 一致。逐个比较 Unicode 标量，区分大小写，公共前缀相同时较短者在前。空文本排在所有非空文本之前。
+`str:min` 返回两段文本中按字典序排在前面的原文，`str:max` 返回排在后面的原文。顺序与 [`str:lt` 和 `str:gt`](#文本比较) 一致。
 
-两个参数都必须是文本。传入数字、布尔值、数组或 `null` 都报 `Type`。例如 `"10"` 的首字符 `1` 排在 `2` 前面。要按数值大小比较，使用[数值极值](numbers.md#min-和-max)。
+两个参数都必须是文本。传入数字、布尔值、数组或 `null` 都报 `Type`。要按数值大小比较，使用[数值极值](numbers.md#min-和-max)。
 
 ```console
 $ hxe -E 'str([min(10,2),str:min("10","2"),max(10,2),str:max("10","2")])'

@@ -431,6 +431,8 @@ fn main() {
 它检查实参顺序、重复名称等写法，允许宿主稍后解析函数名。即使函数已知，`abs(-2,x=1)` 也能生成语法树。
 需要在编辑器中报告未声明的 `x` 时，用 `parse` 或带[宿主签名](functions.md#宿主的命名参数)的解析入口。
 
+[文本比较](../functions/text.md#文本比较)使用普通函数调用。构造 `str:lt(@a,@b)` 对应的树时写 `Expr::call("str:lt", vec![Expr::col_name("a"), Expr::col_name("b")])`。访问时匹配 `Expr::Call { name, args }`。`ast::BinaryOp` 已移除 `StrEq`、`StrNe`、`StrLt`、`StrLe`、`StrGt` 和 `StrGe`。
+
 开发版为[注册函数值](../spec/functions.md#注册函数的全名)加入 `ast::Expr::FunctionRef(String)`。穷举匹配 `Expr` 时需补这一支。`std:abs` 是保存完整名字的叶子，`std:abs(-2)` 是 `Expr::Call`，`(std:abs)(-2)` 是以这个叶子作目标的 `Expr::Apply`。管道右侧 `std:abs()` 和 `std:abs(_)` 仍用 `PipeRight::Call` 和 `PipeRight::CallWithPlaceholder`，两者的 `name` 都是 `"std:abs"`。
 
 开发版为[字段函数管道](../spec/functions.md#调用字段中的函数)加入 `ast::PipeRight::Apply { callee, args, has_placeholder }`。穷举匹配 `PipeRight` 时需补上这一支。遍历 `2 | @lib:math:add(1)` 时，先访问 `Expr::Pipe` 的左侧 `2`，再访问 `callee` 中以 `@lib` 为根的两层 `Expr::Field` 和 `args` 中的 `1`。`has_placeholder` 为假时补首参，真时按当前管道的 `_` 传值。原来的裸名字调用与引用调用仍用 `Call` 和 `CallWithPlaceholder`。
@@ -542,6 +544,7 @@ fn main() {
 宿主同时接受完整程序和扩展语句时，可以先在同一份 `Source` 上调用
 `program_with_registry(lookup)`，它要求读完文档，遇到宿主符号时由读取器报错。
 按扩展语句读取时，`embed::is_infix(word)` 识别中缀运算符、管道和绑定。
+`eq`、`ne`、`lt`、`le`、`gt`、`ge` 都是普通名字。读到 `"a" lt "b"` 时，`prefix` 在 `"a"` 后结束，完整程序解析则在 `lt` 报 `Syntax`。
 循环等语句若沿用公共绑定目标，可用 `binding_target(start)` 从 `as` 之后开始读，
 返回一个 `ast::Pattern` 和目标末尾的字节位置。重复名字和非法解构与普通绑定一样报错。
 
@@ -612,7 +615,7 @@ HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语�
 
 在 HXS 的表达式位置按[同一签名](../functions/collections.md#范围生成)计算位置参数数量。例如 `each range(0,@n) as @i` 用 0 作起点，`@x | range(3)` 用管道传入的值作起点，等价于 `range(@x,3)`。
 
-宿主若先根据起始词区分表达式和绘图语句，判断调用时还需识别 `标识符 : 标识符 (`。`Source::tokens()` 分别保留两个名字和冒号。进入表达式后可交给 `prefix_with` 或 `prefix_in`，见[全名与宿主分隔符测试](../../tests/hosts/namespaces.rs)。
+宿主若先根据起始词区分表达式和绘图语句，要识别语句开头的 `标识符 : 标识符`。`Source::tokens()` 分别保留两个名字和冒号。`str:lt("10","2")` 以调用开头，`str:lt as @cmp` 以函数值开头，两者都交给表达式解析器。见[跨绘图语句的分段测试](../../tests/hosts/embedding.rs)和[全名与宿主分隔符测试](../../tests/hosts/namespaces.rs)。
 
 绘图函数可以通过 [`Source::with_named_arguments`](functions.md#宿主的命名参数) 声明选项。标准环境也用同一接口登记 `print` 和 `eprint` 的 `sep`、`end`，见[注册标准环境](functions.md#注册标准环境)。
 例如 `circle([0,0],12,fill="warm")` 的两个位置参数给出圆心和半径，`fill` 由绘图宿主解释。

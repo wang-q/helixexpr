@@ -120,10 +120,16 @@ fn test_integration_modulo_operator() {
 #[test]
 fn test_integration_string_comparison_operators() {
     let r: Vec<String> = vec!["alice".to_string(), "bob".to_string()];
-    assert_eq!(eval_expr("@1 eq @1", &r, None).unwrap().to_string(), "true");
-    assert_eq!(eval_expr("@1 lt @2", &r, None).unwrap().to_string(), "true");
     assert_eq!(
-        eval_expr("@1 gt @2", &r, None).unwrap().to_string(),
+        eval_expr("str:eq(@1,@1)", &r, None).unwrap().to_string(),
+        "true"
+    );
+    assert_eq!(
+        eval_expr("str:lt(@1,@2)", &r, None).unwrap().to_string(),
+        "true"
+    );
+    assert_eq!(
+        eval_expr("str:gt(@1,@2)", &r, None).unwrap().to_string(),
         "false"
     );
 }
@@ -391,11 +397,13 @@ fn test_eval_string_operations() {
 
     // String comparison
     assert_eq!(
-        eval_expr("\"a\" lt \"b\"", &row, None).unwrap().to_string(),
+        eval_expr("str:lt(\"a\",\"b\")", &row, None)
+            .unwrap()
+            .to_string(),
         "true"
     );
     assert_eq!(
-        eval_expr("\"hello\" eq \"hello\"", &row, None)
+        eval_expr("str:eq(\"hello\",\"hello\")", &row, None)
             .unwrap()
             .to_string(),
         "true"

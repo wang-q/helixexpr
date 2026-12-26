@@ -179,6 +179,11 @@ Text arguments must be strings, including for `str:trim`, `str:upper` and
 `str:lower`. Convert explicitly with `str:upper(str(true))` to get `"TRUE"`.
 Value conversion (`str`), list joining (`join`) and formatting (`fmt`) stay in `std`.
 
+Use [`str:eq`, `str:ne`, `str:lt`, `str:le`, `str:gt` and `str:ge`](docs/functions/text.md#文本比较)
+to compare two strings in Unicode scalar order. For example, `str:lt("10","2")`
+returns `true` and `10 < 2` returns `false`. `str:eq(10,"10")` raises `Type`.
+Use `str:eq(str(10),"10")` to compare spellings or `10 == "10"` to compare values.
+
 [`min` and `max`](docs/functions/numbers.md#min-和-max) compare numbers or
 datetimes and skip `null`. Convert numeric strings and booleans explicitly.
 For example, `min(int("10"),int("2"))` returns `2`.

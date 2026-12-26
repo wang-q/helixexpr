@@ -38,7 +38,7 @@ pub(super) fn round_trip(tree: &Expr) -> String {
 #[test_case("(not 1)==2", "(not 1) == 2"; "negated operand")]
 #[test_case("not (1==2)", "not 1 == 2"; "negated comparison")]
 #[test_case("not (1 and 2)", "not (1 and 2)"; "negated conjunction")]
-#[test_case("(1<2) eq (3>=4)", "(1 < 2) eq (3 >= 4)"; "nested relations")]
+#[test_case("(1<2) == (3>=4)", "(1 < 2) == (3 >= 4)"; "nested relations")]
 #[test_case("1==(not (2<3))", "1 == not 2 < 3"; "new relation under not")]
 #[test_case("(@x|abs())+1", "(@x | abs()) + 1"; "pipe before binary")]
 #[test_case("5-(8|abs())", "5 - (8 | abs())"; "pipe on right")]

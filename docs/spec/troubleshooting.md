@@ -118,7 +118,7 @@ $ hxe -E '"8,13,N/A" | str:split(",") | map(x => int(@x)) | sum()'
 hxe: Type at bytes 39..42 (Cannot convert the text argument to an integer)
 $ hxe -E '"8,13,N/A" | str:split(",") | str()'
 ["8","13","N/A"]
-$ hxe -E '"8,13,N/A" | str:split(",") | filter(x => @x ne "N/A") | map(x => int(@x)) | sum()'
+$ hxe -E '"8,13,N/A" | str:split(",") | filter(x => str:ne(@x,"N/A")) | map(x => int(@x)) | sum()'
 21
 ```
 

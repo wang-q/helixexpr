@@ -107,7 +107,7 @@ $ hxe -E '[1,2,3] as @list | len()'
 块只有在求值到达它时才执行。`map([], { print(1); x => @x })` 会在取得回调时打印一次，`map([], x => { print(1); @x })` 没有调用回调，也就没有输出。下面每次回调都先去掉空白，只有第二次会执行 `int` 和平方运算。用 `str` 可以看到第一项保留的 `null`。
 
 ```console
-$ hxe -E 'map([" NA "," 3 "],raw=>{ str:trim(@raw) as @s; if(@s eq "NA",null,{ int(@s) as @n; @n*@n }) }) | str()'
+$ hxe -E 'map([" NA "," 3 "],raw=>{ str:trim(@raw) as @s; if(str:eq(@s,"NA"),null,{ int(@s) as @n; @n*@n }) }) | str()'
 [null,9]
 ```
 

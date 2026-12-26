@@ -80,8 +80,9 @@ fn equal(a: &Value, b: &Value) -> bool {
     }
 }
 
-pub(super) fn scalar_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
+pub(super) fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
     Ok(match v {
+        Null => "".into(),
         Text(s) => s.as_str().into(),
         DateTime(dt) => dt.to_rfc3339().into(),
         Int(n) => n.to_string().into(),
@@ -89,14 +90,6 @@ pub(super) fn scalar_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> 
         Bool(b) => b.to_string().into(),
         _ => return Err(Kind::Type),
     })
-}
-
-pub(super) fn output_text(v: &Value) -> Result<std::borrow::Cow<'_, str>, Kind> {
-    if matches!(v, Null) {
-        Ok("".into())
-    } else {
-        scalar_text(v)
-    }
 }
 
 pub(super) fn stringify(v: &Value, budget: &mut EvalState) -> Result<String, Kind> {
@@ -286,7 +279,7 @@ pub(super) fn eval_binary(
             budget.charge(a)?;
             budget.charge(b)?;
         }
-        Eq | Ne | StrEq | StrNe | StrLt | StrLe | StrGt | StrGe => {
+        Eq | Ne => {
             if let (Text(x), Text(y)) = (a, b) {
                 budget.spend(x.len().min(y.len()))?;
             }
@@ -309,7 +302,7 @@ fn binary(op: BinaryOp, a: &Value, b: &Value) -> Result<Value, Kind> {
             if a.is_numeric() && b.is_numeric() && (a.is_nan() || b.is_nan()) {
                 return Ok(Bool(false));
             }
-            // Text ordering uses lt/le/gt/ge. Sorting still compares text keys.
+            // Text ordering belongs to str: functions. Sorting still compares text keys.
             if matches!((a, b), (Text(_), Text(_))) {
                 return Err(Kind::Type);
             }
@@ -319,18 +312,6 @@ fn binary(op: BinaryOp, a: &Value, b: &Value) -> Result<Value, Kind> {
                 Le => order.is_le(),
                 Gt => order.is_gt(),
                 Ge => order.is_ge(),
-                _ => unreachable!(),
-            }))
-        }
-        StrEq | StrNe | StrLt | StrLe | StrGt | StrGe => {
-            let order = scalar_text(a)?.cmp(&scalar_text(b)?);
-            Ok(Bool(match op {
-                StrEq => order.is_eq(),
-                StrNe => order.is_ne(),
-                StrLt => order.is_lt(),
-                StrLe => order.is_le(),
-                StrGt => order.is_gt(),
-                StrGe => order.is_ge(),
                 _ => unreachable!(),
             }))
         }

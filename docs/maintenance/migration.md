@@ -13,7 +13,7 @@
 
 ### 改写表达式
 
-如果报错位置是函数名前的点号，先按[点号调用](#点号调用)一节改写。再核对[六个内置函数的签名](#固定位置参数和命名选项)。
+如果报错位置是函数名前的点号，先按[点号调用](#点号调用)一节改写。再核对[中缀文本比较](#把文本比较改为函数调用)和[六个内置函数的签名](#固定位置参数和命名选项)。
 
 先查 `=>`。声明参数仍写 `x`，读取参数改用 `@x`。下面把两列分别平方，第一条命令沿用旧写法，第二条已改好。
 
@@ -203,6 +203,30 @@ TRUE
 $ hxe -E 'null as @s; is_null(if(is_null(@s),null,str:lower(@s)))'
 true
 ```
+
+### 把文本比较改为函数调用
+
+`eq`、`ne`、`lt`、`le`、`gt`、`ge` 的中缀写法都在原运算符处报 `Syntax`。按原来的分组，把左右两侧作为同名 [`str:` 函数](../functions/text.md#文本比较)的两个实参。保留两边的求值次序，例如 `@a lt @b and @b le @c` 改为 `str:lt(@a,@b) and str:le(@b,@c)`。
+
+| 早期 HelixExpr | 现在的写法 | 结果 |
+| --- | --- | --- |
+| `"10" lt "2"` | `str:lt("10","2")` | `true` |
+| `10 eq "10"` | `str:eq(str(10),"10")` | `true` |
+| `true ne "true"` | `str:ne(str(true),"true")` | `false` |
+| `null eq ""` | `str:eq(null,"")` | `Type` |
+
+只对确实需要比较写法的数字、布尔值和日期时间加 `str()`。`str(null)` 会变成空文本，数组和函数也有[显式文本表示](../spec/values.md#文本表示)，统一转换会掩盖原来的类型错误。需要比较值本身时仍用 `==` 和 `!=`，例如 `10 == "10"` 得 `false`。
+
+```console
+$ hxe -E '"10" lt "2"'
+hxe: Syntax at bytes 5..7
+$ hxe -E 'str:eq(10,"10")'
+hxe: Type at bytes 0..6
+$ hxe -E '[str:lt("10","2"),str:eq(str(10),"10")]'
+true	true
+```
+
+表格里的编号用 [`--text-column`](../cli/input.md#指定文本列) 保留原文。需要保持下游列名时用 `as @name`，自动列名会随函数写法改变。Rust 宿主把 `Expr::binary(BinaryOp::StrLt, a, b)` 改为 `Expr::call("str:lt", vec![a, b])`，并更新[语法树遍历](../host/README.md#不执行脚本也能取得列名)。
 
 ### 区分数值极值和文本极值
 

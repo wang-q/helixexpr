@@ -128,7 +128,7 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'str:split(@0,"\t") as @fie
   if(not str:regex_match(@s, "\\A[+-]?[0-9]+\\z"), ["format",null], {
     str:regex_replace(@s, "\\A[+-]?0*", "") as @digits;
     if(str:starts_with(@s, "-"), "9223372036854775808", "9223372036854775807") as @limit;
-    if(str:len(@digits) > 19 or (str:len(@digits) == 19 and @digits gt @limit),
+    if(str:len(@digits) > 19 or (str:len(@digits) == 19 and str:gt(@digits,@limit)),
       ["range",null], ["ok",int(@s)])
   }))) as @cents;
 [
@@ -137,7 +137,7 @@ $ hxe -r 001,0 -r 002, -r 003 -r 004,NA -r 005,12 -E 'str:split(@0,"\t") as @fie
 ] | map([id,fields] => [@id,map(@fields,@cents)])
 ```
 
-`001` 这行的五项依次是有效的 0、缺失、格式错误、整数越界、有效的 42。`002` 照常处理，`+0012` 转为 12，`1.5` 标为格式错误。先去掉符号和前导零，比较十进制位数。位数与边界相同时用 [`gt`](../spec/operators.md#比较) 按文本比较，这样无需用浮点数估算是否越界。最小整数的绝对值比最大整数大 1，所以负号单独决定边界。
+`001` 这行的五项依次是有效的 0、缺失、格式错误、整数越界、有效的 42。`002` 照常处理，`+0012` 转为 12，`1.5` 标为格式错误。先去掉符号和前导零，比较十进制位数。位数与边界相同时用 [`str:gt`](../functions/text.md#文本比较) 按文本比较，这样无需用浮点数估算是否越界。最小整数的绝对值比最大整数大 1，所以负号单独决定边界。
 
 处理同样六列的 TSV 时，用 [`--text-column`](../cli/input.md#指定文本列) 把编号和金额都指定为文本。在 hxe 脚本中保留 `@cents` 定义，将后面的数组和映射换成 `str([@1,map([@2,@3,@4,@5,@6],@cents)])`，每行输出一组带状态的结果。hxe 会把真正的空字段准备为 `null`，这里和网页中的空文本都得到 `missing`。汇总前应先查看 `format` 和 `range`，免得误把坏金额当作没有交易。
 

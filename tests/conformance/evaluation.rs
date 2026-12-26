@@ -26,6 +26,9 @@ use test_case::test_case;
 #[test_case("null as @xs; nth(@xs,emit(2))", Null, vec![2]; "missing bound array still evaluates the index")]
 #[test_case("if(is_null(null),null,nth(null,emit(2)+int('bad')))", Null, vec![]; "guard skips indexing and its arguments")]
 #[test_case("not is_null(null) and str:contains(null,emit(1))", Bool(false), vec![]; "guard skips text search and its arguments")]
+#[test_case("str:lt(str(emit(10)),str(emit(2)))", Bool(true), vec![10,2]; "text comparison evaluates both arguments in order")]
+#[test_case("str(emit(2)) | str:lt(str(emit(10)),_)", Bool(true), vec![2,10]; "piped right operand runs first")]
+#[test_case("false and str:eq(str(emit(1)),str(emit(2)))", Bool(false), vec![]; "skip both sides of a text comparison")]
 #[test_case("if(emit(1),emit(2),emit(3))", Int(2), vec![1,2]; "lazy if")]
 #[test_case("[['z',emit(1)],['a',emit(2)]]:a", Int(2), vec![1,2]; "source field order")]
 #[test_case("[['x',emit(1)],['x',emit(2)]]:x", Int(1), vec![1,2]; "duplicate values are evaluated")]
@@ -332,6 +335,7 @@ fn check_events(source: &str, expected: Result<Option<Value>, Error>, order: &[i
 }
 
 #[test_case("max(emit(1),int('bad'),emit(3))"; "ordinary built-in")]
+#[test_case("'中'; str:lt(str(emit(1)+int('bad')),str(emit(2)))"; "first text argument fails before the second runs")]
 #[test_case("'中'; emit(1); int('bad');"; "discarded last expression can fail")]
 #[test_case("emit(1); int('bad'); emit(3);"; "failure stops later statements")]
 #[test_case("unreached(emit(1),int('bad'),emit(3))"; "host function")]
@@ -373,12 +377,14 @@ fn array_parameters_are_validated_after_argument_evaluation(
     check_event_error(source, Kind::Type, token, order);
 }
 
+#[test_case("str:lt(emit(1),emit(2))", "str:lt", &[1,2]; "text comparison validates both arguments after evaluation")]
+#[test_case("'中'; str:eq(emit(1),emit(2)+int('bad'))", "int", &[1,2]; "second argument error precedes text equality check")]
 #[test_case("min(emit(1),x=>emit(2),emit(3))", "min", &[1,3]; "reject function after evaluating arguments")]
 #[test_case("min('2',emit(1),emit(2))", "min", &[1,2]; "reject numeric text after evaluating arguments")]
 #[test_case("str:max(emit(1),emit(2))", "str:max", &[1,2]; "validate both texts after evaluation")]
 #[test_case("'中'; str:min(emit(1),emit(2)+int('bad'))", "int", &[1,2]; "second argument error precedes text check")]
 #[test_case("max(x=>emit(1),emit(2)+int('bad'),emit(3))", "int", &[2]; "first argument error precedes extrema type check")]
-fn extrema_check_types_after_argument_evaluation(
+fn comparisons_check_types_after_argument_evaluation(
     source: &str,
     token: &str,
     order: &[i64],

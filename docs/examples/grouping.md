@@ -56,7 +56,7 @@ hxe: Type at bytes 41..46
 要随时看到 Premium 的累计金额，用 [hxe](../cli/README.md#运行第一条命令) 读原表。遇到 Premium 就加上价格，其他行加 0。
 
 ```console
-$ hxe -H -E 'default(@__premium,0) + if(@cut eq q(Premium),@price,0) as @__premium; [@cut,@__premium as @running]' docs/data/diamonds-example.tsv
+$ hxe -H -E 'default(@__premium,0) + if(str:eq(@cut,q(Premium)),@price,0) as @__premium; [@cut,@__premium as @running]' docs/data/diamonds-example.tsv
 cut	running
 Premium	2880
 Ideal	2880

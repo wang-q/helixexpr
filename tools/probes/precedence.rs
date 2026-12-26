@@ -55,9 +55,7 @@ fn expected_tree(source: &str) -> Result<Expr, Error> {
             "or" => Or,
             "and" => And,
             "==" => Eq,
-            "eq" => StrEq,
             "<" => Lt,
-            "ge" => StrGe,
             "+" => Add,
             "-" => Sub,
             "*" => Mul,
@@ -91,7 +89,7 @@ fn expected_tree(source: &str) -> Result<Expr, Error> {
     Ok(values.pop().unwrap())
 }
 fn main() {
-    let infix = ["or", "and", "eq", "<", "+", "-", "*", "/", "**"];
+    let infix = ["or", "and", "==", "<", "+", "-", "*", "/", "**"];
     let pre = ["", "+ ", "- ", "not "];
     let mut accepted = 0usize;
     let mut rejected = 0usize;

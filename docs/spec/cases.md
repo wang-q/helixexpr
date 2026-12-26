@@ -177,7 +177,7 @@
 | `9007199254740993 > 9007199254740992.0` | 结果 | bool | `true` |
 | `[["x",NaN]]==[["x",NaN]]` | 结果 | bool | `false` |
 | `[["x",1],["y",2]]==[["y",2],["x",1]]` | 结果 | bool | `false` |
-| `"10" lt "2"` | 结果 | bool | `true` |
+| `"10" lt "2"` | 语法 | Syntax | `5..7` |
 | `"10" < "2"` | 求值 | Type | `5..6` |
 
 ## 07 函数
@@ -593,7 +593,7 @@
 
 [注册函数的全名](functions.md#注册函数的全名) · [名字空间](evaluation.md#名字空间) · [长度和空值](../functions/sequences.md#长度和空值) · [UTF-8 字节数](../functions/text.md#strbyte_len) · [查找、截取和拼接](../functions/sequences.md#contains) · [反转](../functions/collections.md#flatten-和-reverse) · [回调检查](../functions/higher-order.md#实参和回调何时执行)
 
-[数值与日期时间极值](../functions/numbers.md#min-和-max) · [文本极值](../functions/text.md#strmin-和-strmax)
+[数值与日期时间极值](../functions/numbers.md#min-和-max) · [文本比较](../functions/text.md#文本比较) · [文本极值](../functions/text.md#strmin-和-strmax)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -691,3 +691,15 @@
 | `reduce(["S03","S01","S04"],"S05",str:min)` | 结果 | string | `"S01"` |
 | `scan(["10","2","12"],"",str:max)==["10","2","2"]` | 结果 | bool | `true` |
 | `reduce(["中",null],"文",str:min)` | 求值 | Type | `26..33` |
+| `str:lt("10","2")` | 结果 | bool | `true` |
+| `str:le("中","中")` | 结果 | bool | `true` |
+| `"文" \| str:gt("文字")` | 结果 | bool | `false` |
+| `"a" \| str:ge("b",_)` | 结果 | bool | `true` |
+| `str:ne("A","a")` | 结果 | bool | `true` |
+| `str:eq(str(10),"10")` | 结果 | bool | `true` |
+| `10 == "10"` | 结果 | bool | `false` |
+| `str:eq(10,"10")` | 求值 | Type | `0..6` |
+| `"中"; str:ne("a",null)` | 求值 | Type | `7..13` |
+| `str:lt as @cmp; @cmp("10","2")` | 结果 | bool | `true` |
+| `"中"; str:ge as @cmp; @cmp(true,"a")` | 求值 | Type | `7..13` |
+| `if(false,str:eq("a"),0)` | 检查 | Arity | `9..15` |

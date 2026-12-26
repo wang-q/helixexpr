@@ -13,13 +13,14 @@ fn decimal(source: &str, tree: Expr, expected: Value) {
 }
 
 #[test_case("1and true", "1 and true", Value::Bool(true); "logical operator")]
-#[test_case(r#"1eq "1""#, r#"1 eq "1""#, Value::Bool(true); "text comparison")]
+#[test_case("0or true", "0 or true", Value::Bool(true); "disjunction")]
 #[test_case("1as @a; @a", "1 as @a; @a", Value::Int(1); "binding")]
 fn a_number_can_end_before_a_word(source: &str, spaced: &str, expected: Value) {
     assert_eq!(parse(source).unwrap(), parse(spaced).unwrap());
     value(source, expected);
 }
 
+#[test_case(r#"1eq "1""#, 1..3; "former comparison after a number")]
 #[test_case("trueand 1", 0..7; "longest name")]
 #[test_case("1or0", 1..4; "digit continues a name")]
 #[test_case("@1and 0", 2..5; "column number needs a separator")]

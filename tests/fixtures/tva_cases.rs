@@ -229,12 +229,12 @@ fn fold(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("2.71 < 3.14", Ok(Bool(true)));
     check("3.14 <= 3.14", Ok(Bool(true)));
     check("3.14 > 2.71", Ok(Bool(true)));
-    check("\"test\" eq \"test\"", Ok(Bool(true)));
-    check("\"a\" ne \"b\"", Ok(Bool(true)));
-    check("\"a\" lt \"b\"", Ok(Bool(true)));
-    check("\"a\" le \"a\"", Ok(Bool(true)));
-    check("\"b\" gt \"a\"", Ok(Bool(true)));
-    check("\"b\" ge \"a\"", Ok(Bool(true)));
+    check("str:eq(\"test\",\"test\")", Ok(Bool(true)));
+    check("str:ne(\"a\",\"b\")", Ok(Bool(true)));
+    check("str:lt(\"a\",\"b\")", Ok(Bool(true)));
+    check("str:le(\"a\",\"a\")", Ok(Bool(true)));
+    check("str:gt(\"b\",\"a\")", Ok(Bool(true)));
+    check("str:ge(\"b\",\"a\")", Ok(Bool(true)));
     check("1.5 + 2.5", Ok(Float(4.0)));
     check("5.0 - 3.0", Ok(Float(2.0)));
     check("2.5 * 4.0", Ok(Float(10.0)));
@@ -305,16 +305,16 @@ fn lists(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     );
 }
 
-// Use first([…]) to test placeholders inside binary expressions.
+// Use first([…]) to test placeholders inside binary expressions and nested calls.
 fn runtime(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("10 / 0", Ok(Float(f64::INFINITY)));
     check("10 % 0", Ok(Float(f64::NAN)));
-    check("\"hello\" eq \"hello\"", Ok(Bool(true)));
-    check("\"hello\" ne \"world\"", Ok(Bool(true)));
-    check("\"apple\" lt \"banana\"", Ok(Bool(true)));
-    check("\"apple\" le \"apple\"", Ok(Bool(true)));
-    check("\"banana\" gt \"apple\"", Ok(Bool(true)));
-    check("\"apple\" ge \"apple\"", Ok(Bool(true)));
+    check("str:eq(\"hello\",\"hello\")", Ok(Bool(true)));
+    check("str:ne(\"hello\",\"world\")", Ok(Bool(true)));
+    check("str:lt(\"apple\",\"banana\")", Ok(Bool(true)));
+    check("str:le(\"apple\",\"apple\")", Ok(Bool(true)));
+    check("str:gt(\"banana\",\"apple\")", Ok(Bool(true)));
+    check("str:ge(\"apple\",\"apple\")", Ok(Bool(true)));
     check("10 - 3", Ok(Int(7)));
     check("2 ** 3", Ok(Int(8))); // tva: Ok(Float(8.0))
     check("5 <= 5", Ok(Bool(true)));
@@ -357,18 +357,18 @@ fn runtime(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("5 | first([_ > 10])", Ok(Bool(false)));
     check("10 | first([_ >= 10])", Ok(Bool(true)));
     check("5 | first([_ >= 10])", Ok(Bool(false)));
-    check("\"hello\" | first([_ eq \"hello\"])", Ok(Bool(true)));
-    check("\"world\" | first([_ eq \"hello\"])", Ok(Bool(false)));
-    check("\"world\" | first([_ ne \"hello\"])", Ok(Bool(true)));
-    check("\"hello\" | first([_ ne \"hello\"])", Ok(Bool(false)));
-    check("\"a\" | first([_ lt \"b\"])", Ok(Bool(true)));
-    check("\"c\" | first([_ lt \"b\"])", Ok(Bool(false)));
-    check("\"b\" | first([_ le \"b\"])", Ok(Bool(true)));
-    check("\"c\" | first([_ le \"b\"])", Ok(Bool(false)));
-    check("\"c\" | first([_ gt \"b\"])", Ok(Bool(true)));
-    check("\"a\" | first([_ gt \"b\"])", Ok(Bool(false)));
-    check("\"b\" | first([_ ge \"b\"])", Ok(Bool(true)));
-    check("\"a\" | first([_ ge \"b\"])", Ok(Bool(false)));
+    check("\"hello\" | first([str:eq(_,\"hello\")])", Ok(Bool(true)));
+    check("\"world\" | first([str:eq(_,\"hello\")])", Ok(Bool(false)));
+    check("\"world\" | first([str:ne(_,\"hello\")])", Ok(Bool(true)));
+    check("\"hello\" | first([str:ne(_,\"hello\")])", Ok(Bool(false)));
+    check("\"a\" | first([str:lt(_,\"b\")])", Ok(Bool(true)));
+    check("\"c\" | first([str:lt(_,\"b\")])", Ok(Bool(false)));
+    check("\"b\" | first([str:le(_,\"b\")])", Ok(Bool(true)));
+    check("\"c\" | first([str:le(_,\"b\")])", Ok(Bool(false)));
+    check("\"c\" | first([str:gt(_,\"b\")])", Ok(Bool(true)));
+    check("\"a\" | first([str:gt(_,\"b\")])", Ok(Bool(false)));
+    check("\"b\" | first([str:ge(_,\"b\")])", Ok(Bool(true)));
+    check("\"a\" | first([str:ge(_,\"b\")])", Ok(Bool(false)));
 }
 
 // Map internal predicates and conversions to their public equivalents.
@@ -506,9 +506,9 @@ fn hashes(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         check(&format!("str:unbase64('{input}')"), Err(Domain));
     }
     for source in [
-        "str:md5('test') eq str:md5('test')",
-        "str:sha256('test') eq str:sha256('test')",
-        "str:md5('test1') ne str:md5('test2')",
+        "str:eq(str:md5('test'),str:md5('test'))",
+        "str:eq(str:sha256('test'),str:sha256('test'))",
+        "str:ne(str:md5('test1'),str:md5('test2'))",
     ] {
         check(source, Ok(Bool(true)));
     }

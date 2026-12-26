@@ -237,6 +237,14 @@ impl UnaryOp {
     }
 }
 
+/// Infix arithmetic, comparison and logical operators.
+/// Text comparisons such as `str:lt` use [Expr::Call].
+///
+/// ```
+/// use helixexpr::ast::{parse, Expr};
+/// let call = Expr::call("str:lt", vec![Expr::col_name("a"), Expr::col_name("b")]);
+/// assert_eq!(parse("str:lt(@a,@b)").unwrap(), call);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BinaryOp {
     // Arithmetic
@@ -246,20 +254,13 @@ pub enum BinaryOp {
     Div, // /
     Mod, // %
     Pow, // **
-    // Comparison (numeric)
+    // Value equality and numeric or date ordering
     Eq, // ==
     Ne, // !=
     Lt, // <
     Le, // <=
     Gt, // >
     Ge, // >=
-    // Comparison (string)
-    StrEq, // eq
-    StrNe, // ne
-    StrLt, // lt
-    StrLe, // le
-    StrGt, // gt
-    StrGe, // ge
     // Logical
     And, // and
     Or,  // or
@@ -481,18 +482,9 @@ impl BinaryOp {
         match self {
             Self::Or => (Or, And),
             Self::And => (And, Comparison),
-            Self::Eq
-            | Self::Ne
-            | Self::Le
-            | Self::Lt
-            | Self::Ge
-            | Self::Gt
-            | Self::StrEq
-            | Self::StrNe
-            | Self::StrLe
-            | Self::StrLt
-            | Self::StrGe
-            | Self::StrGt => (Comparison, Sum),
+            Self::Eq | Self::Ne | Self::Lt | Self::Le | Self::Gt | Self::Ge => {
+                (Comparison, Sum)
+            }
             Self::Add | Self::Sub => (Sum, Product),
             Self::Mul | Self::Div | Self::Mod => (Product, Power),
             Self::Pow => (Power, Power),
@@ -513,12 +505,6 @@ impl BinaryOp {
             Self::Le => "<=",
             Self::Gt => ">",
             Self::Ge => ">=",
-            Self::StrEq => "eq",
-            Self::StrNe => "ne",
-            Self::StrLt => "lt",
-            Self::StrLe => "le",
-            Self::StrGt => "gt",
-            Self::StrGe => "ge",
             Self::And => "and",
             Self::Or => "or",
         }
@@ -538,12 +524,6 @@ impl BinaryOp {
             "<=" => Self::Le,
             ">" => Self::Gt,
             ">=" => Self::Ge,
-            "eq" => Self::StrEq,
-            "ne" => Self::StrNe,
-            "lt" => Self::StrLt,
-            "le" => Self::StrLe,
-            "gt" => Self::StrGt,
-            "ge" => Self::StrGe,
             "and" => Self::And,
             "or" => Self::Or,
             _ => return None,

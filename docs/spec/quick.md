@@ -149,9 +149,9 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `5 == 5` | Bool | `true` |
 | `10 > 5` | Bool | `true` |
 | `5 == 5.0` | Bool | `true` |
-| `"apple" lt "banana"` | Bool | `true` |
-| `"hello" eq "hello"` | Bool | `true` |
-| `"10" lt "2"` | Bool | `true` |
+| `str:lt("apple","banana")` | Bool | `true` |
+| `str:eq("hello","hello")` | Bool | `true` |
+| `str:lt("10","2")` | Bool | `true` |
 | `[1] == [1.0]` | Bool | `true` |
 
 ### [逻辑与条件](operators.md#条件选择与短路)

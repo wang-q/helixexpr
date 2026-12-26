@@ -558,7 +558,7 @@ fn comparisons() {
     check_row(&[
         ("1<2", Bool(true)),
         ("@factor>3.49", Bool(true)),
-        ("'b' gt 'a'", Bool(true)),
+        ("str:gt('b','a')", Bool(true)),
     ]);
 }
 

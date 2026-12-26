@@ -130,7 +130,7 @@ true	true	false	false
 ((xs, ys) => reduce(@xs, range(0,count(@ys) + 1), (prev, x) =>
     zip(@ys, @prev, drop(@prev, 1))
       | scan(first(@prev) + 1 as @start, (left, [y,diag,up]) =>
-          min(@left + 1, @up + 1, @diag + if(@x eq @y, 0, 1)))
+          min(@left + 1, @up + 1, @diag + if(str:eq(@x, @y), 0, 1)))
       | concat([@start], _))
   | last()) as @distance;
 

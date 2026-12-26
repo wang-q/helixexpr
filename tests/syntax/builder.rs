@@ -296,49 +296,12 @@ fn test_parse_all_operators() {
         }
     ));
 
-    // String comparison
-    assert!(matches!(
-        parse("@1 eq @2").unwrap(),
-        Expr::Binary {
-            op: BinaryOp::StrEq,
-            ..
-        }
-    ));
-    assert!(matches!(
-        parse("@1 ne @2").unwrap(),
-        Expr::Binary {
-            op: BinaryOp::StrNe,
-            ..
-        }
-    ));
-    assert!(matches!(
-        parse("@1 lt @2").unwrap(),
-        Expr::Binary {
-            op: BinaryOp::StrLt,
-            ..
-        }
-    ));
-    assert!(matches!(
-        parse("@1 le @2").unwrap(),
-        Expr::Binary {
-            op: BinaryOp::StrLe,
-            ..
-        }
-    ));
-    assert!(matches!(
-        parse("@1 gt @2").unwrap(),
-        Expr::Binary {
-            op: BinaryOp::StrGt,
-            ..
-        }
-    ));
-    assert!(matches!(
-        parse("@1 ge @2").unwrap(),
-        Expr::Binary {
-            op: BinaryOp::StrGe,
-            ..
-        }
-    ));
+    for name in ["str:eq", "str:ne", "str:lt", "str:le", "str:gt", "str:ge"] {
+        assert_eq!(
+            parse(&format!("{name}(@1,@2)")).unwrap(),
+            Expr::call(name, vec![Expr::col_idx(1), Expr::col_idx(2)])
+        );
+    }
 
     // Logical - using word operators
     assert!(matches!(

@@ -40,7 +40,7 @@
 
 @docs
   | flat_map([file,text] => str:split(str:lower(@text), " ")
-      | filter(w => @w ne "")
+      | filter(w => str:ne(@w,""))
       | unique()
       | map(w => [@w, @file]))
   | group_by(pair => first(@pair))
@@ -77,7 +77,7 @@ list(@query)
 fmt("%(@year)-12-31T00:00:00Z") | strftime("%j") | int() as @days;
 range(1, @days + 1)
   | map(d => strptime(fmt("%(@year)-%(@d:03) 00:00"), "%Y-%j %R"))
-  | filter(t => strftime(@t, "%u") eq "5")
+  | filter(t => str:eq(strftime(@t, "%u"), "5"))
   | chunk_by(t => strftime(@t, "%Y-%m"))
   | map(month => strftime(last(@month), "%F"))
 ```

@@ -91,7 +91,7 @@ carat	cut	price
 只输出符合条件的价格。若表达式返回 0、空文本或 `false`，仍然会写出。
 
 ```console
-$ hxe -HsE 'if(@carat > 1 and @cut eq q(Premium) and @price < 3000,@price,null) as @offer' docs/data/diamonds-example.tsv
+$ hxe -HsE 'if(@carat > 1 and str:eq(@cut,q(Premium)) and @price < 3000,@price,null) as @offer' docs/data/diamonds-example.tsv
 offer
 2880
 ```
@@ -99,8 +99,8 @@ offer
 把上例中条件为真时的返回值从 `@price` 换成 `@0` 可以输出整行。此时表头仍按表达式生成。下面省略 `as`，第一行显示完整的条件表达式。
 
 ```console
-$ hxe -H -m skip-null -E 'if(@carat > 1 and @cut eq q(Premium) and @price < 3000,@0,null)' docs/data/diamonds-example.tsv
-if(@carat > 1 and @cut eq "Premium" and @price < 3000, @0, null)
+$ hxe -H -m skip-null -E 'if(@carat > 1 and str:eq(@cut,q(Premium)) and @price < 3000,@0,null)' docs/data/diamonds-example.tsv
+if(@carat > 1 and str:eq(@cut, "Premium") and @price < 3000, @0, null)
 1.2	Premium	2880
 ```
 
@@ -109,7 +109,7 @@ if(@carat > 1 and @cut eq "Premium" and @price < 3000, @0, null)
 将同样的筛选条件直接写作表达式，表头和结果都保留输入的三列。
 
 ```console
-$ hxe -HfE '@carat > 1 and @cut eq q(Premium) and @price < 3000' docs/data/diamonds-example.tsv
+$ hxe -HfE '@carat > 1 and str:eq(@cut,q(Premium)) and @price < 3000' docs/data/diamonds-example.tsv
 carat	cut	price
 1.2	Premium	2880
 ```
@@ -123,7 +123,7 @@ carat	cut	price
   [["carat",1.5], ["cut","Premium"], ["price",3600]]
 ] as @rows;
 filter(@rows,r => @r:carat > 1 and
-  @r:cut eq q(Premium) and @r:price < 3000)
+  str:eq(@r:cut,q(Premium)) and @r:price < 3000)
 ```
 
 网页和 hxe 都只保留价格为 2880 的第一条记录。把两处的 `< 3000` 分别改成 `< 4000` 再运行，第三条也会留下。

@@ -416,6 +416,35 @@ def boundaries():
         ["-E", '[if("10" lt "2","10","2"),if("10" gt "2","10","2")]'],
         hxe_args=["-E", '[str:min("10","2"),str:max("10","2")]'],
     )
+    # Check the old syntax separately from each migrated call.
+    for op, expected in [
+        ("eq", b"false\n"), ("ne", b"true\n"), ("lt", b"true\n"),
+        ("le", b"true\n"), ("gt", b"false\n"), ("ge", b"false\n"),
+    ]:
+        original = ["-E", f'"10" {op} "2"']
+        yield Case(original, expected=((0, expected, None, b""), (1, b"", None, "syntax")))
+        yield Case(original, hxe_args=["-E", f'str:{op}("10","2")'])
+    for value, spelling in [("10", "10"), ("true", "true")]:
+        original = ["-E", f'{value} eq "{spelling}"']
+        yield Case(
+            original, hxe_args=["-E", f'str:eq({value},"{spelling}")'],
+            expected=((0, b"true\n", None, b""), (1, b"", None, "type")),
+        )
+        yield Case(original, hxe_args=["-E", f'str:eq(str({value}),"{spelling}")'])
+    # Filtering keeps the input header. A computed result uses the new spelling.
+    data = b"cut\nPremium\nIdeal\n"
+    old, new = "@cut eq q(Premium)", "str:eq(@cut,q(Premium))"
+    yield Case(
+        ["-H", "-m", "filter", "-E", old, "stdin"], data,
+        hxe_args=["-H", "-m", "filter", "-E", new, "stdin"],
+    )
+    yield Case(
+        ["-H", "-m", "skip-null", "-E", f"if({old},@0,null)", "stdin"], data,
+        hxe_args=["-H", "-m", "skip-null", "-E", f"if({new},@0,null)", "stdin"],
+        expected=label_difference(
+            b'if(@cut eq "Premium", @0, null)', b'if(str:eq(@cut, "Premium"), @0, null)', b"Premium\n",
+        ),
+    )
     for name, result in [("min", b"2000-01-01T00:00:00+00:00\n"),
                          ("max", b"2025-01-01T00:00:00+00:00\n")]:
         winner = (0, result, None, b"")

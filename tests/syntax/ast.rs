@@ -314,24 +314,10 @@ fn test_comparison_operators() {
     let ge = Expr::binary(BinaryOp::Ge, Expr::int(2), Expr::int(1));
     assert_eq!(ge.format(), "2 >= 1");
 
-    // String comparison
-    let str_eq = Expr::binary(BinaryOp::StrEq, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_eq.format(), "\"a\" eq \"b\"");
-
-    let str_ne = Expr::binary(BinaryOp::StrNe, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_ne.format(), "\"a\" ne \"b\"");
-
-    let str_lt = Expr::binary(BinaryOp::StrLt, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_lt.format(), "\"a\" lt \"b\"");
-
-    let str_le = Expr::binary(BinaryOp::StrLe, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_le.format(), "\"a\" le \"b\"");
-
-    let str_gt = Expr::binary(BinaryOp::StrGt, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_gt.format(), "\"a\" gt \"b\"");
-
-    let str_ge = Expr::binary(BinaryOp::StrGe, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_ge.format(), "\"a\" ge \"b\"");
+    for name in ["str:eq", "str:ne", "str:lt", "str:le", "str:gt", "str:ge"] {
+        let call = Expr::call(name, vec![Expr::string("a"), Expr::string("b")]);
+        assert_eq!(call.format(), format!(r#"{name}("a", "b")"#));
+    }
 }
 
 #[test]
@@ -504,24 +490,12 @@ fn test_nested_binary_format() {
 
 #[test]
 fn test_all_string_comparison_ops() {
-    // Test all string comparison operators
-    let str_eq = Expr::binary(BinaryOp::StrEq, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_eq.format(), "\"a\" eq \"b\"");
-
-    let str_ne = Expr::binary(BinaryOp::StrNe, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_ne.format(), "\"a\" ne \"b\"");
-
-    let str_lt = Expr::binary(BinaryOp::StrLt, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_lt.format(), "\"a\" lt \"b\"");
-
-    let str_le = Expr::binary(BinaryOp::StrLe, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_le.format(), "\"a\" le \"b\"");
-
-    let str_gt = Expr::binary(BinaryOp::StrGt, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_gt.format(), "\"a\" gt \"b\"");
-
-    let str_ge = Expr::binary(BinaryOp::StrGe, Expr::string("a"), Expr::string("b"));
-    assert_eq!(str_ge.format(), "\"a\" ge \"b\"");
+    for name in ["str:eq", "str:ne", "str:lt", "str:le", "str:gt", "str:ge"] {
+        let call = Expr::call(name, vec![Expr::string("a"), Expr::string("b")]);
+        let label = format!(r#"{name}("a", "b")"#);
+        assert_eq!(display::round_trip(&call), label);
+        assert_eq!(call.header_names(&[]), [label]);
+    }
 }
 
 #[test]
@@ -702,7 +676,11 @@ fn test_binary_op_equality() {
     assert_eq!(BinaryOp::Add, BinaryOp::Add);
     assert_eq!(BinaryOp::Sub, BinaryOp::Sub);
     assert_ne!(BinaryOp::Add, BinaryOp::Sub);
-    assert_ne!(BinaryOp::StrEq, BinaryOp::Eq);
+    assert_ne!(BinaryOp::Ne, BinaryOp::Eq);
+    assert_ne!(
+        Expr::call("str:eq", vec![Expr::string("a"), Expr::string("b")]),
+        Expr::binary(BinaryOp::Eq, Expr::string("a"), Expr::string("b"))
+    );
 }
 
 #[test]

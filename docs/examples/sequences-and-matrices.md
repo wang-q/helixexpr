@@ -136,7 +136,7 @@ zip(str:split("IVXLCDM", ""), [1, 5, 10, 50, 100, 500, 1000]) as @values;
 
 ```helixexpr
 ((lo, hi) => concat(range(@lo, @hi), [@hi])) as @closed;
-(s => if(@s eq "", [],
+(s => if(str:eq(@s,""), [],
     str:regex_replace(@s, "([0-9])-", "$1:")
       | str:split(",")
       | map(part => str:split(@part, ":") | map(n => int(@n)))

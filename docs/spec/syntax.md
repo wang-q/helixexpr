@@ -73,8 +73,7 @@ Symbol     = "++" | "--" | "**" | "==" | "!=" | "<=" | ">=" | "=>"
 
 名字区分大小写。首字符可以是下划线或 Unicode 字母，后续还允许数值字符。
 `价格2` 是一个名字。`2` 只能用作数值、列号或引号内的名字。关键字按完整单词识别，
-`notable` 与 `not` 不同。`eq ne lt le gt ge` 只在中缀比较的位置充当运算符，
-`if` 是一个可调用的名字。单独的 `!`、`=` 和 `$` 不能构成运算符。`=` 只在[选项声明和传参](functions.md#声明命名选项)中分隔名字和值。
+`notable` 与 `not` 不同。`if` 是一个可调用的名字。单独的 `!`、`=` 和 `$` 不能构成运算符。`=` 只在[选项声明和传参](functions.md#声明命名选项)中分隔名字和值。
 文本、引号名字和注释中的花括号不参与[复合语句](#程序)的配对，`fmt` 另按[模板规则](../functions/fmt.md#格式模板)解释文本。
 
 `@` 紧接名字、列号或引号名字。`@true`、`@as` 与 `@_` 都有效。
@@ -153,8 +152,7 @@ Qualified  = Identifier ":" Identifier ;
 Or         = And { "or" And } ;
 And        = Relation { "and" Relation } ;
 Relation   = Sum [ Compare Sum ] ;
-Compare    = "==" | "!=" | "<" | "<=" | ">" | ">="
-           | "eq" | "ne" | "lt" | "le" | "gt" | "ge" ;
+Compare    = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 Sum        = Product { ("+" | "-") Product } ;
 Product    = Signed { ("*" | "/" | "%") Signed } ;
 Signed     = ("+" | "-") Signed | Power ;

@@ -36,7 +36,7 @@ def flight_cases():
     for name, flags, source in [
         ("width", ("-H", "-E"), "len(str:split(@0,'\\t')) as @width"),
         ("project", ("-H", "-E"), "[@origin,@dest,@carrier,@flight,@dep_delay,@arr_delay]"),
-        ("filter", ("-H", "-fE"), '@origin eq "JFK" and is_numeric(@arr_delay) and @arr_delay >= 60'),
+        ("filter", ("-H", "-fE"), 'str:eq(@origin,"JFK") and is_numeric(@arr_delay) and @arr_delay >= 60'),
         ("extend", ("-H", "-aE"),
          "if(is_null(@dep_delay) or is_null(@arr_delay),null,@arr_delay - @dep_delay) as @delay_change"),
         ("date", ("-H", "-E"), "strftime(@time_hour,'%F %T %z')"),
@@ -56,7 +56,7 @@ def matrix_group(group, *, historical=False):
         return Case(f"{group}/{name}", source, flags, table="diamonds")
 
     if group == "common":
-        yield table("filter", '@price>16000 and @color eq "D"', ("-H", "-fE"))
+        yield table("filter", '@price>16000 and str:eq(@color,"D")', ("-H", "-fE"))
         yield table("output", "[@cut,@color,@clarity,@price,@price/@carat]")
         yield table("members", 'contains(["Ideal","Premium","Fair"],@cut)', ("-H", "-fE"))
         yield table("fields", "@price/@carat")
@@ -176,7 +176,7 @@ def matrix_group(group, *, historical=False):
         yield table("number", "@price/@carat")
         yield table("mix", "[@cut,@color,@clarity,@price,@price/@carat]")
         yield table("members", 'contains(["Ideal","Premium","Fair"],@cut)', ("-H", "-fE"))
-        yield table("compare", '@price>16000 and @color eq "D"', ("-H", "-fE"))
+        yield table("compare", '@price>16000 and str:eq(@color,"D")', ("-H", "-fE"))
         yield table("nested", "[[@cut,@color,@clarity],@price]")
         for name, value in [
             ("word", "abcd"), ("uni", "中文ß"), ("long", "rna" * 1000),

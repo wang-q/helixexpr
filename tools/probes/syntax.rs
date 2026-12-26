@@ -62,7 +62,7 @@ impl Generator {
         let a = self.expr(d - 1);
         let b = self.expr(d - 1);
         let op = self.choose(&[
-            "+", "-", "**", "%", "*", "/", "and", "or", "le", "eq", "==", "!=", "<=",
+            "+", "-", "**", "%", "*", "/", "and", "or", ">=", "<", "==", "!=", "<=",
             ">",
         ]);
         let prefix = self.choose(&["not ", "-", "+"]);

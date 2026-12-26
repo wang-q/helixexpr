@@ -389,52 +389,13 @@ fn test_operator_precedence_with_power() {
 
 #[test]
 fn test_string_comparison_operators() {
-    // Test string comparison operators: eq, ne, lt, le, gt, ge
-    let expr = parse("\"a\" eq \"b\"").unwrap();
-    match expr {
-        Expr::Binary { op, .. } => {
-            assert!(matches!(op, BinaryOp::StrEq));
-        }
-        _ => panic!("Expected Binary expression"),
-    }
-
-    let expr = parse("\"a\" ne \"b\"").unwrap();
-    match expr {
-        Expr::Binary { op, .. } => {
-            assert!(matches!(op, BinaryOp::StrNe));
-        }
-        _ => panic!("Expected Binary expression"),
-    }
-
-    let expr = parse("\"a\" lt \"b\"").unwrap();
-    match expr {
-        Expr::Binary { op, .. } => {
-            assert!(matches!(op, BinaryOp::StrLt));
-        }
-        _ => panic!("Expected Binary expression"),
-    }
-
-    let expr = parse("\"a\" le \"b\"").unwrap();
-    match expr {
-        Expr::Binary { op, .. } => {
-            assert!(matches!(op, BinaryOp::StrLe));
-        }
-        _ => panic!("Expected Binary expression"),
-    }
-
-    let expr = parse("\"a\" gt \"b\"").unwrap();
-    match expr {
-        Expr::Binary { op, .. } => {
-            assert!(matches!(op, BinaryOp::StrGt));
-        }
-        _ => panic!("Expected Binary expression"),
-    }
-
-    let expr = parse("\"a\" ge \"b\"").unwrap();
-    match expr {
-        Expr::Binary { op, .. } => {
-            assert!(matches!(op, BinaryOp::StrGe));
-        }
-        _ => panic!("Expected Binary expression"),
+    for op in ["eq", "ne", "lt", "le", "gt", "ge"] {
+        let name = format!("str:{op}");
+        let expr = parse(&format!(r#"{name}("a","b")"#)).unwrap();
+        assert_eq!(
+            expr,
+            Expr::call(name, vec![Expr::string("a"), Expr::string("b")])
+        );
+        reject(&format!(r#""a" {op} "b""#), Kind::Syntax, 4..6);
     }
 }

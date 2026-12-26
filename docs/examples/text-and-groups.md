@@ -88,7 +88,7 @@ str:split("AAABBA", "")
 也可以先拆开文本，再用 `filter` 保留字母和数字。下面的 `"A1, a2"` 变成 `a1a2`，首尾字符不同。
 
 ```console
-$ hxe -E '"A1, a2" | str:lower() | str:split("") | filter(c => (@c ge "a" and @c le "z") or (@c ge "0" and @c le "9")) as @chars; @chars == reverse(@chars)'
+$ hxe -E '"A1, a2" | str:lower() | str:split("") | filter(c => (str:ge(@c,"a") and str:le(@c,"z")) or (str:ge(@c,"0") and str:le(@c,"9"))) as @chars; @chars == reverse(@chars)'
 false
 ```
 

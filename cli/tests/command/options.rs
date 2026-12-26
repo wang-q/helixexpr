@@ -134,6 +134,11 @@ fn help_and_inline_delimiter() {
     assert!(result.status.success());
     let help = String::from_utf8(result.stdout).unwrap();
     assert!(!help.contains("{x:1}"));
+    assert!(!help.contains("eq ne lt le gt ge"));
+    for name in ["str:eq", "str:ne", "str:lt", "str:le", "str:gt", "str:ge"] {
+        assert!(help.contains(name), "{name}");
+    }
+    assert!(help.contains(r#"str:lt("10","2")"#));
     for token in [
         "assoc(", "lookup(", "@r:x", "null", "@1", "@__index", "as @", "|", "map(",
         "print(", "env(", "not",

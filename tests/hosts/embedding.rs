@@ -1,6 +1,7 @@
 use helixexpr::{Kind, Value::*, embed::Source, parse};
 use test_case::test_case;
 
+#[test_case("str:lt('10','2')", " eq next"; "text comparison followed by a host word")]
 #[test_case("max(1,2)", ",3)"; "argument delimiter")]
 #[test_case("{ 3 as @数; @数 ** 2 }", "   width=4"; "local block")]
 #[test_case("[1,2] | map(n => @n + 1) | sum()", "; x"; "pipeline")]
@@ -248,10 +249,12 @@ fn an_embedded_field_key_uses_the_same_token_rules_as_a_selector() {
 
 #[test]
 fn infix_operators_include_pipes_and_bindings_but_exclude_postfix_calls() {
-    for word in ["**", "<=", "and", "eq", "|", "as"] {
+    for word in ["**", "<=", "and", "|", "as"] {
         assert!(helixexpr::embed::is_infix(word));
     }
-    for word in ["(", ":", "=>", "++", "not", "let", "#"] {
+    for word in [
+        "(", ":", "=>", "++", "not", "let", "#", "eq", "ne", "lt", "le", "gt", "ge",
+    ] {
         assert!(!helixexpr::embed::is_infix(word));
     }
 }
@@ -265,6 +268,37 @@ fn parts(text: &str) -> Vec<std::ops::Range<usize>> {
             range
         })
         .collect()
+}
+
+#[test]
+fn qualified_calls_and_function_values_can_start_separate_host_segments() {
+    let text =
+        "str:lt as @cmp; draw circle([0,0],1); str:eq('中','中') and @cmp('10','2')";
+    let source = Source::new(text);
+    let ranges = [
+        0..text.find(" draw").unwrap(),
+        text.find("str:eq").unwrap()..text.len(),
+    ];
+    for (range, member) in ranges.iter().zip(["lt", "eq"]) {
+        let head: Vec<_> = source
+            .tokens()
+            .skip_while(|(at, _)| *at < range.start)
+            .take(3)
+            .map(|(_, word)| word)
+            .collect();
+        assert_eq!(head, ["str", ":", member]);
+    }
+    let expr = source.sequence_with(&ranges, |_| None).unwrap();
+    let p = expr.bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut results = Vec::new();
+        program
+            .eval_segments_with(&[], &mut |_, _| unreachable!(), |e| {
+                results.push(e.result)
+            })
+            .unwrap();
+        assert_eq!(results, [None, Some(Bool(true))]);
+    }
 }
 
 #[test]

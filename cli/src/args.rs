@@ -330,7 +330,8 @@ const SYNTAX: &str = r#"HelixExpr syntax
 Values: null, true, false, 42, 3.14, "text", [1,2]
 Association lists: [["x",1]] as @r; [@r:x, lookup(@r,"x"), assoc(@r,"x")]
 Operators: + - * / % **   == != < <= > >=   and or not
-Text comparisons: eq ne lt le gt ge
+Compare two strings with str:eq, str:ne, str:lt, str:le, str:gt or str:ge.
+For example, str:lt("10","2") is true.
 Columns: @0 (whole row), @1 (first field), @price (named field)
 Stream: @__index (one-based), @__file (source), @__sum (bound state)
 Bind and reuse: 2 as @x; @x * 3

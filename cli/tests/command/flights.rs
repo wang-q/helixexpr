@@ -7,7 +7,8 @@ use test_case::test_case;
 
 const HEADER: &str = "year\tmonth\tday\tdep_time\tsched_dep_time\tdep_delay\tarr_time\tsched_arr_time\tarr_delay\tcarrier\tflight\ttailnum\torigin\tdest\tair_time\tdistance\thour\tminute\ttime_hour";
 const ROWS: usize = 27_004;
-const LATE: &str = r#"@origin eq "JFK" and is_numeric(@arr_delay) and @arr_delay >= 60"#;
+const LATE: &str =
+    r#"str:eq(@origin,"JFK") and is_numeric(@arr_delay) and @arr_delay >= 60"#;
 
 fn input() -> (PathBuf, String) {
     let path =

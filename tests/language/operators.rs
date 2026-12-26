@@ -77,10 +77,10 @@ fn unary_plus_requires_a_number(source: &str) {
 
 #[test_case(r#"str:concat("a",str(1 + 2))"#, Text("a3".into()); "concat arithmetic")]
 #[test_case("str:concat(str(1), str(2 + 3))", Text("15".into()); "concat numbers")]
-#[test_case(r#""001" ne 1"#, Bool(true); "ne retains leading zeroes")]
-#[test_case("10 lt 2", Bool(true); "lt lexical order")]
-#[test_case("2 ge 2", Bool(true); "ge equality")]
-#[test_case("q(abc) eq 'abc'", Bool(true); "eq quoted text")]
+#[test_case(r#"str:ne("001",str(1))"#, Bool(true); "ne retains leading zeroes")]
+#[test_case("str:lt(str(10),str(2))", Bool(true); "lt lexical order")]
+#[test_case("str:ge(str(2),str(2))", Bool(true); "ge equality")]
+#[test_case("str:eq(q(abc),'abc')", Bool(true); "eq quoted text")]
 #[test_case(
     "str:concat(q(a // b), // hi\n q(c))",
     Text("a // bc".into());
@@ -91,8 +91,8 @@ fn strings(source: &str, expected: Value) {
 }
 
 #[test]
-fn word_comparisons_do_not_chain() {
-    fails_on("1 lt 2 eq true", Grammar, Syntax, "eq");
+fn former_word_comparisons_fail_at_the_first_word() {
+    fails_on("1 lt 2 eq true", Grammar, Syntax, "lt");
 }
 
 // Compare with the two-row tva file cases in design/22-expressions.md.

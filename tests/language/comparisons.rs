@@ -289,18 +289,31 @@ fn extrema_keep_the_first_tie_and_propagate_nan(name: &str, preferred: Ordering)
     });
 }
 
-#[test_case("str:min", Ordering::Less)]
-#[test_case("str:max", Ordering::Greater)]
-fn text_extrema_require_two_strings(name: &str, preferred: Ordering) {
+#[test_case("str:eq")]
+#[test_case("str:ne")]
+#[test_case("str:lt")]
+#[test_case("str:le")]
+#[test_case("str:gt")]
+#[test_case("str:ge")]
+#[test_case("str:min")]
+#[test_case("str:max")]
+fn text_comparisons_require_two_strings(name: &str) {
     let source = format!("{name}(@甲,@乙)");
     let p = parse(&source).unwrap().bind(&["甲", "乙"]).unwrap();
     let optimized = p.optimized();
     pairs(|a, b, order| {
         let expected = match (a, b) {
-            (Text(_), Text(_)) => {
-                let chosen = if order.reverse() == preferred { b } else { a };
-                Ok(Some(chosen.clone()))
-            }
+            (Text(_), Text(_)) => Ok(Some(match name {
+                "str:eq" => Bool(order.is_eq()),
+                "str:ne" => Bool(order.is_ne()),
+                "str:lt" => Bool(order.is_lt()),
+                "str:le" => Bool(order.is_le()),
+                "str:gt" => Bool(order.is_gt()),
+                "str:ge" => Bool(order.is_ge()),
+                "str:min" => if order.is_gt() { b } else { a }.clone(),
+                "str:max" => if order.is_lt() { b } else { a }.clone(),
+                _ => unreachable!(),
+            })),
             _ => Err(Error {
                 kind: Kind::Type,
                 span: 0..name.len(),
@@ -314,71 +327,60 @@ fn text_extrema_require_two_strings(name: &str, preferred: Ordering) {
             );
         }
     });
+    fails_on(
+        &format!("{name}('a',x=>int('bad'))"),
+        Eval,
+        Kind::Type,
+        name,
+    );
 }
 
-#[test_case("eq"; "text equality")]
-#[test_case("ne"; "text inequality")]
-#[test_case("lt"; "text less")]
-#[test_case("le"; "text less or equal")]
-#[test_case("gt"; "text greater")]
-#[test_case("ge"; "text greater or equal")]
-fn word_operators_compare_scalar_spellings(op: &str) {
+// Preserve the scalar spellings used by scripts that opt into conversion.
+#[test_case("str:eq")]
+#[test_case("str:ne")]
+#[test_case("str:lt")]
+#[test_case("str:le")]
+#[test_case("str:gt")]
+#[test_case("str:ge")]
+fn explicit_scalar_text_comparisons(name: &str) {
     let inputs = [
-        (Int(10), Some("10")),
-        (Float(2.0), Some("2")),
-        (Float(-0.0), Some("-0")),
-        (Float(f64::NAN), Some("NaN")),
-        (Bool(true), Some("true")),
-        (Text("true".into()), Some("true")),
-        (Text("2".into()), Some("2")),
-        (Text("2\0".into()), Some("2\0")),
-        (Text("é".into()), Some("é")),
-        (Text("e\u{301}".into()), Some("e\u{301}")),
+        (Int(10), "10"),
+        (Float(2.0), "2"),
+        (Float(-0.0), "-0"),
+        (Float(f64::NAN), "NaN"),
+        (Bool(true), "true"),
+        (Text("true".into()), "true"),
+        (Text("2".into()), "2"),
+        (Text("2\0".into()), "2\0"),
+        (Text("é".into()), "é"),
+        (Text("e\u{301}".into()), "e\u{301}"),
         (
             DateTime("2000-01-01T01:00:00+01:00".parse().unwrap()),
-            Some("2000-01-01T00:00:00+00:00"),
+            "2000-01-01T00:00:00+00:00",
         ),
         (
             Text("2000-01-01T00:00:00+00:00".into()),
-            Some("2000-01-01T00:00:00+00:00"),
-        ),
-        (Null, None),
-        (List([].into()), None),
-        (
-            parse("x=>int('bad')")
-                .unwrap()
-                .bind(&[])
-                .unwrap()
-                .eval(&[])
-                .unwrap()
-                .unwrap(),
-            None,
+            "2000-01-01T00:00:00+00:00",
         ),
     ];
-    let source = format!("@甲 {op} @乙");
+    let source = format!("{name}(str(@甲),str(@乙))");
     let p = parse(&source).unwrap().bind(&["甲", "乙"]).unwrap();
     for program in [&p, &p.optimized()] {
         for (a, x) in &inputs {
             for (b, y) in &inputs {
-                let expected = match (x, y) {
-                    (Some(x), Some(y)) => Ok(Some(Bool(match op {
-                        "eq" => x == y,
-                        "ne" => x != y,
-                        "lt" => x < y,
-                        "le" => x <= y,
-                        "gt" => x > y,
-                        "ge" => x >= y,
-                        _ => unreachable!(),
-                    }))),
-                    _ => Err(Error {
-                        kind: Kind::Type,
-                        span: 5..7,
-                    }),
+                let expected = match name {
+                    "str:eq" => x == y,
+                    "str:ne" => x != y,
+                    "str:lt" => x < y,
+                    "str:le" => x <= y,
+                    "str:gt" => x > y,
+                    "str:ge" => x >= y,
+                    _ => unreachable!(),
                 };
                 assert_eq!(
                     program.eval(&[a.clone(), b.clone()]),
-                    expected,
-                    "{a:?} {op} {b:?}"
+                    Ok(Some(Bool(expected))),
+                    "{name}(str({a:?}), str({b:?}))"
                 );
             }
         }
