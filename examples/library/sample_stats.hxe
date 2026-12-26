@@ -1,0 +1,9 @@
+// Keep the original positions until the caller has chosen a sample.
+(xs => filter(@xs, x => not is_null(@x))) as @observed;
+[
+    ["observed", @observed],
+    ["summary", xs => {
+        @observed(@xs) as @values;
+        [count(@values), mean(@values)]
+    }]
+]

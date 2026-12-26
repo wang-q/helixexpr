@@ -66,6 +66,7 @@ fn flight_columns() {
         )
     };
     let inputs = [values(&dep), values(&arr)];
+    sample_windows(&arr, &inputs[1]);
     let rows: Vec<_> = dep.iter().zip(&arr).map(|(&d, &a)| Some(a? - d?)).collect();
     let present = |xs: &[Option<i64>]| {
         xs.iter()
@@ -209,6 +210,73 @@ fn flight_columns() {
         "zip(filter(@dep,x=>not is_null(@x)),filter(@arr,x=>not is_null(@x))) | map([d,a]=>@a-@d)",
         &values(&wrong),
     );
+}
+
+// Use the same sample statistic in all four versions. Keep the recorded
+// order, including missing delays, and compute expectations outside the VM.
+fn sample_windows(arrivals: &[Option<i64>], column: &Value) {
+    const WIDTH: usize = 10;
+    const STATS: (&str, &str) = (
+        "sample_stats.hxe",
+        include_str!("../library/sample_stats.hxe"),
+    );
+    let positional =
+        "((xs,size,step)=>window(@xs,@size,step=@step) | map(@lib:summary)) as @roll;";
+    let options = "((xs,size,opts)=>{
+        assoc(@opts,'step') as @pair;
+        if(count(@opts)==if(is_null(@pair),0,1),
+            @roll(@xs,@size,if(is_null(@pair),1,last(@pair))),null)
+    }) as @configured;";
+    let wrapped = format!("{positional} @roll(@arr,@size,@step)");
+    let configured =
+        format!("{positional} {options} @configured(@arr,@size,[['step',@step]])");
+    let variants = [
+        (
+            "window",
+            "window(@arr,@size,step=@step) | map(@lib:summary)",
+        ),
+        ("positional adapter", &wrapped),
+        ("options adapter", &configured),
+        (
+            "range and slice",
+            "@lib:summary as @summarize;
+             range(0,count(@arr)-@size+1,@step)
+             | map(i=>@summarize(slice(@arr,@i,@i+@size)))",
+        ),
+    ];
+    for step in [5, 10, 20] {
+        let mut all_missing = 0;
+        let expected = arrivals
+            .windows(WIDTH)
+            .step_by(step)
+            .map(|sample| {
+                let n = sample.iter().flatten().count();
+                let mean = if n == 0 {
+                    all_missing += 1;
+                    Null
+                } else {
+                    Float(sample.iter().flatten().sum::<i64>() as f64 / n as f64)
+                };
+                List([Int(n as i64), mean].into())
+            })
+            .collect::<Vec<_>>();
+        println!(
+            "arrivals, width {WIDTH}, step {step}: {} samples, {all_missing} all missing",
+            expected.len()
+        );
+        let expected = List(expected.into());
+        let inputs = [column.clone(), Int(WIDTH as i64), Int(step as i64)];
+        for (name, body) in variants {
+            measure_import(
+                name,
+                &[STATS],
+                body,
+                &["arr", "size", "step"],
+                &inputs,
+                &expected,
+            );
+        }
+    }
 }
 
 // Repeat the same mix to isolate the cost of preserving field presence.

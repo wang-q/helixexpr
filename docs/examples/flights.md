@@ -1,6 +1,6 @@
 # 用 hxe 处理一整月的航班记录
 
-[实例目录](README.md) · [查看几列](#先查看几列) · [筛选](#筛出延误的航班) · [追加计算列](#计算延误的变化) · [两列配对](#按列计算时保留原行号)
+[实例目录](README.md) · [查看几列](#先查看几列) · [筛选](#筛出延误的航班) · [追加计算列](#计算延误的变化) · [两列配对](#按列计算时保留原行号) · [移动平均](#每个窗口有几条观测)
 
 [航班样本](../data/nyc-flights-2013-01.tsv)有 27,004 条记录、19 列，约 2.5 MB。它取自 [nycflights13 的 flights 表](https://nycflights13.tidyverse.org/reference/flights.html)，包含该表在 2013 年 1 月从 JFK、LGA 和 EWR 出发的全部记录，也保留没有实际起飞或到达时间的记录。原始数据来自美国运输统计局，分发所用的 [nycflights13 1.0.2](https://github.com/tidyverse/nycflights13/blob/2d67fceeb80b415ee8ba6d4b50bb0cb49c961a92/DESCRIPTION) 标注为 CC0。样本保留原有列和行序，把缺失值写成空字段。导出详情见[测试数据来源](../maintenance/test-sources.md#航班样本)。
 
@@ -102,3 +102,30 @@ $ hxe --imports examples/library -E 'import("paired.hxe") as @pair; @pair([null,
 ```
 
 两列都必须是数组。长度不同时库返回整个 `null`，不会调用回调。长度不确定时先用 `is_null(@s)` 检查。两个空数组配对得到 `[]`。等长也要保证两列沿用相同的行序。
+
+## 每个窗口有几条观测
+
+要统计相邻航班的平均到达延误，先决定“相邻”按什么算。假设按原表顺序取五条记录，到达延误为 `[1,null,null,4,8]`，每次看连续两条。[统计库](../../examples/library/sample_stats.hxe)的 `@stats:summary` 对每个窗口返回 `[非空项数,平均值]`。平均值只计有记录的分钟数，零也算一条。
+
+```console
+$ hxe --imports examples/library -E 'import("sample_stats.hxe") as @stats; [1,null,null,4,8] | window(2) | map(@stats:summary) | str()'
+[[1,1.0],[0,null],[1,4.0],[2,6.0]]
+$ hxe --imports examples/library -E 'import("sample_stats.hxe") as @stats; [1,null,null,4,8] | @stats:observed() | window(2) | map(@stats:summary) | str()'
+[[2,2.5],[2,6.0]]
+```
+
+第一条命令按原表分窗，第二个窗口的两班都没有数据。第二条先删去缺值，让 1 和 4 相邻，算出 2.5。若只关心原表中两班都有数据的窗口，给第一条命令的 `map` 后面接上 `| filter([n,avg] => @n == 2)`，只留下 `[[2,6.0]]`。
+
+现在按原表行序每十条统计一次，窗口互不重叠。在仓库根目录运行下面的命令。第一步用 `print` 单独输出到达延误，末尾分号让 hxe 省去结果表头。`paste` 把这一列合为一行，空行仍占一个位置。这里的分钟数只含整数和空项，可以用逗号分隔。
+
+```sh
+hxe -HE 'print(@arr_delay);' docs/data/nyc-flights-2013-01.tsv |
+    paste -sd, - |
+    hxe --imports examples/library -E 'import("sample_stats.hxe") as @stats;
+        split(@1,",") | map(x => if(@x eq "", null, int(@x)))
+          | window(10, step=10) | map(@stats:summary) as @groups;
+        [count(@groups), count(filter(@groups, [n,avg] => @n == 0)),
+         first(@groups), last(@groups)]' stdin
+```
+
+得到 2,700 个[完整窗口](../functions/collections.md#window)，其中 32 个全为空项。首组是 `[10,3.8]`，末组是 `[0,null]`。余下四条记录不够再分一组。这里按记录条数分窗，窗口覆盖的实际时间长短可以不同。

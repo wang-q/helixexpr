@@ -1,6 +1,6 @@
 use helixexpr::{
     Error, Kind, Value,
-    Value::Int,
+    Value::{Float, Int, List, Null},
     WorkBudget,
     embed::Source,
     imports::{Failure, Graph, Limits},
@@ -1237,5 +1237,93 @@ fn history_checks_the_dynamic_predicate_before_traversal(
             }
         );
         assert_eq!(path_visits(&work, "assoc"), 0);
+    });
+}
+
+const SAMPLE_STATS: &str = include_str!("../../examples/library/sample_stats.hxe");
+const STATS_FILES: &[(&str, &str)] = &[("sample_stats.hxe", SAMPLE_STATS)];
+
+fn sample(n: i64, mean: Value) -> Value {
+    List([Int(n), mean].into())
+}
+
+#[test_case("@xs | window(2) | map(@stats:summary)",
+    List([sample(1, Float(1.)), sample(0, Null), sample(1, Float(4.)), sample(2, Float(6.))].into());
+    "missing values retain positions")]
+#[test_case("@xs | window(2,step=2) | map(@stats:summary)",
+    List([sample(1, Float(1.)), sample(1, Float(4.))].into()); "a short tail is dropped")]
+#[test_case("@xs | @stats:observed() | window(2) | map(@stats:summary)",
+    List([sample(2, Float(2.5)), sample(2, Float(6.))].into()); "dropping gaps before windowing changes neighbors")]
+#[test_case("@xs | window(2) | map(@stats:summary) | filter([n,avg]=>@n==2)",
+    List([sample(2, Float(6.))].into()); "require two observations")]
+#[test_case("null | window(2) | map(@stats:summary)", Null; "missing series")]
+#[test_case("[] | window(2) | map(@stats:summary)", List([].into()); "empty series")]
+#[test_case("@stats:summary([])", sample(0, Null); "empty sample")]
+#[test_case("0 as @observed; @stats:summary([null,0,0])", sample(2, Float(0.)); "zeroes with shadowing")]
+#[test_case("@stats:summary([9223372036854775807,9223372036854775807])",
+    sample(2, Float(2.0_f64.powi(63))); "integer sum beyond i64")]
+fn sample_stats_over_windows(body: &str, expected: Value) {
+    let entry = format!(
+        "import('sample_stats.hxe') as @stats; [1,null,null,4,8] as @xs; {body}"
+    );
+    with_example(&entry, STATS_FILES, |p, values| {
+        assert_eq!(p.eval(values), Ok(Some(expected.clone())));
+    });
+}
+
+#[test_case("['坏',1] | window(2,step=0)", Kind::Domain, "main", "window"; "bad step precedes invalid data")]
+#[test_case("['坏',1] | window(2,step=1)", Kind::Type, "sample_stats.hxe", "mean"; "invalid observation")]
+fn sample_stats_error_location(series: &str, kind: Kind, file: &str, token: &str) {
+    let entry = format!(
+        "import('sample_stats.hxe') as @stats; {series} | map(@stats:summary) | take_until(x=>true)"
+    );
+    with_example(&entry, STATS_FILES, |p, values| {
+        let err = p.eval_detailed(values).unwrap_err();
+        let source = if file == "main" { &entry } else { SAMPLE_STATS };
+        let start = source.find(token).unwrap();
+        assert_eq!(err.source_id.as_deref(), Some(file));
+        assert_eq!(
+            err.error,
+            Error {
+                kind,
+                span: start..start + token.len()
+            }
+        );
+        if file != "main" {
+            let caller = err.frames.last().unwrap();
+            let start = entry.find("map(").unwrap();
+            assert_eq!(caller.source_id.as_deref(), Some("main"));
+            assert_eq!(caller.span, start..start + 3);
+        }
+    });
+}
+
+#[test]
+fn sample_stats_stop_after_the_first_window() {
+    let prefix = "import('sample_stats.hxe') as @stats; range(2000) as @xs;";
+    let suffix = "| take_until(x=>true)";
+    let direct = format!("{prefix} window(@xs,1000) | map(@stats:summary) {suffix}");
+    let sliced = format!(
+        "{prefix} @stats:summary as @summarize;
+         range(0,count(@xs)-1000+1,1) | map(i=>@summarize(slice(@xs,@i,@i+1000))) {suffix}"
+    );
+    with_example(&direct, STATS_FILES, |p, values| {
+        let err = p.eval_detailed(values).unwrap_err();
+        let start = direct.find("window").unwrap();
+        assert_eq!(err.limit_reason, Some(helixexpr::LimitReason::Work));
+        assert_eq!(err.source_id.as_deref(), Some("main"));
+        assert_eq!(
+            err.error,
+            Error {
+                kind: Kind::Limit,
+                span: start..start + 6
+            }
+        );
+    });
+    with_example(&sliced, STATS_FILES, |p, values| {
+        assert_eq!(
+            p.eval(values),
+            Ok(Some(List([sample(1000, Float(499.5))].into())))
+        );
     });
 }
