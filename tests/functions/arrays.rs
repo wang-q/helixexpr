@@ -66,6 +66,10 @@ fn counts_in_first_seen_order(source: &str, expected: Value) {
 #[test_case("slice(1,2)"; "slice integer")]
 #[test_case("item(1,2)"; "item integer")]
 #[test_case("slice(1.5,2)"; "slice float")]
+#[test_case("item('上海',-1)"; "item rejects text with a valid negative index")]
+#[test_case("nth('上海',2)"; "nth rejects text before bounds checking")]
+#[test_case("slice('abcd',1,3)"; "slice rejects text")]
+#[test_case("slice('上海',1.2)"; "slice rejects text before checking the index")]
 fn indexing_requires_a_list(source: &str) {
     fails_at_call(source, Eval, Type);
 }

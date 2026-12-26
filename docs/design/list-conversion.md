@@ -2,7 +2,7 @@
 
 [设计原则](README.md) · [现行值类型](../spec/values.md#空值空文本和空数组) · [现行函数签名](../functions/README.md) · [缺失数据对照](comparison.md)
 
-**开发版已实现[显式转换 `list(x)`](../functions/collections.md#list)。** `first`、`last` 和 `reverse` 已支持文本。文本下标、切片和自动转换列表参数仍待审核。
+**开发版已实现[显式转换 `list(x)`](../functions/collections.md#list)。** `first`、`last` 和 `reverse` 已支持文本。`item`、`nth` 和 `slice` 保留原有类型检查。列表参数的自动转换仍待审核。
 
 ## 一个输入，三种形状
 
@@ -111,9 +111,13 @@ $ hxe -E 'str(zip(["a","b","c"],flatten([1,[],3])))'
 
 空文本没有首尾字符，取一项得到 `null`，截取一段的 `take("",1)` 仍得 `""`。反转按 Unicode 标量进行，可能拆开组合重音或多码位表情。直接处理文本可省去拆分得到的中间数组。
 
-下标和切片留到下一组审核。若扩展 [`item` 和 `nth`](../functions/collections.md#itemnth-和-replace_nth)，建议沿用负下标和越界规则，越界时前者报 `Bounds`，后者返回 `null`。若扩展 `slice`，第三个参数仍是排除在外的终点。例如候选写法 `slice("abcd",1,3)` 取 `"bc"`，现有 `substr("abcd",1,3)` 按长度取 `"bcd"`。
-
 新增文本支持会让原先因误传文本而报错的脚本继续执行。依赖列表检查的调用者可以先用 `is_list` 判断，但无法由此保留原有诊断位置。列表和 `null` 的处理保持不变。
+
+### 下标和切片保留数组检查
+
+[`item` 和 `nth`](../functions/collections.md#itemnth-和-replace_nth) 以及 [`slice`](../functions/sequences.md#slice) 继续拒绝文本输入。这样可以发现上游误传单个字段的情况。`item("上海",-1)`、`nth("上海",2)` 和 `slice("abcd",1,3)` 都报 `Type`，下标是否越界不改变这个结果。
+
+要按字符取一项，先用 `split` 拆开。例如 `item(split("上海",""),-1)` 得 `"海"`，`nth(split("上海",""),2)` 得 `null`。截取文本用 [`substr`](../functions/sequences.md#substr)，从下标 1 取到下标 3 之前写 `substr("abcd",1,2)`，第三个参数是长度。
 
 ## 显式转换的兼容性
 
@@ -133,7 +137,7 @@ HelixExpr 0.1.7 的普通入口对 `list(3)` 在 `0..4` 报 `UnknownName`，开�
 | `sum`、`mean` | 优先试验，单独决定 | 缺失变为零项会改变统计口径。转换不放宽元素类型检查 |
 | `min`、`max` | 保持现状 | 已接受多个值并展开一层，逐个包装会与现有展开规则重叠 |
 | `first`、`last`、`reverse` | 不自动转换 | [直接处理文本](#哪些函数值得增加文本支持)，包装成一项会改变操作的单位 |
-| `nth`、`item`、`slice` | 不自动转换 | 下标和切片留到下一组审核，包装成一项会改变操作的单位 |
+| `nth`、`item`、`slice` | 不自动转换 | [保留数组检查](#下标和切片保留数组检查)，误传文本仍报 `Type` |
 | `replace_nth` | 暂用显式转换 | 越界、缺失和传错类型有不同的诊断价值 |
 | `flatten`、`unique`、`sort`、`sort_by`、`frequency` | 暂用显式转换 | 需确认调用者是否依赖缺失传播，`flatten` 本身仍只展开一层 |
 | `grouped`、`window`、`chunk_by`、`group_by`、`collect_by` | 暂用显式转换 | 分组结果有明确层次，避免掩盖上游漏写的一层列表 |
