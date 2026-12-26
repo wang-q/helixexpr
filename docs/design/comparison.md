@@ -143,7 +143,7 @@ $ hxe -E '[["note",null]] as @r; str([@r:note,@r:tax,assoc(@r,"note"),assoc(@r,"
 
 CEL 也可用 `has(r.note)` 检查映射键，有键且值为 `null` 时得真。直接读取缺少的键会报错。
 启用 [CEL-Go 的可选值库](https://github.com/cel-expr/cel-go/blob/114eca5ad73444ab645be93792b3f25a56dd857b/cel/library.go)后，`{"note":dyn(null)}.?note.orValue("fallback")` 得到 `null`，`{}.?note.orValue("fallback")` 得到 `"fallback"`。`optional.of(0).orValue(int("bad"))` 得到 0，备用表达式未执行。
-HelixExpr 的 [`default`](../spec/operators.md#选择备用值) 先计算两个实参，再按真假选值。要保留零并按需补值，可以显式写 `if`。
+HelixExpr 的 [`default`](../spec/operators.md#选择备用值) 仅在原值为 `null` 时求备用值。`default(@r:note,9)` 对缺键和显式 `null` 都返回 9。若要区分两者，先用 `assoc` 查询键值对。
 
 ### 缺失值怎样影响求值和筛选
 
@@ -177,7 +177,7 @@ HelixExpr 的 `not null` 为真，所以仅把查找结果改为 `null` 无法�
 | [jq](https://jqlang.org/manual/v1.7/#if-then-else-end) | 求值报错 | 真 | 真 | `9007199254740992` |
 | [Perl](https://perldoc.perl.org/5.34.3/perldata#Scalar-values) | `3` | 假 | 假 | `9007199254740993` |
 
-填补缺失价格时，jq 的 `0 // 9` 得 0，HelixExpr 的 `default(0,9)` 得 9。只想补空值时写 `if(is_null(@price), 9, @price)`，这样价格 0 仍是 0。
+填补缺失价格时，jq 的 `0 // 9` 和 HelixExpr 的 `default(0,9)` 都保留零。两者对布尔值的处理有区别。jq 的 `false // 9` 得 9，HelixExpr 的 `default(false,9)` 保留 `false`。
 
 保留编号时，要同时考虑输入转换和算术精度。HelixExpr 的 `"001"` 保持文本。hxe [按列读字段](../cli/input.md#字段转换)时会把 `001` 推断成整数 1，读整行则能保留前导零。
 

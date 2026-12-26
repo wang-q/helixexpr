@@ -353,3 +353,38 @@ fn a_host_conditional_is_resolved_once_before_its_arguments_for_both_outputs() {
     );
     assert_eq!(calls, ["mark", "if"]);
 }
+
+#[test]
+fn host_default_evaluates_both_arguments_in_the_callers_scope() {
+    let src = "[default(1,mark(2) as @x),@x]";
+    let lookups = std::cell::RefCell::new(Vec::new());
+    let (expr, Some(Expr::List(items))) =
+        helixexpr::parse_with_result_ast(src, |name| {
+            lookups.borrow_mut().push(name.to_owned());
+            match name {
+                "default" => Some(2..=2),
+                "mark" => Some(1..=1),
+                _ => None,
+            }
+        })
+        .unwrap()
+    else {
+        unreachable!()
+    };
+    assert_eq!(*lookups.borrow(), ["default", "mark"]);
+    assert_eq!(items[1], Expr::Variable("x".into()));
+    let Expr::List(unchecked) = parse(src).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(unchecked[1], Expr::col_name("x"));
+    let p = expr.bind(&[]).unwrap();
+    let mut calls = Vec::new();
+    assert_eq!(
+        p.eval_with(&[], &mut |name, args| {
+            calls.push(name.to_owned());
+            Ok(args[0].clone())
+        }),
+        Ok(Some(Value::List([Value::Int(1), Value::Int(2)].into())))
+    );
+    assert_eq!(calls, ["mark", "default"]);
+}

@@ -41,7 +41,7 @@
 | [`contains(x, part)`](sequences.md#contains) | 布尔 | 检查子串或数组成员，子串查找遇到 `null` 报 `Type` |
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
 | [`count(xs)`](sequences.md#lencount-和-char_len) | 整数 | 元素总数，`null` 元素也计入 |
-| [`default(value, fallback)`](../spec/operators.md#条件选择与短路) | 值 | 按真假选择原值或备用值，两个实参都求值 |
+| [`default(value, fallback)`](../spec/operators.md#条件选择与短路) | 值 | 仅当原值为 `null` 时计算并返回备用值 |
 | [`drop(x, n)`](sequences.md#take-和-drop) | 文本、数组或空值 | 从切分点取到末尾，负数从末尾倒数 |
 | [`ends_with(s, suffix)`](text.md#starts_withends_with-和-replace) | 布尔 | 检查后缀 |
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |

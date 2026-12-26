@@ -103,8 +103,23 @@ $ hxe -r 10 -r 20 -r 30 -fE 'default(@__sum,0)+@1 as @__sum; @__sum >= 30'
 
 ## 升级早期 HelixExpr 脚本
 
+**default 只给 null 补值**
+
+| 输入 | 旧版 | 开发版 |
+| --- | --- | --- |
+| `default(0,9)` | `9` | `0` |
+| `default(false,9)` | `9` | `false` |
+| `default(1,int("bad"))` | `Type` | `1` |
+| `default(null,2 as @x); @x`（无外部 `x`） | `2` | 绑定时报 `UnknownName` |
+
+空文本和空数组也会保留。需要按真假回退时写 `@x | if(_,_,9)`。若备用计算必须每次执行，按原顺序先绑定两项，例如 `@x as @v; print(9) as @alt; if(@v,@v,@alt)`。若后续要使用选中的结果，把绑定移到调用外，如 `default(@x,2) as @result`。
+
+**文本反转**
+
 HelixExpr 0.1.7 对 `reverse("上海")` 报 `Type`，开发版得到 `"海上"`。
 原来用 `join(reverse(split(@s,"")),"")` 反转文本的脚本可简写为 `reverse(@s)`。若只允许数组，先检查 `is_list(@xs)`，例如 `if(is_list(@xs),reverse(@xs),null)` 将异常输入标为缺失。需要拒绝输入并保留诊断时，在调用前由宿主校验类型。
+
+**绑定与调用**
 
 把 `3 as @a as @b` 拆成两次绑定。调用保存在变量里的函数写 `@f(3)`，裸写 `f(3)` 可能调用同名的内置或宿主函数。
 

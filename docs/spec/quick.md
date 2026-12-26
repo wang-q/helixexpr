@@ -164,7 +164,7 @@ hxe 显示文本时省略引号，数组还可能分成多列，详见[输出规
 | `true and false` | Bool | `false` |
 | `true or false` | Bool | `true` |
 | `not true` | Bool | `false` |
-| `default(0,9)` | Int | `9` |
+| `default(0,9)` | Int | `0` |
 | `if(true, "yes", "no")` | Text | `"yes"` |
 | `if(false, "yes", "no")` | Text | `"no"` |
 | `if(true,1,int("bad"))` | Int | `1` |

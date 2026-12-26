@@ -9,10 +9,10 @@ use test_case::test_case;
 fn precedence(src: &str, want: Value) {
     check(src, want);
 }
-#[test_case("default(0,7)",Int(7); "zero")]
+#[test_case("default(0,7)",Int(0); "zero")]
 #[test_case("default('0',7)",Text("0".into()); "zero text")]
-#[test_case("default(false,7)",Int(7); "false")]
-#[test_case("default([],7)",Int(7); "empty array")]
+#[test_case("default(false,7)",Bool(false); "false")]
+#[test_case("default([],7)",List([].into()); "empty array")]
 #[test_case("default(null,7)",Int(7); "null")]
 #[test_case("default([null],7)",List([Null].into()); "nonempty array")]
 fn fallback(src: &str, want: Value) {
@@ -34,7 +34,7 @@ use helixexpr::Kind::*;
 #[test_case("{x:1,x:2}",Syntax,1,2; "retired duplicate syntax")]
 #[test_case("[['x']]:y",Type,8,9; "missing value in pair")]
 #[test_case("[['半径']]:值",Type,13,16; "malformed unicode pair")]
-#[test_case("default(1,int(NaN))",Domain,10,13; "eager fallback")]
+#[test_case("default(null,int(NaN))",Domain,13,16; "selected fallback")]
 fn errors(src: &str, kind: helixexpr::Kind, start: usize, end: usize) {
     check_error(src, kind, start..end);
 }

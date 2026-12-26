@@ -149,7 +149,7 @@ examples! {
     "contains", ["[3,4]","4.0"], Bool(true);
     "cos", ["0"], Float(1.);
     "count", ["[1,null,3]"], Int(3);
-    "default", ["0","5"], Int(5);
+    "default", ["0","5"], Int(0);
     "drop", ["'甲乙丙'","-1"], Text("丙".into());
     "ends_with", ["'abc'","'bc'"], Bool(true);
     "exp", ["0"], Float(1.);

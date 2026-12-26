@@ -4,6 +4,10 @@
 
 ### Expressions
 
+- **Breaking**: `default(x, y)` now evaluates `y` only when `x` is `null`.
+  It preserves zero, `false`, empty strings and empty lists. Bindings in
+  `y` stay local to that branch. Use `x | if(_, _, y)` for truthiness
+  fallback, or bind both operands first to preserve eager evaluation.
 - Add `list(x)` to turn `null` into `[]`, reuse an existing list, or wrap
   any other value as one item. Strings stay intact. Hosts that check
   `builtin_arity` for name conflicts should account for the new name.

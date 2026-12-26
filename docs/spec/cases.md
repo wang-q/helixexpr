@@ -128,7 +128,7 @@
 | `int("bad") and false` | 求值 | Type | `0..3` |
 | `[["x",1],["x",int("bad")]]:x` | 求值 | Type | `14..17` |
 | `lookup(1,int("bad"))` | 求值 | Type | `9..12` |
-| `default(1,int("bad"))` | 求值 | Type | `10..13` |
+| `default(1,int("bad"))` | 结果 | int | `1` |
 | `map(null,int("bad"))` | 求值 | Type | `9..12` |
 | `map(null,x=>int("bad"))` | 结果 | null | `null` |
 | `map(1,int("bad"))` | 求值 | Type | `6..9` |

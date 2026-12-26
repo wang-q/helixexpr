@@ -34,6 +34,7 @@ pub(super) type Bindings<'s> = Option<Arc<BTreeMap<&'s str, Binding>>>;
 #[derive(Clone, Copy)]
 pub(super) enum Call {
     If,
+    Default,
     Unary(UnaryOp),
     Binary(BinaryOp),
     List,
@@ -46,6 +47,7 @@ impl fmt::Debug for Call {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = match self {
             Self::If => Special::If.name(),
+            Self::Default => Special::Default.name(),
             Self::Unary(op) => op.symbol(),
             Self::Binary(op) => op.symbol(),
             Self::List => "list",

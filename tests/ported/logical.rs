@@ -152,10 +152,10 @@ fn test_default_fn() {
         call("default", &[Value::Null, Value::Text("fallback".into())]).unwrap(),
         Value::Text("fallback".into())
     );
-    // false returns fallback
+    // false returns original
     assert_eq!(
         call("default", &[Value::Bool(false), Value::Int(0)]).unwrap(),
-        Value::Int(0)
+        Value::Bool(false)
     );
     // non-null returns original
     assert_eq!(
@@ -184,10 +184,10 @@ fn test_default_fn_with_truthy_values() {
         call("default", &[Value::Int(42), Value::Int(0)]).unwrap(),
         Value::Int(42)
     );
-    // Zero int returns fallback (treated as falsy)
+    // Zero int returns original
     assert_eq!(
         call("default", &[Value::Int(0), Value::Int(999)]).unwrap(),
-        Value::Int(999)
+        Value::Int(0)
     );
 }
 
@@ -198,10 +198,10 @@ fn test_default_fn_with_floats() {
         call("default", &[Value::Float(3.14), Value::Float(0.0)]).unwrap(),
         Value::Float(3.14)
     );
-    // Zero float returns fallback
+    // Zero float returns original
     assert_eq!(
         call("default", &[Value::Float(0.0), Value::Float(999.0)]).unwrap(),
-        Value::Float(999.0)
+        Value::Float(0.0)
     );
 }
 
@@ -216,14 +216,14 @@ fn test_default_fn_with_strings() {
         .unwrap(),
         Value::Text("hello".into())
     );
-    // Empty string returns fallback (treated as falsy)
+    // Empty string returns original
     assert_eq!(
         call(
             "default",
             &[Value::Text("".into()), Value::Text("fallback".into())]
         )
         .unwrap(),
-        Value::Text("fallback".into())
+        Value::Text("".into())
     );
 }
 
@@ -232,14 +232,14 @@ fn test_default_fn_with_lists() {
     // Non-empty list returns original
     let list = Value::List([Value::Int(1), Value::Int(2)].into());
     assert_eq!(call("default", &[list.clone(), Value::Null]).unwrap(), list);
-    // Empty list returns fallback
+    // Empty list returns original
     assert_eq!(
         call(
             "default",
             &[Value::List([].into()), Value::Text("empty".into())]
         )
         .unwrap(),
-        Value::Text("empty".into())
+        Value::List([].into())
     );
 }
 
@@ -275,7 +275,7 @@ fn test_default_fn_same_type() {
     );
     assert_eq!(
         call("default", &[Value::Int(0), Value::Int(20)]).unwrap(),
-        Value::Int(20)
+        Value::Int(0)
     );
 }
 

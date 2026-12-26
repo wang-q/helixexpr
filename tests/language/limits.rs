@@ -215,7 +215,7 @@ fn validation_before_a_scan_keeps_the_first_error(call: &str, kind: helixexpr::K
 }
 
 #[test_case("abs(", ")", "@x"; "one argument")]
-#[test_case("default(0,", ")", "0"; "two arguments")]
+#[test_case("max(0,", ")", "0"; "two arguments")]
 fn eager_calls_reach_the_depth_limit_without_losing_the_innermost_span(
     prefix: &str,
     suffix: &str,

@@ -75,7 +75,7 @@
 #[test_case(73; "case_0073_ch05_type_int_bad_and_false")] // (5, "求值", "Type", "int(\"bad\") and false")
 #[test_case(74; "case_0074_ch05_type_x_1_x_int_bad_x")] // (5, "求值", "Type", "[[\"x\",1],[\"x\",int(\"bad\")]]:x")
 #[test_case(75; "case_0075_ch05_type_lookup_1_int_bad")] // (5, "求值", "Type", "lookup(1,int(\"bad\"))")
-#[test_case(76; "case_0076_ch05_type_default_1_int_bad")] // (5, "求值", "Type", "default(1,int(\"bad\"))")
+#[test_case(76; "case_0076_ch05_int_default_1_int_bad")] // (5, "结果", "int", "default(1,int(\"bad\"))")
 #[test_case(77; "case_0077_ch05_type_map_null_int_bad")] // (5, "求值", "Type", "map(null,int(\"bad\"))")
 #[test_case(78; "case_0078_ch05_null_map_null_x_int_bad")] // (5, "结果", "null", "map(null,x=>int(\"bad\"))")
 #[test_case(79; "case_0079_ch05_type_map_1_int_bad")] // (5, "求值", "Type", "map(1,int(\"bad\"))")

@@ -27,12 +27,12 @@ use crate::support::check;
 #[test_case(
     "map([false,0,0.0,[],null,'','0'],x=>default(@x,7))",
     List([
+        Bool(false),
+        Int(0),
+        Float(0.0),
+        List([].into()),
         Int(7),
-        Int(7),
-        Int(7),
-        Int(7),
-        Int(7),
-        Int(7),
+        Text("".into()),
         Text("0".into()),
     ].into());
     "default on false values and text zero"
@@ -47,7 +47,7 @@ fn numeric_and_defaults(source: &str, expected: Value) {
 #[test_case("round(1e30)", Eval, Overflow, "round"; "round overflow")]
 #[test_case("sin('invalid')", Eval, Type, "sin"; "sin invalid text")]
 #[test_case("min()", Check, Arity, "min"; "min no arguments")]
-#[test_case("default(1,1%false)", Eval, Type, "%"; "default evaluates fallback")]
+#[test_case("default(null,1%false)", Eval, Type, "%"; "default evaluates fallback")]
 fn numeric_errors(source: &str, stage: Stage, kind: Kind, token: &str) {
     fails_on(source, stage, kind, token);
 }

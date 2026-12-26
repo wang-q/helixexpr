@@ -13,7 +13,7 @@ use crate::{
     Value::{Bool, Float, Int, List, Null, Text},
     diagnostic::EvalState,
     higher_order, transform,
-    value::{Conversion, lookup, stringify, truthy},
+    value::{Conversion, lookup, stringify},
 };
 use std::{cmp::Ordering, ops::RangeInclusive};
 
@@ -54,13 +54,13 @@ macro_rules! builtins {
 builtins! {
     Special,
     If => "if", 3..=3;
+    Default => "default", 2..=2;
     Fmt => "fmt", 1..=usize::MAX;
 }
 
 builtins! {
     Builtin,
     // Evaluation and type queries.
-    Default => "default", 2..=2;
     Type => "type", 1..=1;
     IsNull => "is_null", 1..=1;
     IsBool => "is_bool", 1..=1;
@@ -252,9 +252,6 @@ impl Builtin {
         budget: &mut EvalState,
     ) -> Result<Value, Kind> {
         match self {
-            Self::Default => {
-                Ok(if truthy(&args[0]) { &args[0] } else { &args[1] }.clone())
-            }
             Self::Type => Ok(Text(args[0].type_name().into())),
             Self::IsNull => Ok(Bool(matches!(args[0], Null))),
             Self::IsBool => Ok(Bool(matches!(args[0], Bool(_)))),

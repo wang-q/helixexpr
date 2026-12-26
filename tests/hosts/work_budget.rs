@@ -236,6 +236,8 @@ fn cloned_source_ids_merge_reparsed_sites() {
 #[test]
 fn builtins_charge_written_positions_and_processed_bytes() {
     for (source, cost) in [
+        ("default(0,7)", 2),
+        ("default(null,7)", 3),
         ("list(null)", 2),
         ("list(7)", 3),
         ("list([1,2])", 6),

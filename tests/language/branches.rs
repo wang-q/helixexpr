@@ -78,15 +78,16 @@ fn table_conditions_short_circuit_at_runtime(value: Value, truthy: bool) {
     }
 }
 
-#[test]
-fn null_fallback_evaluates_the_source_once_and_only_requests_a_missing_value() {
-    let p = helixexpr::parse_with_functions(
-        "read() | if(is_null(_), fallback(), _)",
-        &[("read", 0), ("fallback", 0)],
-    )
-    .unwrap()
-    .bind(&[])
-    .unwrap();
+#[test_case("read() | if(is_null(_), fallback(), _)"; "conditional")]
+#[test_case("default(read(), fallback())"; "default")]
+#[test_case("read() | default(fallback())"; "piped default")]
+fn null_fallback_evaluates_the_source_once_and_only_requests_a_missing_value(
+    source: &str,
+) {
+    let p = helixexpr::parse_with_functions(source, &[("read", 0), ("fallback", 0)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
     for program in [&p, &p.optimized()] {
         for input in [
             Int(0),
@@ -135,4 +136,40 @@ fn null_branch_diagnostics(
     token: &str,
 ) {
     fails_on(source, stage, kind, token);
+}
+
+#[test_case("default(0, int('bad'))", Int(0); "zero skips fallback")]
+#[test_case("null | default(false)", Bool(false); "implicit pipe")]
+#[test_case("'' | default(_,9)", Text("".into()); "explicit pipe")]
+#[test_case("default(null,null)", Null; "fallback may be missing")]
+#[test_case("default(3 as @x,0); @x", Int(3); "primary binding visible")]
+#[test_case("default(null as @x,is_null(@x))", Bool(true); "primary binding in fallback")]
+#[test_case("1 as @x; default(null,2 as @x); @x", Int(1); "fallback shadow stays local")]
+#[test_case("1 as @x; null | default(2 as @x); @x", Int(1); "implicit fallback shadow")]
+#[test_case("2 | default(3 as @x,_); @x", Int(3); "placeholder in fallback")]
+#[test_case("2 | default(_ as @x,9); @x", Int(2); "placeholder in primary")]
+#[test_case("default(x=>@x+1,0)(2)", Int(3); "function value")]
+fn default_selects_only_on_null(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("default(0,unknown())", Check, UnknownName, "unknown"; "unselected call")]
+#[test_case("default(0,@missing)", Bind, UnknownName, "@missing"; "unselected input")]
+#[test_case("default(int('中'),9)", Eval, Type, "int"; "primary error")]
+#[test_case("'中'; default(null,int('bad'))", Eval, Type, "int"; "fallback error")]
+fn default_errors(
+    source: &str,
+    stage: crate::errors::Stage,
+    kind: helixexpr::Kind,
+    token: &str,
+) {
+    fails_on(source, stage, kind, token);
+}
+
+#[test_case("default(null,2 as @x); @x"; "direct")]
+#[test_case("0 | default(2 as @x); @x"; "implicit")]
+#[test_case("null | default(_,2 as @x); @x"; "explicit")]
+fn default_fallback_binding_is_local(source: &str) {
+    let start = source.rfind("@x").unwrap();
+    crate::errors::fails_at(source, Bind, UnknownName, start..start + 2);
 }

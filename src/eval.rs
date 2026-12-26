@@ -252,14 +252,19 @@ pub(super) fn no_host(_: &str, _: &[Value]) -> Result<Value, Kind> {
 }
 
 fn unselected_argument(code: &Code, node: &Node) -> Option<usize> {
-    let Node::Call(op @ (Call::If | Call::Binary(BinaryOp::And | BinaryOp::Or)), args) =
-        node
+    let Node::Call(
+        op @ (Call::If | Call::Default | Call::Binary(BinaryOp::And | BinaryOp::Or)),
+        args,
+    ) = node
     else {
         return None;
     };
     let Node::Literal(value) = &code[args[0]].node else {
         return None;
     };
+    if matches!(op, Call::Default) {
+        return (!value.is_null()).then_some(1);
+    }
     let truthy = value::truthy(value);
     match op {
         Call::If => Some(if truthy { 2 } else { 1 }),
@@ -1012,6 +1017,10 @@ fn run_composite(
             arg(0)?;
             arg(1)
         }
+        Call::Default => {
+            let value = arg(0)?;
+            if value.is_null() { arg(1) } else { Ok(value) }
+        }
         Call::If => {
             let condition = arg(0)?;
             arg(if value::truthy(&condition) { 1 } else { 2 })
@@ -1223,6 +1232,7 @@ mod folding {
         }
     }
 
+    #[test_case("default(false,regex_match('中','('))", false; "default keeps false")]
     #[test_case("if(false,regex_match('中','('),true)", true; "false if branch")]
     #[test_case("if(true,false,regex_match('中','('))", false; "true if branch")]
     #[test_case("true or regex_match('中','(')", true; "short circuit or")]

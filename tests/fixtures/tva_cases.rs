@@ -702,24 +702,24 @@ fn logical(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     }
 
     check("default(null,'fallback')", Ok(Text("fallback".into())));
-    check("default(false,0)", Ok(Int(0)));
+    check("default(false,0)", Ok(Bool(false)));
     check("default('value','fallback')", Ok(Text("value".into())));
     check("default(true,'fallback')", Ok(Bool(true)));
     check("default(42,0)", Ok(Int(42)));
-    check("default(0,999)", Ok(Int(999)));
+    check("default(0,999)", Ok(Int(0)));
     check("default(3.14,0.0)", Ok(Float(3.14)));
-    check("default(0.0,999.0)", Ok(Float(999.0)));
+    check("default(0.0,999.0)", Ok(Float(0.0)));
     check("default('hello','fallback')", Ok(Text("hello".into())));
-    check("default('','fallback')", Ok(Text("fallback".into())));
+    check("default('','fallback')", Ok(Text("".into())));
     check("default([1,2],null)", Ok(List([Int(1), Int(2)].into())));
-    check("default([],'empty')", Ok(Text("empty".into())));
+    check("default([],'empty')", Ok(List([].into())));
     check(
         "default(null,default(null,'final'))",
         Ok(Text("final".into())),
     );
     check("default(null,default(42,'final'))", Ok(Int(42)));
     check("default(10,20)", Ok(Int(10)));
-    check("default(0,20)", Ok(Int(20)));
+    check("default(0,20)", Ok(Int(0)));
 }
 
 fn conditions(check: &mut impl FnMut(&str, Result<Value, Kind>)) {

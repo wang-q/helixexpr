@@ -33,21 +33,20 @@ S007 = 6
 
 ## 只填空字段，保留零
 
-数量为零表示确实测到了零，空字段才表示没有记录。用 `is_null` 检查第二列，避免把零也换成 `NA`。
-`@1 // 99` 只会读第一列，`//` 后面是[行注释](../spec/syntax.md#源码与分词)。只给空值补上 99 要写 `if(is_null(@1),99,@1)`，这样也会保留 `false`。
+数量为零表示确实测到了零，空字段才表示没有记录。用 [`default`](../spec/operators.md#选择备用值) 只给空字段补值。
+`@1 // 99` 只会读第一列，`//` 后面是[行注释](../spec/syntax.md#源码与分词)。只给空值补上 99 要写 `default(@1,99)`，这样也会保留 `false`。
 
 ```console
-$ hxe --text-column @1 -r 001,0 -r 007, -r 012,23 -E '[@1,if(is_null(@2),"NA",@2)]'
+$ hxe --text-column @1 -r 001,0 -r 007, -r 012,23 -E '[@1,default(@2,"NA")]'
 001	0
 007	NA
 012	23
 ```
 
-如果换成 `default(@2,"NA")`，第一行和第二行都会显示 `NA`。原因见 [if 和 default](../spec/operators.md#条件选择与短路)。
 同样的办法也能给缺失的邮箱地址填入提示。
 
 ```console
-$ hxe -n name,email -r Ada, -r Bob,b@example.org -E 'if(is_null(@email),"no-email",@email)'
+$ hxe -n name,email -r Ada, -r Bob,b@example.org -E 'default(@email,"no-email")'
 no-email
 b@example.org
 ```

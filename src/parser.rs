@@ -38,8 +38,8 @@ pub fn parse_with_functions<'s>(
 
 /// Resolve host functions at parse time. The range includes both endpoints.
 /// Return None for names that should use the built-in implementation.
-/// Each named call site is resolved once. For `if` the lookup precedes its
-/// arguments, since only the built-in conditional gives each branch its own scope.
+/// Each named call site is resolved once. For `if` and `default`, lookup precedes
+/// argument parsing because only the built-ins introduce branch scopes.
 pub fn parse_with_registry(
     source: &str,
     lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
@@ -57,7 +57,7 @@ pub(crate) fn document(source: &str) -> Result<embed::Source<'_>, Error> {
 /// result expression in the same pass. A statements-only program has no such
 /// tree. A braced result retains the statements inside the braces.
 /// The tree preserves aliases, pipes and explicit arguments under the
-/// registry's scope rules, including a host override of `if`.
+/// registry's scope rules, including host overrides of `if` or `default`.
 ///
 /// All statements undergo the same checks as in [parse_with_registry]. The
 /// additional written depth limit applies to the result tree, including any
@@ -515,7 +515,11 @@ impl<'s, 'f> Reader<'s, 'f> {
                 Callee::Value(id)
             } else {
                 let names = (self.named_arguments)(name);
-                if name == "window" || name == Special::If.name() || names.is_some() {
+                if name == "window"
+                    || name == Special::If.name()
+                    || name == Special::Default.name()
+                    || names.is_some()
+                {
                     match self.host_arity(name) {
                         Some(arity) => Callee::Host { name, arity, names },
                         None => Callee::Builtin(name),
@@ -539,11 +543,17 @@ impl<'s, 'f> Reader<'s, 'f> {
             args.push(left);
             self.pipe = Pipe::Implicit;
         }
-        let conditional =
-            matches!(callee, Callee::Builtin(n) if n == Special::If.name());
-        // In a piped if, two written arguments are branches. With three, the
-        // first is the condition even when the placeholder occurs later.
-        let written_condition = conditional && pipe_input.is_some() && {
+        let branches = match &callee {
+            Callee::Builtin(n) if *n == Special::If.name() => Some(2),
+            Callee::Builtin(n) if *n == Special::Default.name() => Some(1),
+            _ => None,
+        };
+        // A full argument list writes the first operand explicitly, even if
+        // the pipe placeholder appears only in a later branch.
+        let branch_start = branches.map(|branch_count| {
+            if pipe_input.is_none() {
+                return 1;
+            }
             let mut nesting = 0i32;
             let mut commas = 0;
             for token in &self.tokens[self.i..] {
@@ -555,13 +565,13 @@ impl<'s, 'f> Reader<'s, 'f> {
                     _ => {}
                 }
             }
-            commas == 2
-        };
+            1 + usize::from(commas == branch_count)
+        });
         let (count, empty_options) = self.arguments(
             &mut args,
             close,
             depth,
-            conditional.then_some(1 + usize::from(written_condition)),
+            branch_start,
             options,
             pipe_input.is_some(),
         )?;
@@ -788,6 +798,7 @@ impl<'s, 'f> Reader<'s, 'f> {
             Resolved::Ordinary(op) => self.code.builtin(op, args),
             Resolved::Regex(op) => self.code.regex(op, args),
             Resolved::Special(Special::If) => Node::Call(Call::If, args),
+            Resolved::Special(Special::Default) => Node::Call(Call::Default, args),
             Resolved::Special(Special::Fmt) => self.format_call(args, span, scope)?,
             Resolved::Array(operation) => {
                 let signature = operation.signature();

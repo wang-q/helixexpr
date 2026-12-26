@@ -260,7 +260,7 @@ $ hxe -E 'sum(range(1,101))'
 ## 能运行但结果不对
 
 - `001` 变成了 `1`。按列读取会推断类型，用 [`--text-column`](../examples/fields.md#保留编号开头的零) 保留前导零。
-- 用 `default` 补缺失值时，零也被替换了。改用 [is_null 和 if](../examples/fields.md#只填空字段保留零)。
+- `default` 保留了零和空字符串。要替换所有假值，写 [`@x | if(_,_,9)`](operators.md#选择备用值)。
 - 除以零没有报错。`10 / 0` 得到 `Inf`，`0 / 0` 得到 `NaN`。只接受有限数时用 [is_finite](values.md#非有限浮点数)。
 - 多了一层数组。要把每次映射得到的数组合成一层，用 [flat_map](../functions/higher-order.md#flat_map)。要把数组写入 TSV 的一列，先[转成文本](../cli/output.md#输出文本和各模式)。
 - 表头只有一列，有些行却有两列。查看[最外层数组和条件的位置](../cli/output.md#让结果列数和表头一致)。如果两列同名，改用[列号分别读取](../examples/fields.md#保留同名列)。

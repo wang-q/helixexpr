@@ -13,8 +13,8 @@ use std::borrow::Cow;
 /// [Expr::NamedArgument]. To inspect named arguments declared by a host,
 /// use [crate::embed::Source::program_with_result_ast] with its registry.
 ///
-/// This parser uses the built-in `if` branch scopes. To find external inputs when a
-/// host overrides `if`, use [crate::Expression::references] on the expression
+/// This parser uses the built-in branch scopes. To find external inputs when a
+/// host overrides `if` or `default`, use [crate::Expression::references] on the expression
 /// parsed with that registry.
 pub fn parse(source: &str) -> Result<Expr, Error> {
     crate::parser::read_syntax(source)
