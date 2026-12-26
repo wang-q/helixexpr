@@ -2,6 +2,8 @@
 
 [设计原则](README.md) · [现行值类型](../spec/values.md#空值空文本和空数组) · [现行函数签名](../functions/README.md) · [缺失数据对照](comparison.md)
 
+[未命中时的返回值](#函数没有找到结果时返回什么) · [管道中的缺失判断](#管道怎样减少缺失判断) · [表达式和输出行](#表达式程序和输出行) · [参考实现](#参考实现的取舍)
+
 **开发版已实现[显式转换 `list(x)`](../functions/collections.md#list)。** `reverse` 已支持文本。`first`、`last`、`item`、`nth` 和 `slice` 保留原有类型检查。经[航班样本验证](#航班样本验证)，建议继续显式调用 `list`，暂不增加自动转换。
 
 ## 一个输入，三种形状
@@ -63,18 +65,104 @@ $ hxe -E 'str(zip(["a","b","c"],flatten([1,[],3])))'
 
 `3`、`[3]`、`[[3]]` 的层次决定了下标、解构和窗口操作能取到什么。将标量用于列表计算，不需要让它和单元素列表相等。保留 `3 == [3]` 为假，`if(0,1,2)` 得 2，`if([0],1,2)` 得 1。结果也不按长度自动拆包，`map([3],x=>@x*2)` 仍得 `[6]`。
 
-### 参考实现的取舍
+## 函数没有找到结果时返回什么
+
+建议先确定调用者要的是一个值、一批结果，还是一次必须成功的读取。相同的数据可以支持三种要求。下面假定输入是数组。
+
+| 调用者的要求 | 写法 | 输入 `[]` | 输入 `[null]` | 输入 `[[1,2]]` |
+| --- | --- | --- | --- | --- |
+| 取首项，允许缺失 | `first(@xs)` | `null` | `null` | `[1,2]` |
+| 取至多一项，保留是否命中 | `take(@xs,1)` | `[]` | `[null]` | `[[1,2]]` |
+| 首项必须存在 | `item(@xs,0)` | `Bounds` | `null` | `[1,2]` |
+| 先取首项，再把它作为列表输入 | `list(first(@xs))` | `[]` | `[]` | `[1,2]` |
+
+**是否命中必须在取出值之前保留。** 一旦 `first` 返回 `null`，后续调用就无法判断原数组是否有第一项。把未命中的结果统一改成 `[]`，又会与 `first([[]])` 冲突。即使允许嵌套任意层，空数组也可以是合法的业务值。
+
+用现有数组就能表达零项或一项。约定 `[]` 表示未命中，`[x]` 表示命中，哪怕 `x` 本身是 `null` 或数组。这里的外层由产生结果的操作构造。对已经取出的任意值调用 `list` 无法补回这一层。
+
+### 缺少输入和没有命中
+
+还要区分输入本身是否存在。`take(null,1)` 得 `null`，`take([],1)` 得 `[]`，`take([null],1)` 得 `[null]`。这三种结果经过 `map` 仍有可见的区别，依次是传递缺失、执行零次回调、对空值执行一次回调。需要把前两种情况合并时，先对输入调用 `list`。
+
+对新函数建议按以下顺序确定结果。已有函数各自的例外仍以手册为准。
+
+1. **先检查输入契约。** 允许缺失的数组操作可传递 `null`。不接受该类型时报告 `Type`。例如 `nth(null,0)` 得 `null`，`item(null,0)` 报 `Type`。合法数组上的强制读取越界才报 `Bounds`。
+2. **再看返回值代表什么。** 查一个值且允许把未命中与空值合并时，可以返回 `null`。返回匹配项集合时，零项返回 `[]`，一项也保留外层。返回真假时直接给出判断结果。
+3. **归约按运算定义处理空输入。** `sum([])` 是 0，`mean([])` 是 `null`，`any([],x=>true)` 是 `false`，`all([],x=>false)` 是 `true`。把它们都改成空值会丢掉运算本来可以给出的答案。
+
+### 查字段时保留命中信息
+
+[关联列表](../spec/values.md#重名键和缺键)允许字段值为任意值。`lookup` 适合直接读值。`assoc` 命中时给出整对，未命中时给出 `null`，因此能单独判断键是否存在。下面的 `@fetch` 是脚本里的匿名函数。
+
+```console
+$ hxe -E '((r,k)=>assoc(@r,@k) | if(is_null(_),[],[last(_)])) as @fetch; [[],[["x",null]],[["x",[]]],[["x",[1,2]]]] as @rows; str([map(@rows,r=>@fetch(@r,"x")),flat_map(@rows,r=>@fetch(@r,"x"))])'
+[[[],[null],[[]],[[1,2]]],[null,[],[1,2]]]
+```
+
+第一组用 `map` 保留每行的位置。第二组用 `flat_map` 只省略缺键的行，命中的 `null`、空数组和坐标对仍各占一项。若把回调改为 `list(@r:x)`，第二组会变成 `[1,2]`，连坐标对也拆开了。
+
+同一个约定还可用于连续查找。只有命中才继续时，在零项或一项的数组上用 `map` 变换值，用 `flat_map` 接下一次同样约定的查找。若字段存在但值为 `null`，仍会调用下一步。要让空值也停止查找，需要在那一步明确处理。
+
+### 管道怎样减少缺失判断
+
+先区分要填的是空值还是缺键。下列写法都只求一次管道左侧，内置 `if` 只求选中的分支。
+
+| 业务约定 | 现行写法 |
+| --- | --- |
+| 只给空值补 9，保留 0、假、空文本和空数组 | `@v \| if(is_null(_),9,_)` |
+| 只有缺键才补 9，字段值可以是 `null` | `assoc(@r,"x") \| if(is_null(_),9,last(_))` |
+| 地址缺失或为空值时跳过下一次读取 | `@r:address \| if(is_null(_),null,_:city)` |
+| 映射后只略去空值，数组结果保留为一项 | `flat_map(@rows,r=>@r:x \| if(is_null(_),[],[_]))` |
+
+在[航班样本](#航班样本验证)上运行 `hxe -HE '@arr_delay | if(is_null(_),"NA",_)' docs/data/nyc-flights-2013-01.tsv`，27,004 行中只有 606 个空字段变成 `NA`，505 个零都保留。换成 `default` 会把零也替换掉，而且备用表达式会提前执行。
+
+[空字段示例](../examples/fields.md)里，补数量和补邮箱都能用同一条规则。若要优先试验一种简写，建议先研究**只在空值时求备用表达式**。它能缩短第一种写法，但不能判断键是否存在，也不能代替多层字段访问中的逐步检查。
+
+普通函数调用会先求出实参。用现有语法封装时，可以把备用计算写成零参函数。下例第一项保留 0，转换错误没有发生。第二项才调用备用函数。
+
+```console
+$ hxe -E '((x,f)=>if(is_null(@x),@f(),@x)) as @fill; str([@fill(0,()=>int("bad")),@fill(null,()=>9)])'
+[0,9]
+```
+
+如试验简写，以下现行管道可以作为验收基准。保留内置 `if` 的静态检查和求值顺序。
+
+| 现行表达式 | 应保留的行为 |
+| --- | --- |
+| `print(0) \| if(is_null(_),print(9),_)` | 左侧只打印一次 0，备用分支不打印，hxe 再显示结果 0 |
+| `0 \| if(is_null(_),int("bad"),_)` | 得 0，跳过未选分支的转换 |
+| `0 \| if(is_null(_),unknown(),_)` | 检查阶段仍报 `UnknownName` |
+| `int("bad") \| if(is_null(_),9,_)` | 在左侧报 `Type`，求值错误不能当作空值 |
+
+### 表达式、程序和输出行
+
+[一次求值](../spec/evaluation.md#一次求值)中，表达式成功时总有一个值。零个或多个匹配项可以放在这一个数组值里。只有整个程序能成功结束而没有返回值。下表按 hxe 无数据源、无额外打印的单次运行记录。
+
+| 程序 | 宿主收到的结果 | `hxe -E` | `hxe -sE` |
+| --- | --- | --- | --- |
+| `1;` | `Ok(None)` | 无输出 | 无输出 |
+| `{1;}` 或 `null` | `Ok(Some(Value::Null))` | 一个空行 | 无输出 |
+| `[]` | 空数组 | 一行 `[]` | 一行 `[]` |
+| `[null]` | 含一个空值的数组 | 一个空行 | 一个空行 |
+| `item([],0)` | `Err`，类别为 `Bounds` | 失败 | 失败 |
+
+因此，表格空字段可以与查找未命中共用 `null`，前提是后续计算无需追溯来源。需要区分时，在读取处保留原字段或命中信息。跳过整条记录由输出模式决定。不能从显示出来的空行反推表达式的类型。
+
+## 参考实现的取舍
 
 **直接借鉴的是 [Elixir 的 `List.wrap/1`](https://github.com/elixir-lang/elixir/blob/e35ffc5a903bff3b595e323eb1ac12c4ecd515ad/lib/elixir/lib/list.ex#L603-L634)**。它原样返回列表，把 `nil` 转为空列表，把其他值包成一项。本稿将这三个分支用于 `list(x)`，以 HelixExpr 的 `null` 对应 `nil`。是否让 `map` 等已有函数自动转换输入，是本项目另行评估的兼容性问题。
 
 | 设计问题 | 来源与做法 | 本稿的取舍 |
 | --- | --- | --- |
 | 何时省略缺项 | Dhall 的 [`Optional/toList`](https://github.com/dhall-lang/dhall-lang/blob/56b0997a4800bfc815ea221529a6bb2bfd6723dc/Prelude/Optional/toList.dhall#L1-L12) 把 `None` 转为零项，把 `Some x` 转为一项。[`List/filterMap`](https://github.com/dhall-lang/dhall-lang/blob/56b0997a4800bfc815ea221529a6bb2bfd6723dc/Prelude/List/filterMap.dhall#L12-L17) 对回调结果显式做这一步再合并 | 借鉴显式选择转换位置的做法。若 `x` 本身是列表，Dhall 的 `Some x` 转换后仍包一层，HelixExpr 的 `list(x)` 则保留原列表 |
+| 怎样保留命中信息 | Clojure [`find`](https://github.com/clojure/clojure/blob/252cd3d4efa06f5d9e4086603dbbeef4078c0e13/src/clj/clojure/core.clj#L1553-L1557) 返回键值条目或 `nil`。Elixir [`Map.fetch/2`](https://github.com/elixir-lang/elixir/blob/e35ffc5a903bff3b595e323eb1ac12c4ecd515ad/lib/elixir/lib/map.ex#L281-L299) 用成功标记包住值 | 现有 `assoc` 已能保留条目。需要参与数组计算时再转成零项或一项 |
+| 跳过哪些值 | Clojure [`keep`](https://github.com/clojure/clojure/blob/252cd3d4efa06f5d9e4086603dbbeef4078c0e13/src/clj/clojure/core.clj#L7528-L7544) 略过 `nil`，保留假值。[反复检查空值的管道 `some->`](https://github.com/clojure/clojure/blob/252cd3d4efa06f5d9e4086603dbbeef4078c0e13/src/clj/clojure/core.clj#L7799-L7812) 遇到 `nil` 停止 | 先用现有管道、`if` 和 `flat_map` 验证哪些步骤应跳过 |
+| 能否不产出值 | jq [`empty`](https://github.com/jqlang/jq/blob/4467af7068b1bcd7f882defff6e7ea674c5357f4/src/builtin.c#L2005) 触发回溯，[`map`](https://github.com/jqlang/jq/blob/4467af7068b1bcd7f882defff6e7ea674c5357f4/src/builtin.jq#L3) 收集各次输出 | HelixExpr 用 `flat_map` 的回调返回 `[]` 省略一项，保留表达式求值成功时总有值的约定 |
 | 能否用同一个值表示空表和缺失 | [PicoLisp 手册中的 NIL](https://software-lab.de/doc/ref.html#nilSym) 同时表示空表、假、空字符串和无值 | 保留表格中的缺失位置，只有明确调用转换时才把顶层 `null` 视为零项 |
 | 标量是否等于只含它的一项 | [XPath/XQuery 数据模型 3.1 §2.5](https://www.w3.org/TR/xpath-datamodel-31/#sequences) 将单项序列等同于该项。序列不能嵌套，数组却可作为其中一项 | 只借鉴按零项、一项、多项考虑输入的思路。保留可嵌套的列表，无需另设序列，`3` 和 `[3]` 仍不同 |
 | 是否按结果数量拆包 | [JSONata 的求值器](https://github.com/jsonata-js/jsonata/blob/8be5a9b5156c7daeb6f57da299a92ec3b067d565/src/jsonata.js#L136-L146) 对结果序列单独处理。零项变为无结果，单项通常拆包，`keepSingleton` 可保留外层 | 保持 `map` 结果的列表层次，需要单项时显式用 `first` 或 `item` 取出 |
 
-源码链接固定到本次核对的提交，本地检出分别在 `ref/elixir/`、`ref/dhall-lang/` 和 `ref/jsonata/`。PicoLisp 手册也可在 `ref/picolisp/doc/ref.html` 的 `nilSym` 小节查阅。
+源码链接固定到本次核对的提交，本地检出分别在 `ref/elixir/`、`ref/dhall-lang/`、`ref/clojure/`、`ref/jq/` 和 `ref/jsonata/`。PicoLisp 手册也可在 `ref/picolisp/doc/ref.html` 的 `nilSym` 小节查阅。
 
 ## 字符串何时算一项
 
