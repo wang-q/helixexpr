@@ -52,6 +52,7 @@ transcript_pages!(
     "design/README",
     "design/comparison",
     "design/libraries",
+    "design/list-conversion",
 );
 
 #[test]
