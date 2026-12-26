@@ -73,7 +73,9 @@ fn main() {
 
 ### 注册可传递的函数
 
-短名由宿主优先解析。`std:` 和 `str:` 保留给内置函数，解析这些全名时不查询宿主的签名或选项。例如宿主覆盖 `len` 后，脚本仍可用 `std:len` 数项，用 `str:len` 数字符。`builtin_arity` 和 `builtin_named_arguments` 都接受内置函数的全名。
+短名由宿主优先解析。`std:`、`str:` 和 `date:` 保留给内置函数，解析这些全名时不查询宿主的签名或选项；唯一例外是时钟入口 `date:now`。例如宿主覆盖 `len` 后，脚本仍可用 `std:len` 数项，用 `str:len` 数字符。`builtin_arity` 和 `builtin_named_arguments` 都接受内置函数的全名，`date:now` 始终返回 `None`，由标准环境声明。
+
+时钟只在宿主为全名 `date:now` 声明位置参数范围 `Some(0..=0)`、命名参数 `None` 时启用。`Some(&[])` 也视为签名不符；缺少注册、声明参数或命名选项时，调用和函数值都在解析阶段报 `UnknownName`，指向全名 `date:now`。`parse("date:now()")` 始终报 `UnknownName`，不会回退到短名 `now`。回调收到空实参列表，取函数值时不会读取时钟，每次调用才执行回调。
 
 字符串库必须按全名查签名。`builtin_arity("str:substr")` 返回 `Some(2..=2)`，`builtin_named_arguments("str:substr")` 给出 `length`。两项查询传入 `"substr"` 或 `"std:substr"` 都得 `None`。宿主若自行注册短名 `substr`，只能用宿主声明的签名，`str:substr` 仍按内置规则执行。
 

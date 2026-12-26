@@ -2,7 +2,7 @@
 
 [文档目录](../README.md) · [读懂一条管道](../spec/README.md#读懂一条管道) · [按用途查函数](#按用途查函数) · [内置函数 A–Z](#内置函数) · [标准环境](#标准环境) · [函数调用与管道](../spec/functions.md#调用约定)
 
-已知函数名时，在本页搜索 `名字(`，点击签名可跳到该函数的规则与示例。找不到 `print`、`env` 或 `now` 时，先核对宿主是否启用了[标准环境](#标准环境)。
+已知函数名时，在本页搜索 `名字(`，点击签名可跳到该函数的规则与示例。找不到 `print`、`env` 或 `date:now` 时，先核对宿主是否启用了[标准环境](#标准环境)。
 
 ## 按用途查函数
 
@@ -45,6 +45,9 @@
 | [`contains(xs, value)`](sequences.md#contains) | 布尔 | 按集合比较查找数组成员 |
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
 | [`count(xs)`](sequences.md#lencount-和-strlen) | 整数 | 元素总数，`null` 元素也计入 |
+| [`date:format(t, format)`](datetime.md#按指定格式输出) | 文本 | 按 UTC 格式化时间值 |
+| [`date:from_rfc3339(s)`](datetime.md#读取-rfc-3339-文本) | 日期时间 | 读取 RFC 3339 文本并换算到 UTC |
+| [`date:parse(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按指定格式读入时刻，换算到 UTC |
 | [`default(value, fallback)`](../spec/operators.md#条件选择与短路) | 值 | 仅当原值为 `null` 时计算并返回备用值 |
 | [`drop(xs, n)`](sequences.md#take-和-drop) | 数组或空值 | 从切分点取到数组末尾，负数从末尾倒数 |
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |
@@ -134,8 +137,6 @@
 | [`str:unbase64(s)`](text.md#编码和摘要) | 文本 | 将 Base64 还原为 UTF-8 文本 |
 | [`str:upper(s)`](text.md#strtrimstrupper-和-strlower) | 文本 | 转大写 |
 | [`str:wordcount(s)`](text.md#strwordcount) | 整数 | 按空白分词并计数 |
-| [`strftime(time, format)`](datetime.md#按指定格式输出) | 文本 | 将时间或 RFC 3339 文本格式化为 UTC 文本 |
-| [`strptime(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按格式解析时间，换算到 UTC |
 | [`sum(xs)`](numbers.md#sum-和-mean) | 数值 | 数组求和，空数组得整数 0 |
 | [`take(xs, n)`](sequences.md#take-和-drop) | 数组或空值 | 取数组切分点之前的部分，负数从末尾倒数 |
 | [`take_until(xs, predicate)`](higher-order.md#take_until) | 数组 | 取开头到第一个满足停止条件的项，保留该项 |
@@ -155,9 +156,9 @@
 | 调用 | 返回 | 说明 |
 | --- | --- | --- |
 | [`cwd()`](environment.md#时钟版本和进程信息) | 文本或空值 | 当前工作目录，读取失败返回 `null` |
+| [`date:now()`](environment.md#时钟版本和进程信息) | 日期时间 | 当前 UTC 时间，浏览器使用用户设备的时钟 |
 | [`env(name)`](environment.md#时钟版本和进程信息) | 文本或空值 | 读取环境变量，未设置或无法读取时返回 `null` |
 | [`eprint(value, ..., sep=" ", end="\n")`](environment.md#输出和返回值) | 最后一个实参 | 向标准错误写一行，可用 `sep` 和 `end` |
-| [`now()`](environment.md#时钟版本和进程信息) | 日期时间 | 当前 UTC 时间，浏览器使用用户设备的时钟 |
 | [`platform()`](environment.md#时钟版本和进程信息) | 文本 | 编译目标系统名，浏览器为 `wasm` |
 | [`print(value, ..., sep=" ", end="\n")`](environment.md#输出和返回值) | 最后一个实参 | 向标准输出写一行，可用 `sep` 和 `end` |
 | [`version()`](environment.md#时钟版本和进程信息) | 文本 | 宿主提供的程序版本 |

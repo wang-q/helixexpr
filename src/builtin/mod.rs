@@ -137,8 +137,9 @@ builtins! {
     // Text conversion, rendering and dates.
     Str => "str", 1..=1;
     Join => "join", 2..=2;
-    Strptime => "strptime", 2..=2;
-    Strftime => "strftime", 2..=2;
+    DateParse => "date:parse", 2..=2;
+    DateFromRfc3339 => "date:from_rfc3339", 1..=1;
+    DateFormat => "date:format", 2..=2;
 
     // Text operations always require the string namespace.
     Base64 => "str:base64", 1..=1;
@@ -211,7 +212,7 @@ impl Resolved {
     pub fn lookup(name: &str) -> Option<Self> {
         let name = match name.split_once(':') {
             Some(("std", member)) if !member.contains(':') => member,
-            Some(("str", _)) => name,
+            Some(("str" | "date", _)) => name,
             Some(_) => return None,
             None => name,
         };
@@ -248,9 +249,10 @@ pub fn builtin_named_arguments(name: &str) -> Option<&'static [&'static str]> {
 }
 
 /// Accepted positional argument counts for a built-in, before host overrides.
-/// The `std:` prefix is optional. The `str:` prefix is required, so
-/// `str:upper` takes one argument and `upper` and `std:upper` return `None`.
-/// A qualified name never falls back to a host override.
+/// The `std:` prefix is optional. The `str:` and `date:` prefixes are required,
+/// so `str:upper` takes one argument and `upper` and `std:upper` return `None`.
+/// `date:now` is registered by a standard environment and always returns
+/// `None` here. A qualified name never falls back to a host override.
 pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
     Resolved::lookup(name).map(|call| call.signature().positional)
 }
@@ -413,8 +415,9 @@ impl Builtin {
             }
             Self::Truncate => text::truncate(args, budget),
             Self::Replace => text::replace(args, budget),
-            Self::Strptime => transform::strptime(args, budget),
-            Self::Strftime => transform::strftime(args, budget),
+            Self::DateParse => transform::date_parse(args, budget),
+            Self::DateFromRfc3339 => transform::date_from_rfc3339(args, budget),
+            Self::DateFormat => transform::date_format(args, budget),
             Self::Base64 => transform::base64(&args[0], budget),
             Self::Unbase64 => transform::unbase64(&args[0], budget),
             Self::Md5 => transform::md5(&args[0], budget),

@@ -399,6 +399,8 @@ def boundaries():
     yield Case(["-E", "int(@1)", "stdin"], b"1\na\n2\n")
     early = 'strptime("2000-01-01 00:00:00","%F %T")'
     late = 'strptime("2025-01-01 00:00:00","%F %T")'
+    early_hxe = 'date:parse("2000-01-01 00:00:00","%F %T")'
+    late_hxe = 'date:parse("2025-01-01 00:00:00","%F %T")'
     rejected_extremum = (1, b"", None, "type")
     # The old numeric result requires an explicit conversion. Text extrema
     # instead follow the same order as the two word comparisons.
@@ -455,7 +457,8 @@ def boundaries():
             (f"{late},{early}", b"null\n", winner),
             (f"[{late},null,{early}]", b"null\n", winner),
         ]:
-            yield Case(["-E", f"{name}({args})"], expected=((0, old, None, b""), new))
+            hxe = f"{name}({args.replace(early, early_hxe).replace(late, late_hxe)})"
+            yield Case(["-E", f"{name}({args})"], hxe_args=["-E", hxe], expected=((0, old, None, b""), new))
     # Keep identical sources for the list/text split, including the
     # cases where evaluation still succeeds with a different result.
     for expr, old in [

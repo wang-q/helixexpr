@@ -53,7 +53,7 @@ def sequences():
         "-E", "str:concat('a',str(@1),str(@2))"]
     date = b"2026-03-12T09:21:43+07:00\t%Y-%m-%dT%H:%M:%S%:z\t86400\n"
     yield "control/date", 26_000, date, b"2026-03-12T02:21:43+00:00\n", [
-        "-E", "strptime(@1,@2)"]
+        "-E", "date:parse(@1,@2)"]
 
 
 def cases():

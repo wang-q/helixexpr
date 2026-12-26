@@ -51,7 +51,7 @@ pub(super) fn unbase64(input: &Value, budget: &mut EvalState) -> Result<Value, K
 pub enum DateFormatError {
     /// An unknown or incomplete format specifier.
     InvalidSpecifier,
-    /// `strptime` cannot resolve a time zone name (`%Z`).
+    /// `date:parse` cannot resolve a time zone name (`%Z`).
     TimezoneName,
 }
 
@@ -84,7 +84,7 @@ fn parse_epoch<'a>(
     }
 }
 
-pub(super) fn strptime(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
+pub(super) fn date_parse(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
     let [Text(s), Text(fmt)] = args else {
         return Err(Kind::Type);
     };
@@ -139,19 +139,26 @@ pub(super) fn strptime(args: &[Value], budget: &mut EvalState) -> Result<Value, 
     Ok(DateTime(date))
 }
 
-pub(super) fn strftime(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
-    let [v, Text(fmt)] = args else {
+pub(super) fn date_from_rfc3339(
+    args: &[Value],
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    let [Text(s)] = args else {
         return Err(Kind::Type);
     };
-    let dt = match v {
-        DateTime(dt) => *dt,
-        Text(s) => {
-            budget.spend(s.len())?;
-            chrono::DateTime::parse_from_rfc3339(s)
-                .map_err(|_| Kind::Domain)?
-                .with_timezone(&Utc)
-        }
-        _ => return Err(Kind::Type),
+    budget.spend(s.len())?;
+    let date = chrono::DateTime::parse_from_rfc3339(s)
+        .map_err(|_| Kind::Domain)?
+        .with_timezone(&Utc);
+    Ok(DateTime(date))
+}
+
+pub(super) fn date_format(
+    args: &[Value],
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    let [DateTime(dt), Text(fmt)] = args else {
+        return Err(Kind::Type);
     };
     budget.spend(fmt.len())?;
     let text = crate::format::bounded(budget, |out| dt.format(fmt).write_to(out))?;

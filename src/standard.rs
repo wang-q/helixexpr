@@ -29,7 +29,7 @@ macro_rules! environment_signatures {
 environment_signatures! {
     "print" | "eprint" => 1..=usize::MAX, Some(&["sep", "end"]);
     "env" => 1..=1, None;
-    "now" | "version" | "cwd" | "platform" => 0..=0, None;
+    "date:now" | "version" | "cwd" | "platform" => 0..=0, None;
 }
 
 /// Accepted positional argument counts for the optional standard environment.
@@ -113,7 +113,7 @@ impl<'a> Environment<'a> {
                 }
                 .into(),
             )),
-            "now" => Ok(DateTime(std::time::SystemTime::now().into())),
+            "date:now" => Ok(DateTime(std::time::SystemTime::now().into())),
             "env" => {
                 let Text(key) = &args[0] else {
                     return Err(Kind::Type);

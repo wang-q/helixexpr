@@ -31,7 +31,8 @@ pub fn parse(source: &str) -> Result<Expression<'_>, Error> {
 }
 
 /// Register fixed host signatures. Short names override built-ins. Register
-/// a qualified name outside `std:` and `str:` to also pass a function as a value.
+/// a qualified name outside the reserved `std:`, `str:` and `date:`
+/// namespaces (except `date:now`) to also pass a function as a value.
 ///
 /// ```
 /// use helixexpr::{parse_with_functions, Value::Int};
@@ -57,9 +58,11 @@ pub fn parse_with_functions<'s>(
 /// [embed::Source::with_named_arguments] and [embed::Source::program_with_registry].
 /// Each named call site is resolved once. For `if` and `default`, lookup precedes
 /// argument parsing because only the built-ins introduce branch scopes.
-/// The reserved `std:` and `str:` namespaces bypass the host registry. Other
-/// qualified names, including function references, use their full spelling
-/// without whitespace or comments. A reference requires a fixed arity.
+/// The reserved `std:`, `str:` and `date:` namespaces bypass the host
+/// registry, except `date:now`, which uses the host only for its fixed
+/// zero-argument optionless signature. Other qualified names, including
+/// function references, use their full spelling without whitespace or
+/// comments. A reference requires a fixed arity.
 pub fn parse_with_registry(
     source: &str,
     lookup: impl Fn(&str) -> Option<RangeInclusive<usize>>,
@@ -589,15 +592,29 @@ impl<'s, 'f> Reader<'s, 'f> {
 
     fn named_callee<'n>(&self, name: &'n str) -> Callee<'n> {
         let builtin = Resolved::lookup(name);
-        if name.starts_with("std:") || name.starts_with("str:") {
+        if name.starts_with("std:")
+            || name.starts_with("str:")
+            || (name.starts_with("date:") && name != "date:now")
+        {
             // Explicit library names are independent of the host registry.
             return Callee::Builtin(builtin);
         }
         if self.registry.is_none() {
-            // Syntax only needs to recognize the two branch scopes.
+            // Syntax only needs to recognize the branch scopes.
             return Callee::Builtin(builtin);
         }
         let options = (self.named_arguments)(name);
+        if name == "date:now" {
+            let sig = self.host_signature(name, options).filter(|sig| {
+                *sig.positional.start() == 0
+                    && *sig.positional.end() == 0
+                    && sig.options.is_none()
+            });
+            return match sig {
+                Some(sig) => Callee::Host(name, sig),
+                None => Callee::Builtin(builtin),
+            };
+        }
         // Preserve the registry's lookup order. Branches and calls with
         // option declarations look up their host before reading arguments.
         if name.contains(':')
@@ -680,7 +697,7 @@ impl<'s, 'f> Reader<'s, 'f> {
             if !ident(member) {
                 // An unqualified bare name cannot introduce a record key.
                 // For a built-in namespace, pinpoint the missing member.
-                if !matches!(name, "std" | "str") && pipe_input.is_none() {
+                if !matches!(name, "std" | "str" | "date") && pipe_input.is_none() {
                     return Err(Error {
                         kind: Kind::Syntax,
                         span,

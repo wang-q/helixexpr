@@ -39,7 +39,7 @@ def flight_cases():
         ("filter", ("-H", "-fE"), 'str:eq(@origin,"JFK") and is_numeric(@arr_delay) and @arr_delay >= 60'),
         ("extend", ("-H", "-aE"),
          "if(is_null(@dep_delay) or is_null(@arr_delay),null,@arr_delay - @dep_delay) as @delay_change"),
-        ("date", ("-H", "-E"), "strftime(@time_hour,'%F %T %z')"),
+        ("date", ("-H", "-E"), "date:format(date:from_rfc3339(@time_hour),'%F %T %z')"),
         ("state", ("-H", "-E"), "default(@__total,0)+default(@arr_delay,0) as @__total; @__total"),
     ]:
         yield Case(f"flights/{name}", source, flags, table="flights")
@@ -194,14 +194,14 @@ def matrix_group(group, *, historical=False):
         yield rows("upper", 52_000, "str:upper(@1)")
     elif group == "date":
         for name, source in [
-            ("parse", "strptime(@1,'%Y-%m-%dT%H:%M:%S%:z')"),
-            ("output", "strftime(@1,'%F %T %z')"),
-            ("dynamic", "strptime(@1,@2)"),
-            ("unix", "strptime(str(@3),'%s')"),
-            ("negative", "strptime(str:concat('-',str(@3)),'%s')"),
-            ("chain", "strftime(strptime(@1,'%Y-%m-%dT%H:%M:%S%:z'),'%Y/%m/%d %H:%M:%S')"),
-            ("utc", "strftime(@1,'%s')"),
-            ("format-tag", "strftime(@1,'Year %Y Month %m Day %d')"),
+            ("parse", "date:parse(@1,'%Y-%m-%dT%H:%M:%S%:z')"),
+            ("output", "date:format(date:from_rfc3339(@1),'%F %T %z')"),
+            ("dynamic", "date:parse(@1,@2)"),
+            ("unix", "date:parse(str(@3),'%s')"),
+            ("negative", "date:parse(str:concat('-',str(@3)),'%s')"),
+            ("chain", "date:format(date:parse(@1,'%Y-%m-%dT%H:%M:%S%:z'),'%Y/%m/%d %H:%M:%S')"),
+            ("utc", "date:format(date:from_rfc3339(@1),'%s')"),
+            ("format-tag", "date:format(date:from_rfc3339(@1),'Year %Y Month %m Day %d')"),
         ]:
             yield rows(name, 26_000, source, "2026-03-12T09:21:43+07:00\t%Y-%m-%dT%H:%M:%S%:z\t86400\n")
     elif group == "field":

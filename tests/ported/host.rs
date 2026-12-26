@@ -26,7 +26,9 @@ fn invoke(name: &str, args: &[Value]) -> Result<Value, Kind> {
                 "cwd" => Ok(Value::Text("/work".into())),
                 "version" => Ok(Value::Text("1.2.3".into())),
                 "platform" => Ok(Value::Text("linux".into())),
-                "now" => Ok(Value::DateTime("2024-03-15T14:30:00Z".parse().unwrap())),
+                "date:now" => {
+                    Ok(Value::DateTime("2024-03-15T14:30:00Z".parse().unwrap()))
+                }
                 _ => Err(Kind::UnknownName),
             }
         });
@@ -165,7 +167,7 @@ fn test_print_nested_list() {
 #[test]
 fn test_now() {
     assert_eq!(
-        invoke("now", &[]),
+        invoke("date:now", &[]),
         Ok(Value::DateTime("2024-03-15T14:30:00Z".parse().unwrap()))
     );
 }
@@ -188,7 +190,7 @@ fn environment_lookup() {
         Bool(true),
         Null,
         List([].into()),
-        invoke("now", &[]).unwrap(),
+        invoke("date:now", &[]).unwrap(),
     ] {
         assert_eq!(invoke("env", &[key]), Err(Kind::Type));
     }

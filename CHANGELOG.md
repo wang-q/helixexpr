@@ -4,6 +4,14 @@
 
 ### Expressions
 
+- **Breaking change**. Move date functions into the reserved `date:` namespace.
+  Replace `strptime(s, format)` with `date:parse(s, format)`,
+  `strftime(t, format)` with `date:format(t, format)`, and `now()` with
+  `date:now()`. `date:format` accepts only datetime values; use
+  `date:from_rfc3339(s)` to read RFC 3339 text before formatting. The former
+  short and `std:` names are no longer built-ins. The clock is enabled only
+  when the host registers `date:now` with zero positional arguments and no
+  named options.
 - **Breaking change**. Replace infix `eq`, `ne`, `lt`, `le`, `gt` and `ge`
   with `str:eq`, `str:ne`, `str:lt`, `str:le`, `str:gt` and `str:ge`.
   Each takes exactly two strings and returns a boolean. Rewrite `"10" lt "2"`
@@ -28,7 +36,7 @@
   The former short and `std:` names are no longer built-ins. Update
   pipelines, function values such as `map(@xs,str:upper)` and host
   signature lookups. Use `as` to keep generated column names stable.
-  `str`, `join`, `fmt`, `strptime` and `strftime` stay in `std`.
+  `str`, `join` and `fmt` stay in `std`.
 - **Breaking change**. `str:trim`, `str:upper` and `str:lower` require
   strings. Other inputs, including `null`, raise `Type`. Use
   `str:upper(str(true))` for `"TRUE"` or `if(is_null(@s),null,str:lower(@s))`

@@ -78,7 +78,7 @@
 | `not -0.0` | 结果 | bool | `true` |
 | `type(1e0)` | 结果 | string | `"float"` |
 | `str([true,null,-0.0,"中"])` | 结果 | string | `"[true,null,-0.0,\"中\"]"` |
-| `type(strptime("2000-01-01 00:00:00","%F %T"))` | 结果 | string | `"datetime"` |
+| `type(date:parse("2000-01-01 00:00:00","%F %T"))` | 结果 | string | `"datetime"` |
 | `type(x=>@x)` | 结果 | string | `"lambda"` |
 | `round("9007199254740993")` | 结果 | int | `9007199254740993` |
 | `round(-1.5)` | 结果 | int | `-2` |
@@ -227,7 +227,7 @@
 | `fmt("%(:.4x)",42)` | 结果 | string | `"002a"` |
 | `fmt("%(:x)",1.5)` | 求值 | Syntax | `0..3` |
 | `fmt("%(:x)","42")` | 求值 | Type | `0..3` |
-| `fmt("%(:)",strptime("2024-01-01 00:00:00","%F %T"))` | 求值 | Type | `0..3` |
+| `fmt("%(:)",date:parse("2024-01-01 00:00:00","%F %T"))` | 求值 | Type | `0..3` |
 | `"%(@x)" as @s; fmt(@s,1)` | 求值 | Syntax | `15..18` |
 | `str:unbase64(str:base64("甲😀"))` | 结果 | string | `"甲😀"` |
 | `str:regex_extract("b","(a)?b",group=1)` | 结果 | null | `null` |
@@ -236,10 +236,20 @@
 | `str:regex_extract("ab","(a)(b)",group=1.7)` | 求值 | Domain | `0..17` |
 | `"中"; str:regex_extract("ab","(a)(b)",group=-0.5)` | 求值 | Domain | `7..24` |
 | `str:regex_extract("ab","(a)(b)",group=-1.0)` | 求值 | Bounds | `0..17` |
-| `strptime("2000-01-01","%F")` | 求值 | Domain | `0..8` |
-| `strftime("2024-01-01T00:00:00+08:00","%F")` | 结果 | string | `"2023-12-31"` |
-| `strptime(strftime("1969-12-31T23:59:59Z","%s"),"%s")` | 结果 | datetime | `1969-12-31T23:59:59Z` |
-| `"-1.250" \| strptime("%s%.f")` | 结果 | datetime | `1969-12-31T23:59:59.250Z` |
+| `date:parse("2000-01-01","%F")` | 求值 | Domain | `0..10` |
+| `date:parse("2024-02-29 01:02:03","%F %T")` | 结果 | datetime | `2024-02-29T01:02:03Z` |
+| `date:from_rfc3339("2024-03-01T01:00:00+08:00")` | 结果 | datetime | `2024-02-29T17:00:00Z` |
+| `date:format(date:from_rfc3339("2024-03-01T01:00:00+08:00"),"%F")` | 结果 | string | `"2024-02-29"` |
+| `date:format("2024-03-01T01:00:00+08:00","%F")` | 求值 | Type | `0..11` |
+| `date:from_rfc3339(null)` | 求值 | Type | `0..17` |
+| `date:parse("0")` | 检查 | Arity | `0..10` |
+| `date:parse("0","%s",x=1)` | 检查 | UnknownName | `20..21` |
+| `map([],date:parse)` | 检查 | Arity | `0..3` |
+| `date:format(date:from_rfc3339("2024-01-01T00:00:00Z"),"%Q")` | 求值 | Domain | `0..11` |
+| `date:parse("2024-02-29","%F")` | 求值 | Domain | `0..10` |
+| `date:from_rfc3339("2024-01-01T00:00:00+08:00") \| date:format("%F")` | 结果 | string | `"2023-12-31"` |
+| `date:parse(date:format(date:from_rfc3339("1969-12-31T23:59:59Z"),"%s"),"%s")` | 结果 | datetime | `1969-12-31T23:59:59Z` |
+| `"-1.250" \| date:parse("%s%.f")` | 结果 | datetime | `1969-12-31T23:59:59.250Z` |
 | `group_by(["b","a","b"],x=>@x)==[["b",["b","b"]],["a",["a"]]]` | 结果 | bool | `true` |
 | `group_by([],x=>1)==[]` | 结果 | bool | `true` |
 | `group_by(null,x=>@x)` | 结果 | null | `null` |
@@ -264,10 +274,10 @@
 | `max([null],[])` | 结果 | null | `null` |
 | `min(x=>1,2)` | 求值 | Type | `0..3` |
 | `max([2,x=>1])` | 求值 | Type | `0..3` |
-| `min([strptime("2024-02-29 18:00 +0000","%F %R %z"),null,strptime("2024-03-01 01:00 +0800","%F %R %z")])` | 结果 | datetime | `2024-02-29T17:00:00Z` |
-| `max(strptime("2024-03-01 01:00 +0800","%F %R %z"),strptime("2024-02-29 18:00 +0000","%F %R %z"))` | 结果 | datetime | `2024-02-29T18:00:00Z` |
-| `min(strptime("2000-01-01 00:00:00","%F %T"),5)` | 求值 | Type | `0..3` |
-| `max(NaN,[strptime("2000-01-01 00:00:00","%F %T")])` | 求值 | Type | `0..3` |
+| `min([date:parse("2024-02-29 18:00 +0000","%F %R %z"),null,date:parse("2024-03-01 01:00 +0800","%F %R %z")])` | 结果 | datetime | `2024-02-29T17:00:00Z` |
+| `max(date:parse("2024-03-01 01:00 +0800","%F %R %z"),date:parse("2024-02-29 18:00 +0000","%F %R %z"))` | 结果 | datetime | `2024-02-29T18:00:00Z` |
+| `min(date:parse("2000-01-01 00:00:00","%F %T"),5)` | 求值 | Type | `0..3` |
+| `max(NaN,[date:parse("2000-01-01 00:00:00","%F %T")])` | 求值 | Type | `0..3` |
 | `take(null,2)` | 结果 | null | `null` |
 | `take(null,-1)` | 结果 | null | `null` |
 | `drop(null,2)` | 结果 | null | `null` |
@@ -428,6 +438,8 @@
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
 | `version()` | 检查 | UnknownName | `0..7` |
+| `date:now()` | 检查 | UnknownName | `0..8` |
+| `now()` | 检查 | UnknownName | `0..3` |
 | `if(true,1,print(2))` | 检查 | UnknownName | `10..15` |
 | `q(1+2)` | 结果 | string | `"1+2"` |
 | `q (1+2)` | 检查 | UnknownName | `0..1` |

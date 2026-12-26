@@ -147,6 +147,12 @@ fn call_and_pipe_headers() {
             "@name | str:trim() | str:upper()",
         ),
         ("str:upper(str:trim(@name))", "str:upper(str:trim(@name))"),
+        ("date:now()", "date:now()"),
+        ("date:parse(@s, \"%F\")", "date:parse(@s, \"%F\")"),
+        (
+            "date:format(date:from_rfc3339(@text), \"%F\")",
+            "date:format(date:from_rfc3339(@text), \"%F\")",
+        ),
     ] {
         let tree = parse(source).unwrap();
         assert_eq!(tree.format(), header);

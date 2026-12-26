@@ -641,7 +641,7 @@ fn dates(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ),
     ] {
         check(
-            &format!("strptime('{input}','{format}')"),
+            &format!("date:parse('{input}','{format}')"),
             Ok(DateTime(utc.parse().unwrap())),
         );
     }
@@ -664,7 +664,9 @@ fn dates(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("2024-06-15 18:30:00", "%H:%M", "18:30"),
     ] {
         check(
-            &format!("strftime(strptime('{input}','%Y-%m-%d %H:%M:%S'),'{format}')"),
+            &format!(
+                "date:format(date:parse('{input}','%Y-%m-%d %H:%M:%S'),'{format}')"
+            ),
             Ok(Text(output.into())),
         );
     }
@@ -674,23 +676,25 @@ fn dates(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("", ""),
     ] {
         check(
-            &format!("strftime('2024-03-15T14:30:00Z','{format}')"),
+            &format!(
+                "date:from_rfc3339('2024-03-15T14:30:00Z') | date:format('{format}')"
+            ),
             Ok(Text(output.into())),
         );
     }
     for source in [
-        "strptime('2024-03-15','%Y-%m-%d')",
-        "strptime('not-a-date','%Y-%m-%d')",
-        "strptime('2024-03-15','%d/%m/%Y')",
-        "strftime('not-a-datetime','%Y-%m-%d')",
+        "date:parse('2024-03-15','%Y-%m-%d')",
+        "date:parse('not-a-date','%Y-%m-%d')",
+        "date:parse('2024-03-15','%d/%m/%Y')",
+        "date:from_rfc3339('not-a-datetime')",
     ] {
         check(source, Err(Domain));
     }
     for input in ["123", "3.14", "true", "null"] {
-        check(&format!("strftime({input},'%Y-%m-%d')"), Err(Type));
+        check(&format!("date:format({input},'%Y-%m-%d')"), Err(Type));
     }
-    check("strftime([1],'%Y')", Err(Type));
-    check("strftime(x=>1,'%Y')", Err(Type));
+    check("date:format([1],'%Y')", Err(Type));
+    check("date:format(x=>1,'%Y')", Err(Type));
 }
 
 fn logical(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
@@ -780,7 +784,7 @@ fn conditions(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         "not [null]",
         "0 and (1 / 0)",
         "1 and ''",
-        "not strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')",
+        "not date:parse('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')",
     ] {
         check(source, Ok(Bool(false)));
     }
@@ -1087,7 +1091,7 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         check(source, Err(Type));
     }
     for input in [
-        "strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')",
+        "date:parse('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')",
         "x=>@x",
     ] {
         for (f, tail) in [
@@ -1107,12 +1111,12 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     }
     for f in ["map", "filter", "sort_by"] {
         check(
-            &format!("{f}(strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S'),x=>@x)"),
+            &format!("{f}(date:parse('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S'),x=>@x)"),
             Err(Type),
         );
     }
     check(
-        "reduce(strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S'),0,(a,x)=>@a+@x)",
+        "reduce(date:parse('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S'),0,(a,x)=>@a+@x)",
         Err(Type),
     );
     for (source, expected) in [
@@ -1157,7 +1161,7 @@ fn list_operations(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
 }
 
 fn numeric_edges(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
-    let dt = "strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')";
+    let dt = "date:parse('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')";
     for name in [
         "abs", "round", "int", "float", "ceil", "floor", "sqrt", "sin", "cos", "tan",
         "ln", "log10", "exp",

@@ -342,7 +342,7 @@ A final top-level expression without a semicolon supplies the result.
 Print without a result: print(@1);
 Functions: if(@1 > 0, @1, 0), map([1,2], x => @x * 2)
 Pipeline: @1 | str:upper()
-Environment: version(), platform(), now(), cwd(), env("HOME")
+Environment: version(), platform(), date:now(), cwd(), env("HOME")
 Output: print(@1), eprint(@1)
 Only run trusted scripts. See docs/spec/README.md for the language rules and examples."#;
 

@@ -46,7 +46,7 @@ pub struct FormatWarning {
     pub template_offset: usize,
 }
 
-/// The first static problem in a literal `strptime` or `strftime` format.
+/// The first static problem in a literal `date:parse` or `date:format` format.
 #[derive(Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct DateWarning {
@@ -129,24 +129,24 @@ impl Expression<'_> {
         warnings
     }
 
-    /// Check literal formats of built-in `strptime` and `strftime` calls,
+    /// Check literal formats of built-in `date:parse` and `date:format` calls,
     /// including known built-in references, local aliases and unselected
     /// branches. Returns at most one warning per call
     /// in source order. Does not evaluate arguments or validate date data.
     ///
     /// ```
     /// use helixexpr::{parse, DateFormatError};
-    /// let expr = parse("if(false,strptime('x','%Z'),1)").unwrap();
+    /// let expr = parse("if(false,date:parse('x','%Z'),1)").unwrap();
     /// let warnings = expr.date_warnings();
-    /// assert_eq!(warnings[0].error.span, 22..26);
+    /// assert_eq!(warnings[0].error.span, 24..28);
     /// assert_eq!(warnings[0].problem, DateFormatError::TimezoneName);
     /// ```
     pub fn date_warnings(&self) -> Vec<DateWarning> {
         let mut warnings = Vec::new();
         for (plan, args) in self.builtin_calls() {
             let parsing = match plan {
-                Plan::Ordinary(Builtin::Strptime) => true,
-                Plan::Ordinary(Builtin::Strftime) => false,
+                Plan::Ordinary(Builtin::DateParse) => true,
+                Plan::Ordinary(Builtin::DateFormat) => false,
                 _ => continue,
             };
             let format = &self.terms[args[1]];

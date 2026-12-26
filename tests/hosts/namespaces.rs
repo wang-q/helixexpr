@@ -75,6 +75,9 @@ fn reserved_names_cannot_be_supplied_by_hosts(source: &str) {
 #[test_case("str:take('中😀',1)", Text("中".into()); "text cut")]
 #[test_case("map(['上海'],str:is_empty)", List([Bool(false)].into()); "text predicate")]
 #[test_case("([['len',x=>3]]:len('上海'))", Int(3); "field call")]
+#[test_case("date:parse('0','%s')", DateTime("1970-01-01T00:00:00Z".parse().unwrap()); "date parse")]
+#[test_case("date:from_rfc3339('1970-01-01T00:00:00Z')", DateTime("1970-01-01T00:00:00Z".parse().unwrap()); "date reader")]
+#[test_case("date:format(date:from_rfc3339('1970-01-01T00:00:00Z'),'%F')", Text("1970-01-01".into()); "date format")]
 fn prefix_consumes_qualified_names_before_outer_colon(
     value: &str,
     expected: helixexpr::Value,
@@ -294,4 +297,70 @@ fn returned_host_function_uses_the_invoking_host() {
             Ok(Int(2))
         );
     }
+}
+#[test]
+fn date_builtins_ignore_host_registrations_and_old_short_names_remain_host_only() {
+    assert_eq!(helixexpr::builtin_arity("date:parse"), Some(2..=2));
+    assert_eq!(helixexpr::builtin_arity("date:from_rfc3339"), Some(1..=1));
+    assert_eq!(helixexpr::builtin_arity("date:format"), Some(2..=2));
+    assert_eq!(helixexpr::builtin_arity("date:now"), None);
+    for old in [
+        "strptime",
+        "strftime",
+        "std:strptime",
+        "std:strftime",
+        "std:date:parse",
+    ] {
+        assert_eq!(helixexpr::builtin_arity(old), None, "{old}");
+    }
+    let source = "[date:parse('0','%s'),date:from_rfc3339('2024-03-01T01:00:00+08:00'),date:format(date:from_rfc3339('1970-01-01T00:00:00Z'),'%F')]";
+    let expr =
+        parse_with_registry(source, |name| panic!("date built-in queried host: {name}"))
+            .unwrap();
+    let program = expr.bind(&[]).unwrap();
+    for program in [&program, &program.optimized()] {
+        let result = program
+            .eval_with(&[], &mut |name, _| panic!("built-in called host: {name}"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            result,
+            List(
+                [
+                    DateTime("1970-01-01T00:00:00Z".parse().unwrap()),
+                    DateTime("2024-02-29T17:00:00Z".parse().unwrap()),
+                    Text("1970-01-01".into()),
+                ]
+                .into()
+            )
+        );
+    }
+
+    let old = parse_with_functions("strptime('0','%s')", &[("strptime", 2)])
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&old, &old.optimized()] {
+        let mut calls = 0;
+        let result = program.eval_with(&[], &mut |name, args| {
+            assert_eq!(name, "strptime");
+            assert_eq!(args, [Text("0".into()), Text("%s".into())]);
+            calls += 1;
+            Ok(Int(99))
+        });
+        assert_eq!(calls, 1);
+        assert_eq!(result, Ok(Some(Int(99))));
+    }
+}
+
+#[test_case("std:date:parse", 8; "std prefix on date")]
+#[test_case("date:missing", 12; "unknown date member")]
+fn date_names_have_no_aliases_or_host_fallback(source: &str, end: usize) {
+    assert_eq!(
+        parse_with_registry(source, |_| Some(0..=0)).unwrap_err(),
+        Error {
+            kind: Kind::UnknownName,
+            span: 0..end
+        }
+    );
 }

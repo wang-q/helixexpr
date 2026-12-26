@@ -2,10 +2,10 @@ use super::*;
 
 #[test]
 fn test_func_call_no_args() {
-    let expr = parse("now()").unwrap();
+    let expr = parse("date:now()").unwrap();
     match expr {
         Expr::Call { name, args } => {
-            assert_eq!(name, "now");
+            assert_eq!(name, "date:now");
             assert!(args.is_empty());
         }
         _ => panic!("Expected Call expression"),
@@ -170,10 +170,13 @@ fn test_method_call_with_column_arg() {
 
 #[test]
 fn test_func_call_followed_by_method_chain() {
-    reject("now().to_string().upper()", Kind::Syntax, 5..6);
+    reject("date:now().to_string().upper()", Kind::Syntax, 10..11);
     assert_eq!(
-        parse("now() | to_string() | str:upper()").unwrap(),
-        pipe(pipe(Expr::call("now", vec![]), "to_string"), "str:upper")
+        parse("date:now() | to_string() | str:upper()").unwrap(),
+        pipe(
+            pipe(Expr::call("date:now", vec![]), "to_string"),
+            "str:upper"
+        )
     );
 }
 

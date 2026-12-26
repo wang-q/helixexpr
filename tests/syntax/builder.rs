@@ -475,10 +475,10 @@ fn test_parse_function_call() {
 
 #[test]
 fn test_parse_function_call_no_args() {
-    let expr = parse("now()").unwrap();
+    let expr = parse("date:now()").unwrap();
     match expr {
         Expr::Call { name, args } => {
-            assert_eq!(name, "now");
+            assert_eq!(name, "date:now");
             assert!(args.is_empty());
         }
         _ => panic!("Expected Call with no args"),

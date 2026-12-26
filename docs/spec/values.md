@@ -15,7 +15,7 @@
 | `float` | IEEE 754 binary64，包括正负零、正负无穷和 NaN | `-0.0`、`1e3`、`Inf` |
 | `string` | 有限的 Unicode 标量序列 | `""`、`"甲"` |
 | `list` | 从位置 0 开始的有序异构序列 | `[1,"1",null]` |
-| `datetime` | UTC 时间轴上的时刻，保留可表示的秒以下精度 | `strptime("2000-01-01 00:00:00","%F %T")` |
+| `datetime` | UTC 时间轴上的时刻，保留可表示的秒以下精度 | `date:parse("2000-01-01 00:00:00","%F %T")` |
 | `lambda` | 函数签名及可调用的实现。匿名函数还保存捕获的外部绑定 | `x=>@x+1`、[`std:abs`](functions.md#注册函数的全名) |
 
 数组可以嵌套，也可以保存函数。`list` 是唯一的容器类型。以下用法都采用同一种数组表示。
@@ -50,12 +50,12 @@ list	string	float	bool	null	int
 `is_numeric` 只对 `int` 和 `float` 返回真，包括[无穷和 NaN](#非有限浮点数)。
 这些判断都不转换输入，对非数值执行数值判断得到假。检查函数值时不执行函数体。
 
-下例先筛掉文本编号，再检查不同的数值。`is_numeric` 会保留非有限数。`now()` 来自 hxe 注册的[标准环境](../functions/environment.md)。
+下例先筛掉文本编号，再检查不同的数值。`is_numeric` 会保留非有限数。`date:now()` 来自 hxe 注册的[标准环境](../functions/environment.md)。
 
 ```console
 $ hxe -E '[1,"001",2.5,null] | filter(x=>is_numeric(@x)) | str()'
 [1,2.5]
-$ hxe -E '[type(now()),type(x=>@x),is_numeric("42"),is_numeric(NaN),is_finite(1/0),is_inf(1/0),is_nan(0/0)]'
+$ hxe -E '[type(date:now()),type(x=>@x),is_numeric("42"),is_numeric(NaN),is_finite(1/0),is_inf(1/0),is_nan(0/0)]'
 datetime	lambda	false	true	false	true	true
 ```
 

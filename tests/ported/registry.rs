@@ -94,9 +94,9 @@ fn test_hash_functions_registered() {
 }
 #[test]
 fn test_datetime_functions_registered() {
-    assert!(registered("now"));
-    assert!(registered("strptime"));
-    assert!(registered("strftime"));
+    assert!(registered("date:now"));
+    assert!(registered("date:parse"));
+    assert!(registered("date:format"));
 }
 #[test]
 fn test_meta_functions_registered() {
@@ -330,7 +330,7 @@ fn test_unknown_function() {
 fn host_registry_is_scoped_to_the_parse() {
     assert_eq!(builtin_arity("trim"), None);
     assert_eq!(builtin_arity("len"), Some(1..=1));
-    assert_eq!(builtin_arity("now"), None);
+    assert_eq!(builtin_arity("date:now"), None);
     let signatures = [
         ("trim", 0..=0),
         ("len", 0..=0),

@@ -200,6 +200,9 @@ published_ids = {
     "quick-1f67040bbb": "quick-62bc7a03d7",  # slice
     "quick-3e23c13abb": "quick-d957fac6ec",  # window
     "quick-2f498b18e9": "quick-9682d813e3",  # sort_by with the first field
+    "quick-39c437ff68": "quick-a39ca6d875",  # date:parse("2024-02-29T01:02:03","%FT%T")
+    "quick-6cbbd8c918": "quick-00742b1915",  # date:format(date:parse(...))
+    "quick-196fb17678": "quick-840e5f2e96",  # date:format(date:from_rfc3339(...))
 }
 quick_topics = {
     "值和类型": "Values", "名字和函数": "Variables and functions", "运算符和条件": "Operators",

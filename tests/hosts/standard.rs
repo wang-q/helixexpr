@@ -152,7 +152,7 @@ fn escaped_output_is_atomic_across_both_channels() {
 #[test]
 fn native_environment() {
     let mut env = Environment::native("host");
-    let source = "[version(),platform(),env('CARGO_PKG_NAME'),env('HELIXEXPR_MISSING_TEST_VAR'),cwd(),type(now())]";
+    let source = "[version(),platform(),env('CARGO_PKG_NAME'),env('HELIXEXPR_MISSING_TEST_VAR'),cwd(),type(date:now())]";
     let p = parse_with_registry(source, standard::arity)
         .unwrap()
         .bind(&[])
@@ -193,7 +193,7 @@ fn native_environment() {
             Ok(Some(expected.clone()))
         );
     }
-    assert!(matches!(env.call("now", &[]), Ok(DateTime(_))));
+    assert!(matches!(env.call("date:now", &[]), Ok(DateTime(_))));
     assert_eq!(env.call("env", &[Int(1)]), Err(Kind::Type));
     assert_eq!(env.call("print", &[]), Err(Kind::Arity));
     assert_eq!(env.call("other", &[]), Err(Kind::UnknownName));
@@ -221,7 +221,7 @@ fn output_errors_and_budget() {
 
 #[test]
 fn row_inputs_and_custom_clock() {
-    let p = parse_with_registry("print(@price*2,now())", standard::arity)
+    let p = parse_with_registry("print(@price*2,date:now())", standard::arity)
         .unwrap()
         .bind_row(&["price"], &[])
         .unwrap();
@@ -234,7 +234,7 @@ fn row_inputs_and_custom_clock() {
         let instant = DateTime("2024-02-29T00:00:00Z".parse().unwrap());
         for price in ["2", "3"] {
             let result = q.eval_row_with(&[price], &mut |name, args| match name {
-                "now" => Ok(instant.clone()),
+                "date:now" => Ok(instant.clone()),
                 _ => env.call(name, args),
             });
             assert_eq!(result, Ok(Some(instant.clone())));
@@ -541,5 +541,137 @@ fn consecutive_calls_without_end_text_concatenate() {
         }
         assert_eq!(stdout, "cd\n");
         assert_eq!(stderr, "ab\n");
+    }
+}
+
+#[test]
+fn clock_requires_an_exact_zero_argument_optionless_registration() {
+    assert_eq!(standard::arity("now"), None);
+    assert_eq!(standard::arity("date:now"), Some(0..=0));
+    assert_eq!(standard::named_arguments("date:now"), None);
+    assert_eq!(helixexpr::builtin_arity("date:now"), None);
+
+    type Options = fn(&str) -> Option<&'static [&'static str]>;
+    let no_options: Options = |_| None;
+    let empty_options: Options = |_| Some(&[]);
+    let zone_options: Options = |_| Some(&["zone"]);
+    let cases: [(Option<std::ops::RangeInclusive<usize>>, Options, &str); 8] = [
+        (Some(0..=1), no_options, "date:now()"),
+        (Some(0..=1), no_options, "date:now as @f; @f()"),
+        (Some(1..=1), no_options, "date:now(1)"),
+        (Some(0..=0), empty_options, "date:now()"),
+        (Some(0..=0), zone_options, "date:now(zone=1)"),
+        (None, no_options, "date:now()"),
+        (None, zone_options, "date:now()"),
+        (None, no_options, "date:now as @f; @f()"),
+    ];
+    for (arity, options, source) in cases {
+        let error = helixexpr::embed::Source::new(source)
+            .with_named_arguments(options)
+            .program_with_registry(move |name| {
+                (name == "date:now").then(|| arity.clone()).flatten()
+            })
+            .unwrap_err();
+        assert_eq!(
+            error,
+            Error {
+                kind: Kind::UnknownName,
+                span: 0..8
+            },
+            "{source}"
+        );
+    }
+    let error =
+        parse_with_registry("date:now()", |name| (name == "now").then_some(0..=0))
+            .unwrap_err();
+    assert_eq!(
+        error,
+        Error {
+            kind: Kind::UnknownName,
+            span: 0..8
+        }
+    );
+}
+
+#[test]
+fn disabled_clock_is_unknown_in_calls_pipes_and_branches() {
+    for (source, span) in [
+        ("date:now()", 0..8),
+        ("date:now as @f; @f()", 0..8),
+        ("1 | date:now()", 4..12),
+        ("if(false,date:now(),42)", 9..17),
+    ] {
+        assert_eq!(
+            helixexpr::parse(source).unwrap_err(),
+            Error {
+                kind: Kind::UnknownName,
+                span
+            },
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn enabled_clock_checks_arguments_before_reading_time() {
+    for (source, kind, span) in [
+        ("date:now(1)", Kind::Arity, 0..8),
+        ("date:now(zone=1)", Kind::UnknownName, 9..13),
+        ("date:now(abs())", Kind::Arity, 9..12),
+        ("1 | date:now(_)", Kind::Arity, 4..12),
+        ("date:now as @f; @f(1)", Kind::Arity, 16..18),
+        ("map([1],date:now)", Kind::Arity, 0..3),
+    ] {
+        assert_eq!(
+            parse_with_registry(source, standard::arity).unwrap_err(),
+            Error { kind, span },
+            "{source}"
+        );
+    }
+    let mut env = Environment::new("test", |_, _| Ok(()));
+    assert!(matches!(
+        env.call_with_options("date:now", &[]),
+        Ok(DateTime(_))
+    ));
+    assert_eq!(
+        env.call_with_options("date:now", &[List([].into())]),
+        Err(Kind::Arity)
+    );
+}
+
+#[test]
+fn enabled_clock_reads_once_per_actual_call() {
+    let times: [Value; 3] = [
+        DateTime("2024-02-29T00:00:00Z".parse().unwrap()),
+        DateTime("2024-03-01T00:00:00Z".parse().unwrap()),
+        DateTime("2024-03-02T00:00:00Z".parse().unwrap()),
+    ];
+    for (source, reads, expected) in [
+        (
+            "date:now as @clock; [@clock(),if(false,date:now(),42),@clock()]",
+            2,
+            List([times[0].clone(), Int(42), times[1].clone()].into()),
+        ),
+        ("if(false,date:now(),42)", 0, Int(42)),
+        (
+            "date:now() as @t; [@t,@t]",
+            1,
+            List([times[0].clone(), times[0].clone()].into()),
+        ),
+    ] {
+        let expr = parse_with_registry(source, standard::arity).unwrap();
+        let program = expr.bind(&[]).unwrap();
+        for program in [&program, &program.optimized()] {
+            let mut calls = 0;
+            let result = program.eval_with(&[], &mut |name, args| {
+                assert_eq!(name, "date:now");
+                assert!(args.is_empty());
+                let value = times[calls].clone();
+                calls += 1;
+                Ok(value)
+            });
+            assert_eq!(calls, reads, "{source}");
+            assert_eq!(result, Ok(Some(expected.clone())), "{source}");
+        }
     }
 }

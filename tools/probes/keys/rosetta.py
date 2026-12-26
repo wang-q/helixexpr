@@ -184,7 +184,7 @@ def check_order(binaries):
         ["null"], ["false"], ["true"], ["-9223372036854775808"], ["-1"],
         ["-0.0", "0"], ["1.0", "1"], ["9007199254740992.0"], ["9007199254740993"],
         ["Inf"], ["NaN"], ['"2"'], ['"中"'], ["[]"], ["[null]"],
-        ["[1,NaN]", "[1.0,NaN]"], ['strptime("2024-01-01 00:00","%F %R")'],
+        ["[1,NaN]", "[1.0,NaN]"], ['date:parse("2024-01-01 00:00","%F %R")'],
     ]
     keys = [(source, rank) for rank, group in enumerate(classes) for source in group]
     tied = [entry for entry in keys if entry[1] in (0, 1, 5, 9, 10, 15, 16)]

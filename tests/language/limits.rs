@@ -203,15 +203,27 @@ fn power_only_charges_the_conversions_it_performs(
 #[test_case("str:regex_extract(@s,'a',group=1.5)", Domain; "fractional capture number")]
 #[test_case("str:regex_replace(@s,'a',1)", Type; "invalid replacement")]
 #[test_case("str:regex_replace(@s,'[',1)", Domain; "pattern before replacement")]
-#[test_case("strftime(1,@s)", Type; "wrong date type precedes format scan")]
-#[test_case("strftime('bad',@s)", Domain; "invalid date precedes format scan")]
+#[test_case("date:format(1,@s)", Type; "wrong date type precedes format scan")]
 #[test_case("str:regex_extract(@s,'a',group=1)", Limit; "valid capture number requires a scan")]
-#[test_case("strftime('2024-01-01T00:00:00Z',@s)", Limit; "valid date requires a format scan")]
+#[test_case("date:format(date:from_rfc3339('2024-01-01T00:00:00Z'),@s)", Limit; "valid date requires a format scan")]
 fn validation_before_a_scan_keeps_the_first_error(call: &str, kind: helixexpr::Kind) {
     let prefix = r#"fmt("%(:500001)",0) as @s; "#;
     let source = format!("{prefix}{call}");
     let start = prefix.len();
     fails_at(&source, Eval, kind, start..start + call.find('(').unwrap());
+}
+
+#[test]
+fn invalid_rfc3339_text_precedes_format_scan() {
+    let prefix = r#"fmt("%(:500001)",0) as @s; "#;
+    let source = format!("{prefix}date:format(date:from_rfc3339('bad'),@s)");
+    let start = prefix.len() + "date:format(".len();
+    fails_at(
+        &source,
+        Eval,
+        Domain,
+        start..start + "date:from_rfc3339".len(),
+    );
 }
 
 #[test_case("abs(", ")", "@x"; "one argument")]

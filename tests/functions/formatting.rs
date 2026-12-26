@@ -30,7 +30,7 @@ fn type_code_and_value(code: &str, integer: Option<&str>, float: Option<&str>) {
         ("null", None, Kind::Type),
         ("[20]", None, Kind::Type),
         ("x=>20", None, Kind::Type),
-        ("strptime('2020-01-01 00:00','%F %R')", None, Kind::Type),
+        ("date:parse('2020-01-01 00:00','%F %R')", None, Kind::Type),
     ] {
         for source in [
             format!("fmt('%(:{code})',{value})"),
@@ -74,10 +74,13 @@ fn fields(source: &str, expected: &str) {
 #[test_case("2024-03-01T00:00:00.100000000+05:45","2024-02-29 18:15:00.100000000"; "quarter hour timezone")]
 fn rfc3339_and_explicit_date_format_keep_nanoseconds(input: &str, utc: &str) {
     for value in [
-        format!("'{input}'"),
-        format!("strptime('{input}','%FT%T%.f%:z')"),
+        format!("date:from_rfc3339('{input}')"),
+        format!("date:parse('{input}','%FT%T%.f%:z')"),
     ] {
-        check(&format!("strftime({value},'%F %T%.9f')"), Text(utc.into()));
+        check(
+            &format!("date:format({value},'%F %T%.9f')"),
+            Text(utc.into()),
+        );
     }
 }
 

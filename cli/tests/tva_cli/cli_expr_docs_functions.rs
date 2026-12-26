@@ -289,17 +289,17 @@ fn test_encoding_hash(expr: &str, expected: &str) {
 
 #[test]
 fn test_datetime_now() {
-    let (stdout, _) = run(&["-E", "now()"]);
+    let (stdout, _) = run(&["-E", "date:now()"]);
     // Should return a datetime string
     assert!(
         stdout.len() > 10,
-        "Expected datetime from now(), got: {}",
+        "Expected datetime from date:now(), got: {}",
         stdout
     );
 }
 
-#[test_case("strftime(strptime(\"2024-03-15T00:00:00\", \"%Y-%m-%dT%H:%M:%S\"), \"%d/%m/%Y\")", "15/03/2024" ; "strptime_strftime")]
-#[test_case("strftime(strptime(\"15/03/2024 14:30:00\", \"%d/%m/%Y %H:%M:%S\"), \"%Y-%m-%d\")", "2024-03-15" ; "strptime_alt_format")]
+#[test_case("date:format(date:parse(\"2024-03-15T00:00:00\", \"%Y-%m-%dT%H:%M:%S\"), \"%d/%m/%Y\")", "15/03/2024" ; "strptime_strftime")]
+#[test_case("date:format(date:parse(\"15/03/2024 14:30:00\", \"%d/%m/%Y %H:%M:%S\"), \"%Y-%m-%d\")", "2024-03-15" ; "strptime_alt_format")]
 fn test_datetime_parse_format(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert!(

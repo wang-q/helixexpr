@@ -98,17 +98,17 @@ hxe: UnknownName at bytes 16..21
 ```console
 $ hxe --inspect -E 'str:regex_match as @f; @f("中","[")'
 warning regex literal: Domain at bytes 32..35
-$ hxe --inspect -E '(std:strptime)("x","%Z")'
-warning date literal: Domain at bytes 19..23 (strptime cannot parse time zone names with %Z)
+$ hxe --inspect -E '(date:parse)("x","%Z")'
+warning date literal: Domain at bytes 17..21 (date:parse cannot parse time zone names with %Z)
 $ hxe --inspect -E 'if(true,1,str:regex_match("x","["))'
 warning regex literal: Domain at bytes 30..33
 $ hxe -E 'if(true,1,str:regex_match("x","["))'
 1
 $ hxe --inspect -E 'fmt("%(",1)'
 warning fmt literal: Syntax at bytes 4..8 (Missing ')' to close the fmt placeholder at template byte 0)
-$ hxe --inspect -E 'if(false,strptime("x","%Z"),1)'
-warning date literal: Domain at bytes 22..26 (strptime cannot parse time zone names with %Z)
-$ hxe -E 'if(false,strptime("x","%Z"),1)'
+$ hxe --inspect -E 'if(false,date:parse("x","%Z"),1)'
+warning date literal: Domain at bytes 24..28 (date:parse cannot parse time zone names with %Z)
+$ hxe -E 'if(false,date:parse("x","%Z"),1)'
 1
 ```
 

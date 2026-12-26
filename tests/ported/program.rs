@@ -442,7 +442,7 @@ fn functions_reject_non_data_arguments() {
     }
     for arg in [
         "x=>@x",
-        "strptime('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')",
+        "date:parse('2024-03-15 14:30:00','%Y-%m-%d %H:%M:%S')",
     ] {
         for name in [
             "map",
@@ -467,7 +467,7 @@ fn functions_reject_non_data_arguments() {
         }
     }
     for src in [
-        "strftime(x=>@x,'%Y')",
+        "date:format(x=>@x,'%Y')",
         "pow(x=>@x,2)",
         "(x=>@x)==(x=>@x)",
         "sort_by([1],x=>[['k',y=>@x]])",

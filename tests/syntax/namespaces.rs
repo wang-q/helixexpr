@@ -43,6 +43,18 @@ fn a_qualified_name_can_denote_a_value_a_call_or_a_pipe_target() {
                 }),
             },
         ),
+        ("date:parse", reference("date:parse")),
+        (
+            "date:now()",
+            Expr::Call {
+                name: "date:now".into(),
+                args: vec![],
+            },
+        ),
+        (
+            "@date:parse",
+            Expr::Field(Box::new(Expr::col_name("date")), "parse".into()),
+        ),
         (
             "@str:len",
             Expr::Field(Box::new(Expr::col_name("str")), "len".into()),
@@ -51,8 +63,12 @@ fn a_qualified_name_can_denote_a_value_a_call_or_a_pipe_target() {
         assert_eq!(parse(source).unwrap(), expected, "{source}");
         assert_eq!(display::round_trip(&expected), source);
         assert_eq!(expected.header_names(&[]), [source]);
-        let (_, result) = helixexpr::parse_with_result_ast(source, |_| {
-            panic!("no host name in {source}")
+        let (_, result) = helixexpr::parse_with_result_ast(source, |name| {
+            assert!(
+                name == "date:now",
+                "unexpected host name {name} in {source}"
+            );
+            (name == "date:now").then_some(0..=0)
         })
         .unwrap();
         assert_eq!(result, Some(expected), "{source}");
@@ -68,6 +84,9 @@ fn a_qualified_name_can_denote_a_value_a_call_or_a_pipe_target() {
 #[test_case("1|m:q (2)", "1 | m:q (2)"; "raw opener")]
 #[test_case("@str:len('a')", r#"@str:len("a")"#; "field")]
 #[test_case("(str:len)(@s)", "(str:len)(@s)"; "grouped value")]
+#[test_case("date:parse('0','%s')", r#"date:parse("0", "%s")"#; "date parse")]
+#[test_case("date:from_rfc3339('2024-01-01T00:00:00Z')", r#"date:from_rfc3339("2024-01-01T00:00:00Z")"#; "date reader")]
+#[test_case("date:now()", "date:now()"; "date clock")]
 fn format_qualified_names(source: &str, formatted: &str) {
     let tree = parse(source).unwrap();
     assert_eq!(display::round_trip(&tree), formatted);
@@ -83,6 +102,7 @@ fn format_qualified_names(source: &str, formatted: &str) {
 #[test_case("std:abs(", "_", ")"; "no partial application")]
 #[test_case("map([1],", "abs", ")"; "no bare names")]
 #[test_case("2 | std:abs", "", ""; "pipe calls require parentheses")]
+#[test_case("date:", "", ""; "date missing member")]
 fn reject_incomplete_names_and_ambiguous_shorthand(
     prefix: &str,
     token: &str,

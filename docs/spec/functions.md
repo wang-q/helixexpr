@@ -108,7 +108,7 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 [判空](../functions/sequences.md#is_empty)与计数使用同一单位。`is_empty("")` 为假，`str:is_empty("")` 为真。
 
 [字符串库](../functions/text.md)里的函数在普通调用、管道和函数值中都要写 `str:`。例如 `str:upper("a")` 和 `"a" | str:upper()` 都得 `"A"`，`map(["a","b"],str:upper)` 得 `["A","B"]`。
-把任意值转为文本的 `str(x)`、把数组拼成文本的 `join` 和按模板排版的 `fmt` 属于 `std`，调用时可以省略 `std:`。
+把任意值转为文本的 `str(x)`、把数组拼成文本的 `join` 和按模板排版的 `fmt` 属于 `std`，调用时可以省略 `std:`。日期函数属于 `date:`，调用和传值都写全名，例如 `date:parse`、`date:from_rfc3339`、`date:format` 和 `date:now`。
 
 下面分别数城市和每个城市名里的字。把第二行的 `str:len` 换成 `std:len`，观察 `[2,3]` 怎样变成 `[1,1]`。[试算](https://wang-q.github.io/helixexpr/#count-items)
 
@@ -138,8 +138,8 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 
 - 普通调用和管道中的短名都先查宿主注册表，再查默认名字空间。显式注册的同名函数采用宿主签名，
   参数数量不符报 `Arity`，不得回退到内置函数。两处都没有这个名字时报 `UnknownName`。
-- `std:` 和 `str:` 固定查对应的内置函数，宿主不能覆盖或扩展这两个名字空间。假定宿主的 `len` 总是返回 99，`len([1,2])` 就得 99，`std:len([1,2])` 仍得 2。`std:if` 和 `std:default` 保留短路，`std:fmt` 保留模板捕获。
-- 其他全名由宿主按完整名字注册。`geo:scale` 与 `scale` 独立查找。只注册短名不会自动产生全名。`print` 等[标准环境](../functions/environment.md)中的函数也不属于 `std:`。
+- `std:`、`str:` 和 `date:` 固定查对应的内置函数，宿主不能覆盖或扩展这些名字空间。`date:now` 是唯一例外：只有宿主把全名 `date:now` 声明为零个位置参数且没有命名选项时才启用时钟，注册缺失或签名不符都按未注册处理并报 `UnknownName`。假定宿主的 `len` 总是返回 99，`len([1,2])` 就得 99，`std:len([1,2])` 仍得 2。`std:if` 和 `std:default` 保留短路，`std:fmt` 保留模板捕获。
+- 其他全名由宿主按完整名字注册。`geo:scale` 与 `scale` 独立查找。只注册短名不会自动产生全名。`print` 等[标准环境](../functions/environment.md)中的函数也不属于 `std:`；除 `date:now` 外，`date:` 中的其他名字也不查询宿主。
 - 每处短名或宿主全名独立查询一次。解析 `if` 或 `default` 时在读取实参前选定定义，用同一份答复确定分支作用域和调用目标。
   [静态检查](diagnostics.md#失败阶段)先处理实参里的调用，再检查外层签名。覆盖 `if` 或 `default` 后按普通调用求全部实参，前面实参引入的绑定在后面仍可见。
 - 覆盖 `fmt` 后模板只是普通实参。注册函数不能改变保留字、分词、运算符或优先级。

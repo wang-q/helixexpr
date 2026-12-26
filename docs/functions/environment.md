@@ -10,14 +10,14 @@
 
 ## 时钟、版本和进程信息
 
-`now()` 返回一个 [UTC 时刻](datetime.md#读取当前时间)。`version()` 返回宿主提供的版本文本。`platform()` 在本机返回 `linux`、`macos`、`windows` 等编译目标系统名。
+`date:now()` 返回一个 [UTC 时刻](datetime.md#读取当前时间)。只有宿主以全名 `date:now` 声明固定零个位置参数且没有命名选项时才启用；普通 `parse` 和签名不符的注册都报 `UnknownName`。`version()` 返回宿主提供的版本文本。`platform()` 在本机返回 `linux`、`macos`、`windows` 等编译目标系统名。
 `env` 要求变量名为文本。变量未设置或无法读取时返回 `null`，已设置的空串仍为空串。`cwd()` 返回工作目录，读取失败返回 `null`。
 在 WebAssembly 目标上，包括浏览器和 WASI，`platform()` 返回 `"wasm"`，`env` 和 `cwd` 返回 `null`。
 
 下面只检查类型和版本是否为空。同一段表达式也能在原生环境运行。[试算](https://wang-q.github.io/helixexpr/#environment)
 
 ```helixexpr
-[type(now()),type(platform()),str:len(version())>0,is_null(env("")),is_null(cwd()) or is_string(cwd())]
+[type(date:now()),type(platform()),str:len(version())>0,is_null(env("")),is_null(cwd()) or is_string(cwd())]
 ```
 
 同一个空值可能有多种原因。`env("HOME")` 返回 `null`，可能是宿主没有开放进程信息，也可能是环境中没有这个变量。

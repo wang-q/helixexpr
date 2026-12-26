@@ -156,8 +156,8 @@ fn extrema_reject_functions(source: &str, token: &str) {
 }
 
 const EXTREMA_DATES: &str = "\
-    strptime('2024-03-01 01:00 +0800','%F %R %z') as @early; \
-    strptime('2024-02-29 18:00 +0000','%F %R %z') as @late; ";
+    date:parse('2024-03-01 01:00 +0800','%F %R %z') as @early; \
+    date:parse('2024-02-29 18:00 +0000','%F %R %z') as @late; ";
 
 #[test_case("min(@late,@early)", "2024-02-29T17:00:00Z"; "minimum follows UTC across dates")]
 #[test_case("max(@early,@late)", "2024-02-29T18:00:00Z"; "maximum follows UTC across dates")]
@@ -359,36 +359,36 @@ fn string_escapes(source: &str, expected: &str) {
 
 #[test]
 fn utc_dates() {
-    let date = "strptime('2024-02-29 01:02:03','%F %T')";
+    let date = "date:parse('2024-02-29 01:02:03','%F %T')";
     check(&format!("type({date})"), Text("datetime".into()));
     check(
-        &format!("strftime({date},'%Y%m%d')"),
+        &format!("date:format({date},'%Y%m%d')"),
         Text("20240229".into()),
     );
     check(&format!("{date} == {date}"), Bool(true));
 }
 
 #[test]
-fn strftime_converts_offset_across_midnight() {
+fn date_from_rfc3339_converts_offset_across_midnight() {
     check(
-        "strftime('2020-01-01T00:01:00+02:00','%F %R')",
+        "date:from_rfc3339('2020-01-01T00:01:00+02:00') | date:format('%F %R')",
         Text("2019-12-31 22:01".into()),
     );
 }
 
 #[test_case(
-    "strptime('2023-02-29 00:00:00','%F %T')",
+    "date:parse('2023-02-29 00:00:00','%F %T')",
     Domain,
-    "strptime";
-    "strptime invalid leap day"
+    "date:parse";
+    "date:parse invalid leap day"
 )]
 #[test_case(
-    "strftime('2024-01-01T00:00:00Z','%Q')",
-    Domain, "strftime";
-    "strftime invalid specifier"
+    "date:format(date:from_rfc3339('2024-01-01T00:00:00Z'),'%Q')",
+    Domain, "date:format";
+    "date:format invalid specifier"
 )]
-#[test_case("strftime(1,2)", Type, "strftime"; "strftime wrong input type")]
-#[test_case("strptime(1,2)", Type, "strptime"; "strptime wrong input type")]
+#[test_case("date:format(1,2)", Type, "date:format"; "date:format wrong input type")]
+#[test_case("date:parse(1,2)", Type, "date:parse"; "date:parse wrong input type")]
 fn utc_date_errors(source: &str, kind: Kind, token: &str) {
     fails_on(source, Eval, kind, token);
 }
@@ -415,7 +415,7 @@ fn utc_date_errors(source: &str, kind: Kind, token: &str) {
 #[test_case("2024-01-01T00:30:00Z", "%+", "2024-01-01 00:30:00 +0000"; "rfc3339 utc")]
 fn utc_offsets_are_validated_before_conversion(input: &str, fmt: &str, want: &str) {
     check(
-        &format!("strftime(strptime('{input}','{fmt}'),'%F %T %z')"),
+        &format!("date:format(date:parse('{input}','{fmt}'),'%F %T %z')"),
         Text(want.into()),
     );
 }
@@ -427,10 +427,10 @@ fn utc_offsets_are_validated_before_conversion(input: &str, fmt: &str, want: &st
 #[test_case("America/New_York", "%Z"; "zone identifier")]
 fn invalid_utc_offsets(zone: &str, fmt: &str) {
     fails_on(
-        &format!("strptime('2024-01-01 00:30:00 {zone}','%F %T {fmt}')"),
+        &format!("date:parse('2024-01-01 00:30:00 {zone}','%F %T {fmt}')"),
         Eval,
         Domain,
-        "strptime",
+        "date:parse",
     );
 }
 
@@ -720,7 +720,7 @@ fn host_can_supply_degree_functions() {
     }
 }
 
-#[test_case("now()"; "now")]
+#[test_case("date:now()"; "date:now")]
 #[test_case("env('TEST')"; "env")]
 #[test_case("cwd()"; "cwd")]
 #[test_case("version()"; "version")]
@@ -729,7 +729,7 @@ fn host_can_supply_degree_functions() {
 #[test_case("eprint(2)"; "eprint")]
 fn process_state_and_output_are_host_calls(source: &str) {
     let signatures = [
-        ("now", 0),
+        ("date:now", 0),
         ("env", 1),
         ("cwd", 0),
         ("version", 0),

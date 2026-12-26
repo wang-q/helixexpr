@@ -74,12 +74,12 @@ list(@query)
 
 ```helixexpr
 2024 as @year;
-fmt("%(@year)-12-31T00:00:00Z") | strftime("%j") | int() as @days;
+date:format(date:from_rfc3339(fmt("%(@year)-12-31T00:00:00Z")), "%j") | int() as @days;
 range(1, @days + 1)
-  | map(d => strptime(fmt("%(@year)-%(@d:03) 00:00"), "%Y-%j %R"))
-  | filter(t => str:eq(strftime(@t, "%u"), "5"))
-  | chunk_by(t => strftime(@t, "%Y-%m"))
-  | map(month => strftime(last(@month), "%F"))
+  | map(d => date:parse(fmt("%(@year)-%(@d:03) 00:00"), "%Y-%j %R"))
+  | filter(t => str:eq(date:format(@t, "%u"), "5"))
+  | chunk_by(t => date:format(@t, "%Y-%m"))
+  | map(month => date:format(last(@month), "%F"))
 ```
 
 所有日期按 UTC 处理。`%j` 是从 001 开始的年内日序，闰年 12 月 31 日为 366。`%u` 从星期一的 1 数到星期日的 7，所以用 `"5"` 筛出星期五。

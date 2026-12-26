@@ -2,7 +2,7 @@
 
 [设计原则](README.md) · [时刻与 UTC](README.md#时间值表示一个确定的时刻) · [列表与字符串的名字空间](language-review.md#列表与字符串的名字空间) · [现行日期手册](../functions/datetime.md) · [注册函数的全名](../spec/functions.md#注册函数的全名) · [标准环境](../host/functions.md#注册标准环境)
 
-**待审核，基线为 `f78e613`。** 本文提议把日期函数迁入 `date:`。旧行为来自该提交，新名字和预期结果均为提案。建议第一轮只迁移现有能力，第二轮再按实际脚本选择日历字段。
+**第一轮已实现，基线为 `f78e613`。** 下文保留评审时的建议、拟用名字和对照预期，现行接口以[日期时间](../functions/datetime.md)和[函数索引](../functions/README.md)为准。第一轮迁入 `date:`、拆出 `date:from_rfc3339` 并启用 `date:now` 时钟；第二轮字段仍待实际脚本评估。
 
 例如，按指定格式读取时间，再按 UTC 日期分组，可把 `strptime(@s,"%F %R %z") | strftime("%F")` 改成 `date:parse(@s,"%F %R %z") | date:format("%F")`。输入 `2024-03-01 01:00 +0800` 时，分组键仍为 `"2024-02-29"`。
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | A　公开名字 | `strptime` 改为 `date:parse`，`strftime` 改为 `date:format`。一次移除旧短名及 `std:` 写法 | 调用和传值都写全名，保留原来的实参顺序。用户脚本、宿主生成的表达式和自动表头都要检查 |
 | B　文本入口 | 把 `strftime` 内部读取 RFC 3339 文本的能力独立为 `date:from_rfc3339`，`date:format` 只收时间值 | 可以直接 `map(@texts,date:from_rfc3339)`。格式化文本要先解析，错误位置、求值顺序和额度可能变化 |
-| C　时钟 | 标准环境把 `now()` 改为 `date:now()`，仍由宿主启用 | hxe 和在线演示同步迁移。普通 `parse` 仍读不到时钟，显式注册的宿主需检查允许列表和回调名 |
+| C　时钟 | 标准环境把 `now()` 改为 `date:now()`。仅接受固定零参数、无选项的[时钟注册](#时钟怎样启用) | hxe 和在线演示同步迁移。普通 `parse` 仍读不到时钟。自定义宿主需核对注册名、签名和回调，签名不符时按未启用处理 |
 | D　名字归属 | 像 `str:` 一样保留整个 `date:`，只让 `date:now` 走宿主注册表 | 已经注册 `date:parse`、`date:custom` 等名字的宿主需先改用自己的前缀。详见[冲突实测](#四宿主和名字解析) |
 
 建议 A 至 D 一起交付。A 可以独立于 B 审核，若只改名，`date:format` 将继续按首参类型选择是否解析文本。C 若暂缓，保留现有 `now()` 和时钟权限，D 也就无需例外。[第二轮](#七第二轮候选)另行决定。
@@ -24,11 +24,13 @@
 | `date:parse(s, format)` | 文本、文本 → datetime | 用指定格式读入时刻。没有偏移量按 UTC，非法偏移量报错，只有日期时不补零点 |
 | `date:from_rfc3339(s)` | 文本 → datetime | 原样提取 `strftime` 的文本读取路径，要求有时区指示，换算到 UTC |
 | `date:format(t, format)` | datetime、文本 → 文本 | 按 UTC 输出，保留现有格式说明符及输出上限 |
-| `date:now()` | 无参数 → datetime | 仅在标准环境启用时读取当前 UTC 时刻。取函数值不读钟，每次真正调用才读取 |
+| `date:now()` | 无参数 → datetime | 标准环境提供当前 UTC 时刻，宿主也可以注入固定时钟。取函数值不读钟，每次实际调用才读取 |
 
-`date:` 已说明处理对象，成员名用 `parse` 和 `format` 表示转换方向，不再另设 `date:strptime`、`date:strftime` 两组同义名。四项都使用固定位置参数，均可用全名传值。`format` 是必填位置参数。`date:now` 固定为零个位置参数且不接受命名选项，宿主注册时也应保持该签名。没有可选位置参数，也不引入格式猜测、隐式 `str` 转换或数组广播。前三项遇到类型不符（含 `null`）报 `Type`，无效日期、格式或偏移量报 `Domain`。需要保留空值时显式写 `if(is_null(@s),null,date:from_rfc3339(@s))`。
+`date:` 已说明处理对象，成员名用 `parse` 和 `format` 表示转换方向，不再另设 `date:strptime`、`date:strftime` 两组同义名。四项的位置参数数量固定，均可用全名传值。`format` 是必填位置参数。`date:now` 不接收位置参数或命名选项。
 
-保留 `Value::DateTime(chrono::DateTime<chrono::Utc>)` 和 `type(@t)` 的结果 `"datetime"`。换算到 UTC 后不保留输入的原始偏移量与当地日期；需要时在转换前保存原字段或原文本。`str`、`fmt`、`len`、比较符、排序和分组沿用通用规则。此次不增加日期运算符、值类型和依赖。
+不引入格式猜测、隐式 `str` 转换或数组广播。前三项遇到类型不符（含 `null`）报 `Type`，无效日期、格式或偏移量报 `Domain`。需要保留空值时显式写 `if(is_null(@s),null,date:from_rfc3339(@s))`。
+
+保留 `Value::DateTime(chrono::DateTime<chrono::Utc>)` 和 `type(@t)` 的结果 `"datetime"`。换算到 UTC 后不保留输入的原始偏移量与当地日期。需要时在转换前保存原字段或原文本。`str`、`fmt`、`len`、比较符、排序和分组沿用通用规则。此次不增加日期运算符、值类型和依赖。
 
 **为什么暂不拆 `min` 和 `max`？** 两者对整组候选值执行同一种聚合，展开一层数组、跳过 `null`，再按已有顺序取极值。时间与数值混用报 `Type`。两个时间值本身已支持顺序比较，取最早与最晚时刻沿用[已确认的极值规则](../functions/numbers.md#min-和-max)。本轮不增设 `date:min`、`date:max` 或比较函数。
 
@@ -64,11 +66,43 @@
 
 - 原先由 `strptime`、`now` 产生的时间值，更新生产者的名字后直接交给 `date:format`。Rust 传入的时间值也可直接使用。
 - 文本列走 `date:from_rfc3339` 或已知格式的 `date:parse`。批量处理时先解析一次，再用时间值排序、分组和显示。
-- 混合输入只求值一次，绑定为 `@v`，在数据入口写 `if(is_string(@v),date:from_rfc3339(@v),@v)`。作为函数值传递的 `std:strftime` 若原来只接收文本，可改为 `(s,f)=>date:format(date:from_rfc3339(@s),@f)`；若同时接收时间值和文本，写成 `(v,f)=>if(is_string(@v),date:format(date:from_rfc3339(@v),@f),date:format(@v,@f))`。
+- 混合输入只求值一次，绑定为 `@v`。若格式已知为文本，可在数据入口用 `std:if(std:is_string(@v),date:from_rfc3339(@v),@v)` 统一为时间值，再交给 `date:format`。
 
-**有副作用时检查求值顺序。** 实测 `strftime("broken",print("%Y"))` 先写出 `%Y` 和换行，再报 `Domain`。改成 `date:format(date:from_rfc3339("broken"),print("%Y"))` 后，内层失败，预期没有输出。`strftime("broken",int("bad"))` 原来报 `Type 18..21`，嵌套改写后先报 `Domain`。
+### 作为函数值传递时怎样保留首个错误
 
-需要保留实参求值次序时，先依次绑定原文和格式，再解析原文，例如 `"broken" as @s; print("%Y") as @f; date:format(date:from_rfc3339(@s),@f)`。两个值本身都非法时还要复核首错。不能对所有 `strftime` 做同一条文本替换。
+原先传 `std:strftime` 的地方，若调用方保证传入时间值，可直接传 `date:format`。若两个参数都保证是文本，可用 `(s,f)=>date:format(date:from_rfc3339(@s),@f)`。格式来自输入列，或第一个参数可能混用时间值和文本时，建议把 `std:strftime as @show` 改写为下面的绑定。
+
+```text
+((v,f) => date:format(
+    std:if(std:is_string(@f) and std:is_string(@v),
+        date:from_rfc3339(@v),
+        @v),
+    @f
+)) as @show;
+@show("2024-03-01T01:00:00+08:00","%F")
+```
+
+旧 `strftime` 先检查格式参数的类型。上例只在格式和输入都是文本时解析日期。格式类型不对时直接交给 `date:format` 报 `Type`，避免无效日期先报 `Domain`。`std:if` 和 `std:is_string` 写全名，宿主覆盖短名不会改变判断。
+
+下表的基线以 `std:strftime as @show;` 开头，改写只替换上方代码块的最后一行。错误位置按整段源码的 UTF-8 字节计算。
+
+| 绑定后调用 | 基线实测 | 改写后预期 |
+| --- | --- | --- |
+| `@show("2024-03-01T01:00:00+08:00","%F")` | `"2024-02-29"` | 仍得 `"2024-02-29"`，按 UTC 输出 |
+| `@show(@t,"%F")`，`@t` 为 Unix 纪元时刻 | `"1970-01-01"` | 仍得 `"1970-01-01"`，直接格式化时间值 |
+| `@show("bad",1)` | `Type 0..12` | `Type 10..21`，指向 `date:format`，不解析原文 |
+| `@show("bad","%F")` | `Domain 0..12` | `Domain 83..100`，指向 `date:from_rfc3339` |
+
+用临时宿主模拟两个新入口，对照以下 10 种输入与 7 种格式的全部组合。只检查 `@v` 时，8 组从 `Type` 变成 `Domain`。同时检查 `@f` 后，70 组的返回值或错误类别都与基线一致。改写会改变源码位置和工作额度，正式验收时分别核对。
+
+- 输入取上表的带偏移文本和纪元时刻、`"bad"`、`"2024-03-01T01:00:00+0800"`、`"2016-12-31T23:59:60.250Z"`、`null`、`1`、`true`、`[]`、`x=>@x`。
+- 格式取 `"%F"`、`"%Q"`、`"%+"`、`null`、`1`、`[]`、`true`。
+
+### 有副作用时怎样保留求值顺序
+
+实测 `strftime("broken",print("%Y"))` 先写出 `%Y` 和换行，再报 `Domain`。改成 `date:format(date:from_rfc3339("broken"),print("%Y"))` 后，内层失败，预期没有输出。`strftime("broken",int("bad"))` 原来报 `Type 18..21`，嵌套改写后先报 `Domain`。
+
+上面的 `@show` 会先从左到右求出两个实参，再进入函数体。`@show("broken",print("%Y"))` 仍会打印，`@show("broken",int("bad"))` 仍在 `int` 处报 `Type`。若格式确定是文本，也可依次绑定原文和格式再解析，例如 `"broken" as @s; print("%Y") as @f; date:format(date:from_rfc3339(@s),@f)`。
 
 ## 四、宿主和名字解析
 
@@ -78,28 +112,49 @@
 | --- | --- | --- | --- |
 | `date:parse("0","%s")` | `99` | 内置函数返回 Unix 纪元时刻 | 自定义实现改用 `app:parse`，否则同一脚本会静默改义 |
 | `date:custom()` 或 `date:custom as @f; @f()` | `99` | `UnknownName 0..11` | 注册名、调用、函数引用一并改用 `app:custom` |
-| `date:now()` 或 `date:now as @clock; @clock()` | `99` | 自定义注册仍得 `99` | 保留宿主回调机制。使用标准环境的宿主应返回时间值 |
+| `date:now()` 或 `date:now as @clock; @clock()` | `99` | 注册为零参数、无选项时仍得 `99` | `99` 只用来识别回调。实际时钟应返回时间值，核心沿用宿主回调的返回值 |
 | `strptime("0","%s")` | `99` | 仍得 `99` | 旧短名可由宿主自行定义。原来明确选择内置的 `std:strptime` 须改写 |
 
 执行前先搜宿主注册表、允许列表、缓存的脚本文本和生成器。`date:` 当前可以自由注册，D 会影响整个前缀。若有冲突，先迁出宿主自有名字，再切换库版本。旧短名移除后，宿主提供的同名函数仍按原注册规则解析。
 
-- 迁移后，在四个拟用名字中，`builtin_arity` 只报告三个纯函数，旧短名和对应的 `std:` 写法均返回 `None`（基线旧短名和 `std:` 写法仍返回 `Some(2..=2)`）。`standard::arity("date:now")` 为 `Some(0..=0)`，`standard::arity("now")` 为 `None`。`std:now` 一直不可用。
-- `date:now` 是精确匹配的宿主入口。未注册时 `parse("date:now()")` 仍报 `UnknownName 0..8`，也不能取得函数值。注册后允许注入固定时钟。`date:` 其余名字均不查询宿主签名或选项，未知成员报 `UnknownName`。
-- 沿用现有调用、管道和 `FunctionRef` 语法树，不改公开枚举。`ast::parse` 已能读 `date:parse("0","%s")`。将残缺的 `date:` 与 `str:` 对齐，`Syntax` 从 `0..4` 移至 `5..5`。`@date:parse` 继续表示字段访问。
+基线 `builtin_arity` 对 `strptime`、`strftime` 及两者的 `std:` 全名返回 `Some(2..=2)`。迁移后这四个名字都返回 `None`，`date:parse` 和 `date:format` 返回 `Some(2..=2)`，`date:from_rfc3339` 返回 `Some(1..=1)`。除 `date:now` 外，`date:` 成员均不查询宿主签名或选项，未知成员报 `UnknownName`。
 
-**已验证到哪一步。** 在基线的临时宿主注册表中声明第一轮的拟用签名和第七节示例用到的候选字段签名，调用、管道、函数值和第七节的完整示例均能解析并绑定；这些临时声明不代表第七节进入第一轮范围。`Source::prefix_in` 能在 `date:parse(@s,"%+"):30` 的第二个冒号前停下，`sequence_with` 允许跨段绑定并调用 `@read`。这项检查只覆盖现有语法和签名检查，内置分派、时钟权限和运行结果留待实现后验收。
+### 时钟怎样启用
+
+时钟由宿主提供。`builtin_arity` 对 `now`、`std:now`、`date:now` 始终返回 `None`。迁移后，`standard::arity("now")` 从 `Some(0..=0)` 变为 `None`，`standard::arity("date:now")` 从 `None` 变为 `Some(0..=0)`，`standard::named_arguments("date:now")` 仍返回 `None`。`std:now` 一直不可用。
+
+建议只在宿主为全名 `date:now` 声明位置参数范围 `Some(0..=0)`、命名选项 `None` 时启用时钟。`Some(&[])` 也要拒绝，现有宿主接口会为它追加一个空列表，直接转交标准时钟会报 `Arity`。
+
+缺少注册或签名不符时，调用、管道和函数引用都在完整解析阶段报 `UnknownName`，错误指向全名。解析器不回退到 `now`，也不执行回调。迁移前后，普通 `parse("date:now()")` 均报 `UnknownName 0..8`。宿主只注册短名 `now` 或只声明选项时，同一输入也报这个错误。
+
+下表用 `Source::with_named_arguments` 和 `program_with_registry` 复测同名宿主。基线回调仍返回 `99`。
+
+| 位置参数范围、命名选项 | 输入 | 基线实测 | 建议迁移后 | 宿主改法 |
+| --- | --- | --- | --- | --- |
+| `0..=1`、`None` | `date:now()` 或 `date:now as @f; @f()` | 直接调用得 `99`，取值报 `Type 0..8` | 均报 `UnknownName 0..8` | 固定为 `0..=0`，需要参数的函数移至 `app:now` |
+| `1..=1`、`None` | `date:now(1)` | `99` | `UnknownName 0..8` | 注册和调用都改为 `app:now` |
+| `0..=0`、`Some(&[])` | `date:now()` | `99`，回调收到一个空列表 | `UnknownName 0..8` | 选项声明改为 `None`，回调接收零个参数 |
+| `0..=0`、`Some(&["zone"])` | `date:now(zone=1)` | `99`，回调收到选项列表 | `UnknownName 0..8` | 需要选项时改用 `app:now(zone=1)` |
+
+签名符合要求时，按普通调用规则检查脚本。`date:now(1)` 报 `Arity 0..8`，`date:now(zone=1)` 报 `UnknownName 9..13`，指向选项名。仍先检查内层调用，`date:now(abs())` 无论时钟是否启用都先报 `Arity 9..12`。
+
+### 语法和嵌入边界
+
+沿用现有调用、管道和 `FunctionRef` 语法树，不改公开枚举。`ast::parse` 只检查写法，已能读 `date:parse("0","%s")` 和 `date:now()`。将残缺的 `date:` 与 `str:` 对齐，`Syntax` 从 `0..4` 移至 `5..5`。`@date:parse` 继续表示字段访问。
+
+在基线的临时宿主注册表中声明第一轮的拟用签名和第七节示例用到的候选字段签名，调用、管道、函数值和第七节的完整示例均能解析并绑定。候选字段仍留到第二轮。`Source::prefix_in` 能在 `date:parse(@s,"%+"):30` 的第二个冒号前停下，`sequence_with` 允许跨段绑定并调用 `@read`。第三节的回调和本节的时钟签名筛选都用临时宿主模拟，正式的内置分派、名字保留和标准环境仍待实现后验收。
 
 ## 五、执行顺序
 
 ### 第一步　锁定旧行为，先写用例
 
-1. 在 `tests/functions/datetime.rs` 保留原来解析和格式化的每个边界。把文本直传分成两组，分别验证显式解析后的等价结果，以及直接把文本交给 `date:format` 的 `Type`。在 `tests/functions/dispatch.rs` 按索引顺序给三个内置函数各加一例，复用普通调用、所有管道位置和函数值的检查。
-2. 在 `tests/syntax/`、`tests/hosts/namespaces.rs`、`standard.rs`、`inspection.rs` 和 `embedding.rs` 固定第二至四节的签名、冲突、引用位置和环境边界。模拟时钟按次返回已知时刻，记录调用次数与顺序。
+1. 在 `tests/functions/datetime.rs` 保留原来解析和格式化的每个边界。把文本直传分成两组，分别验证显式解析后的等价结果，以及直接把文本交给 `date:format` 的 `Type`。为第三节的回调分别断言错误类别和位置。在 `tests/functions/dispatch.rs` 按索引顺序给三个内置函数各加一例，复用普通调用、所有管道位置和函数值的检查。
+2. 在 `tests/syntax/` 和 `tests/hosts/` 下的 `namespaces.rs`、`standard.rs`、`named_arguments.rs`、`inspection.rs`、`embedding.rs` 固定第二至四节的签名、冲突、引用位置和环境边界。按第四节逐项测试注册不符、只声明选项、完全未注册和签名正确的情况。模拟时钟按次返回已知时刻，记录实参、次数与顺序。
 3. 在 `tests/language/work.rs`、`tests/perl/dates.rs` 和 `cli/tests/command/` 检查额度、首次错误、stdout、stderr、退出码和结果表头。先确认新名字在基线上按预期失败，原有输入的成功值和错误位置独立记录。
 
 ### 第二步　实现三个纯函数和可选时钟
 
-1. 在 `src/builtin/mod.rs` 更新注册名、参数数量、`Resolved::lookup` 和分派。在 `src/parser.rs` 统一判断保留前缀与时钟例外，让普通调用、管道和取函数值共用同一选择。检查 `std:date:parse`、`date:missing`、裸 `parse` 和 `format` 均没有意外别名。
+1. 在 `src/builtin/mod.rs` 更新注册名、参数数量、`Resolved::lookup` 和分派。在 `src/parser.rs` 的 `Reader::named_callee` 统一判断保留前缀，精确匹配 `date:now` 时按第四节核对宿主签名。让普通调用、管道和取函数值共用同一判断，避免重复查询。检查 `std:date:parse`、`date:missing`、裸 `parse` 和 `format` 均没有意外别名。
 2. 在 `src/transform.rs` 保留按格式解析的现有算法和 `parse_epoch`，抽出读取 RFC 3339 文本的一元入口。格式化只匹配时间值和文本，沿用 `format::bounded`。保持负秒、残余输入、偏移量校验、闰秒下界和 UTF-8 计费规则。
 3. 在 `src/standard.rs` 同步调整标准签名与 `Environment::call`，复测 `call_with_options`。在 `src/inspect.rs` 只对两个带格式的内置调用检查第二个参数，不能对一元函数读取 `args[1]`。更新 `DateWarning`、`DateFormatError` 的 Rustdoc、`cli/src/diagnostic.rs` 和 `cli/src/args.rs` 的提示。
 4. 在 `tests/hosts/` 用内置函数复测第四节的宿主边界。复核[绘图语句后接全名](../maintenance/test-sources.md#以函数全名开头的语句)的已知限制，分别记录 `date:parse(...)` 与 `(date:parse(...))` 的结果。HelixLang `9bdaf03` 的 `tests/expr_host/cases.tsv` 另有 10 条旧日期用例，本轮只提供对照，不改姊妹仓库。
@@ -131,7 +186,10 @@
 | 闰秒 | `2016-12-31T23:59:60.250Z` 读入后以 `%S %f %s` 输出 | `60 250000000 1483228799`。`%+` 保留闰秒，`%s` 无法区分它和前一秒 |
 | 字面格式检查 | `if(false,date:parse("x","%Z"),1)` | 求值得 `1`，`--inspect` 在 `24..28` 提示。输出 `%Z` 得 `UTC`，`%%Z` 表示字面量。`%Q` 和孤立 `%` 在两种格式中都提示 |
 | 检查边界 | 直接调用、已知别名、动态格式、经 `_` 传入格式、用户包装函数 | 已知内置调用只检查直接可见的字面格式，每次取首个问题，按源码排序。对动态值不作推断，不调用时钟或输出函数 |
-| 时钟 | `date:now as @clock; @clock()`、`if(false,date:now(),42)`、`date:now() as @t; [@t,@t]` | 启用后分别读钟 1、0、1 次。`--inspect` 对 `date:now()` 报告宿主引用 `0..8`。优化、绑定及传值均不提前读取 |
+| 混合输入回调 | 第三节的 70 组输入，再加 `@show("broken",print("%Y"))` 和 `@show("broken",int("bad"))` | 与基线的值或错误类别一致。后两例分别先输出 `%Y` 和换行再报 `Domain`、在 `int` 处报 `Type`。宿主覆盖 `if` 和 `is_string` 短名不影响结果 |
+| 时钟未启用或注册不符 | `date:now as @f; @f()`、`1 \| date:now()`、`if(false,date:now(),42)` | 完整解析分别报 `UnknownName 0..8`、`4..12`、`9..17`。未选分支也检查。仅给 `now` 注册不能启用 `date:now` |
+| 时钟已启用，脚本传参有误 | `1 \| date:now(_)`、`date:now as @f; @f(1)`、`map([1],date:now)` | 分别静态报 `Arity 4..12`、`16..18`、`0..3`，均不读钟。另验第四节的位置参数和选项名错误 |
+| 时钟已启用，调用合法 | `date:now as @clock; [@clock(),@clock()]`、`if(false,date:now(),42)`、`date:now() as @t; [@t,@t]` | 分别读钟 2、0、1 次，每次实参为空。首例得到两个依次返回的时刻，末例复用同一时刻。`--inspect` 对 `date:now()` 报告宿主引用 `0..8`。优化、绑定及传值均不提前读取 |
 | 工作额度 | `strftime("2024-01-01T00:00:00Z","%Y")` 原需 `3 + 20 + 2 + 4 = 29` | 显式嵌套后多一个调用节点，预期 30 单位成功，29 报 `Limit`。另测读入、动态格式、输出扩张和超限位置 |
 
 ### 用实际数据验收

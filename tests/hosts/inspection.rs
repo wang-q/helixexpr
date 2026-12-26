@@ -169,14 +169,14 @@ fn regex_warnings_use_the_literal_at_the_call_site(
 }
 
 #[test_case("str:regex_match as @f; '[' | @f('x',_)"; "placeholder pattern")]
-#[test_case("std:strptime as @f; '%Z' | @f('x',_)"; "placeholder format")]
+#[test_case("date:parse as @f; '%Z' | @f('x',_)"; "placeholder format")]
 #[test_case("'[' as @p; (str:regex_match)('x',@p)"; "bound text")]
 #[test_case("first([str:regex_match])('x','[')"; "selected target")]
-#[test_case("std:strftime as @__f; @__f(0,'%Q')"; "session target")]
+#[test_case("date:format as @__f; @__f(0,'%Q')"; "session target")]
 #[test_case("str:regex_match as @f; ((x,y)=>false) as @f; @f('x','[')"; "shadowed target")]
 #[test_case("((x,y)=>str:regex_match(@x,@y))('x','[')"; "user forwarding function")]
-#[test_case("((x,y)=>strptime(@x,@y))('x','%Z')"; "user forwarding date function")]
-#[test_case("other:regex_match as @f; @f('x','['); (other:strptime)('x','%Z')"; "qualified host functions")]
+#[test_case("((x,y)=>date:parse(@x,@y))('x','%Z')"; "user forwarding date function")]
+#[test_case("other:regex_match as @f; @f('x','['); (other:parse)('x','%Z')"; "qualified host functions")]
 fn inspecting_function_values_does_not_evaluate_or_infer_arguments(source: &str) {
     let expr =
         parse_with_registry(source, |name| name.starts_with("other:").then_some(2..=2))
@@ -200,15 +200,15 @@ fn known_builtins_keep_distinct_literal_warnings_even_with_host_overrides() {
     );
 }
 
-#[test_case("if(false,strptime('x','%Z'),1)", "'%Z'", TimezoneName; "unselected branch")]
-#[test_case("strptime('中',('时%Q%Z'))", "'时%Q%Z'", InvalidSpecifier; "first invalid directive in grouped format")]
-#[test_case("strftime(@t,q(中%))", "q(中%)", InvalidSpecifier; "dangling percent with raw delimiters")]
-#[test_case("'x' | strptime('%Z%Q')", "'%Z%Q'", TimezoneName; "implicit pipe")]
-#[test_case("'x' | strptime(_,'%Z')", "'%Z'", TimezoneName; "placeholder for data")]
-#[test_case("strftime('x','%Q')", "'%Q'", InvalidSpecifier; "invalid output directive")]
-#[test_case("(std:strptime)('中','%Z')", "'%Z'", TimezoneName; "postfix parsing")]
-#[test_case("std:strftime as @f; 0 | @f('%Q')", "'%Q'", InvalidSpecifier; "bound formatting pipe")]
-#[test_case("std:strptime as @f; 'x' | @f(_,'%Z')", "'%Z'", TimezoneName; "bound parsing with placeholder")]
+#[test_case("if(false,date:parse('x','%Z'),1)", "'%Z'", TimezoneName; "unselected branch")]
+#[test_case("date:parse('中',('时%Q%Z'))", "'时%Q%Z'", InvalidSpecifier; "first invalid directive in grouped format")]
+#[test_case("date:format(@t,q(中%))", "q(中%)", InvalidSpecifier; "dangling percent with raw delimiters")]
+#[test_case("'x' | date:parse('%Z%Q')", "'%Z%Q'", TimezoneName; "implicit pipe")]
+#[test_case("'x' | date:parse(_,'%Z')", "'%Z'", TimezoneName; "placeholder for data")]
+#[test_case("date:format(@t,'%Q')", "'%Q'", InvalidSpecifier; "invalid output directive")]
+#[test_case("(date:parse)('中','%Z')", "'%Z'", TimezoneName; "postfix parsing")]
+#[test_case("date:format as @f; 0 | @f('%Q')", "'%Q'", InvalidSpecifier; "bound formatting pipe")]
+#[test_case("date:parse as @f; 'x' | @f(_,'%Z')", "'%Z'", TimezoneName; "bound parsing with placeholder")]
 fn date_warnings_follow_the_resolved_literal(
     source: &str,
     literal: &str,
@@ -230,31 +230,40 @@ fn date_warnings_follow_the_resolved_literal(
     assert_eq!(warning.problem, problem);
 }
 
-#[test_case("strftime('x','%Z')"; "zone names allowed in output")]
-#[test_case("strptime('x','%%Z')"; "escaped percent")]
-#[test_case("strptime('x','%F %T %:z')"; "data is not checked")]
-#[test_case("strptime('x',@pattern)"; "column")]
-#[test_case("strptime('x',str:concat('%','Z'))"; "computed format")]
-#[test_case("'%Z' | strptime('x',_)"; "format read through a placeholder")]
-#[test_case("strptime('%Z',123)"; "type check remains dynamic")]
-#[test_case("(std:strftime)(0,'%Z')"; "output format through reference")]
+#[test_case("date:format(@t,'%Z')"; "zone names allowed in output")]
+#[test_case("date:parse('x','%%Z')"; "escaped percent")]
+#[test_case("date:parse('x','%F %T %:z')"; "data is not checked")]
+#[test_case("date:parse('x',@pattern)"; "column")]
+#[test_case("date:parse('x',str:concat('%','Z'))"; "computed format")]
+#[test_case("'%Z' | date:parse('x',_)"; "format read through a placeholder")]
+#[test_case("date:parse('%Z',123)"; "type check remains dynamic")]
+#[test_case("(date:format)(@t,'%Z')"; "output format through reference")]
 fn date_inspection_skips_valid_or_nonliteral_formats(source: &str) {
     assert!(parse(source).unwrap().date_warnings().is_empty());
 }
 
 #[test]
-fn date_warnings_exclude_overrides_and_keep_distinct_occurrences() {
-    let source = "[strptime('','%Z'),strftime('','%Q'),strptime('','%Z')]";
-    let expr = parse_with_registry(source, |name| (name == "strftime").then_some(2..=2))
-        .unwrap();
-    let warnings = expr.date_warnings();
-    assert_eq!(warnings.len(), 2);
-    for (warning, (at, _)) in warnings.iter().zip(source.match_indices("'%Z'")) {
-        assert_eq!(warning.error.span, at..at + 4);
-        assert_eq!(warning.problem, TimezoneName);
+fn date_warnings_ignore_host_registrations_and_keep_distinct_occurrences() {
+    let source = "[date:parse('','%Z'),date:format(@t,'%Q'),date:parse('','%Z')]";
+    let first = source.find("'%Z'").unwrap();
+    let second = source.rfind("'%Z'").unwrap();
+    let output = source.find("'%Q'").unwrap();
+    let expected = [
+        (first..first + 4, DateFormatError::TimezoneName),
+        (output..output + 4, DateFormatError::InvalidSpecifier),
+        (second..second + 4, DateFormatError::TimezoneName),
+    ];
+    for expr in [
+        parse(source).unwrap(),
+        parse_with_registry(source, |_| Some(2..=2)).unwrap(),
+    ] {
+        let warnings = expr.date_warnings();
+        let got: Vec<_> = warnings
+            .into_iter()
+            .map(|warning| (warning.error.span, warning.problem))
+            .collect();
+        assert_eq!(got, expected);
     }
-    let expr = parse_with_registry(source, |_| Some(2..=2)).unwrap();
-    assert!(expr.date_warnings().is_empty());
 }
 
 #[test_case(r#"fmt(("%("),1)"#, 5..9; "grouped template")]
@@ -419,7 +428,7 @@ fn format_warning_does_not_change_first_runtime_error_or_call_order() {
 }
 
 #[test_case("str:regex_match as @m; @m([print(7),int('bad')],'[')", 1, 0; "regex")]
-#[test_case("std:strptime as @m; @m([print(7),int('bad')],'%Z')", 0, 1; "date")]
+#[test_case("date:parse as @m; @m([print(7),int('bad')],'%Z')", 0, 1; "date")]
 fn inspecting_an_alias_preserves_argument_effects_and_the_first_runtime_error(
     source: &str,
     regex_count: usize,

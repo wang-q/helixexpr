@@ -314,35 +314,35 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("is_list([1,2,3])", Ok(Bool(true))),
             ("is_bool([1,2,3])", Ok(Bool(false))),
             (
-                "type(strptime('2024-03-15 14:30:00','%F %T'))",
+                "type(date:parse('2024-03-15 14:30:00','%F %T'))",
                 Ok(Text("datetime".into())),
             ),
             (
-                "is_int(strptime('2024-03-15 14:30:00','%F %T'))",
+                "is_int(date:parse('2024-03-15 14:30:00','%F %T'))",
                 Ok(Bool(false)),
             ),
             (
-                "is_float(strptime('2024-03-15 14:30:00','%F %T'))",
+                "is_float(date:parse('2024-03-15 14:30:00','%F %T'))",
                 Ok(Bool(false)),
             ),
             (
-                "is_string(strptime('2024-03-15 14:30:00','%F %T'))",
+                "is_string(date:parse('2024-03-15 14:30:00','%F %T'))",
                 Ok(Bool(false)),
             ),
             (
-                "is_numeric(strptime('2024-03-15 14:30:00','%F %T'))",
+                "is_numeric(date:parse('2024-03-15 14:30:00','%F %T'))",
                 Ok(Bool(false)),
             ),
             (
-                "is_null(strptime('2024-03-15 14:30:00','%F %T'))",
+                "is_null(date:parse('2024-03-15 14:30:00','%F %T'))",
                 Ok(Bool(false)),
             ),
             (
-                "is_list(strptime('2024-03-15 14:30:00','%F %T'))",
+                "is_list(date:parse('2024-03-15 14:30:00','%F %T'))",
                 Ok(Bool(false)),
             ),
             (
-                "is_bool(strptime('2024-03-15 14:30:00','%F %T'))",
+                "is_bool(date:parse('2024-03-15 14:30:00','%F %T'))",
                 Ok(Bool(false)),
             ),
             ("type(x=>@x)", Ok(Text("lambda".into()))),
@@ -431,7 +431,7 @@ pub fn run(mut group: impl FnMut(&[&str], &[Value], &[(&str, Expected)])) {
             ("fmt('%()',-100)", Ok(Text("-100".into()))),
             ("fmt('%()','')", Ok(Text("".into()))),
             (
-                "fmt('%()',strptime('2024-03-15 14:30:00','%F %T'))",
+                "fmt('%()',date:parse('2024-03-15 14:30:00','%F %T'))",
                 Ok(Text("2024-03-15T14:30:00+00:00".into())),
             ),
             ("1 | first([_ | first([_+2])])", Ok(Int(3))),

@@ -32,7 +32,7 @@ fn descending_range_matches_a_saved_list(call: &str, expected: Value) {
 
 #[test_case("null,false,0,0.0,-0.0,'',[]", &[], &[0,1,2,3,4,5,6]; "all false values")]
 #[test_case("1,-1,0.1,NaN,Inf,true,'0','false',[null]", &[0,1,2,3,4,5,6,7,8], &[]; "nonempty values")]
-#[test_case("null,std:abs,[],x=>int('bad'),0,strptime('2000-01-01 00:00:00','%F %T')",
+#[test_case("null,std:abs,[],x=>int('bad'),0,date:parse('2000-01-01 00:00:00','%F %T')",
     &[1,3,5], &[0,2,4]; "functions and dates are true without calling the functions")]
 fn partition_and_filter_use_the_same_truth_test(
     results: &str,

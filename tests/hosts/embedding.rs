@@ -9,6 +9,7 @@ use test_case::test_case;
 #[test_case("if(true,3,item([],0))", " // other\n)"; "lazy branch")]
 #[test_case("([x,y] => @x - @y) ([5,3])", " ]"; "spaced call")]
 #[test_case("((1 + 2 * 3)) as @n", " key='"; "unrelated incomplete text")]
+#[test_case("date:parse('0','%s')", " eq next"; "date parse followed by a host word")]
 fn a_prefix_keeps_its_original_offsets_and_values(value: &str, suffix: &str) {
     let head = "圆 #123456 (\u{3000}";
     let text = format!("{head}{value}{suffix}");
@@ -651,5 +652,23 @@ fn field_pipe_in_a_host_slot(body: &str, expected: i64) {
                 Ok(Some(Int(expected)))
             );
         }
+    }
+}
+
+#[test]
+fn embedded_date_call_stops_before_a_host_colon_and_reads_its_arguments() {
+    let text = "date:parse(@s,\"%+\"):30";
+    let source = Source::new(text);
+    let (expr, end) = source
+        .prefix_in(0, |_| None, |_| None, |at| text[at..].starts_with(':'))
+        .unwrap();
+    assert_eq!(&text[end..], ":30");
+    let program = expr.bind(&["s"]).unwrap();
+    let expected = DateTime("2024-02-29T17:00:00Z".parse().unwrap());
+    for program in [&program, &program.optimized()] {
+        assert_eq!(
+            program.eval(&[Text("2024-03-01T01:00:00+08:00".into())]),
+            Ok(Some(expected.clone()))
+        );
     }
 }

@@ -727,3 +727,15 @@ fn lambda_defaults_and_named_overrides_keep_one_automatic_field() {
         "((x, 倍数=2) => @x * @倍数)(@v, 倍数=@n)\n12\n-6\n".as_bytes()
     );
 }
+
+#[test]
+fn automatic_headers_keep_date_namespace_spelling() {
+    let source =
+        "[date:parse(@s,\"%FT%T%:z\"),date:from_rfc3339(@s) | date:format(\"%F\")]";
+    let out = piped(&["-HE", source], b"s\n2024-03-01T01:00:00+08:00\n");
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(
+        out.stdout,
+        b"date:parse(@s, \"%FT%T%:z\")\tdate:from_rfc3339(@s) | date:format(\"%F\")\n2024-02-29T17:00:00+00:00\t2024-02-29\n"
+    );
+}

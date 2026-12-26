@@ -42,7 +42,7 @@ fn former_text_names_are_no_longer_builtins(name: &str) {
 #[test_case("123"; "integer")]
 #[test_case("-3.5"; "float")]
 #[test_case("null"; "missing")]
-#[test_case("strptime('2000-01-01 00:00:00','%F %T')"; "datetime")]
+#[test_case("date:parse('2000-01-01 00:00:00','%F %T')"; "datetime")]
 #[test_case("[1]"; "list")]
 #[test_case("std:abs"; "function")]
 fn text_cleanup_checks_function_values_only_when_called(value: &str) {
@@ -69,7 +69,7 @@ fn text_cleanup_checks_function_values_only_when_called(value: &str) {
 #[test_case("Inf", 1; "infinity")]
 #[test_case("''", 1; "empty text")]
 #[test_case("'上海'", 1; "whole text")]
-#[test_case("strptime('2000-01-01 00:00:00','%F %T')", 1; "date")]
+#[test_case("date:parse('2000-01-01 00:00:00','%F %T')", 1; "date")]
 #[test_case("x=>item([],0)", 1; "uninvoked function")]
 #[test_case("std:abs", 1; "registered function")]
 fn len_counts_outer_items_like_list(input: &str, expected: i64) {

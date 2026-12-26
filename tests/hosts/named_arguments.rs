@@ -555,3 +555,23 @@ fn options_do_not_change_the_arity_exported_to_nested_scopes() {
     );
     assert_eq!(expression.bind(&[]).unwrap().eval(&[]), Ok(Some(Int(5))));
 }
+
+#[test]
+fn date_now_rejects_empty_and_declared_option_lists() {
+    let empty: fn(&str) -> Option<&'static [&'static str]> = |_| Some(&[]);
+    let zone: fn(&str) -> Option<&'static [&'static str]> = |_| Some(&["zone"]);
+    for (options, source) in [(empty, "date:now()"), (zone, "date:now(zone=1)")] {
+        let error = Source::new(source)
+            .with_named_arguments(options)
+            .program_with_registry(|name| (name == "date:now").then_some(0..=0))
+            .unwrap_err();
+        assert_eq!(
+            error,
+            Error {
+                kind: Kind::UnknownName,
+                span: 0..8
+            },
+            "{source}"
+        );
+    }
+}

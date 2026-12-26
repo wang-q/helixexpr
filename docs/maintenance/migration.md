@@ -183,7 +183,7 @@ Rust 的 `Value::concat` 同步改为连接数组，略过任一侧的 `Value::N
 | `char_len` | 合入 `str:len`，例如 `map(@xs,str:len)`。没有 `str:char_len` |
 
 函数值 `map(@xs,std:upper)` 改为 `map(@xs,str:upper)`。宿主按同一全名查询[签名](../host/functions.md#调用函数值)。用 `as @clean` 等显式名字固定[输出列名](../cli/output.md#表头怎样生成)，自动生成的列名会包含 `str:`。
-`str(x)`、`join`、`fmt`、`strptime` 和 `strftime` 仍在 `std`，调用和参数规则不变。
+`str(x)`、`join` 和 `fmt` 仍在 `std`，调用和参数规则不变。日期函数后来迁入 `date:`，见[日期函数名字空间](../design/date-namespace-plan.md)。
 
 `str:upper`、`str:lower` 和 `str:trim` 对所有非文本值都报 `Type`，包括 `null`。逐列检查字段推断。要保留编号的前导零，使用 [`--text-column`](../cli/input.md#字段转换) 在读入时[保留文本](../examples/fields.md#保留编号开头的零)。
 

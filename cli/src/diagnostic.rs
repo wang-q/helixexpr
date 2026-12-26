@@ -28,7 +28,9 @@ pub(super) fn format_warning(warning: FormatWarning) -> String {
 pub(super) fn date_warning(warning: DateWarning) -> String {
     let reason = match warning.problem {
         DateFormatError::InvalidSpecifier => "Invalid date format specifier",
-        DateFormatError::TimezoneName => "strptime cannot parse time zone names with %Z",
+        DateFormatError::TimezoneName => {
+            "date:parse cannot parse time zone names with %Z"
+        }
         _ => return plain(warning.error),
     };
     format!("{} ({reason})", plain(warning.error))

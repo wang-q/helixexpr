@@ -187,7 +187,7 @@ fn invalid_sequences(source: &str, stage: Stage, kind: Kind) {
     List([Int(1), Int(2), Int(2)].into());
     "flat_map scalar and list results"
 )]
-#[test_case("is_empty(strptime('2024-02-29 12:00:00','%F %T'))", Bool(false); "datetime is not empty")]
+#[test_case("is_empty(date:parse('2024-02-29 12:00:00','%F %T'))", Bool(false); "datetime is not empty")]
 #[test_case("str:trim('　中　')", Text("中".into()); "trim ideographic spaces")]
 fn sequence_transforms(source: &str, expected: Value) {
     check(source, expected);

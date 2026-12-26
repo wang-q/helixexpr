@@ -28,7 +28,7 @@ macro_rules! examples {
         #[test_case("true"; "boolean")]
         #[test_case("123"; "integer")]
         #[test_case("-3.5"; "float")]
-        #[test_case("strptime('2000-01-01 00:00:00','%F %T')"; "datetime")]
+        #[test_case("date:parse('2000-01-01 00:00:00','%F %T')"; "datetime")]
         #[test_case("[1]"; "list")]
         #[test_case("std:abs"; "function")]
         fn string_functions_require_text(input: &str) {
@@ -232,6 +232,9 @@ examples! {
     "contains", ["[3,4]","4.0"], Bool(true);
     "cos", ["0"], Float(1.);
     "count", ["[1,null,3]"], Int(3);
+    "date:format", ["date:from_rfc3339('2000-01-02T00:00:00Z')","'%F'"], Text("2000-01-02".into());
+    "date:from_rfc3339", ["'2000-01-02T00:00:00Z'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
+    "date:parse", ["'2000-01-02 00:00:00'","'%F %T'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
     "default", ["0","5"], Int(0);
     "drop", ["[1,2,3]","-1"], ints(&[3]);
     "exp", ["0"], Float(1.);
@@ -321,8 +324,6 @@ examples! {
     "str:unbase64", ["'5Lit'"], Text("中".into());
     "str:upper", ["'ß'"], Text("SS".into());
     "str:wordcount", ["'x　中'"], Int(2);
-    "strftime", ["'2000-01-02T00:00:00Z'","'%F'"], Text("2000-01-02".into());
-    "strptime", ["'2000-01-02 00:00:00'","'%F %T'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
     "sum", ["[1,null,4]"], Int(5);
     "take", ["[1,2,3]","-1"], ints(&[1,2]);
     "take_until", ["[3,0,2]","x=>not @x"], ints(&[3,0]);

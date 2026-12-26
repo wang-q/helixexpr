@@ -5,11 +5,24 @@ use std::{
     io::{BufWriter, Write},
 };
 
-fn compare(out: &mut impl Write, p: &Program, opt: &Program, input: &[Value]) -> usize {
+fn compare(
+    out: &mut impl Write,
+    p: &Program,
+    opt: &Program,
+    input: &[Value],
+    span: std::ops::Range<usize>,
+) -> usize {
     let result = p.eval(input);
     let optimized = opt.eval(input);
     assert_eq!(result, optimized, "{input:?}");
-    writeln!(out, "{result:?}\n{optimized:?}").unwrap();
+    if let Err(error) = &result {
+        assert_eq!(error.span, span, "{input:?}");
+    }
+    let show = |result: &Result<Option<Value>, helixexpr::Error>| match result {
+        Ok(value) => format!("{value:?}"),
+        Err(error) => format!("{:?}", error.kind),
+    };
+    writeln!(out, "{}\n{}", show(&result), show(&optimized)).unwrap();
     usize::from(result.is_ok())
 }
 fn main() {
@@ -100,7 +113,14 @@ fn main() {
         }
         result
     };
-    let e = parse("'前🦊'; strptime(@data,@fmt)").unwrap();
+    let call = if helixexpr::builtin_arity("date:parse").is_some() {
+        "date:parse"
+    } else {
+        "strptime"
+    };
+    let source = format!("'前🦊'; {call}(@data,@fmt)");
+    let span = 11..source.find('(').unwrap();
+    let e = parse(&source).unwrap();
     let p = e.bind(&["data", "fmt"]).unwrap();
     let opt = p.optimized();
     let mut out = BufWriter::new(std::io::stdout().lock());
@@ -135,7 +155,7 @@ fn main() {
             for d in &samples {
                 let input = [d.clone(), f.clone()];
                 writeln!(inputs, "{input:?}").unwrap();
-                successes += compare(&mut out, &p, &opt, &input);
+                successes += compare(&mut out, &p, &opt, &input, span.clone());
                 count += 1;
             }
         }

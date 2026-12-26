@@ -88,7 +88,7 @@ for (const [i, value] of [
 assert.deepEqual(evaluate(wasm, examples[5].source), {
   type:"Int", value:"12", events:[["stderr","Doubling each value\n"],["stdout","2\n"],["stdout","4\n"],["stdout","6\n"]]
 });
-assert.equal(evaluate(wasm, "[platform(),env('HOME'),cwd(),type(now())]").value, '["wasm", null, null, "datetime"]');
+assert.equal(evaluate(wasm, "[platform(),env('HOME'),cwd(),type(date:now())]").value, '["wasm", null, null, "datetime"]');
 assert.equal(evaluate(wasm, "version()").type, "Text");
 assert.deepEqual(evaluate(wasm, "if(false,print(0),1)"), {type:"Int", value:"1"});
 assert.deepEqual(evaluate(wasm, "any([0,1,2],x=>print(@x))"), {
@@ -145,8 +145,8 @@ assert.deepEqual(evaluate(wasm, `[str:eq("",""),str:ne("A","a"),"10" | str:lt("2
   type:"List", value:"[true, true, true, true, true, false, false, true]"
 });
 assert.deepEqual(evaluate(wasm, 'str:lt as @f; @f("10","2")'), {type:"Bool", value:"true"});
-const earlyDate = 'strptime("2024-03-01 01:00 +0800","%F %R %z")';
-const lateDate = 'strptime("2024-02-29 18:00 +0000","%F %R %z")';
+const earlyDate = 'date:parse("2024-03-01 01:00 +0800","%F %R %z")';
+const lateDate = 'date:parse("2024-02-29 18:00 +0000","%F %R %z")';
 assert.deepEqual(evaluate(wasm, `min([${lateDate},null,${earlyDate}])`), {
   type:"DateTime", value:JSON.stringify("2024-02-29T17:00:00+00:00")
 });
@@ -368,7 +368,7 @@ for (const [id, pattern, input, expected] of [
   ["roman-decode", /^\["IV".*\]/m, '["I", "V", "VI", "IX"]', "[1, 5, 6, 9]"],
   ["pascal", /range\(0,5\)/, "range(0,0)", "[[1]]"],
   ["last-fridays", /^[\s\S]+?(?=\| filter\()/,
-    '["2023-01-27T00:00:00Z","2024-01-19T00:00:00Z","2024-01-26T00:00:00Z","2024-01-27T00:00:00Z"] ',
+    'map(["2023-01-27T00:00:00Z","2024-01-19T00:00:00Z","2024-01-26T00:00:00Z","2024-01-27T00:00:00Z"],date:from_rfc3339)',
     '["2023-01-27", "2024-01-26"]'],
   ["compose", /\[1, 2, 3\]/, "[-1, 0]", "[[0, 2], [-1, 1]]"],
   ["greatest-subsequence", /^\[-2,[^\]]+\]/, "[-8,-3,-6]", "[0, []]"],
@@ -842,10 +842,10 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 118);
+assert.equal(functions.length, 119);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
-assert.equal(qualified.length, 78);
+assert.equal(qualified.length, 76);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => f.signature.split("(")[0]),
   ["str:base64", "str:byte_len", "str:concat", "str:contains", "str:drop", "str:ends_with",
     "str:eq", "str:ge", "str:gt", "str:is_empty", "str:le", "str:len", "str:lower", "str:lt",
