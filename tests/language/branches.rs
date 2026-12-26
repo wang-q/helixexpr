@@ -77,3 +77,62 @@ fn table_conditions_short_circuit_at_runtime(value: Value, truthy: bool) {
         assert_eq!(q.eval(std::slice::from_ref(&value)), expected);
     }
 }
+
+#[test]
+fn null_fallback_evaluates_the_source_once_and_only_requests_a_missing_value() {
+    let p = helixexpr::parse_with_functions(
+        "read() | if(is_null(_), fallback(), _)",
+        &[("read", 0), ("fallback", 0)],
+    )
+    .unwrap()
+    .bind(&[])
+    .unwrap();
+    for program in [&p, &p.optimized()] {
+        for input in [
+            Int(0),
+            Bool(false),
+            Text("".into()),
+            List([].into()),
+            Null,
+            Int(1),
+        ] {
+            let mut calls = Vec::new();
+            let result = program.eval_with(&[], &mut |name, _| {
+                calls.push(name.to_owned());
+                Ok(if name == "read" {
+                    input.clone()
+                } else {
+                    Int(9)
+                })
+            });
+            if input == Null {
+                assert_eq!(calls, ["read", "fallback"]);
+                assert_eq!(result, Ok(Some(Int(9))));
+            } else {
+                assert_eq!(calls, ["read"]);
+                assert_eq!(result, Ok(Some(input)));
+            }
+        }
+    }
+}
+
+#[test_case("null | if(is_null(_),null,nth(_,1.5)) | if(is_null(_),9,_)", Int(9); "skip one call and continue")]
+#[test_case("0 | if(is_null(_),int('bad'),_)", Int(0); "skip a failing fallback")]
+#[test_case("null | list() | if(is_null(_),9,_)", List([].into()); "conversion before fallback")]
+#[test_case("null | if(is_null(_),9,_) | list()", List([Int(9)].into()); "fallback before conversion")]
+fn null_branch_in_pipeline(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("0 | if(is_null(_),unknown(),_)", Check, UnknownName, "unknown"; "unselected call")]
+#[test_case("0 | if(is_null(_),@missing,_)", Bind, UnknownName, "@missing"; "unselected input")]
+#[test_case("int('bad') | if(is_null(_),9,_)", Eval, Type, "int"; "source error")]
+#[test_case("null | if(is_null(_),int('bad'),_)", Eval, Type, "int"; "selected fallback error")]
+fn null_branch_diagnostics(
+    source: &str,
+    stage: crate::errors::Stage,
+    kind: helixexpr::Kind,
+    token: &str,
+) {
+    fails_on(source, stage, kind, token);
+}
