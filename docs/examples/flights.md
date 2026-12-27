@@ -1,6 +1,6 @@
 # 用 hxe 处理一整月的航班记录
 
-[实例目录](README.md) · [查看几列](#先查看几列) · [筛选](#筛出延误的航班) · [追加计算列](#计算延误的变化) · [两列配对](#按列计算时保留原行号) · [移动平均](#每个窗口有几条观测)
+[实例目录](README.md) · [查看几列](#先查看几列) · [筛选](#筛出延误的航班) · [跨日和跨周](#航班跨日和跨周) · [追加计算列](#计算延误的变化) · [两列配对](#按列计算时保留原行号) · [移动平均](#每个窗口有几条观测)
 
 [航班样本](../data/nyc-flights-2013-01.tsv)有 27,004 条记录、19 列，约 2.5 MB。它取自 [nycflights13 的 flights 表](https://nycflights13.tidyverse.org/reference/flights.html)，包含该表在 2013 年 1 月从 JFK、LGA 和 EWR 出发的全部记录，也保留没有实际起飞或到达时间的记录。原始数据来自美国运输统计局，分发所用的 [nycflights13 1.0.2](https://github.com/tidyverse/nycflights13/blob/2d67fceeb80b415ee8ba6d4b50bb0cb49c961a92/DESCRIPTION) 标注为 CC0。样本保留原有列和行序，把缺失值写成空字段。导出详情见[测试数据来源](../maintenance/test-sources.md#航班样本)。
 
@@ -45,6 +45,32 @@ wc -l < "$scratch/jfk-late.tsv"
 ```
 
 得到 499 行，其中一行为表头。
+
+## 航班跨日和跨周
+
+`time_hour` 只记计划出发的整点。加上 `minute` 得到计划时刻，再加上 `dep_delay` 得到实际时刻。两列都以分钟为单位，传给 [`date:add_seconds`](../functions/datetime.md#平移固定秒数) 前要乘以 60。延误为负表示提前，缺失时保留计划时刻，实际时刻留空。
+
+沿用[前面的输入和临时目录](#先查看几列)。`@local` 用原表的年月日构造 UTC 零点，只用来查纽约排班日期所属的 [ISO 周](../functions/datetime.md#常用日历计算)。算 UTC 周和实际出发时刻都用 `@plan`。
+
+```sh
+hxe -HE '
+  date:from_rfc3339(@time_hour) | date:add_seconds(60 * @minute) as @plan;
+  if(is_null(@dep_delay),null,date:add_seconds(@plan,60 * @dep_delay)) as @actual;
+  date:make(@year,@month,@day) as @local;
+  [@day,@carrier,@flight,@plan,@actual,
+   date:format(@local,"%G-W%V") as @local_week,
+   date:format(@plan,"%G-W%V") as @utc_week]' "$input" -o "$scratch/departures.tsv"
+hxe -HfE '(@day == 1 and str:eq(@carrier,"MQ") and @flight == 3944) or
+  (@day == 6 and str:eq(@carrier,"B6") and @flight == 707)' "$scratch/departures.tsv"
+```
+
+```tsv
+day	carrier	flight	plan	actual	local_week	utc_week
+1	MQ	3944	2013-01-01T23:35:00+00:00	2013-01-02T13:48:00+00:00	2013-W01	2013-W01
+6	B6	707	2013-01-07T04:59:00+00:00	2013-01-07T05:16:00+00:00	2013-W01	2013-W02
+```
+
+MQ 3944 延误 853 分钟，按 UTC 已跨到次日。B6 707 计划在纽约时间 1 月 6 日周日 23:59 出发，换算到 UTC 已是周一。整月有 4,031 班的计划日期在换算后改变，其中 541 班跨周。要找出这 541 班，把第二条命令的筛选条件换成 `str:ne(@local_week,@utc_week)`。
 
 ## 计算延误的变化
 

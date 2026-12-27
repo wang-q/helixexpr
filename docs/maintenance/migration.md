@@ -216,7 +216,7 @@ true
 | `std:strftime as @show`，只传时间值 | `date:format as @show` |
 | `now()` | `date:now()`，宿主须注册新全名 |
 
-旧 `strftime` 解析文本时使用 `date:from_rfc3339` 对应的读取规则。若换成 `date:parse(@s,"%+")`，末尾的 `+0800` 和 `UTC` 会从 `Domain` 变成成功。见[两个读取入口](../design/date-namespace.md#为什么保留两个读取入口)。
+旧 `strftime` 解析文本时使用 `date:from_rfc3339` 对应的读取规则。若换成 `date:parse(@s,"%+")`，末尾的 `+0800` 和 `UTC` 会从 `Domain` 变成成功。见[两种读取方式接受的时区写法](../functions/datetime.md#读取-rfc-3339-文本)。
 
 升级前先迁出宿主自有的 `date:` 名字，注册表和脚本可一起换成 `app:`。例如 `date:parse` 会改用内置实现，`date:custom` 会报 `UnknownName`。只有 [`date:now`](../host/functions.md#注册可传递的函数) 仍按宿主签名启用。旧短名若已由宿主注册，调用仍会交给宿主。
 

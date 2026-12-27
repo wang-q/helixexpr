@@ -1,6 +1,6 @@
 # 测试来源与复测
 
-[维护与验证](README.md) · [钻石样本](#钻石样本) · [航班样本](#航班样本) · [函数与宿主](#函数共享值和宿主边界) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试) · [优先级](#优先级和求值顺序)
+[维护与验证](README.md) · [钻石样本](#钻石样本) · [航班样本](#航班样本) · [日期对照](#用-lubridate-复核日期计算) · [函数与宿主](#函数共享值和宿主边界) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试) · [优先级](#优先级和求值顺序)
 
 日常构建和测试只使用仓库中的数据。TVA 的测试随原有功能迁入，CEL、Perl 和 JSONata 提供边界输入，预期按 [HelixExpr 规范](../spec/README.md)判断。
 规范用例的组织参考了 CEL 的 `cel-spec`（`18643d3`）和 `cel-conformance`（`0f664b3`），见[规范核验](conformance.md)。
@@ -27,6 +27,32 @@ curl --fail --location \
 Rscript --vanilla tools/import_flights.R "$scratch/flights.rda" "$scratch/flights.tsv"
 cmp docs/data/nyc-flights-2013-01.tsv "$scratch/flights.tsv"
 ```
+
+## 用 lubridate 复核日期计算
+
+[日期测试](../../tests/functions/datetime.rs)检查返回值和错误位置，[宿主测试](../../tests/hosts/namespaces.rs)检查名字解析和时钟注册。常规测试无需 R 或 `ref/`。独立对照使用 R 4.4.2、[lubridate 1.9.5.9000](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/DESCRIPTION#L1-L4) 和 timechange 0.4.0。在仓库根目录运行以下命令，[脚本](../../tools/probes/lubridate.R)会打印实际版本。
+
+```sh
+cargo build --locked --release --bin hxe
+Rscript --vanilla tools/probes/lubridate.R target/release/hxe
+```
+
+构造日期、求月长、取星期几、平移和取整这五项还会用[早期脚本原型](../../tools/probes/date-candidates.hxe)对照合法样本。传两个程序路径时，旧版（如 `bdb25ad`）在前，运行读取、格式化和原型。现版在后，运行内置日历运算和字段提取。
+
+| 对照范围 | 独立预期和核对结果 |
+| --- | --- |
+| 2000 至 2399 年的 146,097 天 | 每天核对七个 UTC 字段、星期、ISO 周标签和周一起点。用 [`isoyear`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-year.r#L73-L86) 和 [`isoweek`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-week.r#L36-L51) 组合周标签，有 687 天的 ISO 周年与公历年不同 |
+| 同一周期的 4,800 个月 | R 逐日筛出每月最后一个周五，与[从月末倒推](../examples/records-and-statistics.md#last-friday-of-each-month)的结果一致。用 [`wday`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-day.r#L63-L109) 和 [`floor_date`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/round.r#L187-L207) 时显式指定 `week_start = 1` |
+| 2024 年 3 月 1 日偏移量 `+05:45` 的 86,400 个整秒 | 前 20,700 个时刻落在 UTC 的 2 月 29 日。逐秒核对字段。`POSIXct` 无法保留闰秒，也可能把最后一纳秒舍入到次日，脚本为这些边界单独写出预期值 |
+| [航班跨日和跨周](../examples/flights.md#航班跨日和跨周) | 核对 27,004 个计划时刻和每周起点，26,483 个实际时刻换算回纽约钟点后与 `dep_time` 一致，另有 521 条缺项。用 [`with_tz`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/time-zones.r#L29-L52) 保持时刻不变，[`force_tz`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/time-zones.r#L110-L131) 保留钟面读数会改变时刻 |
+
+### 参考函数的取舍
+
+- **读取格式。** [`parse_date_time`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/parse.r#L624-L690) 默认会[从样本猜格式](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/guess.r#L241-L310)。候选顺序为 `c("mdy HM","dmy HM")` 时，首行 `01/02/2024 00:00` 会随第二行是 `12/31/2024 00:00` 或 `31/12/2024 00:00` 分别读成 1 月 2 日或 2 月 1 日。脚本给 hxe 每行传入明确格式，再倒序复测。旧 `strftime` 的接受范围见[迁移对照](migration.md#将日期函数迁入-date)。
+- **构造日期。** 对 1900 年 2 月 29 日，[`make_date` 和 `make_datetime`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/instants.r#L85-L136) 分别返回 `NA` 和 3 月 1 日零点。`date:make` 借鉴前者的[月内日检查](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/src/datetime.c#L160-L199)和后者的 UTC 零点约定，非法日期报 `Domain`。`date:days_in_month` 借鉴 [`.days_in_month(m,y)`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-month.r#L113-L133)，直接接收两列，参数按年、月排列。
+- **读取字段。** [`year`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-year.r#L23-L35) 也能取 `Period` 的年分量，[`month`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-month.r#L32-L53) 可以给出标签。HelixExpr 的[字段函数](../functions/datetime.md#提取-utc-字段)统一从一个时刻取整数。年内日序像 [`yday`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-day.r#L135-L142) 一样从 1 数起。对照整秒时，脚本只取 [`second`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-second.r#L20-L32) 结果的整数部分。
+- **平移时刻。** [`dminutes`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/durations.r#L320-L328) 将分钟换成秒，再把[时长加到时刻上](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/ops-addition.r#L16-L36)。`date:add_seconds` 适用于这类固定时长。推算当地次日同一钟点还要处理夏令时，[按月推算](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/ops-m+.r#L123-L151)还要规定目标月缺少这一天时如何处理。
+- **组合已有函数。** ISO 周年和周数配套格式化，闰年用二月天数判断。[今天](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/instants.r#L38-L52)取决于时钟和时区，[季度](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-quarter.r#L11-L40)还要选定财年起点。这五项沿用[常用日历计算](../functions/datetime.md#常用日历计算)中的组合写法，不增设函数。
 
 ## 函数、共享值和宿主边界
 

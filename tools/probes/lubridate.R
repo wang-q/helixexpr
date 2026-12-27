@@ -1,4 +1,4 @@
-# Optional reference check for docs/design/date-namespace.md.
+# Optional date reference check documented in docs/maintenance/test-sources.md.
 args <- commandArgs(trailingOnly = TRUE)
 if (!length(args) || length(args) > 2L) {
   stop("Usage: Rscript --vanilla tools/probes/lubridate.R path/to/hxe [builtin-hxe]")

@@ -108,7 +108,7 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 [判空](../functions/sequences.md#is_empty)与计数使用同一单位。`is_empty("")` 为假，`str:is_empty("")` 为真。
 
 [字符串库](../functions/text.md)里的函数在普通调用、管道和函数值中都要写 `str:`。例如 `str:upper("a")` 和 `"a" | str:upper()` 都得 `"A"`，`map(["a","b"],str:upper)` 得 `["A","B"]`。
-把任意值转为文本的 `str(x)`、把数组拼成文本的 `join` 和按模板排版的 `fmt` 属于 `std`，调用时可以省略 `std:`。日期函数属于 `date:`，调用和传值都写全名，例如 `date:parse`、`date:from_rfc3339`、`date:format` 和 `date:now`。
+把任意值转为文本的 `str(x)`、把数组拼成文本的 `join` 和按模板排版的 `fmt` 属于 `std`，调用时可以省略 `std:`。
 
 下面分别数城市和每个城市名里的字。把第二行的 `str:len` 换成 `std:len`，观察 `[2,3]` 怎样变成 `[1,1]`。[试算](https://wang-q.github.io/helixexpr/#count-items)
 
@@ -116,6 +116,8 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 ["上海","洛杉矶"] as @cities;
 [len(@cities), map(@cities, str:len)]
 ```
+
+调用和传递[日期函数](../functions/datetime.md)都要保留 `date:` 前缀。`date:from_rfc3339(@s) | date:format("%F")` 先读出时刻，再输出 UTC 日期。`map(@times,date:year)` 把取年份的函数传给 `map`，`@date:year` 则读取变量 `@date` 的[字段](values.md#固定键和动态键)。
 
 全名可以存进变量、数组或字段，也能从函数返回。`std:abs as @f; @f(-2)` 和 `(std:abs)(-2)` 都得到 2。取函数值时不会调用函数。`type(std:abs)` 得 `"lambda"`，调用和传递时保留位置参数数量与命名选项。
 

@@ -153,7 +153,7 @@ import("field_history.hxe") as @history;
 
 `std` 是默认名字空间。调用其中的函数时可以省略 `std:`，把注册函数作为值传递时必须写全名。
 
-没有宿主覆盖时，`len(@xs)` 和 `std:len(@xs)` 等价。管道右侧也是调用，`@xs | len()` 可以写成 `@xs | std:len()`。字符串库的 `str:` 和[日期库](date-namespace.md)的 `date:` 始终保留。
+没有宿主覆盖时，`len(@xs)` 和 `std:len(@xs)` 等价。管道右侧也是调用，`@xs | len()` 可以写成 `@xs | std:len()`。字符串库的 `str:` 和[日期库](../functions/datetime.md)的 `date:` 始终保留。
 
 例如，直接取绝对值可以写 `abs(-2)` 或 `std:abs(-2)`。把同一个函数传给 `map` 时写 `map([-2,3], std:abs)`，结果为 `[2,3]`。已经绑定到 `@f` 的函数值仍用 `@f` 传递。
 

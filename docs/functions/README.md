@@ -14,7 +14,7 @@
 | 取最小值或最大值 | [数值和日期时间](numbers.md#min-和-max)、[按字典序选取文本](text.md#strmin-和-strmax) |
 | 测量、查找或截取文本和数组 | [长度和空值](sequences.md#长度和空值)、[查子串或数组成员](sequences.md#contains)、[按终点或长度截取](sequences.md#位置与数量) |
 | 清理文本、提取内容或生成标签 | [大小写与替换](text.md#文本处理)、[正则表达式](regex.md#正则表达式)、[拆分和拼接](sequences.md#拆分和拼接)、[格式化](fmt.md)、[编码和摘要](text.md#编码和摘要) |
-| 计算日期和时间 | [解析、比较与显示](datetime.md)、[提取 UTC 字段](datetime.md#提取-utc-字段)、[读取当前时间](datetime.md#读取当前时间) |
+| 计算日期和时间 | [解析、比较与显示](datetime.md)、[提取 UTC 字段](datetime.md#提取-utc-字段)、[读取当前时间](datetime.md#读取当前时间)、[ISO 周、闰年和季度](datetime.md#常用日历计算) |
 | 生成数组，取一项或合并多组数据 | [转为数组](collections.md#list)、[生成序列](collections.md#范围生成)、[按下标取值](collections.md#数组操作)、[按键取值](../spec/values.md#关联列表)、[组合和分组](collections.md#修改和组合数组)、[空数组和缺失的数组](collections.md#数组与空值) |
 | 按出现次序分析一组数据 | [统计频次](collections.md#frequency)、[切分连续段](higher-order.md#chunk_by)、[滑动窗口](collections.md#window)、[按文本键分组](higher-order.md#group_by)、[按多列分组](higher-order.md#collect_by) |
 | 判断是否有元素满足条件，或是否全部满足 | [any 和 all](higher-order.md#any-和-all) |
