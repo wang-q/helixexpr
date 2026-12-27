@@ -3,7 +3,7 @@ use test_case::test_case;
 
 #[test_case("str:lt('10','2')", " eq next"; "text comparison followed by a host word")]
 #[test_case("max(1,2)", ",3)"; "argument delimiter")]
-#[test_case("{ 3 as @数; @数 ** 2 }", "   width=4"; "local block")]
+#[test_case("{ 3 as @数; pow(@数,2) }", "   width=4"; "local block")]
 #[test_case("[1,2] | map(n => @n + 1) | sum()", "; x"; "pipeline")]
 #[test_case("q(a,b; // none)", " #0ff"; "raw text")]
 #[test_case("if(true,3,item([],0))", " // other\n)"; "lazy branch")]
@@ -250,11 +250,12 @@ fn an_embedded_field_key_uses_the_same_token_rules_as_a_selector() {
 
 #[test]
 fn infix_operators_include_pipes_and_bindings_but_exclude_postfix_calls() {
-    for word in ["**", "<=", "and", "|", "as"] {
+    for word in ["<=", "and", "|", "as"] {
         assert!(helixexpr::embed::is_infix(word));
     }
     for word in [
-        "(", ":", "=>", "++", "not", "let", "#", "eq", "ne", "lt", "le", "gt", "ge",
+        "(", ":", "=>", "++", "**", "not", "let", "#", "eq", "ne", "lt", "le", "gt",
+        "ge",
     ] {
         assert!(!helixexpr::embed::is_infix(word));
     }

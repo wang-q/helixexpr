@@ -25,13 +25,13 @@ fn compare(src: &str) {
 }
 
 // pow.t and arith2.t: parity, representation boundaries and small exponents.
-#[test_case("(-3)**0",Int(1); "zero exponent")]
-#[test_case("0**0",Int(1); "zero to zero")]
-#[test_case("(-3)**3",Int(-27); "odd exponent")]
-#[test_case("(-3)**4",Int(81); "even exponent")]
-#[test_case("(-2)**63",Int(i64::MIN); "exact minimum")]
-#[test_case("2**63",Float(2f64.powi(63)); "above maximum")]
-#[test_case("(-2)**(-3)",Float(-0.125); "negative exponent")]
+#[test_case("pow(-3,0)",Int(1); "zero exponent")]
+#[test_case("pow(0,0)",Int(1); "zero to zero")]
+#[test_case("pow(-3,3)",Int(-27); "odd exponent")]
+#[test_case("pow(-3,4)",Int(81); "even exponent")]
+#[test_case("pow(-2,63)",Int(i64::MIN); "exact minimum")]
+#[test_case("pow(2,63)",Float(2f64.powi(63)); "above maximum")]
+#[test_case("pow(-2,-3)",Float(-0.125); "negative exponent")]
 fn power(src: &str, want: Value) {
     check(src, want);
 }

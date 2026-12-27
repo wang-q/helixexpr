@@ -575,3 +575,47 @@ fn date_now_rejects_empty_and_declared_option_lists() {
         );
     }
 }
+const HOST_OPTIONS: &[&str] = &["size"];
+
+fn host_program(text: &str) -> Result<helixexpr::Expression<'_>, helixexpr::Error> {
+    Source::new(text)
+        .with_named_arguments(|name| (name == "lib:record").then_some(HOST_OPTIONS))
+        .program_with_registry(|name| (name == "lib:record").then_some(1..=1))
+}
+
+#[test]
+fn placeholder_call_targets_use_registered_signatures() {
+    let p = host_program("lib:record as @r; @r | if(false,_(1,size=2),0)")
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(
+            program.eval_with(&[], &mut |_, _| panic!("unselected branch")),
+            Ok(Some(Int(0)))
+        );
+    }
+    for (source, kind, token) in [
+        (
+            "lib:record as @r; @r | if(false,_(1,bad=2),0)",
+            Kind::UnknownName,
+            "bad",
+        ),
+        (
+            "lib:record as @r; @r | if(false,_(1,2),0)",
+            Kind::Arity,
+            "(",
+        ),
+    ] {
+        let error = host_program(source).unwrap_err();
+        let at = source.rfind(token).unwrap();
+        assert_eq!(
+            error,
+            Error {
+                kind,
+                span: at..at + token.len(),
+            },
+            "{source}"
+        );
+    }
+}

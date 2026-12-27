@@ -58,11 +58,9 @@ fn syntax_tree_preserves_a_direct_lambda_binding() {
     }
 }
 
-#[test_case("**0"; "power")]
-#[test_case(" // next line\n **2"; "comment before power")]
 #[test_case(" :key"; "field")]
 #[test_case("()"; "postfix call")]
-fn postfix_or_power_binds_before_minimum_integer(suffix: &str) {
+fn postfix_binds_before_minimum_integer(suffix: &str) {
     for digits in ["9223372036854775808", "009223372036854775808"] {
         let prefix = "- // 负号\n ";
         let source = format!("{prefix}{digits}{suffix}");
@@ -81,8 +79,8 @@ fn postfix_or_power_binds_before_minimum_integer(suffix: &str) {
 #[test_case("-9223372036854775808%(-1)", Int(0); "remainder")]
 #[test_case("-9223372036854775808 | str()", Text(i64::MIN.to_string().into()); "pipe")]
 #[test_case("str(-9223372036854775808)", Text(i64::MIN.to_string().into()); "ordinary call")]
-#[test_case("-9223372036854775807**0", Int(-1); "ordinary negation")]
-#[test_case("2**-9223372036854775808", Float(0.); "minimum exponent")]
+#[test_case("-pow(9223372036854775807,0)", Int(-1); "ordinary negation")]
+#[test_case("pow(2,-9223372036854775808)", Float(0.); "minimum exponent")]
 fn valid_signed_operands(source: &str, expected: Value) {
     ast::parse(source).unwrap();
     let p = parse(source).unwrap().bind(&[]).unwrap();
@@ -138,7 +136,7 @@ fn spaced_q_can_still_be_called(source: &str) {
 }
 
 #[test_case("1==not 0<1", "1==(not (0<1))"; "comparison in right operand")]
-#[test_case("2**-2**2", "2**(-(2**2))"; "signed exponent")]
+#[test_case("pow(2,-pow(2,2))", "pow(2,-(pow(2,2)))"; "signed exponent")]
 #[test_case("1- -2", "1-(-2)"; "two minuses")]
 #[test_case("1+ +2", "1+(+2)"; "two pluses")]
 #[test_case("1 | max(2 | pow(_,_))", "1 | max((2 | pow(_,_)))"; "nested pipe")]

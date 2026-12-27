@@ -26,14 +26,16 @@ fn qualified_calls_and_references_keep_their_names_in_result_headers() {
 #[test_case::test_case("-HaE", "x\t", "3\t"; "extend")]
 #[test_case::test_case("-HsE", "", ""; "skip null")]
 fn grouped_result_labels(flag: &str, columns: &str, fields: &str) {
-    let source = "[-@x**2,(-@x)**2,(1+2)*3,1+2*3,(5 | abs())+1,(-@x)**2 as @square]";
+    let source =
+        "[-pow(@x,2),pow(-@x,2),(1+2)*3,1+2*3,(5 | abs())+1,pow(-@x,2) as @square]";
     let out = piped(&[flag, source], b"x\n3\n");
-    let header = "-@x ** 2\t(-@x) ** 2\t(1 + 2) * 3\t1 + 2 * 3\t(5 | abs()) + 1\tsquare";
+    let header =
+        "-pow(@x, 2)\tpow(-@x, 2)\t(1 + 2) * 3\t1 + 2 * 3\t(5 | abs()) + 1\tsquare";
     let expected = format!("{columns}{header}\n{fields}-9\t9\t9\t7\t6\t9\n");
     assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
     assert_eq!(out.stdout, expected.as_bytes());
 
-    let read_back = r#"[@"(-@x) ** 2" as @base,@"-@x ** 2" as @result]"#;
+    let read_back = r#"[@"pow(-@x, 2)" as @base,@"-pow(@x, 2)" as @result]"#;
     let next = piped(&["-HE", read_back], &out.stdout);
     assert!(next.status.success() && next.stderr.is_empty(), "{next:?}");
     assert_eq!(next.stdout, b"base\tresult\n9\t-9\n");

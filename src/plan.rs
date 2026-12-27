@@ -4,7 +4,7 @@ use crate::{
     builtin::{Builtin, ListQuery, MemberIndex, RegexOp},
     diagnostic::LIMIT,
     higher_order::Operation,
-    program::{Cached, Call, Code, Id, Node},
+    program::{Application, ApplyTarget, Cached, Call, Code, Id, Node},
     transform::PatternSource,
 };
 use std::sync::OnceLock;
@@ -71,12 +71,39 @@ pub(super) struct Members {
 }
 
 impl Code {
-    pub fn is_prefix_stage(&self, id: Id) -> bool {
-        let node = match &self[id].node {
-            Node::Call(Call::Pipe { .. }, args) => &self[args[1]].node,
-            node => node,
+    pub fn is_prefix_stage(&self, mut id: Id) -> bool {
+        if let Node::Call(Call::Pipe { .. }, args) = &self[id].node {
+            id = args[1];
+        }
+        match &self[id].node {
+            Node::ArrayCall(operation, _, _) => operation.produces_items(),
+            Node::Apply(app) => self
+                .alias_operation(app)
+                .is_some_and(|(operation, _)| operation.produces_items()),
+            _ => false,
+        }
+    }
+
+    // A call through a statically known built-in array function reference.
+    // Return the operation and the lambda body term used for callback frames.
+    pub fn alias_operation(&self, app: &Application) -> Option<(Operation, Id)> {
+        let ApplyTarget::Local(options) = &app.target else {
+            return None;
         };
-        matches!(node, Node::ArrayCall(operation, _, _) if operation.produces_items())
+        if !options.is_empty() {
+            return None;
+        }
+        let (&target, args) = app.args.split_first()?;
+        let Node::Lambda(lambda) = self[target].node else {
+            return None;
+        };
+        if args.len() != lambda.arity {
+            return None;
+        }
+        let Node::ArrayCall(operation, _, _) = self.builtin_reference(target)? else {
+            return None;
+        };
+        Some((*operation, lambda.body))
     }
 
     pub fn array_input(&self, id: Id, consumer: Operation) -> ArrayInput {

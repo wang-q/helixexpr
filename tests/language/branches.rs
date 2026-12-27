@@ -20,7 +20,7 @@ fn branches(source: &str) {
 }
 
 #[test_case("false and (9223372036854775807 + 1)", Bool(false); "and skips overflow")]
-#[test_case("false and 2**63 > 1", Bool(false); "and skips power")]
+#[test_case("false and pow(2,63) > 1", Bool(false); "and skips power")]
 #[test_case("if(true, 7, 1 % false)", Int(7); "if skips remainder")]
 fn short_circuit(source: &str, expected: Value) {
     check(source, expected);

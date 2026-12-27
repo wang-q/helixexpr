@@ -220,8 +220,8 @@ fn test_parse_string_concat() {
 }
 
 #[test]
-fn test_parse_power_operator() {
-    let result = parse("2 ** 3");
+fn test_parse_power_function() {
+    let result = parse("pow(2, 3)");
     assert!(result.is_ok());
 }
 

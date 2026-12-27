@@ -29,8 +29,6 @@ use test_case::test_case;
 #[test_case("str:truncate('abc',2,suffix='中')", 4 + 3 + 1 + 3; "add a UTF-8 suffix")]
 #[test_case("str(['中',null])", 4 + 2 + 12; "include quotes brackets and comma")]
 #[test_case("int('123')", 2 + 3; "parse an integer")]
-#[test_case("sqrt('16')", 2 + 2; "parse a scalar math argument")]
-#[test_case("pow('2','-10')", 3 + 1 + 3; "parse base and exponent")]
 #[test_case("min(int('12'),[3,null,4])", 7 + 3 + 2 + 3; "convert a scalar and visit all array entries")]
 #[test_case("range(0.5,1.5,step=0.25)", 4 + 4; "generate fractional steps")]
 #[test_case("fmt('中%(:4)%%',1)", 3 + 10 + 8; "template and escaped output")]
@@ -137,6 +135,44 @@ fn exact_work(call: &str, units: usize, token: &str) {
         assert_eq!(program.eval(&over).unwrap_err(), expected, "{call}");
         let err = program.eval_detailed(&over).unwrap_err();
         assert_eq!(err.error, expected);
+        assert_eq!(err.limit_reason, Some(LimitReason::Work));
+    }
+}
+
+#[test_case("str:truncate(\"上海\",2,suffix=\"甲乙\")", 4, "\"甲乙\""; "no truncation")]
+#[test_case("str:truncate(\"上海\",1,suffix=\"甲乙\")", 13, "str:truncate"; "read and write one scalar")]
+#[test_case("str:truncate(\"上海\",0,suffix=\"甲乙\")", 10, "str:truncate"; "empty result")]
+fn truncate_work(call: &str, units: usize, token: &str) {
+    exact_work(call, units, token);
+}
+
+#[test_case("sqrt(int('16'))", 5, "int"; "scalar conversion")]
+#[test_case("pow(int('2'),int('-10'))", 9, "int"; "base and exponent conversion")]
+fn explicit_conversion_work(call: &str, units: usize, token: &str) {
+    exact_work(call, units, token);
+}
+
+#[test_case("sqrt('16')", 2, "'16'"; "scalar type error")]
+#[test_case("pow('2','-10')", 3, "'-10'"; "power type error")]
+fn rejected_math_arguments_charge_only_nodes(call: &str, units: usize, token: &str) {
+    let prefix = "@pad; ";
+    let source = format!("{prefix}{call}");
+    let p = parse(&source).unwrap().bind(&["pad"]).unwrap();
+    let bytes = 1_000_000 - 2 - units;
+    let fits = [Text("a".repeat(bytes).into())];
+    let over = [Text("a".repeat(bytes + 1).into())];
+    let at = prefix.len() + call.rfind(token).unwrap();
+    for program in [&p, &p.optimized()] {
+        assert_eq!(program.eval(&fits).unwrap_err().kind, helixexpr::Kind::Type);
+        let err = program.eval_detailed(&over).unwrap_err();
+        assert_eq!(
+            err.error,
+            Error {
+                kind: Kind::Limit,
+                span: at..at + token.len(),
+            },
+            "{call}"
+        );
         assert_eq!(err.limit_reason, Some(LimitReason::Work));
     }
 }

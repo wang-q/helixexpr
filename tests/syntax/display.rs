@@ -22,14 +22,11 @@ pub(super) fn round_trip(tree: &Expr) -> String {
 #[test_case("1+(2*3)", "1 + 2 * 3"; "redundant product group")]
 #[test_case("1-(2-3)", "1 - (2 - 3)"; "right difference")]
 #[test_case("1+(2+3)", "1 + (2 + 3)"; "right sum may overflow first")]
-#[test_case("2**(3**4)", "2 ** 3 ** 4"; "right power")]
-#[test_case("(2**3)**4", "(2 ** 3) ** 4"; "left power")]
-#[test_case("(-@x)**2", "(-@x) ** 2"; "signed base")]
-#[test_case("-(@x**2)", "-@x ** 2"; "negated power")]
-#[test_case("(-9223372036854775808)**0", "(-9223372036854775808) ** 0"; "minimum integer base")]
+#[test_case("pow(2,pow(3,4))", "pow(2, pow(3, 4))"; "nested power call")]
+#[test_case("(-@x)*2", "-@x * 2"; "signed base")]
+#[test_case("(-9223372036854775808)-0", "-9223372036854775808 - 0"; "minimum integer base")]
 #[test_case("(-9223372036854775808):n", "(-9223372036854775808):n"; "minimum integer before field")]
 #[test_case("(-9223372036854775808)(0)", "(-9223372036854775808)(0)"; "minimum integer before application")]
-#[test_case("2**(-3**2)", "2 ** -3 ** 2"; "signed exponent")]
 #[test_case("-(2*3)", "-(2 * 3)"; "negated product")]
 #[test_case("1+(not 2)", "1 + not 2"; "prefix on the right")]
 #[test_case("1+(not 2)==3", "1 + (not 2) == 3"; "outer comparison after prefix")]
@@ -72,7 +69,7 @@ fn grouping(source: &str, expected: &str) {
 }
 
 #[test_case("[1,1.0,1e0]", "[1, 1.0, 1.0]"; "integral float")]
-#[test_case("(-0.0)**3", "(-0.0) ** 3"; "signed zero")]
+#[test_case("-0.0", "-0.0"; "signed zero")]
 #[test_case("1.25E+02", "125.0"; "whole result of an exponent")]
 #[test_case("1e20", "1e20"; "outside the integer range")]
 #[test_case("1.7976931348623157e308", "1.7976931348623157e308"; "largest finite float")]
@@ -191,14 +188,14 @@ fn direct_projection_preserves_representable_input_names() {
 
 #[test]
 fn labels_use_only_the_result_and_keep_the_input_names() {
-    let tree = parse("1 as @n; [@1,(-@n)**2, -@n**2,('abc' as @name)]").unwrap();
+    let tree = parse("1 as @n; [@1,pow(-@n,2), -pow(@n,2),('abc' as @name)]").unwrap();
     assert_eq!(
         tree.header_names(&["price".into()]),
-        ["price", "(-@n) ** 2", "-@n ** 2", "name"]
+        ["price", "pow(-@n, 2)", "-pow(@n, 2)", "name"]
     );
     assert_eq!(
         tree.format(),
-        "[@1, (-@n) ** 2, -@n ** 2, \"abc\" as @name]"
+        "[@1, pow(-@n, 2), -pow(@n, 2), \"abc\" as @name]"
     );
     round_trip(&tree);
 }

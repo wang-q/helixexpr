@@ -251,7 +251,7 @@ fn packing_named_arguments_of_a_host_function_charges_work() {
 
 #[test_case("[1,2,3] | std:map(test:tap) | std:take_while(test:keep)", &[1,-1,2,-2]; "adjacent")]
 #[test_case("[1,2,3] | std:map(_,test:tap) | std:take_while(_,test:keep)", &[1,-1,2,-2]; "adjacent with placeholders")]
-#[test_case("std:map as @m; [1,2,3] | @m(test:tap) | std:take_while(test:keep)", &[1,2,3,-1,-2]; "function application finishes before prefix")]
+#[test_case("std:map as @m; [1,2,3] | @m(test:tap) | std:take_while(test:keep)", &[1,-1,2,-2]; "local function joins prefix traversal")]
 fn namespace_keeps_array_traversal_order(source: &str, expected: &[i64]) {
     let expr =
         parse_with_functions(source, &[("test:tap", 1), ("test:keep", 1)]).unwrap();

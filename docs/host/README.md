@@ -287,7 +287,7 @@ Rust 的 `.into()` 负责包装数据，可以创建超过求值深度的数组�
 | `as_f64()` | 接受 `Float` 和 `Int`。整数转成浮点数时可能损失精度 |
 | `as_int()` | 按 [`int`](../functions/numbers.md#int-和-float) 转换，也接受布尔值和数字文本。空值、转换失败或越界都返回 `None` |
 | `as_bool()` | 按[条件的真假](../spec/operators.md#真假)判断。例如文本 `"0"` 为真 |
-| `pow(&exponent)` | 使用 [`**` 运算符](../spec/operators.md#算术)的规则，可能得到整数。表达式中的 [`pow` 函数](../functions/numbers.md#幂和对数)有数值结果时总是返回浮点数 |
+| `pow(&exponent)` | 按表达式 [`pow` 函数](../functions/numbers.md#幂和对数)的规则计算，整数结果可能保持整数 |
 
 Rust 的 `==` 区分 `Value` 变体，`compare` 使用[排序键的顺序](../functions/higher-order.md#排序键的顺序)。
 需要表达式的[相等规则](../spec/operators.md#比较)时，直接对两个输入求值。
@@ -452,8 +452,8 @@ fn main() {
     assert_eq!(tree.get_mutate_target(), None);
     assert_eq!(parse(source).unwrap_err().kind, Kind::UnknownName);
 
-    let grouped = ast::parse("(-@x)**2").unwrap();
-    assert_eq!(grouped.format(), "(-@x) ** 2");
+    let grouped = ast::parse("pow(-@x,2)").unwrap();
+    assert_eq!(grouped.format(), "pow(-@x, 2)");
     assert_eq!(ast::parse(&grouped.format()).unwrap(), grouped);
     let sizes = ast::parse(r#"[1e0, str:len("\n"), str:len("\\n")]"#).unwrap();
     assert_eq!(sizes.format(), r#"[1.0, str:len("\n"), str:len("\\n")]"#);

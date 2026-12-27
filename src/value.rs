@@ -292,7 +292,6 @@ pub(super) fn eval_binary(
 fn binary(op: BinaryOp, a: &Value, b: &Value) -> Result<Value, Kind> {
     use BinaryOp::*;
     match op {
-        Pow => power(a, b),
         Eq | Ne => {
             a.check_key()?;
             b.check_key()?;
@@ -471,8 +470,8 @@ impl Value {
                 _ => compare(self, other).expect("validated sort keys"),
             })
     }
-    /// Apply `**`, preserving exact integer results when possible.
-    /// The expression function `pow` produces floating-point numeric results.
+    /// Raise a numeric value to an exponent, preserving exact integer results
+    /// when possible. The expression function `pow` uses the same rules.
     pub fn pow(&self, other: &Self) -> Result<Self, Kind> {
         power(self, other)
     }

@@ -43,7 +43,8 @@ fn invalid_output_options_do_not_write_a_partial_message() {
     assert!(out.stderr.starts_with(b"hxe: Type at bytes 0..6"));
 }
 
-#[test_case::test_case("pow(2,60)", "1.152921504606847e18", "@1 == 1152921504606846976", "true"; "exact large integer")]
+#[test_case::test_case("pow(2,60)", "1152921504606846976", "@1 == 1152921504606846976", "true"; "exact large integer")]
+#[test_case::test_case("pow(2.0,60)", "1.152921504606847e18", "@1 == pow(2.0,60)", "true"; "large float")]
 #[test_case::test_case("-1e20", "-1e20", "type(@1)", "float"; "below i64 minimum")]
 #[test_case::test_case("1e20", "1e20", "type(@1)", "float"; "above i64 maximum")]
 #[test_case::test_case("-0.0", "-0.0", "1/@1", "-Inf"; "negative zero")]

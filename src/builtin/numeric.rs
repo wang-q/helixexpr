@@ -3,22 +3,16 @@ use crate::{
     EvaluationReason, Kind, NumericTarget, Value,
     Value::*,
     diagnostic::EvalState,
-    value::{self, Conversion, compare, number},
+    value::{self, Conversion, compare},
 };
 use std::cmp::Ordering;
 
-// Charge text only when the function reaches that conversion. In particular,
-// pow can finish or fail before attempting to parse its exponent.
+// Charge text only when an explicit conversion reads it.
 fn charge_text(input: &Value, budget: &mut EvalState) -> Result<(), Kind> {
     if let Text(s) = input {
         budget.spend(s.len())?;
     }
     Ok(())
-}
-
-fn scalar(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
-    charge_text(input, budget)?;
-    value::scalar(input)
 }
 
 pub(super) fn convert(
@@ -42,24 +36,31 @@ pub(super) fn convert(
     })
 }
 
-pub(super) fn abs(input: &Value, budget: &mut EvalState) -> Result<Value, Kind> {
-    match scalar(input, budget)? {
-        Null => Ok(Null),
+pub(super) fn rounding(
+    conversion: Conversion,
+    input: &Value,
+    budget: &mut EvalState,
+) -> Result<Value, Kind> {
+    if !matches!(input, Int(_) | Float(_)) {
+        return Err(Kind::Type);
+    }
+    convert(conversion, input, budget)
+}
+
+pub(super) fn abs(input: &Value) -> Result<Value, Kind> {
+    match input {
         Int(n) => n.checked_abs().map(Int).ok_or(Kind::Overflow),
         Float(n) => Ok(Float(n.abs())),
-        _ => unreachable!(),
+        _ => Err(Kind::Type),
     }
 }
 
-pub(super) fn unary_float(
-    input: &Value,
-    budget: &mut EvalState,
-    op: fn(f64) -> f64,
-) -> Result<Value, Kind> {
-    if input.is_null() {
-        return Ok(Null);
-    }
-    let x = number(&scalar(input, budget)?)?;
+pub(super) fn unary_float(input: &Value, op: fn(f64) -> f64) -> Result<Value, Kind> {
+    let x = match input {
+        Int(n) => *n as f64,
+        Float(n) => *n,
+        _ => return Err(Kind::Type),
+    };
     Ok(Float(op(x)))
 }
 
@@ -67,20 +68,11 @@ pub(super) fn sin_deg(degrees: f64) -> f64 {
     degrees.to_radians().sin()
 }
 
-pub(super) fn pow(
-    base: &Value,
-    exponent: &Value,
-    budget: &mut EvalState,
-) -> Result<Value, Kind> {
-    if base.is_null() {
-        return Ok(Null);
+pub(super) fn pow(base: &Value, exponent: &Value) -> Result<Value, Kind> {
+    if !matches!(base, Int(_) | Float(_)) || !matches!(exponent, Int(_) | Float(_)) {
+        return Err(Kind::Type);
     }
-    // Validate the base first. Keep integer exponents exact for their parity.
-    let base = Float(number(&scalar(base, budget)?)?);
-    if exponent.is_null() {
-        return Ok(Null);
-    }
-    base.pow(&scalar(exponent, budget)?)
+    base.pow(exponent)
 }
 
 pub(super) fn aggregate(

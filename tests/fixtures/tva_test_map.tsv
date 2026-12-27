@@ -117,6 +117,9 @@ parser/ast.rs	test_format_method_call	ast::test_format_call
 parser/ast.rs	test_method_call_chain_format	ast::call_and_pipe_headers
 parser/ast.rs	test_method_call_no_args	ast::call_and_pipe_headers
 parser/ast.rs	test_method_call_with_single_arg	ast::call_and_pipe_headers
+parser/builder/binary.rs	test_operator_precedence_with_power	binary::test_function_call_operand_precedence
+parser/builder/binary.rs	test_power_chain	binary::test_removed_power_operator_reports_syntax
+parser/builder/binary.rs	test_power_simple	binary::test_power_is_a_function_call
 parser/builder/postfix.rs	test_method_call_with_complex_args	postfix::test_method_call_with_args
 parser/builder/primary.rs	test_parse_method_call	postfix::test_parse_method_call
 parser/builder/primary.rs	test_parse_method_call_with_args	postfix::test_parse_method_call_with_args
@@ -124,6 +127,7 @@ parser/builder/primary.rs	test_parse_method_chain	postfix::test_method_call_chai
 parser/mod.rs	test_parse_method_call	postfix::test_parse_method_call
 parser/mod.rs	test_parse_method_call_chain	postfix::test_method_call_chained_on_column
 parser/mod.rs	test_parse_method_call_with_args	postfix::test_parse_method_call_with_args
+parser/mod.rs	test_parse_power_operator	parser::test_parse_power_function
 runtime/mod.rs	test_eval_column_ref	program::column_lookup
 runtime/mod.rs	test_eval_variable	program::local_bindings
 runtime/mod.rs	test_eval_list	program::list_expressions

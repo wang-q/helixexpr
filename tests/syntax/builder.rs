@@ -242,13 +242,7 @@ fn test_parse_all_operators() {
             ..
         }
     ));
-    assert!(matches!(
-        parse("@1 ** @2").unwrap(),
-        Expr::Binary {
-            op: BinaryOp::Pow,
-            ..
-        }
-    ));
+    assert!(matches!(parse("pow(@1, @2)").unwrap(), Expr::Call { .. }));
 
     // Comparison
     assert!(matches!(

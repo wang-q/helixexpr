@@ -6,7 +6,7 @@ use helixexpr::{
 };
 use test_case::test_case;
 
-use crate::errors::{Stage::Eval, fails_at_call};
+use crate::errors::{Stage::Eval, fails_at, fails_at_call};
 use crate::support::check;
 
 #[test_case("1 + 2 * 3", Int(7); "multiplication before addition")]
@@ -72,8 +72,8 @@ fn positions() {
     Float(9223372036854775808.0);
     "max above integer range"
 )]
-#[test_case("abs('-9223372036854775807')", Int(i64::MAX); "abs negative integer text")]
-#[test_case("round('9007199254740993')", Int(9007199254740993); "round large integer text")]
+#[test_case("abs(int('-9223372036854775807'))", Int(i64::MAX); "abs converted integer text")]
+#[test_case("round(int('9007199254740993'))", Int(9007199254740993); "round converted large integer text")]
 #[test_case("sum([9007199254740993,0.5,-9007199254740992])", Float(1.5); "sum exact cancellation")]
 #[test_case(
     "mean([9007199254740993,0.5,-9007199254740992])",
@@ -85,8 +85,9 @@ fn table_numbers_keep_integer_digits(source: &str, expected: Number) {
     check(source, expected);
 }
 
-#[test_case("abs('-9223372036854775808')", Overflow; "abs minimum integer")]
-#[test_case("ceil('9223372036854775808')", Overflow; "ceil above maximum")]
+#[test_case("abs('-9223372036854775808')", Type; "abs rejects text")]
+#[test_case("ceil('9223372036854775808')", Type; "ceil rejects text")]
+#[test_case("abs(-9223372036854775808)", Overflow; "abs minimum integer")]
 #[test_case("min('abc','def')", Type; "min nonnumeric text")]
 fn invalid_table_numbers(source: &str, kind: Kind) {
     fails_at_call(source, Eval, kind);
@@ -173,8 +174,8 @@ fn adjacent_table_positions_survive_binding() {
 }
 
 #[test]
-fn large_odd_exponent_as_text() {
-    check("pow(-1,'9007199254740993')", Float(-1.0));
+fn large_odd_exponent_as_text_is_rejected() {
+    fails_at_call("pow(-1,'9007199254740993')", Eval, Type);
 }
 
 #[test]
@@ -188,4 +189,38 @@ fn sine_in_degrees() {
 #[test_case("slice(1,2)"; "slice")]
 fn invalid_binary_arguments_are_not_arithmetic(source: &str) {
     fails_at_call(source, Eval, Type);
+}
+#[test]
+fn math_functions_require_numeric_arguments() {
+    for name in [
+        "abs", "ceil", "floor", "round", "sqrt", "sin", "sin_rad", "sin_deg", "cos",
+        "tan", "exp", "ln", "log10",
+    ] {
+        for value in ["'0'", "true", "null", "[]"] {
+            fails_at_call(&format!("{name}({value})"), Eval, Type);
+        }
+    }
+    for base in ["'2'", "true", "null", "[]"] {
+        fails_at_call(&format!("pow({base},2)"), Eval, Type);
+        fails_at_call(&format!("pow(2,{base})"), Eval, Type);
+    }
+}
+
+#[test]
+fn numeric_math_accepts_explicit_conversions() {
+    check("abs(int('-3'))", Int(3));
+    check("ceil(float('3.2'))", Int(4));
+    check("sqrt(int('16'))", Float(4.0));
+    check("pow(int('2'),int('3'))", Int(8));
+}
+
+#[test]
+fn math_argument_order_and_numeric_boundaries() {
+    fails_at("pow(null,int('bad'))", Eval, Type, 9..12);
+    fails_at_call("abs(-9223372036854775808)", Eval, Overflow);
+    check("sqrt(-1)", Float(f64::NAN));
+    fails_at_call("round(NaN)", Eval, Domain);
+    fails_at_call("sum(null)", Eval, Type);
+    check("sum([null])", Int(0));
+    check("mean([null])", Null);
 }

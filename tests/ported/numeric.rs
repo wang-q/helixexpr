@@ -30,10 +30,7 @@ fn test_max_no_args() {
 
 #[test]
 fn test_pow_string() {
-    assert_eq!(
-        call("pow", &[Value::Text("2".into()), Value::Text("3".into())]).unwrap(),
-        Value::Float(8.0)
-    );
+    assert!(call("pow", &[Value::Text("2".into()), Value::Text("3".into())]).is_err());
 }
 
 #[test]
@@ -135,10 +132,7 @@ fn test_pow_fractional() {
 
 #[test]
 fn test_pow_bool() {
-    assert_eq!(
-        call("pow", &[Value::Bool(true), Value::Bool(true)]).unwrap(),
-        Value::Float(1.0)
-    );
+    assert!(call("pow", &[Value::Bool(true), Value::Bool(true)]).is_err());
 }
 
 #[test]
@@ -501,31 +495,19 @@ fn test_max_integration() {
 
 #[test]
 fn test_abs_float_string_integer() {
-    // Float string that parses as integer (no decimal)
-    assert_eq!(
-        call("abs", &[Value::Text("42.0".into())]).unwrap(),
-        Value::Float(42.0)
-    );
+    // Text arguments are rejected; callers convert explicitly.
+    assert!(call("abs", &[Value::Text("42.0".into())]).is_err());
 }
 
 #[test]
 fn test_abs_zero_string() {
-    assert_eq!(
-        call("abs", &[Value::Text("0".into())]).unwrap(),
-        Value::Int(0)
-    );
-    assert_eq!(
-        call("abs", &[Value::Text("-0".into())]).unwrap(),
-        Value::Int(0)
-    );
+    assert!(call("abs", &[Value::Text("0".into())]).is_err());
+    assert!(call("abs", &[Value::Text("-0".into())]).is_err());
 }
 
 #[test]
 fn test_abs_large_float_string() {
-    assert_eq!(
-        call("abs", &[Value::Text("-1.5e10".into())]).unwrap(),
-        Value::Float(1.5e10)
-    );
+    assert!(call("abs", &[Value::Text("-1.5e10".into())]).is_err());
 }
 
 #[test]
@@ -559,10 +541,7 @@ fn test_round_zero() {
 
 #[test]
 fn test_round_string_scientific() {
-    assert_eq!(
-        call("round", &[Value::Text("1.5e2".into())]).unwrap(),
-        Value::Int(150)
-    );
+    assert!(call("round", &[Value::Text("1.5e2".into())]).is_err());
 }
 
 #[test]
@@ -695,10 +674,7 @@ fn test_float_infinity() {
 
 #[test]
 fn test_ceil_scientific_notation() {
-    assert_eq!(
-        call("ceil", &[Value::Text("1.1e2".into())]).unwrap(),
-        Value::Int(110)
-    );
+    assert!(call("ceil", &[Value::Text("1.1e2".into())]).is_err());
 }
 
 #[test]
@@ -714,10 +690,7 @@ fn test_ceil_empty_string() {
 
 #[test]
 fn test_floor_scientific_notation() {
-    assert_eq!(
-        call("floor", &[Value::Text("1.9e2".into())]).unwrap(),
-        Value::Int(190)
-    );
+    assert!(call("floor", &[Value::Text("1.9e2".into())]).is_err());
 }
 
 #[test]
@@ -733,15 +706,7 @@ fn test_floor_empty_string() {
 
 #[test]
 fn test_sqrt_scientific_notation() {
-    assert!(
-        (call("sqrt", &[Value::Text("1e4".into())])
-            .unwrap()
-            .as_float()
-            .unwrap()
-            - 100.0)
-            .abs()
-            < 1e-10
-    );
+    assert!(call("sqrt", &[Value::Text("1e4".into())]).is_err());
 }
 
 #[test]
@@ -766,7 +731,7 @@ fn test_sqrt_empty_string() {
 fn test_pow_one() {
     assert_eq!(
         call("pow", &[Value::Int(5), Value::Int(1)]).unwrap(),
-        Value::Float(5.0)
+        Value::Int(5)
     );
 }
 
@@ -774,7 +739,7 @@ fn test_pow_one() {
 fn test_pow_negative_base_even_exponent() {
     assert_eq!(
         call("pow", &[Value::Int(-2), Value::Int(4)]).unwrap(),
-        Value::Float(16.0)
+        Value::Int(16)
     );
 }
 
@@ -782,21 +747,13 @@ fn test_pow_negative_base_even_exponent() {
 fn test_pow_negative_base_odd_exponent() {
     assert_eq!(
         call("pow", &[Value::Int(-2), Value::Int(3)]).unwrap(),
-        Value::Float(-8.0)
+        Value::Int(-8)
     );
 }
 
 #[test]
 fn test_pow_scientific_notation() {
-    assert!(
-        (call("pow", &[Value::Text("1e2".into()), Value::Int(2)])
-            .unwrap()
-            .as_float()
-            .unwrap()
-            - 10000.0)
-            .abs()
-            < 1e-10
-    );
+    assert!(call("pow", &[Value::Text("1e2".into()), Value::Int(2)]).is_err());
 }
 
 #[test]

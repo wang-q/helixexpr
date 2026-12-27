@@ -226,14 +226,39 @@ impl Item<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Call<'a> {
     pub terms: &'a BoundCode,
     pub site: &'a Term,
     pub operation: Operation,
     pub depth: usize,
+    /// Outer function call frame for a call through a known built-in reference.
+    pub wrapper: Option<&'a Term>,
 }
 
 impl<'a> Call<'a> {
+    pub fn wrapper_frame(&self, budget: &mut EvalState) {
+        if let Some(site) = self.wrapper {
+            budget.frame(self.terms, site, self.terms, None);
+        }
+    }
+
+    pub fn wrapped_error(&self, budget: &mut EvalState, error: Error) -> Error {
+        self.wrapper_frame(budget);
+        error
+    }
+
+    pub fn wrap_result<T>(
+        &self,
+        budget: &mut EvalState,
+        result: Result<T, Error>,
+    ) -> Result<T, Error> {
+        if result.is_err() {
+            self.wrapper_frame(budget);
+        }
+        result
+    }
+
     pub fn eval(
         self,
         source: ArrayInput,
@@ -255,7 +280,7 @@ impl<'a> Call<'a> {
                 } => (items, seed, function),
             };
         // Choose how to read an item once for the entire traversal.
-        budget.traverse(items.len(), |budget| match &items {
+        let result = budget.traverse(items.len(), |budget| match &items {
             Series::List(values) => self.apply(
                 function,
                 (&items, |i: usize| values[i].clone()),
@@ -288,7 +313,8 @@ impl<'a> Call<'a> {
                 };
                 self.apply(function, (&items, read), acc, slots, budget, host)
             }
-        })
+        });
+        self.wrap_result(budget, result)
     }
 
     fn prepare(
@@ -328,7 +354,10 @@ impl<'a> Call<'a> {
                 return Ok(Prepared::Missing(seed));
             }
             Err(Null) => return Ok(Prepared::Missing(Null)),
-            Err(_) => return Err(self.site.error(Kind::Type)),
+            Err(_) => {
+                let error = self.site.error(Kind::Type);
+                return Err(self.wrapped_error(budget, error));
+            }
         };
         let function = self.check_callback(callback, budget)?;
         Ok(Prepared::Ready {
@@ -394,14 +423,20 @@ impl<'a> Call<'a> {
     ) -> Result<Callable<'a, Function>, Error> {
         Ok(match callback {
             Callable::Local(local) => Callable::Local(local),
-            Callable::Stored(value) => Callable::Stored(
-                Function::from_argument(
+            Callable::Stored(value) => {
+                let function = Function::from_argument(
                     value,
                     self.operation.signature().callback_arity,
                     budget,
-                )
-                .map_err(|kind| self.site.error(kind))?,
-            ),
+                );
+                match function {
+                    Ok(function) => Callable::Stored(function),
+                    Err(kind) => {
+                        let error = self.site.error(kind);
+                        return Err(self.wrapped_error(budget, error));
+                    }
+                }
+            }
         })
     }
 

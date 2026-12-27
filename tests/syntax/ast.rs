@@ -292,8 +292,8 @@ fn test_binary_operators() {
     let modulo = Expr::binary(BinaryOp::Mod, Expr::int(10), Expr::int(3));
     assert_eq!(modulo.format(), "10 % 3");
 
-    let pow = Expr::binary(BinaryOp::Pow, Expr::int(2), Expr::int(3));
-    assert_eq!(pow.format(), "2 ** 3");
+    let pow = Expr::call("pow", vec![Expr::int(2), Expr::int(3)]);
+    assert_eq!(pow.format(), "pow(2, 3)");
 
     let concat = Expr::call("str:concat", vec![Expr::string("a"), Expr::string("b")]);
     assert_eq!(concat.format(), "str:concat(\"a\", \"b\")");
@@ -522,8 +522,8 @@ fn test_all_arithmetic_ops() {
     let modulo = Expr::binary(BinaryOp::Mod, Expr::int(1), Expr::int(2));
     assert_eq!(modulo.format(), "1 % 2");
 
-    let pow = Expr::binary(BinaryOp::Pow, Expr::int(2), Expr::int(3));
-    assert_eq!(pow.format(), "2 ** 3");
+    let pow = Expr::call("pow", vec![Expr::int(2), Expr::int(3)]);
+    assert_eq!(pow.format(), "pow(2, 3)");
 
     let concat = Expr::call("str:concat", vec![Expr::string("a"), Expr::string("b")]);
     assert_eq!(concat.format(), "str:concat(\"a\", \"b\")");

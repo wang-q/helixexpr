@@ -6,6 +6,7 @@ use crate::{
     builtin::Series,
     diagnostic::EvalState,
     eval::run,
+    plan::ArrayInput,
     program::{self, Id, Node},
     value,
 };
@@ -69,27 +70,52 @@ impl<'a> Call<'a> {
             if placeholder_source.is_none() {
                 term.enter(depth, budget)?;
             }
-            let Node::ArrayCall(operation, input, args) = &term.node else {
-                unreachable!("prefix pipeline requires a resolved array stage");
+            let (call, input, args) = match &term.node {
+                Node::ArrayCall(operation, input, args) => (
+                    Self {
+                        terms: self.terms,
+                        site: term,
+                        operation: *operation,
+                        depth,
+                        wrapper: None,
+                    },
+                    *input,
+                    args.as_slice(),
+                ),
+                Node::Apply(app) => {
+                    let (operation, body) = self
+                        .terms
+                        .alias_operation(app)
+                        .expect("prefix stage requires a known array operation");
+                    (
+                        Self {
+                            terms: self.terms,
+                            site: &self.terms[body],
+                            operation,
+                            depth,
+                            wrapper: Some(term),
+                        },
+                        ArrayInput::Value,
+                        &app.args[1..],
+                    )
+                }
+                _ => unreachable!("prefix pipeline requires a resolved array stage"),
             };
-            let call = Self {
-                terms: self.terms,
-                site: term,
-                operation: *operation,
-                depth,
-            };
-            if let Some(left) = placeholder_source
-                .or_else(|| self.terms.is_prefix_stage(args[0]).then_some(args[0]))
-            {
+            let has_placeholder = placeholder_source.is_some();
+            if let Some(left) = placeholder_source.or_else(|| {
+                args.first()
+                    .is_some_and(|&id| self.terms.is_prefix_stage(id))
+                    .then(|| args[0])
+            }) {
                 pending.push(Pending {
                     call,
                     args,
-                    has_placeholder: placeholder_source.is_some(),
+                    has_placeholder,
                 });
                 source = left;
                 depth += 1;
             } else {
-                let prepared = call.prepare(*input, args, slots, budget, host)?;
+                let prepared = call.prepare(input, args, slots, budget, host)?;
                 break (call, prepared);
             }
         };
@@ -118,7 +144,8 @@ impl<'a> Call<'a> {
             if has_placeholder {
                 // An explicit pipe enters its right-hand call after the
                 // left side, even when the placeholder slot isn't assigned.
-                call.site.enter(call.depth, budget)?;
+                let entered = call.site.enter(call.depth, budget);
+                call.wrap_result(budget, entered)?;
                 self.terms[args[0]].enter(call.depth + 1, budget)?;
             }
             let (seed, callback) = call.prepare_args(args, slots, budget, host)?;
@@ -178,14 +205,15 @@ impl<'a> Call<'a> {
                 *index += 1;
                 if call.operation == Operation::Scan {
                     let acc = std::mem::replace(seed, Null);
-                    *seed = call.advance(
+                    let result = call.advance(
                         function,
                         (current, &mut item),
                         acc,
                         slots,
                         budget,
                         host,
-                    )?;
+                    );
+                    *seed = call.wrap_result(budget, result)?;
                     item = Item::Value(seed.clone());
                     continue;
                 }
@@ -195,7 +223,8 @@ impl<'a> Call<'a> {
                     slots,
                     budget,
                     host,
-                )?;
+                );
+                let result = call.wrap_result(budget, result)?;
                 match call.operation {
                     Operation::Map => item = Item::Value(result),
                     Operation::Filter if value::truthy(&result) => {}
@@ -214,12 +243,14 @@ impl<'a> Call<'a> {
             }
             let index = out.len();
             let result =
-                self.invoke_item(&predicate, (&mut item, index), slots, budget, host)?;
+                self.invoke_item(&predicate, (&mut item, index), slots, budget, host);
+            let result = self.wrap_result(budget, result)?;
             let action = self.operation.prefix_action(&result);
             if action == PrefixAction::StopBefore {
                 break;
             }
-            self.spend_at(index, 1, budget)?;
+            let spent = self.spend_at(index, 1, budget);
+            self.wrap_result(budget, spent)?;
             out.push(item.into_value());
             if action == PrefixAction::StopAfter {
                 break;

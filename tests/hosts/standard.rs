@@ -20,7 +20,7 @@ fn standard_calls_are_lazy_and_ordered() {
             vec![(Stderr, "中\n"), (Stdout, "中  [1,2]\n")],
         ),
         ("if(false,eprint(1),version())", Text("test".into()), vec![]),
-        ("print(3) | pow(_,_)", Float(27.), vec![(Stdout, "3\n")]),
+        ("print(3) | pow(_,_)", Int(27), vec![(Stdout, "3\n")]),
         (
             "print(1) | max(print(2),print(3))",
             Int(3),

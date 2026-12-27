@@ -19,7 +19,6 @@ fn data_equivalence(left: Value, right: Value, expected: bool) {
 #[test_case("*"; "multiply")]
 #[test_case("/"; "divide")]
 #[test_case("%"; "remainder")]
-#[test_case("**"; "power")]
 fn folding(op: &str) {
     for a in [
         "-9223372036854775808",

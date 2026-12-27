@@ -193,3 +193,31 @@ fn callback_checks_respect_the_source_of_the_value(source: &str, expected: Value
 fn immutable_snapshots_and_nested_scopes(source: &str, expected: Value) {
     check(source, expected);
 }
+#[test]
+fn placeholder_calls_use_known_signatures() {
+    // Missing positional arguments point at the call's opening parenthesis.
+    for source in [
+        "std:pow | if(false,_(1),0)",
+        "std:map | if(true,_(null,std:pow),0)",
+        "std:pow as @p; @p | if(false,_(1),0)",
+        "((x,y)=>@x+@y) | if(false,_(1),0)",
+        "(x=>@x) as @f; @f | if(false,_(1,2),0)",
+    ] {
+        let at = source.find("_(").unwrap() + 1;
+        fails_at(source, Check, Kind::Arity, at..at + 1);
+    }
+    for source in [
+        "std:abs | if(false,_(1,bad=2),0)",
+        "((x,n=1)=>@x) | if(false,_(1,bad=2),0)",
+    ] {
+        fails_on(source, Check, Kind::UnknownName, "bad");
+    }
+    check("std:abs | if(false,first([_])(1,2),0)", Int(0));
+    check("((x,n=1)=>@x+@n) | if(false,_(1,n=2),0)", Int(0));
+    check("((x,y=1)=>@x+@y) | if(true,_(1)+_(2,y=3),0)", Int(7));
+    check(
+        "std:window | if(true,_([1,2,3],1,step=2),null)",
+        List([ints(&[1]), ints(&[3])].into()),
+    );
+    assert!(helixexpr::ast::parse("std:pow | if(false,_(1),0)").is_ok());
+}

@@ -256,6 +256,16 @@ fn scalar_slice(s: &SharedText, start: usize, end: usize) -> &str {
     }
 }
 
+// Both scalar counts have been checked. Return the first `count` scalars.
+fn scalar_prefix(raw: &str, count: usize) -> &str {
+    if count == 0 {
+        return "";
+    }
+    raw.char_indices()
+        .nth(count)
+        .map_or(raw, |(end, _)| &raw[..end])
+}
+
 pub(super) fn truncate(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
     let [Text(s), len, rest @ ..] = args else {
         return Err(Kind::Type);
@@ -274,12 +284,14 @@ pub(super) fn truncate(args: &[Value], budget: &mut EvalState) -> Result<Value, 
         return Ok(Text(s.clone()));
     }
     budget.spend(s.len())?;
-    let prefix = scalar_slice(s, 0, len.saturating_sub(suffix_len));
+    let kept = suffix_len.min(len);
+    let kept_suffix = scalar_prefix(suffix, kept);
+    let prefix = scalar_slice(s, 0, len - kept);
     budget.spend(prefix.len())?;
-    budget.spend(suffix.len())?;
-    let mut out = String::with_capacity(prefix.len() + suffix.len());
+    budget.spend(kept_suffix.len())?;
+    let mut out = String::with_capacity(prefix.len() + kept_suffix.len());
     out.push_str(prefix);
-    out.push_str(suffix);
+    out.push_str(kept_suffix);
     Ok(Text(out.into()))
 }
 

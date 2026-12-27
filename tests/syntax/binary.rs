@@ -316,24 +316,24 @@ fn test_multiplicative_chain() {
 }
 
 #[test]
-fn test_power_simple() {
-    let expr = parse("2 ** 3").unwrap();
+fn test_power_is_a_function_call() {
+    let expr = parse("pow(2, 3)").unwrap();
     match expr {
-        Expr::Binary { op, left, right } => {
-            assert!(matches!(op, BinaryOp::Pow));
-            assert!(matches!(left.as_ref(), Expr::Int(2)));
-            assert!(matches!(right.as_ref(), Expr::Int(3)));
+        Expr::Call { name, args } => {
+            assert_eq!(name, "pow");
+            assert_eq!(args.len(), 2);
+            assert!(matches!(&args[0], Expr::Int(2)));
+            assert!(matches!(&args[1], Expr::Int(3)));
         }
-        _ => panic!("Expected Binary expression"),
+        _ => panic!("Expected Call expression"),
     }
 }
 
 #[test]
-fn test_power_chain() {
-    assert_eq!(
-        parse("2 ** 3 ** 2").unwrap(),
-        parse("2 ** (3 ** 2)").unwrap()
-    );
+fn test_removed_power_operator_reports_syntax() {
+    let error = parse("2**3").unwrap_err();
+    assert_eq!((error.kind, error.span), (Kind::Syntax, 2..3));
+    value("\"**\"", Value::Text("**".into()));
 }
 
 #[test]
@@ -363,25 +363,13 @@ fn test_operator_precedence() {
 }
 
 #[test]
-fn test_operator_precedence_with_power() {
-    // 2 * 3 ** 2 should be 2 * (3 ** 2)
-    let expr = parse("2 * 3 ** 2").unwrap();
+fn test_function_call_operand_precedence() {
+    let expr = parse("2 * pow(3, 2)").unwrap();
     match expr {
         Expr::Binary { op, left, right } => {
             assert!(matches!(op, BinaryOp::Mul));
             assert!(matches!(left.as_ref(), Expr::Int(2)));
-            match right.as_ref() {
-                Expr::Binary {
-                    op: inner_op,
-                    left: inner_left,
-                    right: inner_right,
-                } => {
-                    assert!(matches!(inner_op, BinaryOp::Pow));
-                    assert!(matches!(inner_left.as_ref(), Expr::Int(3)));
-                    assert!(matches!(inner_right.as_ref(), Expr::Int(2)));
-                }
-                _ => panic!("Expected nested Binary expression for power"),
-            }
+            assert!(matches!(right.as_ref(), Expr::Call { .. }));
         }
         _ => panic!("Expected Binary expression"),
     }

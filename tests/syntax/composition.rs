@@ -11,8 +11,8 @@ use test_case::test_case;
 const CONTEXTS: &[&str] = &[
     "-(□)",
     "not (□)",
-    "(□)**2",
-    "2**(□)",
+    "pow(□,2)",
+    "pow(2,□)",
     "(□)+2",
     "1-(□)",
     "(□) == 2",
@@ -71,26 +71,11 @@ fn display_in_nested_contexts(atom: &str) {
     }
 }
 
-#[test_case(-0.0, "(-0.0)**2", 0.0; "negative zero")]
-#[test_case(f64::NEG_INFINITY, "(-Inf)**2", f64::INFINITY; "negative infinity")]
-fn a_constructed_negative_float_is_grouped_as_the_base(
-    base: f64,
-    grouped: &str,
-    squared: f64,
-) {
-    // A client can construct a signed Float directly. In source, a leading
-    // sign at this position otherwise applies to the whole power.
-    let tree = Expr::binary(BinaryOp::Pow, Expr::float(base), Expr::int(2));
-    let shown = tree.format();
-    assert_eq!(parse(&shown).unwrap(), parse(grouped).unwrap(), "{shown}");
-    value(&shown, Value::Float(squared));
-}
-
 // No proper prefix can close the outer group. Every cut is a UTF-8 boundary.
 // Try them again after caching the full source to catch cross-source reuse.
 #[test_case("(@'中//文' + @价格)"; "quoted and named input")]
 #[test_case("([1, // ] ) 😀\r\n 2.5e-3, @2])"; "comment and exponent")]
-#[test_case("(map([1,2],x=>@x**2) | sum())"; "map and pipeline")]
+#[test_case("(map([1,2],x=>pow(@x,2)) | sum())"; "map and pipeline")]
 #[test_case("((x=>y=>@x+@y)(2)(3))"; "curried application")]
 #[test_case("([['q',x=>@x]]:'q'(7))"; "field application")]
 #[test_case("(1 | if(true,_,2 as @x))"; "binding in a pipe branch")]

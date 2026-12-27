@@ -1,5 +1,5 @@
 use super::*;
-use BinaryOp::{And, Or, Pow, Sub};
+use BinaryOp::{And, Or, Sub};
 use Value::{Bool, Int};
 use test_case::test_case;
 
@@ -26,19 +26,6 @@ fn left_chain_stops_at_the_next_operator(
     value(&source, expected);
     let start = source.len() + 1;
     reject(&(source + &step), Kind::Limit, start..start + token.len());
-}
-
-#[test]
-fn right_associated_powers_reach_the_last_operand_first() {
-    let source = "1 ** ".repeat(DEPTH) + "1";
-    let tree = (0..DEPTH).fold(Expr::Int(1), |right, _| {
-        Expr::binary(Pow, Expr::Int(1), right)
-    });
-    assert_eq!(parse(&source).unwrap(), tree);
-    display::round_trip(&tree);
-    value(&source, Int(1));
-    let longer = source + " ** 1";
-    reject(&longer, Kind::Limit, longer.len() - 1..longer.len());
 }
 
 #[test_case("+ ", UnaryOp::Pos, Int(1); "unary plus")]
@@ -82,7 +69,6 @@ fn enclosing_node_counts_the_deepest_child(start: &str, end: &str, expected: Val
 // Redundant groups around one operand may collapse. The final group
 // still changes how the adjacent operator or suffix attaches.
 #[test_case("1+2", "*3", Int(9); "sum before product")]
-#[test_case("-2", "**2", Int(4); "signed base")]
 #[test_case("1 or 0", " and 0", Bool(false); "disjunction before conjunction")]
 #[test_case("1 < 2", " == true", Bool(true); "second comparison")]
 #[test_case("-2 | abs()", "+3", Int(5); "pipe before sum")]

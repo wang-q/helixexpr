@@ -205,7 +205,7 @@ fn argument_limits_precede_host_effects() {
 
 #[test_case("(x=>@x*2)(5)", 10; "direct lambda")]
 #[test_case("(a=>(x=>@a+@x)) as @make; @make(10)(5)", 15; "returned lambda")]
-#[test_case("first([x=>@x+1])(5)**2", 36; "first then power")]
+#[test_case("pow(first([x=>@x+1])(5),2)", 36; "first then power call")]
 #[test_case("[['forward',x=>@x*2+100]] as @scale; @scale:forward(10)", 120; "function field")]
 #[test_case("if(true,x=>@x+1,x=>@x-1)(5)", 6; "selected lambda")]
 #[test_case("([()=>3] | first())()", 3; "zero argument function from pipe")]

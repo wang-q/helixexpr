@@ -299,8 +299,16 @@ def boundaries():
         )
     # Generated labels must preserve grouping and literals in one TSV field.
     # The result bytes after the header stay identical.
+    yield Case(
+        ["-H", "-E", "[-@x**2,(-@x)**2]", "stdin"], b"x\n3\n",
+        hxe_args=["-H", "-E", "[-pow(@x,2),pow(-@x,2)]", "stdin"],
+        expected=label_difference(
+            b"-@x ** 2\t-@x ** 2",
+            b"-pow(@x, 2)\tpow(-@x, 2)",
+            b"-9\t9\n",
+        ),
+    )
     for expr, old, new, row in [
-        ("[-@x**2,(-@x)**2]", b"-@x ** 2\t-@x ** 2", b"-@x ** 2\t(-@x) ** 2", b"-9\t9"),
         ("[(1+2)*3,1+2*3]", b"1 + 2 * 3\t1 + 2 * 3", b"(1 + 2) * 3\t1 + 2 * 3", b"9\t7"),
         ("1-(2-3)", b"1 - 2 - 3", b"1 - (2 - 3)", b"2"),
         ("(5 | abs()) + 1", b"5 | abs() + 1", b"(5 | abs()) + 1", b"6"),
@@ -322,7 +330,11 @@ def boundaries():
             hxe_args=["-H", "-E", prefix + expr, "stdin"],
             expected=label_difference(old, prefix.encode() + new, row + b"\n"),
         )
-    yield Case(["-H", "-E", r'[(-@x)**2 as @square,len("\n") as @n]', "stdin"], b"x\n3\n")
+    yield Case(
+        ["-H", "-E", r'[(-@x)**2 as @square,len("\n") as @n]', "stdin"],
+        b"x\n3\n",
+        hxe_args=["-H", "-E", r'[pow(-@x,2) as @square,len("\n") as @n]', "stdin"],
+    )
     yield Case(
         ["-H", "-E", r'[(1+2)*3,len("\t")]', "stdin"], b"x\n",
         expected=label_difference(b'1 + 2 * 3\tlen("\t")', b'(1 + 2) * 3\tlen("\\t")', b""),
@@ -578,7 +590,7 @@ def boundaries():
         ["-E", "[pow(2,60),1e20,-0.0]"],
         expected=(
             (0, b"1152921504606847000\t100000000000000000000\t-0\n", None, b""),
-            (0, b"1.152921504606847e18\t1e20\t-0.0\n", None, b""),
+            (0, b"1152921504606846976\t1e20\t-0.0\n", None, b""),
         ),
     )
     for expr in ("3 as @a as @b", "3 as @a | abs() as @b", "(3 as @a) as @b",

@@ -17,7 +17,6 @@ impl Op {
             Op::Binary(And) => 2,
             Op::Binary(Add | Sub) => 5,
             Op::Binary(Mul | Div | Mod) => 6,
-            Op::Binary(Pow) => 8,
             Op::Binary(_) => 4,
         }
     }
@@ -61,14 +60,11 @@ fn expected_tree(source: &str) -> Result<Expr, Error> {
             "*" => Mul,
             "/" => Div,
             "%" => Mod,
-            "**" => Pow,
             _ => unreachable!(),
         };
         let op = Op::Binary(b);
         while let Some(last) = operators.last().copied() {
-            if last.priority() < op.priority()
-                || (b == Pow && last.priority() == op.priority())
-            {
+            if last.priority() < op.priority() {
                 break;
             }
             if last.priority() == 4 && op.priority() == 4 {
@@ -89,7 +85,7 @@ fn expected_tree(source: &str) -> Result<Expr, Error> {
     Ok(values.pop().unwrap())
 }
 fn main() {
-    let infix = ["or", "and", "==", "<", "+", "-", "*", "/", "**"];
+    let infix = ["or", "and", "==", "<", "+", "-", "*", "/"];
     let pre = ["", "+ ", "- ", "not "];
     let mut accepted = 0usize;
     let mut rejected = 0usize;

@@ -136,13 +136,15 @@ $ hxe -E '[take(null,2),take(null,-1),drop(null,2),str:take("",2),str:drop("",2)
 
 ### str:truncate
 
-原文必须为文本，长度须符合[位置规则](#位置与数量)，负整数长度报 `Bounds`。
-只有原文超长时才添加后缀，默认用 `...`，选项 `suffix` 可以指定其他文本。长度包含后缀，后缀放不下时只返回完整后缀，所以 `str:truncate("abc",2)` 仍得到三个点。
+原文必须为文本，长度须符合[位置规则](#位置与数量)，负整数长度报 `Bounds`。先检查原文类型，再把长度读成整数，然后检查后缀类型，最后检查长度非负；因此 `str:truncate("a",2,suffix=1)` 即使无需截断也报 `Type`，`str:truncate("a",-1,suffix=1)` 先报后缀的 `Type`，`str:truncate("a",1.5,suffix=1)` 先报 `Domain`。
+每次成功调用都保证 `str:len(result) <= @n`。原文未超长时直接返回原文；超长时才添加后缀，默认用 `...`，选项 `suffix` 可以指定其他文本。后缀最多保留与长度相同数量的 Unicode 标量，放不下时取后缀前缀，剩余位置取原文开头。原长为 2、长度 0 得空文本，长度 1 得 `"."`，后缀 `"甲乙"` 且长度 1 得 `"甲"`。`str:truncate("abc",2)` 得 `".."`。
 
 ```console
 $ hxe -E '[str:truncate("hello world",5),str:truncate("中文示例",3,suffix="…"),str:truncate("abc",2)]'
-he...	中文…	...
+he...	中文…	..
 ```
+
+未截断时只计求值节点；实际截断时另计原文全部 UTF-8 字节的读取，以及实际写出的原文前缀和后缀字节数。空后缀等同于只取原文前缀。
 
 ## 拆分和拼接
 

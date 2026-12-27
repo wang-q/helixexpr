@@ -5,7 +5,7 @@ use crate::{
     builtin::{self, Builtin, Series},
     diagnostic::{EvalState, LIMIT, MAX_DEPTH},
     format, higher_order, parse,
-    plan::{BuiltinCall, Fold, Members, Plan},
+    plan::{ArrayInput, BuiltinCall, Fold, Members, Plan},
     program::{
         Application, ApplyTarget, Binding, Bindings, BoundCode, Cached, Call, Code,
         HostArgs, Id, Node, Term,
@@ -969,6 +969,7 @@ fn run_composite(
                 site: t,
                 operation: *operation,
                 depth,
+                wrapper: None,
             }
             .eval(*input, args, slots, budget, host);
         }
@@ -1059,6 +1060,28 @@ impl Application {
                 let Node::Lambda(lambda) = terms[id].node else {
                     unreachable!()
                 };
+                if indices.is_empty()
+                    && args.len() == lambda.arity
+                    && let Some(Node::ArrayCall(operation, _, _)) =
+                        terms.builtin_reference(id)
+                    && operation.takes_prefix()
+                    && terms.is_prefix_stage(args[0])
+                {
+                    return higher_order::Call {
+                        terms,
+                        site: &terms[lambda.body],
+                        operation: *operation,
+                        depth,
+                        wrapper: Some(t),
+                    }
+                    .eval(
+                        ArrayInput::PrefixPipeline,
+                        args,
+                        slots,
+                        budget,
+                        host,
+                    );
+                }
                 let (positional, named) = args.split_at(lambda.arity);
                 let values = eval_args(positional, &mut child)?;
                 let mut supplied = Vec::with_capacity(indices.len());
@@ -1164,6 +1187,7 @@ impl BuiltinCall {
                     site: map,
                     operation: *operation,
                     depth,
+                    wrapper: None,
                 }
                 .aggregate_map(
                     *input,

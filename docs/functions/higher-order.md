@@ -237,7 +237,7 @@ $ hxe -E 'reduce([3,2],18,(a,b) => @a / @b)'
 ```helixexpr
 [1, 2, 3] as @xs;
 
-@xs | reduce(0, (sum, x) => @sum + @x ** 2)
+@xs | reduce(0, (sum, x) => @sum + pow(@x, 2))
 ```
 
 `reduce` 只返回最后的累计值。累计值可以包含多个字段，例如[订单的数量和金额](../examples/grouping.md#一次汇总数量和金额)。

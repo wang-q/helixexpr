@@ -20,8 +20,8 @@ use crate::support::check;
 #[test_case("ln(1)", Float(0.0); "ln one")]
 #[test_case("log10(100)", Float(2.0); "log10 one hundred")]
 #[test_case("exp(0)", Float(1.0); "exp zero")]
-#[test_case("pow(2,3)", Float(8.0); "pow integer arguments")]
-#[test_case("pow(-1,9007199254740993)", Float(-1.0); "pow large odd exponent")]
+#[test_case("pow(2,3)", Int(8); "pow integer arguments")]
+#[test_case("pow(-1,9007199254740993)", Int(-1); "pow large odd exponent")]
 #[test_case("min(4,1,2)", Int(1); "min multiple values")]
 #[test_case("max(2)", Int(2); "max single value")]
 #[test_case(
@@ -138,11 +138,11 @@ fn mapped_aggregates_match_materialized_arrays(operation: &str) {
 }
 
 #[test]
-fn square_root_requires_explicit_rounding_for_oversized_integer_text() {
-    fails_on("sqrt('9223372036854775808')", Eval, Overflow, "sqrt");
+fn square_root_requires_explicit_numeric_conversion() {
+    fails_on("sqrt('9223372036854775808')", Eval, Type, "sqrt");
+    fails_on("sqrt('9.223372036854776e18')", Eval, Type, "sqrt");
     let expected = Float(9.223372036854776e18_f64.sqrt());
-    check("sqrt(float('9223372036854775808'))", expected.clone());
-    check("sqrt('9.223372036854776e18')", expected);
+    check("sqrt(float('9223372036854775808'))", expected);
 }
 
 #[test_case("min([x=>1])", "min"; "only a function in an array")]
@@ -638,14 +638,14 @@ fn template_row_input_indices() {
     }
 }
 
-#[test_case("2 | pow(3,_)", Float(9.0); "pow second argument")]
+#[test_case("2 | pow(3,_)", Int(9); "pow second argument")]
 #[test_case("2 | max(_+1, _*3)", Int(6); "repeated placeholder")]
 #[test_case("2 | map([1,2],x=>@x+_)", List([Int(3), Int(4)].into()); "map captures pipe input")]
 #[test_case("2 | max(_,3 | min(_,4))", Int(3); "nested explicit pipes")]
 #[test_case("[1,2] | join(',')", Text("1,2".into()); "join implicit input")]
 #[test_case("'abc' | first([str:upper(_)])", Text("ABC".into()); "call on placeholder")]
 #[test_case("10 | max(2 | pow(_,_))", Int(10); "outer implicit input")]
-#[test_case("2 | pow(3 | max(_,4),_)", Float(16.); "restore outer placeholder")]
+#[test_case("2 | pow(3 | max(_,4),_)", Int(16); "restore outer placeholder")]
 fn pipe_positions(source: &str, expected: Value) {
     check(source, expected);
 }

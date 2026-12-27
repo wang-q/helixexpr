@@ -179,22 +179,21 @@ fn construction_obeys_value_depth_even_without_recursive_calls(
     fails_at(source, Eval, Limit, at..at + token.len());
 }
 
-#[test_case("null", Ok(helixexpr::Value::Null); "missing base ignores exponent")]
-#[test_case("'bad'", Err(Type); "invalid base precedes exponent")]
-#[test_case("2", Err(Limit); "converting an exponent scans text")]
-fn power_only_charges_the_conversions_it_performs(
-    base: &str,
-    expected: Result<helixexpr::Value, helixexpr::Kind>,
-) {
+#[test_case("null"; "non-numeric base")]
+#[test_case("'bad'"; "text base")]
+#[test_case("2"; "text exponent")]
+fn power_rejects_text_arguments_without_scanning(base: &str) {
     let code = format!(r#"fmt("%(:500001)",0) as @s; pow({base},@s)"#);
     let at = code.find("pow").unwrap();
     let p = parse(&code).unwrap().bind(&[]).unwrap();
-    let expected = expected.map(Some).map_err(|kind| helixexpr::Error {
-        kind,
-        span: at..at + 3,
-    });
     for q in [&p, &p.optimized()] {
-        assert_eq!(q.eval(&[]), expected);
+        assert_eq!(
+            q.eval(&[]),
+            Err(helixexpr::Error {
+                kind: Type,
+                span: at..at + 3,
+            })
+        );
     }
 }
 

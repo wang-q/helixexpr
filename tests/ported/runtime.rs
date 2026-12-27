@@ -110,7 +110,7 @@ fn test_integration_unary_operators() {
 #[test]
 fn test_integration_power_operator() {
     let r: Vec<String> = vec![];
-    assert_eq!(eval_expr("2 ** 3", &r, None).unwrap().to_string(), "8");
+    assert_eq!(eval_expr("pow(2, 3)", &r, None).unwrap().to_string(), "8");
 }
 #[test]
 fn test_integration_modulo_operator() {

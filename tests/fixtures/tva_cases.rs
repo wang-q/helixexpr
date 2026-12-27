@@ -31,9 +31,9 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("abs(-3.5)", Ok(Float(3.5)));
     check("abs(3.14)", Ok(Float(3.14)));
     check("abs(0.0)", Ok(Float(0.0)));
-    check("abs(null)", Ok(Null));
-    check("abs(true)", Ok(Int(1)));
-    check("abs(false)", Ok(Int(0)));
+    check("abs(null)", Err(Type)); // tva: Ok(Null)
+    check("abs(true)", Err(Type)); // tva: Ok(Int(1))
+    check("abs(false)", Err(Type)); // tva: Ok(Int(0))
     check("round(3.7)", Ok(Int(4)));
     check("round(3.2)", Ok(Int(3)));
     check("round(5.0)", Ok(Int(5)));
@@ -42,9 +42,9 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("round(-2.3)", Ok(Int(-2)));
     check("round(-2.7)", Ok(Int(-3)));
     check("round(5)", Ok(Int(5)));
-    check("round(null)", Ok(Null));
-    check("round(true)", Ok(Int(1)));
-    check("round(false)", Ok(Int(0)));
+    check("round(null)", Err(Type)); // tva: Ok(Null)
+    check("round(true)", Err(Type)); // tva: Ok(Int(1))
+    check("round(false)", Err(Type)); // tva: Ok(Int(0))
     check("min(3, 1, 2)", Ok(Int(1)));
     check("min(3.5, 1.2, 2.8)", Ok(Float(1.2)));
     check("min(42)", Ok(Int(42)));
@@ -76,56 +76,56 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("ceil(-3.2)", Ok(Int(-3)));
     check("ceil(-3.8)", Ok(Int(-3)));
     check("ceil(5)", Ok(Int(5)));
-    check("ceil(null)", Ok(Null));
-    check("ceil(true)", Ok(Int(1)));
-    check("ceil(false)", Ok(Int(0)));
+    check("ceil(null)", Err(Type)); // tva: Ok(Null)
+    check("ceil(true)", Err(Type)); // tva: Ok(Int(1))
+    check("ceil(false)", Err(Type)); // tva: Ok(Int(0))
     check("floor(3.7)", Ok(Int(3)));
     check("floor(-3.2)", Ok(Int(-4)));
     check("floor(5)", Ok(Int(5)));
-    check("floor(null)", Ok(Null));
-    check("floor(true)", Ok(Int(1)));
-    check("floor(false)", Ok(Int(0)));
+    check("floor(null)", Err(Type)); // tva: Ok(Null)
+    check("floor(true)", Err(Type)); // tva: Ok(Int(1))
+    check("floor(false)", Err(Type)); // tva: Ok(Int(0))
     check("sqrt(16.0)", Ok(Float(4.0)));
     check("sqrt(9)", Ok(Float(3.0)));
     check("sqrt(16)", Ok(Float(4.0)));
     check("sqrt(0.0)", Ok(Float(0.0)));
     check("sqrt(1.0)", Ok(Float(1.0)));
-    check("sqrt(true)", Ok(Float(1.0)));
-    check("sqrt(false)", Ok(Float(0.0)));
-    check("sqrt(null)", Ok(Null));
+    check("sqrt(true)", Err(Type)); // tva: Ok(Float(1.0))
+    check("sqrt(false)", Err(Type)); // tva: Ok(Float(0.0))
+    check("sqrt(null)", Err(Type)); // tva: Ok(Null)
     check("sqrt(-4.0)", Ok(Float(f64::NAN)));
     check("pow(2.0, 3.0)", Ok(Float(8.0)));
-    check("pow(2, 10)", Ok(Float(1024.0)));
-    check("pow(5, 0)", Ok(Float(1.0)));
-    check("pow(0, 5)", Ok(Float(0.0)));
+    check("pow(2, 10)", Ok(Int(1024))); // tva: Ok(Float(1024.0))
+    check("pow(5, 0)", Ok(Int(1))); // tva: Ok(Float(1.0))
+    check("pow(0, 5)", Ok(Int(0))); // tva: Ok(Float(0.0))
     check("pow(2, -1)", Ok(Float(0.5)));
-    check("pow(null, 2)", Ok(Null));
-    check("pow(2, null)", Ok(Null));
+    check("pow(null, 2)", Err(Type)); // tva: Ok(Null)
+    check("pow(2, null)", Err(Type)); // tva: Ok(Null)
     check("sin(0.0)", Ok(Float(0.0)));
     check("sin(3.141592653589793 / 2.0)", Ok(Float(1.0)));
-    check("sin(null)", Ok(Null));
+    check("sin(null)", Err(Type)); // tva: Ok(Null)
     check("cos(0.0)", Ok(Float(1.0)));
     check("cos(3.141592653589793)", Ok(Float(-1.0)));
-    check("cos(null)", Ok(Null));
+    check("cos(null)", Err(Type)); // tva: Ok(Null)
     check("tan(0.0)", Ok(Float(0.0)));
     check("tan(3.141592653589793 / 4.0)", Ok(Float(1.0)));
-    check("tan(null)", Ok(Null));
+    check("tan(null)", Err(Type)); // tva: Ok(Null)
     check("ln(1.0)", Ok(Float(0.0)));
     check("ln(2.718281828459045)", Ok(Float(1.0)));
-    check("ln(null)", Ok(Null));
-    check("ln(true)", Ok(Float(0.0)));
+    check("ln(null)", Err(Type)); // tva: Ok(Null)
+    check("ln(true)", Err(Type)); // tva: Ok(Float(0.0))
     check("log10(1.0)", Ok(Float(0.0)));
     check("log10(10.0)", Ok(Float(1.0)));
     check("log10(100.0)", Ok(Float(2.0)));
-    check("log10(null)", Ok(Null));
-    check("log10(true)", Ok(Float(0.0)));
+    check("log10(null)", Err(Type)); // tva: Ok(Null)
+    check("log10(true)", Err(Type)); // tva: Ok(Float(0.0))
     check("exp(0.0)", Ok(Float(1.0)));
     check("exp(1.0)", Ok(Float(2.718281828459045)));
-    check("exp(null)", Ok(Null));
-    check("exp(true)", Ok(Float(2.718281828459045)));
-    check("abs(\"-42\")", Ok(Int(42)));
-    check("abs(\"-3.14\")", Ok(Float(3.14)));
-    check("abs(\"0\")", Ok(Int(0)));
+    check("exp(null)", Err(Type)); // tva: Ok(Null)
+    check("exp(true)", Err(Type)); // tva: Ok(Float(2.718281828459045))
+    check("abs(\"-42\")", Err(Type)); // tva: Ok(Int(42))
+    check("abs(\"-3.14\")", Err(Type)); // tva: Ok(Float(3.14))
+    check("abs(\"0\")", Err(Type)); // tva: Ok(Int(0))
     check("abs(\"abc\")", Err(Type));
     check("int(\"42\")", Ok(Int(42)));
     check("int(\"3.14\")", Ok(Int(3)));
@@ -134,14 +134,14 @@ fn numeric(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("float(\"3.14\")", Ok(Float(3.14)));
     check("float(\"-3.14\")", Ok(Float(-3.14)));
     check("float(\"abc\")", Err(Type));
-    check("ceil(\"3.2\")", Ok(Int(4)));
+    check("ceil(\"3.2\")", Err(Type)); // tva: Ok(Int(4))
     check("ceil(\"abc\")", Err(Type));
-    check("floor(\"3.7\")", Ok(Int(3)));
+    check("floor(\"3.7\")", Err(Type)); // tva: Ok(Int(3))
     check("floor(\"abc\")", Err(Type));
-    check("sqrt(\"16\")", Ok(Float(4.0)));
+    check("sqrt(\"16\")", Err(Type)); // tva: Ok(Float(4.0))
     check("sqrt(\"abc\")", Err(Type));
-    check("round(\"3.7\")", Ok(Int(4)));
-    check("round(\"3.2\")", Ok(Int(3)));
+    check("round(\"3.7\")", Err(Type)); // tva: Ok(Int(4))
+    check("round(\"3.2\")", Err(Type)); // tva: Ok(Int(3))
     check("round(\"abc\")", Err(Type));
 }
 
@@ -214,7 +214,7 @@ fn fold(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("6 * 7", Ok(Int(42)));
     check("20 / 4", Ok(Float(5.0))); // tva: Ok(Int(5))
     check("17 % 5", Ok(Int(2)));
-    check("2 ** 10", Ok(Int(1024)));
+    check("pow(2, 10)", Ok(Int(1024))); // tva: Ok(Int(1024))
     check("10 + 2.5", Ok(Float(12.5)));
     check("10 - 3.5", Ok(Float(6.5)));
     check("5 * 2.5", Ok(Float(12.5)));
@@ -239,7 +239,7 @@ fn fold(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("5.0 - 3.0", Ok(Float(2.0)));
     check("2.5 * 4.0", Ok(Float(10.0)));
     check("10.0 / 2.0", Ok(Float(5.0)));
-    check("2.0 ** 3.0", Ok(Float(8.0)));
+    check("pow(2.0, 3.0)", Ok(Float(8.0)));
     check("10.5 - 3", Ok(Float(7.5)));
     check("2.5 * 4", Ok(Float(10.0)));
     check("10.0 / 4", Ok(Float(2.5)));
@@ -316,7 +316,7 @@ fn runtime(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("str:gt(\"banana\",\"apple\")", Ok(Bool(true)));
     check("str:ge(\"apple\",\"apple\")", Ok(Bool(true)));
     check("10 - 3", Ok(Int(7)));
-    check("2 ** 3", Ok(Int(8))); // tva: Ok(Float(8.0))
+    check("pow(2, 3)", Ok(Int(8))); // tva: Ok(Float(8.0))
     check("5 <= 5", Ok(Bool(true)));
     check("5 >= 5", Ok(Bool(true)));
     check("'  hello  ' | str:trim()", Ok(Text("hello".into())));
@@ -338,9 +338,9 @@ fn runtime(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("5 | first([_ * 4])", Ok(Int(20)));
     check("10 | first([_ / 2])", Ok(Float(5.0)));
     check("10 | first([_ % 3])", Ok(Int(1)));
-    check("3 | first([_ ** 2])", Ok(Int(9))); // tva: Ok(Float(9.0))
+    check("3 | first([pow(_,2)])", Ok(Int(9))); // tva: Ok(Float(9.0))
     check("10 | first([_ - 3])", Ok(Int(7)));
-    check("2 | first([_ ** 3])", Ok(Int(8))); // tva: Ok(Float(8.0))
+    check("2 | first([pow(_,3)])", Ok(Int(8))); // tva: Ok(Float(8.0))
     check("false | first([_ and true])", Ok(Bool(false)));
     check("true | first([_ and true])", Ok(Bool(true)));
     check("true | first([_ or false])", Ok(Bool(true)));
@@ -388,7 +388,7 @@ fn values(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
     check("5 > 10", Ok(Bool(false)));
     check("10 == 5", Ok(Bool(false)));
     check("5 == 5", Ok(Bool(true)));
-    check("2 ** 3", Ok(Int(8))); // tva: Ok(Float(8.0))
+    check("pow(2, 3)", Ok(Int(8))); // tva: Ok(Float(8.0))
     check("if(null,true,false)", Ok(Bool(false)));
     check("if(true,true,false)", Ok(Bool(true)));
     check("if(false,true,false)", Ok(Bool(false)));
@@ -1217,8 +1217,6 @@ fn numeric_edges(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("min(10,5)", 5),
         ("max(3,1,2)", 3),
         ("max(10,5)", 10),
-        ("abs('0')", 0),
-        ("abs('-0')", 0),
         ("round(2.5)", 3),
         ("round(3.5)", 4),
         ("round(-2.5)", -3),
@@ -1226,52 +1224,58 @@ fn numeric_edges(check: &mut impl FnMut(&str, Result<Value, Kind>)) {
         ("round(-2.3)", -2),
         ("round(0.0)", 0),
         ("round(-0.0)", 0),
-        ("round('1.5e2')", 150),
         ("int('1e5')", 100000),
         ("int('1.5e2')", 150),
         ("int('-42')", -42),
         ("int('0')", 0),
-        ("ceil('1.1e2')", 110),
         ("ceil(0.0)", 0),
         ("ceil(-0.0)", 0),
-        ("floor('1.9e2')", 190),
         ("floor(0.0)", 0),
         ("floor(-0.0)", 0),
+        ("pow(5,1)", 5),
+        ("pow(-2,4)", 16),
+        ("pow(-2,3)", -8),
+        ("pow(2,3)", 8),
     ] {
         check(source, Ok(Int(n)));
     }
+    for source in [
+        "abs('0')",
+        "abs('-0')",
+        "round('1.5e2')",
+        "ceil('1.1e2')",
+        "floor('1.9e2')",
+        "pow('2','3')",
+        "pow(true,true)",
+        "abs('42.0')",
+        "abs('-1.5e10')",
+        "sqrt('1e4')",
+        "pow('1e2',2)",
+        "sin('0')",
+        "exp('0')",
+        "tan(false)",
+        "log10('100')",
+    ] {
+        check(source, Err(Type));
+    }
     for (source, x) in [
-        ("pow('2','3')", 8.0),
         ("sin(3.141592653589793)", 0.0),
         ("cos(3.141592653589793/2.0)", 0.0),
         ("exp(0.0)", 1.0),
         ("float('-3.14')", -3.14),
         ("float('1e10')", 1e10),
         ("pow(4.0,0.5)", 2.0),
-        ("pow(true,true)", 1.0),
         ("exp(-1.0)", 0.36787944117144233),
         ("exp(-1000.0)", 0.0),
-        ("abs('42.0')", 42.0),
-        ("abs('-1.5e10')", 1.5e10),
         ("float('1e-5')", 1e-5),
         ("float('-1.5e10')", -1.5e10),
         ("float('0.0')", 0.0),
         ("float('-0.0')", -0.0),
-        ("sqrt('1e4')", 100.0),
         ("sqrt(1e-10)", 1e-5),
-        ("pow(5,1)", 5.0),
-        ("pow(-2,4)", 16.0),
-        ("pow(-2,3)", -8.0),
-        ("pow('1e2',2)", 10000.0),
-        ("pow(2,3)", 8.0),
         ("sin(-3.141592653589793/2.0)", -1.0),
         ("cos(-3.141592653589793)", -1.0),
         ("ln(0.5)", -0.6931471805599453),
         ("log10(0.1)", -1.0),
-        ("sin('0')", 0.0),
-        ("exp('0')", 1.0),
-        ("tan(false)", 0.0),
-        ("log10('100')", 2.0),
     ] {
         check(source, Ok(Float(x)));
     }

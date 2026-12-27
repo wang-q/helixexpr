@@ -4,7 +4,7 @@ use test_case::test_case;
 #[test_case("10 + 20", "30" ; "simple_arithmetic")]
 #[test_case("abs(-5)", "5" ; "numeric_function")]
 #[test_case("min(10, 5, 3)", "3" ; "min_function")]
-#[test_case("2 ** 10", "1024" ; "power_operator")]
+#[test_case("pow(2, 10)", "1024" ; "power_function")]
 #[test_case("10 % 3", "1" ; "modulo_operator")]
 fn test_expr_basic(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);

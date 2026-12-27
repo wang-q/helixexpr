@@ -108,6 +108,12 @@ use test_case::test_case;
     List([Int(100),Int(101)].into()), vec![10,11,100,101,-100,-101]; "cutoff inside nested expansions")]
 #[test_case("[1,2,3] | map(x=>emit(@x)) | filter(x=>emit(-@x))",
     List([Int(1),Int(2),Int(3)].into()), vec![1,2,3,-1,-2,-3]; "no cutoff means each step still finishes first")]
+#[test_case("std:map as @m; std:take_until as @t; [1,2,3] | @m(x=>emit(@x)) | @t(x=>emit(-@x)<-1)",
+    List([Int(1),Int(2)].into()), vec![1,-1,2,-2]; "aliases keep per-item callback order")]
+#[test_case("std:map as @m; @m([1,2],x=>emit(@x)) | take_until(x=>true)",
+    List([Int(1)].into()), vec![1]; "take_until stops after one aliased item")]
+#[test_case("std:map as @m; @m([1],x=>emit(@x)) | take_until({emit(9); x=>false})",
+    List([Int(1)].into()), vec![9,1]; "aliases prepare the downstream callback before traversal")]
 #[test_case("[1,2,3] | map(x=>emit(@x)) | filter(_,x=>@x==count(_)) | take_until(x=>emit(@x))",
     List([Int(3)].into()), vec![1,2,3,3]; "a second placeholder forces a complete upstream value")]
 #[test_case("[1,2,3] | map(x=>emit(@x)) | take(1)",
@@ -148,8 +154,8 @@ fn events(source: &str, expected: Value, order: Vec<i64>) {
 
 // Grouping determines what is skipped, but does not reverse operand visits
 // for a right-associative operator. Check the written and explicit groups.
-#[test_case("emit(2)**emit(3)**emit(0)", "emit(2)**(emit(3)**emit(0))", Int(2), &[2,3,0]; "right associated powers")]
-#[test_case("-emit(3)**emit(2)+emit(4)*emit(5)", "(-(emit(3)**emit(2)))+(emit(4)*emit(5))", Int(11), &[3,2,4,5]; "sign and product")]
+#[test_case("pow(emit(2),pow(emit(3),emit(0)))", "pow(emit(2), pow(emit(3), emit(0)))", Int(2), &[2,3,0]; "nested power calls")]
+#[test_case("-pow(emit(3),emit(2))+emit(4)*emit(5)", "(-(pow(emit(3),emit(2))))+(emit(4)*emit(5))", Int(11), &[3,2,4,5]; "sign and product")]
 #[test_case("-(-9223372036854775808 * emit(0))", "-((-9223372036854775808) * emit(0))", Int(0), &[0]; "multiply before negating minimum")]
 #[test_case("emit(1) or emit(0) and emit(2)", "emit(1) or (emit(0) and emit(2))", Bool(true), &[1]; "skip entire conjunction")]
 #[test_case("emit(0) and emit(1) or emit(2)", "(emit(0) and emit(1)) or emit(2)", Bool(true), &[0,2]; "continue after short circuit")]
@@ -173,9 +179,9 @@ fn grouping_and_order(plain: &str, explicit: &str, expected: Value, order: &[i64
 #[test_case("+(null * emit(2))", Kind::Type, "*", &[2]; "product before unary plus")]
 #[test_case("- -9223372036854775808 * emit(0)", Kind::Overflow, "-", &[]; "negation before product")]
 #[test_case("emit(1) - (emit(2) == -1)", Kind::Type, "-", &[1,2]; "comparison as subtrahend")]
-#[test_case("'🧭'; emit(2) ** [emit(3)]:键", Kind::Type, "键", &[2,3]; "field before exponentiation")]
+#[test_case("'🧭'; pow(emit(2), [emit(3)]:键)", Kind::Type, "键", &[2,3]; "field before power call")]
 #[test_case("(emit(0) and emit(1)) + emit(2)", Kind::Type, "+", &[0,2]; "short circuit inside arithmetic")]
-#[test_case("'中'; emit(1) + int('bad') * emit(3) ** emit(2)", Kind::Type, "int", &[1]; "first failing operand")]
+#[test_case("'中'; emit(1) + int('bad') * pow(emit(3),emit(2))", Kind::Type, "int", &[1]; "first failing operand")]
 #[test_case("[['数量',emit(2)],['数量']] as @r; \
     if(is_null(assoc(@r,'数量') as @hit),emit(1),emit(last(@hit)))",
     Kind::Type, "assoc", &[2]; "invalid pair after a hit prevents both branches")]
@@ -476,6 +482,8 @@ fn null_input_rebinds_the_closure_on_each_iteration(name: &str) {
     Kind::Bounds, "item", vec![1,2]; "later predicate fails before any mapping")]
 #[test_case("flat_map([1,2],x=>if(if(emit(@x)==2,item([],0),true),int('bad'),[]))",
     Kind::Type, "int", vec![1]; "first mapping fails before later predicate")]
+#[test_case("std:map as @m; @m([emit(1)],first([std:pow])) | take_until(x=>true)",
+    Kind::Arity, "std:map", vec![1]; "alias reaches the forwarding body before prefix traversal")]
 fn higher_order_call_stops_at_first_error(
     source: &str,
     kind: Kind,

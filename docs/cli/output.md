@@ -23,7 +23,7 @@
 
 ```console
 $ hxe -E '[pow(2,60),1e20,-0.0,5.0]'
-1.152921504606847e18	1e20	-0.0	5
+1152921504606846976	1e20	-0.0	5
 ```
 
 字段中的制表符、回车和换行原样写出。比如 `@0` 是一段文本，其中的制表符会让下游读到多列。
@@ -116,11 +116,11 @@ hxe 先根据结果表达式生成列名，之后才逐行求值。生成列名�
 
 用表达式生成的列名保留影响[运算分组](../spec/operators.md#分组规则)的括号，并转义控制字符。制表符、回车和换行分别显示为 `\t`、`\r` 和 `\n`。[数据字段](#输出文本和各模式)仍原样写出这些字符。
 
-下面两列的负号分别作用于乘方结果和底数。第三列的 `\n` 在表头中占两个字符，`str:replace` 查找的仍是一个换行符。
+下面两列的负号分别作用于函数调用和底数。第三列的 `\n` 在表头中占两个字符，`str:replace` 查找的仍是一个换行符。
 
 ```console
-$ hxe -HE '[-@__index**2,(-@__index)**2,str:replace(@cut,"\n","")]' docs/data/diamonds-example.tsv
--@__index ** 2	(-@__index) ** 2	str:replace(@cut, "\n", "")
+$ hxe -HE '[-pow(@__index,2),pow(-@__index,2),str:replace(@cut,"\n","")]' docs/data/diamonds-example.tsv
+-pow(@__index, 2)	pow(-@__index, 2)	str:replace(@cut, "\n", "")
 -1	1	Premium
 -4	4	Ideal
 -9	9	Premium

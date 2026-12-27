@@ -974,3 +974,113 @@ fn a_foreign_parameter_mismatch_points_to_the_definition_and_the_callers_row() {
         }
     }
 }
+#[test]
+fn alias_callback_error_keeps_inner_span_and_call_stack() {
+    let source = "std:map as @m; @m([0],x=>item([],0)) | take_until(x=>true)";
+    let p = parse(source)
+        .unwrap()
+        .with_source_id("alias")
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let detail = program.eval_detailed(&[]).unwrap_err();
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Bounds,
+                span: 25..29,
+            }
+        );
+        assert_eq!(detail.source_id.as_deref(), Some("alias"));
+        assert_eq!(
+            detail.frames,
+            [
+                frame("alias", 0..7, Some(("map", 0))),
+                frame("alias", 15..17, None),
+            ]
+        );
+        assert_eq!(program.eval(&[]), Err(detail.error));
+    }
+}
+
+#[test]
+fn alias_arity_error_happens_after_arguments_and_keeps_wrapper_frame() {
+    let base = "std:map as @m; @m([emit(1)],first([std:pow]))";
+    for source in [base.to_owned(), format!("{base} | take_until(x=>true)")] {
+        let p = parse_with_functions(&source, &[("emit", 1)])
+            .unwrap()
+            .with_source_id("alias")
+            .bind(&[])
+            .unwrap();
+        for program in [&p, &p.optimized()] {
+            let mut events = Vec::new();
+            let detail = program
+                .eval_detailed_with(&[], &mut |_, args| {
+                    events.push(args[0].clone());
+                    Ok(args[0].clone())
+                })
+                .unwrap_err();
+            assert_eq!(events, [Int(1)], "{source}");
+            assert_eq!(
+                detail.error,
+                Error {
+                    kind: Kind::Arity,
+                    span: 0..7,
+                }
+            );
+            assert_eq!(detail.source_id.as_deref(), Some("alias"));
+            assert_eq!(detail.frames, [frame("alias", 15..17, None)], "{source}");
+        }
+    }
+}
+#[test]
+fn consumer_alias_keeps_inner_callback_frame_and_wrapper_frame() {
+    let source = "std:take_until as @t; [1,2] | @t(x=>item([],0))";
+    let p = parse(source)
+        .unwrap()
+        .with_source_id("alias")
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let detail = program.eval_detailed(&[]).unwrap_err();
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Bounds,
+                span: 36..40,
+            }
+        );
+        assert_eq!(detail.source_id.as_deref(), Some("alias"));
+        assert_eq!(
+            detail.frames,
+            [
+                frame("alias", 0..14, Some(("take_until", 0))),
+                frame("alias", 30..32, None),
+            ]
+        );
+        assert_eq!(program.eval(&[]), Err(detail.error));
+    }
+}
+
+#[test]
+fn consumer_alias_predicate_type_error_keeps_wrapper_frame() {
+    let source = "std:take_until as @t; [1] | @t(0)";
+    let p = parse(source)
+        .unwrap()
+        .with_source_id("alias")
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let detail = program.eval_detailed(&[]).unwrap_err();
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Type,
+                span: 0..14,
+            }
+        );
+        assert_eq!(detail.source_id.as_deref(), Some("alias"));
+        assert_eq!(detail.frames, [frame("alias", 28..30, None)]);
+        assert_eq!(program.eval(&[]), Err(detail.error));
+    }
+}

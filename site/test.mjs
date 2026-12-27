@@ -61,8 +61,8 @@ assert.deepEqual(evaluate(wasm, "first([std:map])(print([1]),std:pow)"), {
 assert.deepEqual(evaluate(wasm, "q(😀(文))"), {error:"Syntax", start:4, end:5});
 assert.deepEqual(evaluate(wasm, "1++2"), {error:"Syntax", start:1, end:3});
 assert.deepEqual(evaluate(wasm, "'😀'--2"), {error:"Syntax", start:4, end:6});
-assert.deepEqual(evaluate(wasm, "-9223372036854775808**0"), {error:"Overflow", start:1, end:20});
-assert.deepEqual(evaluate(wasm, "(-9223372036854775808)**0"), {type:"Int", value:"1"});
+assert.deepEqual(evaluate(wasm, "-pow(9223372036854775808,0)"), {error:"Overflow", start:5, end:24});
+assert.deepEqual(evaluate(wasm, "pow(-9223372036854775808,0)"), {type:"Int", value:"1"});
 assert.deepEqual(evaluate(wasm, "1 as @f; print(1) | @f()"), {
   error:"Type", start:20, end:22, events:[["stdout","1\n"]]
 });
@@ -920,7 +920,7 @@ const expected = JSON.parse(await readFile(new URL("./expected.json", import.met
 expected.bottles = Array.from({length:99}, (_, i) =>
   `${99-i} bottles of beer on the wall,\n${99-i} bottles of beer!\nTake one down, pass it around,\n${98-i} bottles of beer on the wall!`).join("\n\n");
 assert.equal(new Set(catalog.map(x => x.id)).size, catalog.length);
-assert.equal(catalog.filter(x => x.expected !== undefined).length, 240);
+assert.equal(catalog.filter(x => x.expected !== undefined).length, 241);
 assert.deepEqual(catalog.filter(x => x.expected === undefined).map(x => x.id).sort(), Object.keys(expected).sort());
 function evaluateExample(id, source) {
   const result = evaluate(wasm, source);

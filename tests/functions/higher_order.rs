@@ -207,6 +207,8 @@ fn a_long_prefix_pipeline_only_evaluates_the_reached_items(stage: &str, count: u
     Eval, Limit, "range"; "source construction still counts against the work budget")]
 #[test_case("scan([1],null,(s,x)=>reduce(range(0,96),null,(a,i)=>[@a])) | take_until(x=>true)",
     Eval, Limit, "take_until"; "preserving the state checks the output array depth")]
+#[test_case("std:map as @m; @m([0],x=>item([],0)) | take_until(0)",
+    Eval, Type, "take_until"; "predicate is prepared before any callback runs")]
 fn prefix_errors(
     source: &str,
     stage: super::errors::Stage,
@@ -684,4 +686,26 @@ fn scan_keeps_accumulators_without_rebuilding_them() {
         "map(scan([1,2,3],0,(a,x)=>fmt('%(:180000)',@x)),s=>str:len(@s))",
         List([Int(180000), Int(180000), Int(180000)].into()),
     );
+}
+#[test_case("(std:map)([1,\"bad\"],std:int) | take_until(x=>true)", ints(&[1]); "direct grouped reference")]
+#[test_case("std:map as @m; @m([1,\"bad\"],std:int) | take_until(x=>true)", ints(&[1]); "local map alias")]
+#[test_case("(std:take_until)(map([1,\"bad\"],std:int),x=>true)", ints(&[1]); "grouped take_until")]
+#[test_case("std:take_until as @t; map([1,\"bad\"],std:int) | @t(x=>true)", ints(&[1]); "local take_until alias")]
+#[test_case("std:map as @m; std:take_until as @t; @m([1,\"bad\"],std:int) | @t(_,x=>true)", ints(&[1]); "both ends aliased")]
+#[test_case("std:map as @m; std:take_while as @t; [1,\"bad\"] | @m(std:int) | @t(x=>false)", ints(&[]); "alias chain")]
+#[test_case("std:map as @m; @m as @f; @f([1,\"bad\"],std:int) | take_until(x=>true)", ints(&[1]); "chained map alias")]
+#[test_case("std:map as @m; std:take_until as @t; range(0,200000) | @m(x=>@x+1) | @t(x=>@x>=3)", ints(&[1,2,3]); "alias traversal stops against the work budget")]
+fn known_builtin_aliases_take_prefix(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("std:map as @m; @m([1,\"bad\"],std:int) as @ys; @ys | take_until(x=>true)", Eval, Type, "std:int"; "bound result still materializes")]
+#[test_case("std:map as @m; @m as @f; ((xs,f)=>map(@xs,@f)) as @m; @m([1,\"bad\"],std:int) | take_until(x=>true)", Eval, Type, "std:int"; "user function boundary does not stream")]
+fn alias_traversal_stops_at_general_boundaries(
+    source: &str,
+    stage: crate::errors::Stage,
+    kind: helixexpr::Kind,
+    token: &str,
+) {
+    fails_on(source, stage, kind, token);
 }

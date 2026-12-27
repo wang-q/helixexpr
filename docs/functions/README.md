@@ -103,7 +103,7 @@
 | [`min(x, ...)`](numbers.md#min-和-max) | 数值、日期时间或空值 | 取最小值或最早时刻，允许一维数组 |
 | [`nth(xs, index)`](collections.md#itemnth-和-replace_nth) | 值 | 取一项，越界返回 `null` |
 | [`partition(xs, predicate)`](higher-order.md#take_while-和-partition) | 数组 | 按谓词结果的真假分为两组，真值组在前 |
-| [`pow(x, y)`](numbers.md#幂和对数) | 浮点 | 计算 `x` 的 `y` 次方 |
+| [`pow(x, y)`](numbers.md#幂和对数) | 数值 | 计算 `x` 的 `y` 次方，整数结果保留精度 |
 | [`range(start, end, step=1)`](collections.md#范围生成) | 数组 | 从起点按步长生成，终点不包含在内 |
 | [`reduce(xs, initial, f)`](higher-order.md#reduce) | 值 | 从左向右归约，每次传入累计值和当前项 |
 | [`replace_nth(xs, index, value)`](collections.md#itemnth-和-replace_nth) | 数组 | 生成替换一项后的新数组 |
@@ -147,7 +147,7 @@
 | [`str:substr(s, start, length=…)`](sequences.md#strsubstr) | 文本 | 从起点取指定长度，省略长度时取到末尾 |
 | [`str:take(s, n)`](sequences.md#take-和-drop) | 文本 | 取文本切分点之前的部分 |
 | [`str:trim(s)`](text.md#strtrimstrupper-和-strlower) | 文本 | 去掉两端空白 |
-| [`str:truncate(s, length, suffix="...")`](sequences.md#strtruncate) | 文本 | 超长时截短，默认后缀 `...` |
+| [`str:truncate(s, length, suffix="...")`](sequences.md#strtruncate) | 文本 | 超长时截短，结果不超过指定长度，默认后缀 `...` |
 | [`str:unbase64(s)`](text.md#编码和摘要) | 文本 | 将 Base64 还原为 UTF-8 文本 |
 | [`str:upper(s)`](text.md#strtrimstrupper-和-strlower) | 文本 | 转大写 |
 | [`str:wordcount(s)`](text.md#strwordcount) | 整数 | 按空白分词并计数 |

@@ -4,6 +4,36 @@
 
 ### Expressions
 
+- **Breaking change**. Remove infix `**` and use `pow(x, y)`. The public
+  syntax tree also removes `ast::BinaryOp::Pow`; construct
+  `Expr::call("std:pow", ...)` instead. `pow` and the other scalar math
+  functions `abs`, `ceil`, `floor`, `round`, `sqrt`, `sin`,
+  `sin_rad`, `sin_deg`, `cos`, `tan`, `exp`, `ln` and `log10`
+  now accept only integers and floats, rejecting text, booleans and
+  `null` with `Type`. Use `int` or `float` explicitly to convert and
+  guard missing values with `if`. `pow` preserves exact integer results
+  when both operands are integers, the exponent is nonnegative and the
+  result fits in signed 64-bit range, matching the former operator;
+  `Value::pow` keeps the same rules.
+- **Breaking change**. A placeholder used directly as a call target
+  (`_` in pipe position) now checks the known signature of the left side:
+  positional arity, named options and known callback arity. Errors point
+  at the call's opening parenthesis or option name. Unknown dynamic targets
+  are still checked at runtime.
+- **Breaking change**. `str:truncate` now guarantees
+  `str:len(result) <= n`. Only the first `n` suffix scalars are kept when
+  the suffix is longer than the limit; otherwise the prefix takes the
+  remaining room. Truncation charges UTF-8 bytes read from the full source
+  plus bytes written for the kept prefix and suffix; unchanged text charges
+  nodes only.
+- **Breaking change**. Known built-in functions referenced directly or
+  through local aliases (including chained aliases) now retain per-item
+  prefix traversal with `take_while`/`take_until`; output order, callback
+  counts and the first error can change compared with full materialization.
+  Failed calls at the same inner location keep the original byte span and
+  call frames, including the outer alias frame. Bound results, dynamic
+  containers, user function boundaries and host overrides still evaluate
+  fully.
 - Add UTC date field accessors `date:year(t)`, `date:month(t)`, `date:day(t)`,
   `date:day_of_year(t)`, `date:hour(t)`, `date:minute(t)` and
   `date:second(t)`. Each takes one datetime, returns an integer and accepts

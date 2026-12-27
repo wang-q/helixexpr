@@ -148,7 +148,7 @@ fn fold_arithmetic_and_literals() {
         ("str:concat('a','b')", Text("ab".into())),
         ("(1+2)*3", Int(9)),
         ("[2*3,1+2]", List([Int(6), Int(3)].into())),
-        ("2**1000", Float(2f64.powi(1000))),
+        ("pow(2,1000)", Float(2f64.powi(1000))),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
     }
@@ -159,10 +159,10 @@ fn fold_calls_and_pipelines() {
     for (src, expected) in [
         ("abs(1-3)", Int(2)),
         ("1+2 | abs()", Int(3)),
-        ("2 | pow(_,1+2)", Float(8.)),
+        ("2 | pow(_,1+2)", Int(8)),
         ("2 | max(1+3)", Int(4)),
         ("abs(-3)", Int(3)),
-        ("pow(2,1+2)", Float(8.)),
+        ("pow(2,1+2)", Int(8)),
         ("map([1],x=>@x+(1+2))", List([Int(4)].into())),
     ] {
         assert_eq!(eval_expr(src, &[], None), Ok(expected), "{src}");
@@ -171,7 +171,10 @@ fn fold_calls_and_pipelines() {
 
 #[test]
 fn fold_numeric_boundaries() {
-    for (src, k) in [("int(NaN)", Kind::Domain), ("2**62 * 2", Kind::Overflow)] {
+    for (src, k) in [
+        ("int(NaN)", Kind::Domain),
+        ("pow(2,62) * 2", Kind::Overflow),
+    ] {
         assert_eq!(eval_expr(src, &[], None), Err(k));
     }
     assert_eq!(eval_expr("1/0", &[], None), Ok(Float(f64::INFINITY)));
@@ -548,7 +551,7 @@ fn arithmetic_operations() {
         ("@1/0", Float(f64::INFINITY)),
         ("1+@factor", Float(4.5)),
         ("-@factor", Float(-3.5)),
-        ("2**3", Int(8)),
+        ("pow(2,3)", Int(8)),
         ("@value%3", Int(1)),
     ]);
 }

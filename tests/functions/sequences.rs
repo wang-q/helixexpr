@@ -69,7 +69,7 @@ fn direct_range_queries(source: &str, expected: Value) {
 )]
 #[test_case("str:split('','')", List([].into()); "split empty text")]
 #[test_case(
-    "map(range(1,4),n=>@n**2)",
+    "map(range(1,4),n=>pow(@n,2))",
     List([Int(1), Int(4), Int(9)].into());
     "map squares over range"
 )]
@@ -345,7 +345,7 @@ fn contains_rejects_missing_text(source: &str, span: std::ops::Range<usize>) {
 #[test_case("str:substr('abc',5,length=2)", Text("".into()); "substr past end")]
 #[test_case("str:truncate('hello world',5)", Text("he...".into()); "truncate default ellipsis")]
 #[test_case("str:truncate('中文😀',2,suffix='…')", Text("中…".into()); "truncate unicode suffix")]
-#[test_case("str:truncate('abc',2)", Text("...".into()); "truncate suffix exceeds width")]
+#[test_case("str:truncate('abc',2)", Text("..".into()); "truncate suffix is clipped to width")]
 #[test_case("str:truncate('abc',3)", Text("abc".into()); "truncate exact fit")]
 #[test_case("str:replace('中😀','','-')", Text("-中-😀-".into()); "replace empty pattern between scalars")]
 #[test_case("str:replace('aaa','aa','x')", Text("xa".into()); "replace nonoverlapping matches")]
@@ -507,4 +507,20 @@ fn text_reversal(source: &str, expected: Value) {
 #[test_case("first('👩‍💻')", 0..5; "first emoji scalar")]
 fn endpoints_reject_text(source: &str, span: std::ops::Range<usize>) {
     fails_at(source, Eval, Type, span);
+}
+#[test_case("str:truncate('上海',0)", Text("".into()); "truncate zero width")]
+#[test_case("str:truncate('上海',1)", Text(".".into()); "truncate single scalar suffix")]
+#[test_case("str:truncate('上海',1,suffix='甲乙')", Text("甲".into()); "truncate clips suffix")]
+#[test_case("str:truncate('上海',2)", Text("上海".into()); "truncate exact width")]
+#[test_case("str:truncate('abcdef',4)", Text("a...".into()); "truncate keeps text prefix")]
+#[test_case("str:truncate('上海',1,suffix='')", Text("上".into()); "truncate empty suffix")]
+fn truncate_width(source: &str, expected: Value) {
+    check(source, expected);
+}
+
+#[test_case("str:truncate('a',-1,suffix=1)", Eval, Type; "suffix type before bounds")]
+#[test_case("str:truncate('a',1.5,suffix=1)", Eval, Domain; "length domain before suffix")]
+#[test_case("str:truncate('a',-1,suffix='')", Eval, Bounds; "negative width")]
+fn truncate_check_order(source: &str, stage: Stage, kind: Kind) {
+    fails_at_call(source, stage, kind);
 }

@@ -1,11 +1,11 @@
 use super::*;
 use test_case::test_case;
-#[test_case("-2**2",Int(-4); "unary after exponent")]
-#[test_case("(-2)**2",Int(4); "parenthesized base")]
-#[test_case("2**3**2",Int(512); "right associative")]
+#[test_case("-pow(2,2)",Int(-4); "unary before power call")]
+#[test_case("pow(-2,2)",Int(4); "negative base")]
+#[test_case("pow(2,pow(3,2))",Int(512); "nested exponent")]
 #[test_case("1+2*3",Int(7); "multiply before add")]
 #[test_case("9-4-2",Int(3); "left associative subtraction")]
-#[test_case("2**-2",Float(0.25); "negative exponent")]
+#[test_case("pow(2,-2)",Float(0.25); "negative exponent")]
 fn precedence(src: &str, want: Value) {
     check(src, want);
 }

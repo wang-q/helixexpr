@@ -183,7 +183,6 @@ fn tokenize(source: &str, embedded: bool) -> Result<embed::Source<'_>, Error> {
                 // Reserved for HXS path syntax.
                 just("++"),
                 just("--"),
-                just("**"),
                 just("=="),
                 just("!="),
                 just("<="),
@@ -782,6 +781,22 @@ impl<'s, 'f> Reader<'s, 'f> {
                     }
                     array_first = operation.produces_items();
                 }
+            } else if single
+                && let Node::Apply(app) = &mut node
+                && let Some((operation, _)) = self.code.alias_operation(app)
+                && let Some(first) = app.args.get_mut(1)
+                && matches!(self.code[*first].node, Node::Slot(i) if i == slot)
+            {
+                if operation.takes_prefix()
+                    && matches!(
+                        self.code.array_input(left, operation),
+                        ArrayInput::PrefixPipeline
+                    )
+                {
+                    *first = left;
+                    return self.emit(node, span);
+                }
+                array_first = operation.produces_items();
             }
             let call = self.emit(node, span.clone())?;
             return self.emit(
@@ -892,6 +907,35 @@ impl<'s, 'f> Reader<'s, 'f> {
         Ok(())
     }
 
+    fn check_placeholder_signature(
+        &self,
+        id: Id,
+        args: &Arguments<'s>,
+        span: &Range<usize>,
+    ) -> Result<(), Error> {
+        let Pipe::Explicit { input, slot, .. } = self.pipe else {
+            return Ok(());
+        };
+        if !matches!(self.code[id].node, Node::Slot(i) if i == slot) {
+            return Ok(());
+        }
+        if let Node::Lambda(lambda) = self.code[input].node {
+            let params = &self.code.parameters[lambda.index];
+            let _: Vec<usize> =
+                args.check_signature(lambda.arity..=lambda.arity, span, |name| {
+                    params.option_index(name)
+                })?;
+            if let Some(Node::ArrayCall(operation, ..)) =
+                self.code.builtin_reference(input)
+            {
+                self.check_callback(*operation, &args.ids, span)?;
+            }
+        } else if let Some(arity) = self.function_arity(input) {
+            args.check_arity(arity..=arity, span)?;
+        }
+        Ok(())
+    }
+
     fn apply_node(
         &self,
         id: Id,
@@ -899,6 +943,7 @@ impl<'s, 'f> Reader<'s, 'f> {
         mut args: Arguments<'s>,
         implicit_pipe: bool,
     ) -> Result<Node, Error> {
+        self.check_placeholder_signature(id, &args, span)?;
         let target = if let Node::Lambda(lambda) = self.code[id].node {
             let params = &self.code.parameters[lambda.index];
             let indices =
@@ -1369,7 +1414,7 @@ impl<'s, 'f> Reader<'s, 'f> {
             "{" => self.compound(span, depth)?,
             "[" => self.call(word, span, None, depth)?,
             // Only a direct operand of unary minus can spell i64::MIN.
-            // Power and postfix operations need the positive operand first.
+            // Postfix operations need the positive operand first.
             "-" if self.word().trim_start_matches('0') == "9223372036854775808"
                 && !self
                     .tokens

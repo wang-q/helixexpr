@@ -10,11 +10,11 @@ use test_case::test_case;
 #[test_case("1 - 3 | abs()", "(1 - 3) | abs()", 2; "subtraction before pipe")]
 #[test_case("(x=>y=>@x+@y)(2)(3)", "((x=>(y=>(@x+@y)))(2))(3)", 5; "returned lambda")]
 #[test_case("((x)=>@x+1)(2)", "(x=>(@x+1))(2)", 3; "parameter list or group")]
-#[test_case("(() => 2)()**3", "((() => 2)())**3", 8; "nullary call before power")]
+#[test_case("(() => 2)()*3", "((() => 2)())*3", 6; "nullary call before product")]
 #[test_case("(x=>@x+1 as @v)(2)", "(x=>((@x+1) as @v))(2)", 3; "binding in body")]
 #[test_case("5 as @x; @x+2 as @x; @x", "(5 as @x); ((@x+2) as @x); @x", 7; "group does not open a scope")]
 #[test_case("2-3 | abs() as @v; @v", "((2-3) | abs()) as @v; @v", 1; "pipe then bind")]
-#[test_case("[1,2] | map(x=>@x**2) | sum()", "([1,2] | map(x=>@x**2)) | sum()", 5; "left associated pipeline")]
+#[test_case("[1,2] | map(x=>pow(@x,2)) | sum()", "([1,2] | map(x=>pow(@x,2))) | sum()", 5; "left associated pipeline")]
 fn grouping_preserves_tree(source: &str, grouped: &str, expected: i64) {
     let tree = parse(source).unwrap();
     assert_eq!(tree, parse(grouped).unwrap());
@@ -28,10 +28,10 @@ fn grouping_preserves_tree(source: &str, grouped: &str, expected: i64) {
 #[test_case("-2 | abs()", "(-2) | abs()", Int(2), "-(2 | abs())", Int(-2); "which value reaches abs")]
 #[test_case("5-8 | abs()", "(5-8) | abs()", Int(3), "5-(8 | abs())", Int(-3); "whole difference or subtrahend")]
 #[test_case("5-8 as @x; @x", "(5-8) as @x; @x", Int(-3), "5-(8 as @x); @x", Int(8); "binding target")]
-#[test_case("-first([x=>@x])(3)**2", "-((first([x=>@x])(3))**2)", Int(-9), "(-first([x=>@x])(3))**2", Int(9); "sign on a returned function result")]
-#[test_case("-[['n',3]]:n**2", "-(([['n',3]]:n)**2)", Int(-9), "(-[['n',3]]:n)**2", Int(9); "sign on a field")]
-#[test_case("2**-2**2", "2**(-(2**2))", Float(0.0625), "2**((-2)**2)", Int(16); "signed exponent in a chain")]
-#[test_case("-0.0**2", "-(0.0**2)", Float(-0.0), "(-0.0)**2", Float(0.0); "signed zero")]
+#[test_case("-pow(first([x=>@x])(3),2)", "-(pow(first([x=>@x])(3),2))", Int(-9), "pow(-first([x=>@x])(3),2)", Int(9); "sign on a returned function result")]
+#[test_case("-pow([['n',3]]:n,2)", "-(pow([['n',3]]:n,2))", Int(-9), "pow(-[['n',3]]:n,2)", Int(9); "sign on a field")]
+#[test_case("pow(2,-pow(2,2))", "pow(2,-(pow(2,2)))", Float(0.0625), "pow(2,pow(-2,2))", Int(16); "signed exponent in a chain")]
+#[test_case("-pow(0.0,2)", "-(pow(0.0,2))", Float(-0.0), "pow(-0.0,2)", Float(0.0); "signed zero")]
 #[test_case("1e16 + -1e16 + 1.0", "(1e16 + -1e16) + 1.0", Float(1.0), "1e16 + (-1e16 + 1.0)", Float(0.0); "floating addition rounds at each step")]
 #[test_case("1e308 * 2.0 * 0.5", "(1e308 * 2.0) * 0.5", Float(f64::INFINITY), "1e308 * (2.0 * 0.5)", Float(1e308); "intermediate floating overflow")]
 #[test_case("12 / 3 / 2", "(12 / 3) / 2", Float(2.0), "12 / (3 / 2)", Float(8.0); "non associative division")]
@@ -102,23 +102,23 @@ fn group_before_postfix(left: &str, suffix: &str, expected: i64) {
     Bool(false); "disjunction within conjunction"
 )]
 #[test_case(
-    "not -[['n',2]]:n**2 * 3 + 5 < -6 and false or true | if(7,8) as @值; @值",
-    "((((not ((((-(([['n',2]]:n)**2)) * 3) + 5) < (-6))) and false) or true) | if(7,8)) as @值; @值",
+    "not -pow([['n',2]]:n,2) * 3 + 5 < -6 and false or true | if(7,8) as @值; @值",
+    "((((not ((((-pow([['n',2]]:n, 2)) * 3) + 5) < (-6))) and false) or true) | if(7,8)) as @值; @值",
     Int(7); "from field selection through binding"
 )]
 #[test_case(
-    "(x=>@x-1) as @f; -@f(3)**2 + 1 | @f() | abs() as @n; @n",
-    "(x=>(@x-1)) as @f; ((((-(@f(3)**2)) + 1) | @f()) | abs()) as @n; @n",
+    "(x=>@x-1) as @f; -pow(@f(3),2) + 1 | @f() | abs() as @n; @n",
+    "(x=>(@x-1)) as @f; ((((-pow(@f(3), 2)) + 1) | @f()) | abs()) as @n; @n",
     Int(4); "local function as base and pipe target"
 )]
 #[test_case(
-    "[['f',x=>y=>[['n',@x-@y]]]]:f(3)(5):n**2",
-    "(((([['f',x=>(y=>[['n',(@x-@y)]])]]:f)(3))(5)):n)**2",
+    "pow([['f',x=>y=>[['n',@x-@y]]]]:f(3)(5):n,2)",
+    "pow(((([['f',x=>(y=>[['n',(@x-@y)]])]]:f)(3))(5)):n,2)",
     Int(4); "field returning a function returning a field"
 )]
 #[test_case(
-    "2 | max(_+1,3 | max(_**2,4)) | if(_ > 6 and _ < 10,_*2,0)",
-    "(2 | max((_+1),(3 | max((_**2),4)))) | if(((_ > 6) and (_ < 10)),(_*2),0)",
+    "2 | max(_+1,3 | max(pow(_,2),4)) | if(_ > 6 and _ < 10,_*2,0)",
+    "(2 | max((_+1),(3 | max((pow(_,2)),4)))) | if(((_ > 6) and (_ < 10)),(_*2),0)",
     Int(18); "precedence in nested pipe arguments"
 )]
 fn mixed_levels(plain: &str, explicit: &str, expected: Value) {

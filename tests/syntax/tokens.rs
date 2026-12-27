@@ -85,9 +85,9 @@ fn q_text_after_a_colon_is_not_a_field_call() {
 #[test_case("1// no closing quote '", "1", Value::Int(1); "comment through eof")]
 #[test_case("2//3", "2", Value::Int(2); "no whitespace before comment")]
 #[test_case("((x // ) => ;\n) => @x)(4)", "(x=>@x)(4)", Value::Int(4); "parentheses in comment")]
-#[test_case("8 / // ** 3\r\n 2 ** 2", "8/(2**2)", Value::Float(2.0); "power after commented division")]
+#[test_case("8 / // ** 3\r\n 2 * 2", "8/2*2", Value::Float(8.0); "product after commented division")]
 #[test_case("4- // --\n-4.5", "4-(-4.5)", Value::Float(8.5); "separated signs before float")]
-#[test_case("-5e-1**2", "-(5e-1**2)", Value::Float(-0.25); "exponent sign inside base")]
+#[test_case("-pow(5e-1,2)", "-(pow(5e-1,2))", Value::Float(-0.25); "sign before power call")]
 #[test_case("not// 比较\n1 == 2 and true", "(not (1==2)) and true", Value::Bool(true); "comparison across comment")]
 #[test_case("1-3 // | abs()\n | abs() as @值; @值", "((1-3) | abs()) as @值; @值", Value::Int(2); "pipe on next line")]
 fn comments(source: &str, clean: &str, expected: Value) {
@@ -138,11 +138,11 @@ fn quoted_names(name: &str) {
 fn whitespace_at_every_token_boundary(scalars: &str) {
     let tokens = [
         "", "[", "[", "'a//b'", ",", "2e+1", "]", "]", ":", "'a//b'", "as", "@数", ";",
-        "[", "@数", ",", "3", "]", "|", "map", "(", "x", "=>", "-", "@x", "**", "2",
-        ")", "",
+        "[", "@数", ",", "3", "]", "|", "map", "(", "x", "=>", "-", "(", "pow", "(",
+        "@x", ",", "2", ")", ")", ")", "",
     ];
     let expected =
-        parse("[['a//b',20.0]]:'a//b' as @数; [@数,3] | map(x=>-(@x**2))").unwrap();
+        parse("[['a//b',20.0]]:'a//b' as @数; [@数,3] | map(x=>-(pow(@x,2)))").unwrap();
     for scalar in scalars.chars() {
         let source = tokens.join(&scalar.to_string());
         assert_eq!(

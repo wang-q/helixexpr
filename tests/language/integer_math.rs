@@ -81,7 +81,7 @@ fn integer_pairs_as_literals_and_bound_inputs(op: &str) {
 fn first_power_outside_the_integer_range(base: i64) {
     let mut product = 1_i128;
     for exponent in 0..=64 {
-        let expr = format!("({base})**{exponent}");
+        let expr = format!("pow({base},{exponent})");
         if let Ok(n) = i64::try_from(product) {
             check(&expr, Int(n));
         } else {
@@ -117,7 +117,7 @@ fn exponent_parity(exponent: i64, odd: bool) {
     let (unit, zero, inf) =
         (sign as f64, 0.0 * sign as f64, f64::INFINITY * sign as f64);
     check(
-        &format!("[(-1)**{exponent},0**{exponent},1**{exponent}]"),
+        &format!("[pow(-1,{exponent}),pow(0,{exponent}),pow(1,{exponent})]"),
         List([Int(sign), Int(0), Int(1)].into()),
     );
     for (base, positive, negative) in [
@@ -128,8 +128,8 @@ fn exponent_parity(exponent: i64, odd: bool) {
     ] {
         for (n, result) in [(exponent, positive), (-exponent, negative)] {
             check(
-                &format!("[({base})**({n}),pow({base},{n}),pow({base},'{n}')]"),
-                List([Float(result), Float(result), Float(result)].into()),
+                &format!("[pow({base},{n}),pow({base},int('{n}'))]"),
+                List([Float(result), Float(result)].into()),
             );
         }
     }

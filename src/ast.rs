@@ -211,10 +211,10 @@ pub enum UnaryOp {
 }
 
 impl UnaryOp {
-    // A prefix can start any operand, even the exponent of a power.
+    // Prefix signs consume one postfix operand; `not` consumes a relation.
     pub(super) fn operand_min(self) -> Precedence {
         match self {
-            Self::Pos | Self::Neg => Precedence::Power,
+            Self::Pos | Self::Neg => Precedence::Postfix,
             Self::Not => Precedence::Comparison,
         }
     }
@@ -253,7 +253,6 @@ pub enum BinaryOp {
     Mul, // *
     Div, // /
     Mod, // %
-    Pow, // **
     // Value equality and numeric or date ordering
     Eq, // ==
     Ne, // !=
@@ -276,7 +275,6 @@ pub(super) enum Precedence {
     Comparison,
     Sum,
     Product,
-    Power,
     Postfix,
 }
 
@@ -476,7 +474,7 @@ impl Expr {
 
 impl BinaryOp {
     // The operator's level and the minimum level consumed on its right.
-    // Only power accepts its own level on the right. Comparisons cannot chain.
+    // Comparisons cannot chain.
     pub(super) fn binding_power(self) -> (Precedence, Precedence) {
         use Precedence::*;
         match self {
@@ -486,8 +484,7 @@ impl BinaryOp {
                 (Comparison, Sum)
             }
             Self::Add | Self::Sub => (Sum, Product),
-            Self::Mul | Self::Div | Self::Mod => (Product, Power),
-            Self::Pow => (Power, Power),
+            Self::Mul | Self::Div | Self::Mod => (Product, Postfix),
         }
     }
 
@@ -498,7 +495,6 @@ impl BinaryOp {
             Self::Mul => "*",
             Self::Div => "/",
             Self::Mod => "%",
-            Self::Pow => "**",
             Self::Eq => "==",
             Self::Ne => "!=",
             Self::Lt => "<",
@@ -517,7 +513,6 @@ impl BinaryOp {
             "*" => Self::Mul,
             "/" => Self::Div,
             "%" => Self::Mod,
-            "**" => Self::Pow,
             "==" => Self::Eq,
             "!=" => Self::Ne,
             "<" => Self::Lt,

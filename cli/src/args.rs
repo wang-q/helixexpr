@@ -329,7 +329,7 @@ Names follow each file's header. Positions follow the current input order."#;
 const SYNTAX: &str = r#"HelixExpr syntax
 Values: null, true, false, 42, 3.14, "text", [1,2]
 Association lists: [["x",1]] as @r; [@r:x, lookup(@r,"x"), assoc(@r,"x")]
-Operators: + - * / % **   == != < <= > >=   and or not
+Operators: + - * / %   == != < <= > >=   and or not
 Compare two strings with str:eq, str:ne, str:lt, str:le, str:gt or str:ge.
 For example, str:lt("10","2") is true.
 Columns: @0 (whole row), @1 (first field), @price (named field)

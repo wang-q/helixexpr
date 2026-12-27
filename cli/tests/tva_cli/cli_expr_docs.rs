@@ -44,7 +44,7 @@ fn test_literal_q_string() {
 #[test_case("4 * 5", "20" ; "mul")]
 #[test_case("10 / 2", "5" ; "div")]
 #[test_case("10 % 3", "1" ; "modulo")]
-#[test_case("2 ** 8", "256" ; "pow")]
+#[test_case("pow(2, 8)", "256" ; "pow")]
 #[test_case("0 - 42", "-42" ; "negation")]
 fn test_operator_arithmetic(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
@@ -383,10 +383,10 @@ fn test_complex_conditional_logic() {
 }
 
 #[test_case("not 1 == 0", "true")]
-#[test_case("2 ** 3 ** 2", "512")]
-#[test_case("-2 ** 2", "-4")]
-#[test_case("(-2) ** 2", "4"; "grouped")]
-#[test_case("2 ** -2", "0.25")]
+#[test_case("pow(2, pow(3, 2))", "512")]
+#[test_case("-pow(2, 2)", "-4")]
+#[test_case("pow(-2, 2)", "4"; "grouped")]
+#[test_case("pow(2, -2)", "0.25")]
 fn perl_precedence(expr: &str, expected: &str) {
     let (stdout, _) = run(&["-E", expr]);
     assert_eq!(stdout.trim(), expected);

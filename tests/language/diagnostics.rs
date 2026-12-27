@@ -24,7 +24,7 @@ fn numeric_diagnostics(source: &str, stage: Stage, kind: Kind, span: Range<usize
 #[test_case("1e", 1..2; "incomplete exponent")]
 #[test_case("1.", 1..2; "trailing period")]
 #[test_case("1..2", 1..2; "repeated period")]
-#[test_case("1***2", 3..4; "three stars")]
+#[test_case("1***2", 2..3; "three stars")]
 #[test_case("(2", 2..2; "unclosed group")]
 #[test_case("2)", 1..2; "unmatched closing parenthesis")]
 #[test_case("$x", 0..1; "dollar prefix")]

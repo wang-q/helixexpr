@@ -6,7 +6,6 @@ use test_case::{test_case, test_matrix};
 
 // The handbook's binary levels, independent of the reader's binding powers.
 const COMPARISON: u8 = 3;
-const POWER: u8 = 6;
 
 // Keep every binary matrix tied to the same exhaustive match. The final
 // column gives the expected result of applying each operator to 5 and 2.
@@ -72,7 +71,6 @@ binary_operators! {
     Mul   => ("*", 5, Int(10)),
     Div   => ("/", 5, Float(2.5)),
     Mod   => ("%", 5, Int(1)),
-    Pow   => ("**", POWER, Int(25)),
 }
 
 // Perl t/op/cmpchain.t pairs operators. HelixExpr disallows all ungrouped
@@ -108,8 +106,7 @@ fn check_pair(first: BinaryOp, second: BinaryOp) {
         compare_boolean(&right, first, false);
         return;
     }
-    let (grouped, tree) = if left_level < right_level || (first == Pow && second == Pow)
-    {
+    let (grouped, tree) = if left_level < right_level {
         assert_eq!(left_label, left);
         assert_eq!(right_label, plain);
         (right, right_tree)
@@ -226,8 +223,7 @@ fn check_triple(first: BinaryOp, middle: BinaryOp, last: BinaryOp) {
         reject(&plain, Kind::Syntax, at..at + c.len());
         return;
     }
-    // At equal strength only exponentiation groups the pair on the right.
-    let left_first = |p, q| p > q || p == q && p != POWER;
+    let left_first = |p, q| p >= q;
     let [left, balanced, right, middle_left, middle_right] = &groups;
     let explicit = match (left_first(x, y), left_first(y, z)) {
         (true, true) => left,
@@ -247,27 +243,9 @@ fn prefix(op: UnaryOp) -> &'static str {
     }
 }
 
-// Construct the tree directly from the grouping rules. Each sign binds
-// outside the power starting at its operand, even inside another exponent.
-#[test_matrix([Neg, Pos], [Neg, Pos], [Neg, Pos], [Neg, Pos])]
-fn signed_powers_under_not(a: UnaryOp, b: UnaryOp, c: UnaryOp, d: UnaryOp) {
-    let [w, x, y, z] = [a, b, c, d].map(prefix);
-    let source = format!("not {w}2 ** {x}3 ** {y}4 + {z}5 < 6 and 7");
-    let exponent = Expr::unary(
-        b,
-        Expr::binary(Pow, Expr::Int(3), Expr::unary(c, Expr::Int(4))),
-    );
-    let power = Expr::unary(a, Expr::binary(Pow, Expr::Int(2), exponent));
-    let sum = Expr::binary(Add, power, Expr::unary(d, Expr::Int(5)));
-    let comparison = Expr::binary(Lt, sum, Expr::Int(6));
-    let tree = Expr::binary(And, Expr::unary(Not, comparison), Expr::Int(7));
-    assert_eq!(parse(&source).unwrap(), tree);
-    display::round_trip(&tree);
-}
-
-#[test_case("not -@中 ** +2 < -3 * +4 ", "=="; "ordering then equality")]
-#[test_case("not +1 >= -2 ** -3 + @中 ", "<="; "two order comparisons")]
-#[test_case("not not -@中 == +2 ** -3 ", ">"; "double not")]
+#[test_case("not -@中 + +2 < -3 * +4 ", "=="; "ordering then equality")]
+#[test_case("not +1 >= -2 - -3 + @中 ", "<="; "two order comparisons")]
+#[test_case("not not -@中 == +2 * -3 ", ">"; "double not")]
 fn signs_do_not_separate_comparisons(left: &str, op: &str) {
     let source = format!("{left}{op} -5");
     let span = left.len()..left.len() + op.len();
@@ -303,11 +281,8 @@ fn prefix_pair(outer: UnaryOp, inner: UnaryOp) {
 fn check_prefix(unary: UnaryOp, binary: BinaryOp) {
     let sign = prefix(unary);
     let (op, level) = operator(binary);
-    // A sign takes a power. 'not' takes an entire relation.
-    let takes_binary = match unary {
-        Pos | Neg => binary == Pow,
-        Not => level >= COMPARISON,
-    };
+    // 'not' takes an entire relation; signs bind to the next primary.
+    let takes_binary = unary == Not && level >= COMPARISON;
     let explicit = if takes_binary {
         format!("{sign} (5 {op} 2)")
     } else {
@@ -315,14 +290,10 @@ fn check_prefix(unary: UnaryOp, binary: BinaryOp) {
     };
     grouped(&format!("{sign} 5 {op} 2"), &explicit);
 
-    // On the right a prefix starts its own operand, even after '**'.
-    let right = format!("5 {op} {sign} 2 ** 2");
-    let explicit = format!("5 {op} ({sign} (2 ** 2))");
-    if unary == Not
-        && matches!(
-            binary,
-            Lt | Le | Gt | Ge | Add | Sub | Mul | Div | Mod | Pow
-        )
+    // On the right a prefix starts its own operand.
+    let right = format!("5 {op} {sign} 2");
+    let explicit = format!("5 {op} ({sign} 2)");
+    if unary == Not && matches!(binary, Lt | Le | Gt | Ge | Add | Sub | Mul | Div | Mod)
     {
         type_error(&right, &explicit, op);
     } else {
@@ -407,44 +378,15 @@ fn check_lambda_body(binary: BinaryOp) {
     value(&format!("({source})(5)"), five_and_two(binary));
 }
 
-// Perl t/op/pow.t varies the exponent. Odd exponents hide the difference in
-// the result, so check the position of the minus sign in both trees.
-#[test_case(0, 1)]
-#[test_case(1, 3)]
-#[test_case(2, 9)]
-#[test_case(3, 27)]
-fn sign_and_power(exponent: i64, magnitude: i64) {
-    let plain = format!("-3**{exponent}");
-    let grouped = format!("(-3)**{exponent}");
-    let base = Expr::Int(3);
-    let power = Expr::Int(exponent);
-    assert_eq!(
-        parse(&plain).unwrap(),
-        Expr::unary(UnaryOp::Neg, Expr::binary(Pow, base.clone(), power.clone()))
-    );
-    assert_eq!(
-        parse(&grouped).unwrap(),
-        Expr::binary(Pow, Expr::unary(UnaryOp::Neg, base), power)
-    );
-    value(&plain, Value::Int(-magnitude));
-    let signed = if exponent % 2 == 0 {
-        magnitude
-    } else {
-        -magnitude
-    };
-    value(&grouped, Value::Int(signed));
-}
-
-#[test_case("-9223372036854775807**0", "-(9223372036854775807**0)", Value::Int(-1); "largest positive base")]
 #[test_case("-abs(3)", "-(abs(3))", Value::Int(-3); "call before sign")]
 #[test_case("abs(-3)", "abs((-3))", Value::Int(3); "sign inside argument")]
-#[test_case("-[['n',3]]:n**2", "-(([['n',3]]:n)**2)", Value::Int(-9); "field before power")]
-#[test_case("-(x=>@x)(3)**2", "-(((x=>@x)(3))**2)", Value::Int(-9); "call before power")]
-#[test_case("-3**2**2", "-(3**(2**2))", Value::Int(-81); "power chain")]
-#[test_case("-2**-2", "-(2**(-2))", Value::Float(-0.25); "negative exponent")]
-#[test_case("2**-2**2", "2**(-(2**2))", Value::Float(0.0625); "sign in exponent")]
-#[test_case("1+ +2**2", "1+(+(2**2))", Value::Int(5); "separated plus signs")]
-#[test_case("1- -2**2", "1-(-(2**2))", Value::Int(5); "separated minus signs")]
+#[test_case("-[['n',3]]:n*3", "(-[['n',3]]:n)*3", Value::Int(-9); "field before multiply")]
+#[test_case("-(x=>@x)(3)*2", "(-((x=>@x)(3)))*2", Value::Int(-6); "call before multiply")]
+#[test_case("-3*2*2", "((-3)*2)*2", Value::Int(-12); "minus on the first factor")]
+#[test_case("-2-2", "(-2)-2", Value::Int(-4); "binary minus")]
+#[test_case("-2+2", "(-2)+2", Value::Int(0); "binary plus")]
+#[test_case("1+ +2*2", "1+((+2)*2)", Value::Int(5); "separated plus signs")]
+#[test_case("1- -2*2", "1-((-2)*2)", Value::Int(5); "separated minus signs")]
 #[test_case("not 2+1 == 3 and true", "(not ((2+1)==3)) and true", Value::Bool(false); "not and comparison")]
 #[test_case("1 == not false or true", "(1 == (not false)) or true", Value::Bool(true); "not on the right")]
 fn unary_grouping(source: &str, grouped: &str, expected: Value) {
@@ -454,15 +396,12 @@ fn unary_grouping(source: &str, grouped: &str, expected: Value) {
 
 #[test]
 fn parentheses_include_the_sign_of_the_minimum_integer() {
-    let source = "(-9223372036854775808)**0";
-    assert_eq!(
-        parse(source).unwrap(),
-        Expr::binary(Pow, Expr::Int(i64::MIN), Expr::Int(0))
-    );
-    value(source, Value::Int(1));
+    let source = "(-9223372036854775808)";
+    assert_eq!(parse(source).unwrap(), Expr::Int(i64::MIN));
+    value(source, Value::Int(i64::MIN));
 }
 
 #[test]
-fn negating_a_power_does_not_extend_the_positive_integer_range() {
-    reject("-(9223372036854775808**0)", Kind::Overflow, 2..21);
+fn a_positive_integer_beyond_the_range_is_rejected() {
+    reject("-(9223372036854775808)", Kind::Overflow, 2..21);
 }

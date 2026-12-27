@@ -44,11 +44,12 @@
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
-| `-2**2` | 结果 | int | `-4` |
-| `2**-2` | 结果 | float | `0.25` |
-| `2**3**2` | 结果 | int | `512` |
-| `-9223372036854775808**0` | 语法 | Overflow | `1..20` |
-| `(-9223372036854775808)**0` | 结果 | int | `1` |
+| `2**3` | 语法 | Syntax | `2..3` |
+| `2*3` | 结果 | int | `6` |
+| `pow(2,3)` | 结果 | int | `8` |
+| `pow(2,-2)` | 结果 | float | `0.25` |
+| `pow(-9223372036854775808,0)` | 结果 | int | `1` |
+| `-pow(9223372036854775808,0)` | 语法 | Overflow | `5..24` |
 | `1==2==3` | 语法 | Syntax | `4..6` |
 | `not 1 == 1 == true` | 语法 | Syntax | `11..13` |
 | `1 == not 0 == 0` | 结果 | bool | `false` |
@@ -80,7 +81,17 @@
 | `str([true,null,-0.0,"中"])` | 结果 | string | `"[true,null,-0.0,\"中\"]"` |
 | `type(date:parse("2000-01-01 00:00:00","%F %T"))` | 结果 | string | `"datetime"` |
 | `type(x=>@x)` | 结果 | string | `"lambda"` |
-| `round("9007199254740993")` | 结果 | int | `9007199254740993` |
+| `round("9007199254740993")` | 求值 | Type | `0..5` |
+| `abs("-3")` | 求值 | Type | `0..3` |
+| `ceil("3.2")` | 求值 | Type | `0..4` |
+| `sqrt(true)` | 求值 | Type | `0..4` |
+| `pow("2",true)` | 求值 | Type | `0..3` |
+| `abs(null)` | 求值 | Type | `0..3` |
+| `pow(2,null)` | 求值 | Type | `0..3` |
+| `pow(null,[])` | 求值 | Type | `0..3` |
+| `pow([],null)` | 求值 | Type | `0..3` |
+| `int("9007199254740993")` | 结果 | int | `9007199254740993` |
+| `sqrt("9223372036854775808")` | 求值 | Type | `0..4` |
 | `round(-1.5)` | 结果 | int | `-2` |
 | `int("9223372036854775808")` | 求值 | Overflow | `0..3` |
 | `int("9223372036854775808x")` | 求值 | Type | `0..3` |
@@ -138,7 +149,18 @@
 | `if(true,null,map(null,int("bad")))` | 结果 | null | `null` |
 | `reduce(null,4 as @n,@n+1 as @m); @m` | 结果 | int | `5` |
 | `int("bad") \| if(true,1,_)` | 求值 | Type | `0..3` |
-| `2 \| pow(3,_)` | 结果 | float | `9.0` |
+| `2 \| pow(3,_)` | 结果 | int | `9` |
+| `std:pow \| if(false,_(1),0)` | 检查 | Arity | `20..21` |
+| `std:abs \| if(false,_(1,bad=2),0)` | 检查 | UnknownName | `23..26` |
+| `std:map \| if(true,_(null,std:pow),0)` | 检查 | Arity | `19..20` |
+| `(std:window \| if(true,_([1,2,3],1,step=2),null))==[[1],[3]]` | 结果 | bool | `true` |
+| `((std:map)([1,"bad"],std:int) \| take_until(x=>true))==[1]` | 结果 | bool | `true` |
+| `((std:take_until)(map([1,"bad"],std:int),x=>true))==[1]` | 结果 | bool | `true` |
+| `std:map as @m; ((@m([1,"bad"],std:int) \| take_until(x=>true))==[1])` | 结果 | bool | `true` |
+| `std:take_until as @t; ((map([1,"bad"],std:int) \| @t(x=>true))==[1])` | 结果 | bool | `true` |
+| `std:map as @m; std:take_while as @t; (([1,"bad"] \| @m(std:int) \| @t(x=>false))==[])` | 结果 | bool | `true` |
+| `first([std:map])([1,"bad"],std:int) \| take_until(x=>true)` | 求值 | Type | `27..34` |
+| `map([1,"bad"],std:int) as @ys; @ys \| take_until(x=>true)` | 求值 | Type | `14..21` |
 | `10 \| max(2 \| pow(_,_))` | 结果 | int | `10` |
 | `[1,2] \| map(_,x=>@x+count(_)) == [3,4]` | 语法 | Syntax | `30..32` |
 | `([1,2] \| map(_,x=>@x+count(_))) == [3,4]` | 结果 | bool | `true` |
@@ -171,8 +193,15 @@
 | `(-9223372036854775808)%(-1)` | 结果 | int | `0` |
 | `1%0` | 结果 | float | `NaN` |
 | `1/(-0.0)` | 结果 | float | `-Inf` |
-| `(-0.0)**3` | 结果 | float | `-0.0` |
-| `(-2)**63` | 结果 | int | `-9223372036854775808` |
+| `pow(-0.0,3)` | 结果 | float | `-0.0` |
+| `pow(-2,63)` | 结果 | int | `-9223372036854775808` |
+| `pow(2.0,3)` | 结果 | float | `8.0` |
+| `pow(9007199254740993,1)` | 结果 | int | `9007199254740993` |
+| `pow(3,34)==16677181699666569` | 结果 | bool | `true` |
+| `pow(-1,9007199254740993)` | 结果 | int | `-1` |
+| `pow(2,62)*2` | 求值 | Overflow | `9..10` |
+| `-pow(-2,63)` | 求值 | Overflow | `0..1` |
+| `str([pow(2,3),pow(2.0,3)])` | 结果 | string | `"[8,8.0]"` |
 | `9223372036854775807+1` | 求值 | Overflow | `19..20` |
 | `9007199254740993 > 9007199254740992.0` | 结果 | bool | `true` |
 | `[["x",NaN]]==[["x",NaN]]` | 结果 | bool | `false` |
@@ -597,6 +626,14 @@
 | `(2 \| slice([1,2,3],0,end=_))==[1,2]` | 结果 | bool | `true` |
 | `str:substr("上海",1,length=1)` | 结果 | string | `"海"` |
 | `str:truncate("abcd",3,suffix="…")` | 结果 | string | `"ab…"` |
+| `str:truncate("abc",2)` | 结果 | string | `".."` |
+| `str:truncate("上海",0)` | 结果 | string | `""` |
+| `str:truncate("上海",1)` | 结果 | string | `"."` |
+| `str:truncate("上海",1,suffix="甲乙")` | 结果 | string | `"甲"` |
+| `str:truncate("上海",2)` | 结果 | string | `"上海"` |
+| `str:truncate("a",2,suffix=1)` | 求值 | Type | `0..12` |
+| `str:truncate("a",-1,suffix=1)` | 求值 | Type | `0..12` |
+| `str:truncate("a",-1)` | 求值 | Bounds | `0..12` |
 | `str:regex_extract("x42","x([0-9]+)",group=1)` | 结果 | string | `"42"` |
 | `((x,factor=2)=>@x*@factor)(3)` | 结果 | int | `6` |
 | `((x,factor=2)=>@x*@factor) as @f; 3 \| @f(factor=4)` | 结果 | int | `12` |
