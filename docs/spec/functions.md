@@ -1,6 +1,6 @@
 # 函数调用、管道与闭包
 
-[规范目录](README.md) · [函数索引](../functions/README.md) · [管道](#管道) · [匿名函数](#lambda-参数) · [命名选项](#声明命名选项) · [闭包](#闭包) · [递归](#用匿名函数递归) · [函数用例](cases.md#07-函数)
+[规范目录](README.md) · [函数索引](../functions/README.md) · [管道](#管道) · [匿名函数](#lambda-参数) · [命名选项](#声明命名选项) · [闭包](#闭包) · [提取函数](#提取函数时哪些行为会变化) · [递归](#用匿名函数递归) · [函数用例](cases.md#07-函数)
 
 ## 调用约定
 
@@ -32,6 +32,7 @@ hello
 [匿名函数](#声明命名选项)和[宿主函数](../host/functions.md#宿主的命名参数)都可以声明选项。同名宿主覆盖内置函数时，只用宿主的签名。hxe 和在线演示启用了 [`print` 和 `eprint` 的 `sep`、`end`](../functions/environment.md#输出和返回值)。
 
 **检查签名时，先数位置参数，再按书写顺序核对选项名。** 命名选项不能补足缺少的位置参数。内置函数、宿主函数和用户定义的函数都遵守这条规则。内置[高阶函数](../functions/higher-order.md#实参和回调何时执行)最后核对已知回调的位置形参数量。
+静态检查从实参里的调用开始。例如 `window([],1,bad=abs())` 先在 `abs` 报 `Arity`。改成 `abs(-2)` 后，才在 `bad` 报 `UnknownName`。
 
 | 调用 | 检查结果 |
 | --- | --- |
@@ -117,7 +118,9 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 [len(@cities), map(@cities, str:len)]
 ```
 
-调用和传递[日期函数](../functions/datetime.md)都要保留 `date:` 前缀。`date:from_rfc3339(@s) | date:format("%F")` 先读出时刻，再输出 UTC 日期。`map(@times,date:year)` 把取年份的函数传给 `map`，`@date:year` 则读取变量 `@date` 的[字段](values.md#固定键和动态键)。
+调用和传递[日期函数](../functions/datetime.md)都要保留 `date:` 前缀。`date:from_rfc3339(@s) | date:format("%F")` 先读出时刻，再输出 UTC 日期。
+
+名字空间无需导入，也不会创建同名变量。`map(@times,date:year)` 把取年份的函数传给 `map`。写成 `@date:year` 时，先读变量 `@date`，再取它的[字段](values.md#固定键和动态键) `year`。用 [`import`](libraries.md#库返回什么) 取得的多函数库也按字段取值。
 
 全名可以存进变量、数组或字段，也能从函数返回。`std:abs as @f; @f(-2)` 和 `(std:abs)(-2)` 都得到 2。取函数值时不会调用函数。`type(std:abs)` 得 `"lambda"`，调用和传递时保留位置参数数量与命名选项。
 
@@ -243,7 +246,7 @@ take_until(map([1,2,"bad"],x=>int(@x)),x=>@x==2)
 
 静态调用检查和绑定照常进行。数组字面量中的全部元素仍在遍历之前求值，例如把输入换成 `[1,2,int("bad")]` 会在数组构造时失败。已执行的实参和回调按各自的规则报错。
 
-把管道提取成函数时，若还要提前停止，就把截取留在函数体内，像 `((xs,read,stop)=>map(@xs,@read) | take_until(@stop))` 这样传入停止条件。调用者会先求出所有实参，之后函数体才检查 `@read` 和 `@stop`。例如 `@stop` 来自有输出的表达式时，即使 `@read` 不能调用，这次输出也可能已经发生。见[历史查询库](../examples/grouping.md#把历史查询放进一个库)。
+把管道[提取成函数](#提取函数时哪些行为会变化)时，截取放在函数体内还是调用处，会影响哪些项被检查。
 
 ### 直接截取扫描结果
 
@@ -466,6 +469,33 @@ $ hxe -E 'print(x=>@x+1)(4)'
 ```
 
 函数可以[显示成文本](values.md#文本表示)，但含有函数的记录不能[直接比较](operators.md#集合比较)。要按得分排序，用 `sort_by(@rows,r=>@r:score)` 提取能比较的字段。
+
+## 提取函数时哪些行为会变化
+
+**什么时候取出回调？** `map(@xs,@m:f)` 在遍历前取一次字段。`map(@xs,x=>@m:f(@x))` 每处理一项才取一次。假设字段里误存了整数，空数组就能看出区别。
+
+```console
+$ hxe -E '[["f",0]] as @m; map([],@m:f)'
+hxe: Type at bytes 17..20 (Cannot call a value of type int)
+$ hxe -E '[["f",0]] as @m; map([],x=>@m:f(@x))'
+[]
+```
+
+第一条在 `map` 检查回调时失败。第二条传入的是一元函数，数组为空时函数体不执行。把输入改成 `[1]`，第二条会在 `@m:f(@x)` 的左括号报 `Type`。若输入为 `null`，两条都返回 `null`，只有第一条会读取字段。见[实参和回调何时执行](../functions/higher-order.md#实参和回调何时执行)。
+
+**什么时候计算备用值？** 内置 `default(1,print(9))` 跳过打印。封装成普通函数时，调用者会先求出所有实参。若要按需计算，把备用计算放进零参数函数，在 [`default` 的备用分支](operators.md#选择备用值)调用它。
+
+```console
+$ hxe -E '((x,alt)=>default(@x,@alt)) as @fill; @fill(1,print(9))'
+9
+1
+$ hxe -E '((x,alt)=>default(@x,@alt())) as @fill; @fill(1,()=>print(9))'
+1
+```
+
+**在哪里停止遍历？** 要跳过停止项之后的数据，把[逐项处理和截取](#逐项处理与截取)一起放进函数体，例如 `((xs,read,stop)=>map(@xs,@read) | take_until(@stop))`。若要检查整列，先让函数返回完整的映射结果，再截取。两种写法对坏记录的处理见[历史查询库](../examples/grouping.md#把历史查询放进一个库)。
+
+调用者准备 `@stop` 的时候，函数体内的 `map` 还没有检查 `@read`。若准备谓词会产生输出，而且必须等到 `@read` 通过检查才允许输出，可以把最后一个参数改成零参数函数 `prepare`，在函数体里写 `map(@xs,@read) | take_until(@prepare())`。
 
 ## 用匿名函数递归
 

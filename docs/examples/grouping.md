@@ -226,6 +226,13 @@ $ hxe --imports examples/library -E 'import("field_history.hxe") as @history; @h
 - `through` 每找到一个值就调用一次传入的函数，首次返回真时保留这一项并停止。这里读到明确清空的 `null` 就停。
 - `latest` 从末尾往回查，结果 `[[]]` 表示最后一次填了空数组。没有一条填写过时得到 `[]`。
 
+若有多组历史记录，可以把同一字段的查询函数直接交给 `map`。下面第一组最后一次填写主动清空了坐标，第二组没有记录。`@point:latest` 保留创建时选定的路径。
+
+```console
+$ hxe --imports examples/library -E 'import("field_history.hxe") as @history; @history(["point"]) as @point; [[["point",[1,2]]],[],[["point",null]]] as @rows; map([@rows,[]],@point:latest) | str()'
+[[null],[]]
+```
+
 停止的位置会影响错误检查。下面的第一条记录已经清空了坐标，第二条格式错误。把停止条件传给库，只需查第一条。
 
 ```console

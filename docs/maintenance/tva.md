@@ -56,13 +56,13 @@
 
 ### 字符串库和文本参数
 
-[字符串库的边界](../design/language-review.md#字符串库的边界)按函数处理的对象划分。17 个内置函数只保留 `str:` 全名，`char_len` 合入 `str:len`。`join` 和 `fmt` 继续按原规则显示标量。旧脚本的写法见[复测表](migration.md#字符串库的全名和文本参数)。
+[字符串库的边界](../spec/functions.md#注册函数的全名)按函数处理的对象划分。17 个内置函数只保留 `str:` 全名，`char_len` 合入 `str:len`。`join` 和 `fmt` 继续按原规则显示标量。旧脚本的写法见[复测表](migration.md#字符串库的全名和文本参数)。
 
 TVA `5cd509f` 和 HelixExpr `93c970e` 对 `upper(true)`、`trim(123)` 和 `lower(null)` 分别得到 `"TRUE"`、`"123"` 和 `null`。现版改用 `str:` 全名后，三例都在求值时报 `Type`。保留[通用回归](../../tests/fixtures/tva_cases.rs)的实参和顺序，三条空值与四条数字或布尔输入的预期按严格文本规则更新。其余文本调用按新名字复测，诊断按改写后的源码定位。
 
 ### 回调检查与真假分组
 
-复核第 20、25 和 31 项时，确认[已知高阶函数和回调](../design/language-review.md#取出内置函数后还能检查什么)在执行前核对参数数量。`if(false,((a,b)=>@a) | map([],_),7)` 在 TVA `5cd509f` 和 HelixExpr `79f8c66` 都得 7，现版在 `map` 的 `23..26` 报 `Arity`。从字段或数组中读取函数仍按动态规则检查。
+复核第 20、25 和 31 项时，确认[已知高阶函数和回调](../functions/higher-order.md#实参和回调何时执行)在执行前核对参数数量。`if(false,((a,b)=>@a) | map([],_),7)` 在 TVA `5cd509f` 和 HelixExpr `79f8c66` 都得 7，现版在 `map` 的 `23..26` 报 `Arity`。从字段或数组中读取函数仍按动态规则检查。
 
 `partition([true,1,false],x=>@x)` 在这两个版本中都得 `[[true],[1,false]]`。现版按 `filter` 的真假规则得到 `[[true,1],[false]]`。保留[迁入测试](../../tests/ported/program.rs)的原名和输入，另测显式筛选布尔值的[兼容写法](migration.md#高阶函数的回调实参)。[通用回归](../../tests/fixtures/tva_cases.rs)中两条原始输入不变，预期按新规则更新。
 
@@ -80,12 +80,12 @@ TVA 对文本的 `len` 和 `char_len` 分别对应现版的 [`str:byte_len`](../
 
 ### 命名选项
 
-复核第 25 项，确认普通函数固定位置参数数量，保留可变参数和宿主原有注册接口。以 HelixExpr `c93e3ef` 为基线，六个内置函数的旧调用和逐项结果见[迁移对照](../design/language-review.md#六个内置函数的迁移)。后文保留历次审核所用的源码，复测现版时按[升级说明](migration.md#固定位置参数和命名选项)改写，特别是正则组号、截取边界和范围生成。
+复核第 25 项，确认普通函数固定位置参数数量，保留可变参数和宿主原有注册接口。后文保留历次审核所用的源码。复测现版时按[六个内置函数的迁移对照](migration.md#固定位置参数和命名选项)改写，特别是正则组号、截取边界和范围生成。
 [TVA 对照脚本](../../tools/compare_tva.py)分别传入两版接受的表达式，保留原有的成功、失败及差异判断。[类型化用例](../../tests/ported/main.rs)在转换成脚本时补起点和选项名。旧写法的 `Arity` 另见[第 14 组](../spec/cases.md#14-命名选项)。
 
 同次确认匿名函数可以声明选项，`((x,factor=2)=>@x*@factor)(3)` 从 `Syntax` 变为 6。公开语法树增加 `options` 字段。函数值调用中未知选项的检查随目标确定时机而定。例如 `if(false,0(1,bad=2),42)` 过去在 `bad` 报 `Syntax`，现在得到 42。需要静态检查时直接使用已知定义。已知的无选项函数收到未声明的名字时，位置数量正确则报 `UnknownName`，数量不符先报 `Arity`。
 
-对照 HelixExpr `ed7ffd6` 后确认，内置和宿主函数沿用已知用户函数的[签名检查顺序](../design/language-review.md#同一签名能否换一种实现)。`ast::parse` 只检查实参写法。[第 7 组](../spec/cases.md#07-函数)中 `window([1,2],1,size=2)` 的 `UnknownName` 从语法阶段移到调用检查，源码和字节范围不变。[第 14 组](../spec/cases.md#14-命名选项)补充缺少位置参数、未知函数及选项内调用失败等组合。
+对照 HelixExpr `ed7ffd6` 后确认，内置和宿主函数沿用已知用户函数的[签名检查顺序](../spec/functions.md#调用约定)。`ast::parse` 只检查实参写法。[第 7 组](../spec/cases.md#07-函数)中 `window([1,2],1,size=2)` 的 `UnknownName` 从语法阶段移到调用检查，源码和字节范围不变。[第 14 组](../spec/cases.md#14-命名选项)补充缺少位置参数、未知函数及选项内调用失败等组合。
 
 ### default 只补空值
 

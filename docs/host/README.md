@@ -615,7 +615,7 @@ HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语�
 
 在 HXS 的表达式位置按[同一签名](../functions/collections.md#范围生成)计算位置参数数量。例如 `each range(0,@n) as @i` 用 0 作起点，`@x | range(3)` 用管道传入的值作起点，等价于 `range(@x,3)`。
 
-宿主若先根据起始词区分表达式和绘图语句，要识别语句开头的 `标识符 : 标识符`。`Source::tokens()` 分别保留两个名字和冒号。`str:lt("10","2")` 以调用开头，`str:lt as @cmp` 以函数值开头，两者都交给表达式解析器。见[跨绘图语句的分段测试](../../tests/hosts/embedding.rs)和[全名与宿主分隔符测试](../../tests/hosts/namespaces.rs)。
+宿主若先根据起始词区分表达式和绘图语句，要识别[以函数全名开头的语句](../maintenance/test-sources.md#以函数全名开头的语句)。`Source::tokens()` 分别保留 `标识符 : 标识符` 的两个名字和冒号。`str:lt("10","2")` 以调用开头，`str:lt as @cmp` 以函数值开头，两者都交给表达式解析器。见[跨绘图语句的分段测试](../../tests/hosts/embedding.rs)和[全名与宿主分隔符测试](../../tests/hosts/namespaces.rs)。
 
 绘图函数可以通过 [`Source::with_named_arguments`](functions.md#宿主的命名参数) 声明选项。标准环境也用同一接口登记 `print` 和 `eprint` 的 `sep`、`end`，见[注册标准环境](functions.md#注册标准环境)。
 例如 `circle([0,0],12,fill="warm")` 的两个位置参数给出圆心和半径，`fill` 由绘图宿主解释。

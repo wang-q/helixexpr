@@ -1,6 +1,6 @@
 # 测试来源与复测
 
-[维护与验证](README.md) · [钻石样本](#钻石样本) · [航班样本](#航班样本) · [日期对照](#用-lubridate-复核日期计算) · [函数与宿主](#函数共享值和宿主边界) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试) · [优先级](#优先级和求值顺序)
+[维护与验证](README.md) · [钻石样本](#钻石样本) · [航班样本](#航班样本) · [日期对照](#用-lubridate-复核日期计算) · [函数与宿主](#函数共享值和宿主边界) · [库函数对照](#提取库函数后的求值和开销) · [HXS](#hxs-语法对照) · [TVA 回归](#从-tva-迁入的测试) · [Perl 边界](#perl-边界用例) · [JSONata 分组](#jsonata-测试分组复核) · [语法测试](#从-perl-和-jsonata-借鉴的语法测试) · [优先级](#优先级和求值顺序)
 
 日常构建和测试只使用仓库中的数据。TVA 的测试随原有功能迁入，CEL、Perl 和 JSONata 提供边界输入，预期按 [HelixExpr 规范](../spec/README.md)判断。
 规范用例的组织参考了 CEL 的 `cel-spec`（`18643d3`）和 `cel-conformance`（`0f664b3`），见[规范核验](conformance.md)。
@@ -57,8 +57,10 @@ Rscript --vanilla tools/probes/lubridate.R target/release/hxe
 ## 函数、共享值和宿主边界
 
 给每个内置函数选一组能看出实参顺序的输入，在[调用样例表](../../tests/functions/dispatch.rs)中逐个写出实参和预期值。
-同一行会生成普通调用、管道省略首参和逐个位置填入 `_` 的写法。短路分支另查参数数量上下界，宿主注册同名函数后再查签名和实际调用。
+同一行会生成普通调用、管道省略首参和逐个位置填入 `_` 的写法。另将全名存进变量和数组后调用。短路分支另查参数数量上下界，宿主注册同名函数后再查签名和实际调用。
 样例表与[函数索引](../functions/README.md)核对名字和顺序，[签名测试](../../src/handbook.rs)再把索引与注册表核对。
+
+在 `afd68ed` 的 124 个内置函数中，116 个能[按全名传值](../spec/functions.md#注册函数的全名)，分别为 `std` 69 个、`str` 32 个、`date` 15 个。其余八个是短路的 `if`、`default` 和六个可变参数函数 `fmt`、`min`、`max`、`concat`、`str:concat`、`zip`。加上标准环境的 `print` 和 `eprint`，两个注册表共有八个可变参数函数。时钟 `date:now` 由宿主启用后可以传值。
 
 | 参考测试 | 在 HelixExpr 中核对什么 |
 | --- | --- |
@@ -67,6 +69,8 @@ Rscript --vanilla tools/probes/lubridate.R target/release/hxe
 | CEL-Go `114eca5` 的 `mutability_test.go`、`comprehension_slots_test.go`、`runtimecost_test.go` 和 `runtimememory_test.go` | [回调](../../tests/functions/callbacks.rs)保存每一步的旧值，核对遮蔽、短路和访问顺序。[工作量](../../tests/language/work.rs)分别耗尽在访问、执行和保存结果时的额度。[共享值](../../tests/hosts/sharing.rs)检查状态提交失败后能否重试 |
 | CEL 的 `string_ext`、`regex_ext`，CEL-Rust `bf9d201` 的 `extensions/strings.rs`，JSONata 的 `function-substring`、`function-split` 和 `regex` | [文本](../../tests/functions/text.rs)区分空白和不可见字符，用更宽的整数算出截取区间。[正则](../../tests/functions/regex.rs)让同一个程序依次收到有效、无效和不匹配的模式 |
 | Perl 5.42.0 的 `op/sprintf.t`、`op/range.t` 和 JSONata 的 `range-operator` | [格式化](../../tests/functions/formatting.rs)交叉检查类型码、值类型和三种括号。[浮点序列](../../tests/functions/sequences.rs)检查端点附近的舍入、步长失效和非有限输入 |
+| Perl 5.42.0 的 `cpan/Scalar-List-Utils/lib/List/Util.pm` 中的 `minstr`、`maxstr` 和 `reduce` | [文本极值](../functions/text.md#strmin-和-strmax)按字典序选取，固定两个文本参数，便于直接传给 `reduce` 和 `scan`。[成对比较](../../tests/language/comparisons.rs)覆盖公共前缀、组合字符和混合类型 |
+| Gleam 的[成员访问](https://github.com/gleam-lang/gleam/blob/0fd345668f14b82381b4cf650d302c3401b705c4/compiler-core/src/type_/expression.rs#L1194-L1316)区分模块成员和记录字段 | [名字空间语法树](../../tests/syntax/namespaces.rs)区分注册全名 `str:len` 和字段 `@str:len`。[宿主分隔符](../../tests/hosts/namespaces.rs)核对 `str:len("上海"):30` 中两个冒号的归属 |
 | Perl 的 `io/argv.t`、`io/print.t` 和 JSONata 的 `quoted-selectors` | [命令行](../../cli/tests/command/input.rs)交替读取文件和显式 `stdin`，把含控制字符和反斜杠的[生成表头](../../cli/tests/command/headers.rs)再交给 hxe 按名读取。[标准环境](../../tests/hosts/standard.rs)检查消息转义后超限时不交付部分输出 |
 
 在线演示另由[网页测试](../../site/test.mjs)对照原生和 WASI 的输出。消息可以跨多次写入，也可能包含形似错误报告的文字。原生错误位置按 UTF-8 字节核对，网页选区按 UTF-16 码元核对。
@@ -147,7 +151,7 @@ python3 tools/check_eval.py work --baseline cfb8f1c --candidate 61b304c
 
 复测[固定位置参数](migration.md#固定位置参数和命名选项)时运行 `python3 tools/check_eval.py work --baseline c93e3ef`。只对照签名检查顺序调整前后的求值时，基线换成 `ed7ffd6`。[`work` 探针](../../tools/probes/work.rs)在两版都写明起点，旧版和按位置接收步长的宿主用等长空格替代 `step=`，让实参的错误范围仍可逐字节比较。779 条脚本的 329,280 组记录完全一致。
 
-用 `python3 tools/check_eval.py work --baseline 93c970e` 复测[字符串库](../design/language-review.md#字符串库的边界)。新版内置调用写 `str:split` 和 `str:regex_*`，旧版及注册了同名函数的宿主使用短名。对照前按全名脚本的前缀位置换算错误和调用帧的字节范围。779 条脚本的 329,280 组记录一致，覆盖普通和优化程序的工作量、返回值、失败位置与宿主调用顺序。
+用 `python3 tools/check_eval.py work --baseline 93c970e` 复测[字符串库](migration.md#字符串库的全名和文本参数)。新版内置调用写 `str:split` 和 `str:regex_*`，旧版及注册了同名函数的宿主使用短名。对照前按全名脚本的前缀位置换算错误和调用帧的字节范围。779 条脚本的 329,280 组记录一致，覆盖普通和优化程序的工作量、返回值、失败位置与宿主调用顺序。
 
 以 `0c3109b` 为基线复测[数组和文本操作](migration.md#区分数组操作和文本操作)时，`work` 保留旧脚本以暴露语义变化。两版各自的 329,280 组记录中，普通程序与优化程序均一致。跨版本只有两条脚本的内置调用发生变化。`concat(null,[1,2])` 现在跳过缺失数组，额度足够时得到 `[1,2]`。`first(split(concat('',''),','))` 现在在 `concat` 报 `Type`，拼接空文本须用 `str:concat`。宿主覆盖时结果不变。
 
@@ -294,6 +298,63 @@ python3 tools/pages.py
 python3 tools/probes/stop/sequence.py
 ```
 
+## 提取库函数后的求值和开销
+
+从 `3c072d9` 开始的函数组合评审用两类任务检验已有机制。[历史查询](../examples/grouping.md#把历史查询放进一个库)用关联列表公开多个闭包，共享路径配置。[窗口统计](../examples/flights.md#每个窗口有几条观测)用命名选项传递步长，用定长解构检查结果行宽。这两项任务沿用普通数组和函数值，暂缓新增容器、扩展解构和专门的模块导出语法。
+
+按需计算备用值时传入零参数函数，提前结束遍历时在库内截取。保留 `take` 对完整输入的检查，避免漏报尾部错误。这轮没有引入惰性参数、宏、新的短路运算符或序列类型。
+
+在仓库根目录复测[提取函数](../spec/functions.md#提取函数时哪些行为会变化)前后的输出、首个错误和工作量。下面两组工作量由 [`expr_eval missing`](../../examples/expr_eval/missing.rs) 在 `afd68ed` 上复核，包含读取输入值和执行入口程序，不计文件读取、库初始化或宿主整理行序。程序在优化前后都要得到独立算出的预期结果，消耗的工作量也须相等。
+
+```sh
+cargo test --locked --test conformance -- invalid_field_call_order callback_selection closure_resolution overriding_default across_a_function_boundary extracting_a_pipeline
+cargo test --locked --test hosts -- field_history sample_stats
+cargo run --locked --release --example expr_eval -- missing
+```
+
+### 库内停止与返回后截取
+
+[求值顺序测试](../../tests/conformance/evaluation.rs)用 `emit` 记录事件。对 `[1,2,3]` 逐项读取正数，谓词记录相反数，在 2 处停止。直接连接 `map` 和 `take_until` 或把两步一起封装时，顺序为 1、−1、2、−2。只封装 `map` 时，顺序为 1、2、3、−1、−2。把 3 换成无法转为整数的文本，前两种写法成功，后一种在第一次执行谓词前失败。另测[闭包跨注册表调用](../../tests/conformance/hosts.rs)时的目标选择和宿主覆盖。
+
+[历史查询库](../examples/grouping.md#把历史查询放进一个库)在 5,000 条记录中查找最近一次填写的 `point`。除了指定的那一条写入 `null` 外，其余记录都缺键。前两种写法从新到旧读取，分别用 `@point:through(x=>true)` 和 `@point:values() | take_until(x=>true)`。最后一种传入原时间顺序，在库内反转。
+
+| 从新到旧首次填写 | 库内停止 | 返回后截取 | 从旧到新传入 `latest` |
+| --- | ---: | ---: | ---: |
+| 第 1 条 | 5,177 | 145,142 | 10,176 |
+| 第 2,500 条 | 75,149 | 145,142 | 80,148 |
+| 第 5,000 条 | 145,149 | 145,142 | 150,148 |
+| 全部缺键 | 145,127 | 145,123 | 150,130 |
+
+命中越早，库内停止省去的字段查找越多。全部缺键时三种写法都要读完记录。选用早停前要确认业务允许跳过更早的坏记录，见[跨文件诊断和停止位置](../../tests/hosts/imports.rs)。
+
+### 分窗计算的五种写法
+
+按[航班样本](#航班样本)原行序取 27,004 项到达延误，保留缺值，窗口宽度为 10。Rust 用 `windows` 和 `step_by` 独立计算每窗的非空项数及平均值。五种写法都调用[统计库](../examples/flights.md#每个窗口有几条观测)，逐窗核对结果。后五列是整列的工作量。
+
+| 步长 | 完整窗口 | 全部缺值 | 直接调用 | 传位置参数 | 传命名选项 | 传选项列表 | 逐窗切片 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 5,399 | 63 | 499,759 | 499,763 | 499,763 | 499,793 | 542,956 |
+| 10 | 2,700 | 32 | 263,441 | 263,445 | 263,445 | 263,475 | 285,046 |
+| 20 | 1,350 | 14 | 145,287 | 145,291 | 145,291 | 145,321 | 156,092 |
+
+显式传入步长时，位置参数和命名选项的包装函数都只多用 4 个单位。传选项列表多用 34 个单位，还需用 `assoc` 取出整对字段，区分缺键和 `["step",null]`。对照程序遇到重名或未知键只返回 `null`。换用命名选项，调用检查能在出错的名字上分别报告 `Duplicate` 或 `UnknownName`。
+
+逐窗切片用 `range(0,count(@xs)-@size+1,step=@step)` 生成起点，在 `map` 内取 `slice(@xs,@i,end=@i+@size)` 再统计。对照下面的边界可见，[内置窗口](../functions/collections.md#window)负责检查宽度、步长和总工作量，脚本只需决定每窗如何统计。
+
+| 输入、宽度和步长 | 内置窗口 | 上述脚本 |
+| --- | --- | --- |
+| `null`、2、1 | `null` | `count` 报 `Type` |
+| `[1,2,3]`、0、1 | `window` 报 `Domain` | 产生四个空窗口，各得 `[0,null]` |
+| `[1]`、2、1.5 | `window` 报 `Domain` | 没有起点，不执行 `slice`，得 `[]` |
+| `range(0,2000)`、1,000、1，接 `take_until(x=>true)` | `window` 报 `Limit` | 只切第一窗，得 `[[1000,499.5]]` |
+
+[只取第一窗的测试](../../tests/hosts/imports.rs)核对最后一行。预先核算工作量无需同时保存所有窗口。用下列命令复测 [hxe 堆分配](README.md#跨版本和堆分配复测)，需要 `heaptrack`。本机对 8,192 个整数取宽度 49 的移动平均，`window` 直接接 `map` 时堆峰值约 341 KB，逐窗切片约 340 KB，先绑定全部窗口再映射约 7.44 MB。三种写法的输出逐字节一致。
+
+```sh
+cargo build --locked --release --bin hxe
+python3 tools/bench_rows.py --suite heap --case 'moving-mean/*'
+```
+
 ## 容器与宿主兼容性对照
 
 ### Lisp 容器对照
@@ -333,6 +394,15 @@ draw circle(3 | @图:单位:坐标(4),1 | @图:单位:翻倍());
 另取当时[核验附录](../spec/cases.md)的 427 个程序替换副本中 `tests/expr_host/cases.tsv` 的输入与阶段。按 222 条结果、205 条错误分别核对。`corpus.rs` 比较两次运行的闭包时，用同样的参数调用它们。新增用例中有闭包再次返回闭包，需要对返回值递归使用 `same_value`。按此方法复测，纯表达式和插入绘图后的结果、绑定、诊断均一致。`tools/check_expr_hosts.py` 中的 `check_commands` 对上述 427 条的 hxe、hxs 和插入绘图的 hxs 也均通过。日常构建无需检出姊妹仓库，可单独运行本仓库的[嵌入测试](../../tests/hosts/embedding.rs)。
 
 #### 以函数全名开头的语句
+
+**待 HelixLang 接入。** 2026-12-27 用 HelixLang `9bdaf03` 的独立副本链接本仓库 `afd68ed`，复测[核验附录](../spec/cases.md)的 629 条输入。将每条源码分别写入独立的 `.hxs` 文件和以 `draw circle([0,0],1);` 开头的文件。按附录核对成功或失败、错误类别，再比较两种位置成功返回的表达式结果。
+
+| 执行位置 | 误报 `Unknown statement` | `str:` | `date:` | `std:` |
+| --- | ---: | ---: | ---: | ---: |
+| 单独执行 | 14 | 5 | 5 | 4 |
+| 紧接绘图语句 | 123 | 66 | 45 | 12 |
+
+绘图后误报的 123 条包含单独执行时误报的全部 14 条。其中 60 条本应成功，63 条本应报告表达式错误。例如 `str:len("上海")` 单独执行得 2，绘图后在 `str` 报错，改为 `(str:len("上海"))` 得 2。给受影响的语句加分组括号后，629 条在两种位置都通过上述检查。接入时用原始输入复测[宿主的语句识别](../host/README.md#嵌入-hxs)，同时覆盖调用和函数值。
 
 用同一份 HelixLang `9bdaf03` 快照复测[文本比较修订](tva.md#文本比较修订)。单独运行 `str:lt("10","2")` 得 `true`，在前面加 `draw circle([0,0],1);` 后，宿主在 `str` 报 `Unknown statement`。`src/syntax/parse/drawing.rs` 的 `starts_expression` 判断函数调用时只看名字后是否紧跟左括号，漏掉了以全名开头的调用和函数值。HelixExpr `94895da` 上的 `str:len("10")` 已能复现。暂时可用分组括号，写作 `(str:lt("10","2"))` 或 `(str:lt) as @cmp; @cmp("10","2")`。
 

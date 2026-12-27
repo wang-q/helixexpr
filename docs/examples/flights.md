@@ -141,6 +141,14 @@ $ hxe --imports examples/library -E 'import("sample_stats.hxe") as @stats; [1,nu
 ```
 
 第一条命令按原表分窗，第二个窗口的两班都没有数据。第二条先删去缺值，让 1 和 4 相邻，算出 2.5。若只关心原表中两班都有数据的窗口，给第一条命令的 `map` 后面接上 `| filter([n,avg] => @n == 2)`，只留下 `[[2,6.0]]`。
+[定长解构](../spec/functions.md#数组形参)还会检查每个统计结果恰有两项。假如统计库漏掉了平均值，只返回 `[2]`，这里会在 `[n,avg]` 报 `Type`。
+
+要用不同的步长反复统计同一列，可以把分窗和统计封装成 `@roll`。宽度必传，步长沿用 `window` 的[命名选项](../spec/functions.md#声明命名选项)。第一次调用按默认步长逐行移动，得到四个窗口。第二次每两行取一窗，最后一行不够分窗。
+
+```console
+$ hxe --imports examples/library -E 'import("sample_stats.hxe") as @stats; ((xs,size,step=1)=>window(@xs,@size,step=@step) | map(@stats:summary)) as @roll; [1,null,null,4,8] as @xs; str([@roll(@xs,2),@xs | @roll(2,step=2)])'
+[[[1,1.0],[0,null],[1,4.0],[2,6.0]],[[1,1.0],[1,4.0]]]
+```
 
 现在按原表行序每十条统计一次，窗口互不重叠。在仓库根目录运行下面的命令。第一步用 `print` 单独输出到达延误，末尾分号让 hxe 省去结果表头。`paste` 把这一列合为一行，空行仍占一个位置。这里的分钟数只含整数和空项，可以用逗号分隔。
 

@@ -105,6 +105,17 @@ $ hxe -r 10 -r 20 -r 30 -fE 'default(@__sum,0)+@1 as @__sum; @__sum >= 30'
 
 ## 升级早期 HelixExpr 脚本
 
+**已有示例中哪些改动影响最大？** 下表按每次迁移前的提交统计当时的在线程序。用原示例的输入逐条复测，分别比较同一运行环境中改写前后的结果。
+
+| 基线 | 程序数 | 改写范围和复测结果 |
+| --- | ---: | --- |
+| `c93e3ef` | 347 | [六个内置函数的签名](#固定位置参数和命名选项)涉及 35 个程序的 49 处改写，其中 22 个程序的 29 处单参 `range` 需补起点。原生演示的退出状态和输出保持一致 |
+| `ec6ab4a` | 348 | [两种长度](#区分项数和字符数)涉及 30 处 `len`，22 处数列表，6 个程序的 8 处数文本。按用途试换成 `count` 和当时的 `char_len` 后，原生和 WASI 的类型及输出分别保持一致 |
+| `0c3109b` | 353 | [六个数组与文本操作](#区分数组操作和文本操作)共 69 处，49 处操作数组，19 个程序中的 20 处操作文本。改写后原生和 WASI 的结果分别保持一致 |
+| `93c970e` | 359 | 52 个程序用到[旧文本函数名](#字符串库的全名和文本参数)。仅改名后，原生和 WASI 的输出分别保持一致 |
+| `012269e` | 360 | [数值极值](#区分数值极值和文本极值)收紧类型后，原生和 WASI 的既有结果均未改变 |
+| `94895da` | 362 | 10 个程序需要[改写中缀文本比较](#把文本比较改为函数调用)。改写后原生和 WASI 的结果分别保持一致 |
+
 **default 只给 null 补值**
 
 | 输入 | 旧版 | 开发版 |
@@ -137,6 +148,8 @@ $ hxe -E '(x=>@x*2) as @f; @f(3)'
 | `len(123)`、`len(true)` | 3、4 | 1、1 | 数显示字符用 `str:len(str(@x))` |
 | `len(x=>@x)` | `Type` | 1 | 若只允许文本，用 `str:len(@s)` 拒绝函数 |
 
+特别检查用于排序的 `len`。例如 `sort_by(@words,std:len)` 给每个单词的键都是 1，[稳定排序](../functions/higher-order.md#稳定排序)会保留原顺序。要按字符数排序，改用 `sort_by(@words,str:len)`。
+
 允许缺失的文本写 `str:len(default(@s,""))`。表格中若要保留编号开头的零，读取时指定文本列。改写会改变自动表头，需要固定列名时写 `as @width`。
 
 ```sh
@@ -162,6 +175,8 @@ printf 'code\n003\n上海\n' | hxe -H --text-column @code -E '[len(@code),str:le
 | `is_empty("")` | `true` | `false` | `str:is_empty("")` |
 
 **先查判空。** `is_empty(@x)` 仍能运行，只有 `null` 和 `[]` 为真。它对函数也返回假，原来会报 `Type`。例如清理单词列表时，`filter(w=>not is_empty(@w))` 现在会留下空单词。字段可能缺失时，用 `str:is_empty(default(@v,""))` 同时识别缺列和空文本。见[字段清洗](../examples/fields.md#区分缺列空字段和缺失标记)。
+
+在 `79f8c66` 原样运行上面 19 个涉及文本的程序，16 个报错，另 3 个继续运行却改变了结果。后三个都涉及判空，见[词频统计](../examples/text-and-groups.md#word-frequency)、[自动换行](../examples/text-and-groups.md#word-wrap)和[金额校验](../examples/fields.md#逐列核对整数金额)。试验中若一律先用 `list` 包装输入，只有 3 个报错，16 个会算出不同结果。例如 `take(list("上海"),1)` 得 `["上海"]`，原意是取出 `"上"`。
 
 **再查缺失值。** `take(null,1)`、`drop(null,1)` 和 `reverse(null)` 保留 `null`。文本操作要求原文为文本，需要传递缺失时写 `if(is_null(@s),null,str:take(@s,1))`。
 `concat(null,[1])` 从 `Type` 变为 `[1]`，`concat(null,null)` 从 `""` 变为 `[]`。原来要拼文本并略过缺失值时用 `join([@a,@b],"")`。
@@ -292,17 +307,19 @@ $ hxe --text-column @1 --text-column @2 -r 007,02 -E 'str([str:min(@1,@2),str:ma
 
 ### 固定位置参数和命名选项
 
-以下六个内置函数都需要两个位置参数。按现名调用时，第三个位置参数会在函数名处报 `Arity`。原有的两个位置参数调用只需核对[文本函数的全名](#字符串库的全名和文本参数)。
+以下六个内置函数都需要两个位置参数。按现名调用时，只传一个或传入第三个位置参数都会在函数名处报 `Arity`。原有的两个位置参数调用只需核对[文本函数的全名](#字符串库的全名和文本参数)。
 
-| 旧调用 | 改写 |
-| --- | --- |
-| `range(4)`、`4 \| range()` | `range(0,4)`、`4 \| range(0,_)` |
-| `range(1,8,2)`、`1 \| range(8,2)` | `range(1,8,step=2)`、`1 \| range(8,step=2)` |
-| `window(@xs,3,2)` | `window(@xs,3,step=2)` |
-| `slice(@xs,1,3)` | `slice(@xs,1,end=3)` |
-| `substr(@s,1,3)` | `str:substr(@s,1,length=3)` |
-| `truncate(@s,8,"…")` | `str:truncate(@s,8,suffix="…")` |
-| `regex_extract(@s,"id([0-9]+)",1)` | `str:regex_extract(@s,"id([0-9]+)",group=1)` |
+| 旧调用 | `c93e3ef` 的结果 | 现版保留该结果的写法 |
+| --- | --- | --- |
+| `range(4)`、`4 \| range()` | `[0,1,2,3]` | `range(0,4)`、`4 \| range(0,_)` |
+| `range(0,6,2)`、`0 \| range(6,2)` | `[0,2,4]` | `range(0,6,step=2)`、`0 \| range(6,step=2)` |
+| `window([1,2,3],2,2)` | `[[1,2]]` | `window([1,2,3],2,step=2)` |
+| `slice([1,2,3],0,2)` | `[1,2]` | `slice([1,2,3],0,end=2)` |
+| `substr("abc",1,1)` | `"b"` | `str:substr("abc",1,length=1)` |
+| `truncate("abcd",3,"…")` | `"ab…"` | `str:truncate("abcd",3,suffix="…")` |
+| `regex_extract("x42","x([0-9]+)",1)` | `"42"` | `str:regex_extract("x42","x([0-9]+)",group=1)` |
+
+保留实参的求值顺序。例如 `range(2 as @lo,@lo+5,2)` 的终点读取了起点引入的名字，改写为 `range(2 as @lo,@lo+5,step=2)`。省略 `end` 或 `length` 仍表示取到末尾。
 
 单参 `range` 补起点后，每次求值多读一个字面量。贴近额度时核对[工作量](../spec/diagnostics.md#工作量和容量)。改写也会改变自动列名，需要稳定列名时用 `as @name`。既有 `step=` 调用仍有效。混用第三个位置参数和 `step=` 以前报 `Duplicate`，现在报 `Arity`。
 
@@ -310,7 +327,13 @@ $ hxe --text-column @1 --text-column @2 -r 007,02 -E 'str([str:min(@1,@2),str:ma
 
 Rust 宿主构造 `ast::Expr::Lambda` 时补 `options: vec![]`。模式匹配可以加 `..`，遍历表达式时应访问每个默认表达式及函数体。`builtin_arity` 只返回位置数量，另用 `builtin_named_arguments` 查询可用选项。见[宿主指南](../host/functions.md#调用函数值)。
 
-仅用 `ast::parse` 校验调用的宿主，改用 `parse` 或携带实际注册表的 [`Source::program_with_registry`](../host/functions.md#宿主的命名参数)。需要同时取得结果语法树时用 `Source::program_with_result_ast`。`ast::parse` 现在也能保留未登记的选项名。已有正确调用无需改写，依赖报错的测试要核对[检查顺序和位置](../spec/diagnostics.md#失败阶段)。例如 `abs(-2,x=1)` 在 `x` 报 `UnknownName`，`window(@xs,size=2)` 在 `window` 报 `Arity`，后者应改为 `window(@xs,2)`。
+仅用 `ast::parse` 校验调用的宿主，改用 `parse` 或携带实际注册表的 [`Source::program_with_registry`](../host/functions.md#宿主的命名参数)。需要同时取得结果语法树时用 `Source::program_with_result_ast`。`ast::parse` 现在也能保留未登记的选项名。已有正确调用无需改写，依赖报错的测试要核对[检查顺序和位置](../spec/diagnostics.md#失败阶段)。
+
+| 完整解析的输入 | `ed7ffd6` 的首个错误 | 现版的首个错误 |
+| --- | --- | --- |
+| `abs(-2,x=1)` | `x` 处 `Syntax` | `x` 处 `UnknownName` |
+| `window([1,2],size=2)` | `size` 处 `UnknownName` | `window` 处 `Arity`，宽度应按位置传入 |
+| `window([],1,bad=abs())` | `bad` 处 `UnknownName` | `abs` 处 `Arity`，先检查内层调用 |
 
 ### 点号调用
 
