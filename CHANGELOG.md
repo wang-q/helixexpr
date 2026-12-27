@@ -2,8 +2,6 @@
 
 ## Unreleased - ReleaseDate
 
-## 0.2.0 - 2026-12-27
-
 ### Functions and pipelines
 
 - Calls can omit the `std:` prefix. Pass functions by qualified name, as
