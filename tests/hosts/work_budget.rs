@@ -324,3 +324,79 @@ fn a_default_uses_the_callers_remaining_work() {
         assert_eq!(frame.span, at..at + 2);
     }
 }
+
+#[test_case(0; "empty")]
+#[test_case(1; "one short")]
+#[test_case(2; "exact")]
+#[test_case(usize::MAX; "large allowance")]
+fn custom_work_preserves_the_first_failure_and_balance(limit: usize) {
+    let p = parse("abs(7)").unwrap().bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        for profile in [false, true] {
+            let mut work = WorkBudget::new(limit);
+            if profile {
+                work = work.with_profile();
+            }
+            let result =
+                program.eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work);
+            if limit < 2 {
+                let err = result.unwrap_err();
+                assert_eq!(err.error.kind, Kind::Limit);
+                assert_eq!(err.limit_reason, Some(LimitReason::Work));
+                assert_eq!(err.error.span, if limit == 0 { 0..3 } else { 4..5 });
+            } else {
+                assert_eq!(result.unwrap(), Some(Value::Int(7)));
+            }
+            assert_eq!(work.remaining(), limit.saturating_sub(2));
+            assert_eq!(work.charged(), limit.min(2));
+            if !profile {
+                assert_eq!(work.sites().count(), 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn larger_work_is_shared_across_programs_and_profiling_does_not_refill_it() {
+    let first = parse("len(range(0,600000))").unwrap().bind(&[]).unwrap();
+    let next = parse("len(range(0,400000))").unwrap().bind(&[]).unwrap();
+    for (first, next) in [(&first, &next), (&first.optimized(), &next.optimized())] {
+        let mut host = |_: &str, _: &[Value]| unreachable!();
+        let mut work = WorkBudget::new(1_000_008);
+        assert_eq!(
+            first.eval_detailed_in(&[], &mut host, &mut work).unwrap(),
+            Some(Value::Int(600000))
+        );
+        let mut work = work.with_profile();
+        assert_eq!(work.remaining(), 400_004);
+        assert_eq!(
+            next.eval_detailed_in(&[], &mut host, &mut work).unwrap(),
+            Some(Value::Int(400000))
+        );
+        assert_eq!(work.remaining(), 0);
+        let work = work.with_profile();
+        assert_eq!(work.sites().map(|s| s.exclusive).sum::<usize>(), 400_004);
+    }
+}
+
+#[test]
+fn segment_observation_has_its_own_custom_allowance() {
+    let source = "(n => @n) as @f;1";
+    let split = source.len() - 1;
+    let p = Source::new(source)
+        .sequence_with(&[0..split, split..source.len()], |_| None)
+        .unwrap()
+        .bind(&[])
+        .unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut work = WorkBudget::new(1).with_profile();
+        let err = program
+            .eval_segments_in(&[], &mut |_, _| unreachable!(), &mut work, |_| panic!())
+            .unwrap_err();
+        assert_eq!(err.error.kind, Kind::Limit);
+        assert_eq!(err.limit_reason, Some(LimitReason::Work));
+        assert_eq!(err.error.span, 6..8);
+        assert_eq!(work.remaining(), 1);
+        assert_eq!(work.charged(), 0);
+    }
+}

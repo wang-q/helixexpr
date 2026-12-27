@@ -88,15 +88,17 @@ fn main() {
 }
 ```
 
-`eval_detailed_in` 取结果，`eval_bindings_in` 同时取可见绑定，`eval_segments_in` 在额度参数后还接收每段的回调。
-`WorkBudget::remaining()` 返回普通求值的剩余额度。用调用前的读数减去调用后的读数，可得这次调用实际扣除的工作量。一次申请超过余额时，这笔申请不会扣除，所以超限后余额仍可能大于零。读数不含分段导出的额外额度，也无法区分同一次调用里的各个函数。
-三者都保留失败前已扣除的工作量。各次调用有独立的局部绑定、源码位置和调用栈。
-分段执行时，导出中间函数的额外额度也在同一个 `WorkBudget` 内跨程序累计，单独计量。
+`eval_detailed_in` 取结果，`eval_bindings_in` 同时取可见绑定，`eval_segments_in` 在额度参数后还接收每段的回调。三者都保留失败前已扣除的工作量。各次调用有独立的局部绑定、源码位置和调用栈。
+
+`WorkBudget::charged()` 返回从创建起累计扣除的求值工作量，包含启用统计之前的扣费。`remaining()` 返回普通求值的剩余额度。用调用前的余额减去调用后的余额，可得这次调用实际扣除的工作量。一次申请超过余额时，这笔申请不会扣除，所以超限后余额仍可能大于零。读数不含分段导出的额外额度，也无法区分同一次调用里的各个函数。
+
+宿主可用 `WorkBudget::new(10_000_000)` 为一次操作分配 1000 万单位。普通求值和分段导出中间函数各有这么多额度，分别跨程序累计，不能互相借用。传入零时，第一笔非零扣费就会失败。额度由宿主选择，表达式无法自行提高。加大额度也会允许更大的数组和字符串，宿主应按可用内存选择上限。求值深度、导入缓存、会话保留量和标准环境输出仍按各自的规则检查。
+
 普通求值入口仍各自创建额度，下一次独立操作也可用 `WorkBudget::default()` 重新开始。
 
 ### 按源码位置查看工作量
 
-要按源码位置记录工作量，用 `WorkBudget::profiled()` 代替 `WorkBudget::default()`，额度相同。每次求值返回后，包括出错时，用 `sites()` 读取这份额度累计的统计。默认额度不保存位置记录。下面的 `len` 在同一位置执行三次。
+要按源码位置记录工作量，用 `WorkBudget::profiled()` 代替 `WorkBudget::default()`，额度相同。每次求值返回后，包括出错时，用 `sites()` 读取这份额度累计的统计。自定额度可写成 `WorkBudget::new(10_000_000).with_profile()`。中途调用 `with_profile()` 只从此时起记录，不补回已扣的额度。再次启用会保留已有记录。未启用统计时不保存位置记录。下面的 `len` 在同一位置执行三次。
 
 ```rust
 use helixexpr::{WorkBudget, parse};
@@ -104,13 +106,12 @@ use helixexpr::{WorkBudget, parse};
 fn main() {
     let text = "map([1,2,3], x => len(range(0,@x)))";
     let program = parse(text).unwrap().with_source_id("main").bind(&[]).unwrap();
-    let mut work = WorkBudget::profiled();
-    let start = work.remaining();
+    let mut work = WorkBudget::new(10_000_000).with_profile();
     program.eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work).unwrap();
     let len = work.sites().find(|s| &text[s.span.clone()] == "len").unwrap();
     assert_eq!(len.visits, 3);
     let assigned: usize = work.sites().map(|s| s.exclusive).sum();
-    assert_eq!(assigned, start - work.remaining());
+    assert_eq!(assigned, work.charged());
 }
 ```
 

@@ -28,7 +28,7 @@ pub struct WorkSite {
     /// Visits, including failed attempts and folded replays.
     pub visits: usize,
     /// Work charged here, including nested sites. Recursive visits overlap
-    /// and can sum to more than the total budget consumed.
+    /// and can sum to more than the total budget consumed. Saturates at [usize::MAX].
     pub inclusive: usize,
     /// Work charged here, excluding nested sites.
     pub exclusive: usize,
@@ -60,39 +60,64 @@ impl Profile {
             exclusive: 0,
         });
         site.visits += 1;
-        site.inclusive += inclusive;
+        site.inclusive = site.inclusive.saturating_add(inclusive);
         site.exclusive += exclusive;
     }
 }
 
-/// Work shared across program evaluations. Create one with `WorkBudget::default()`
+/// Work shared across program evaluations. Create one with [Self::default] or [Self::new]
 /// per host operation. Completed work remains charged on error. Locals and
 /// diagnostic frames belong to each call. Intermediate segment observations
 /// share a separate allowance across the same calls.
 pub struct WorkBudget {
+    limit: usize,
     pub(crate) remaining: usize,
     pub(crate) observation: usize,
     pub(crate) profile: Option<Box<Profile>>,
 }
 
 impl WorkBudget {
+    /// Give evaluation and intermediate segment observations separate
+    /// allowances of `limit` units each. Zero rejects any positive charge.
+    /// Larger allowances can permit larger allocations. Choose a limit
+    /// appropriate for the host's available memory.
+    pub fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            remaining: limit,
+            observation: limit,
+            profile: None,
+        }
+    }
+
+    /// Collect work by source location from now on, preserving both balances
+    /// and any existing records.
+    #[must_use]
+    pub fn with_profile(mut self) -> Self {
+        self.profile.get_or_insert_with(Box::default);
+        self
+    }
+
     /// Start with the default allowances and collect work by source location.
     pub fn profiled() -> Self {
-        Self {
-            profile: Some(Box::default()),
-            ..Self::default()
-        }
+        Self::default().with_profile()
     }
 
     /// Aggregates for executed composite expressions, ordered by label and span.
     /// Equal labels with different [Arc] identities have separate entries
     /// with unspecified tie order. Unlabeled sites share one namespace.
     /// Reuse the same [Arc] across segments of one source to combine visits.
-    /// Empty for a default budget. Folded or fused work belongs to the executing
+    /// Empty unless profiling is enabled. Folded or fused work belongs to the executing
     /// site. Input loading and other work outside sites are not attributed.
     /// Subtract summed exclusive costs from total charges to find that remainder.
     pub fn sites(&self) -> impl Iterator<Item = &WorkSite> {
         self.profile.iter().flat_map(|p| p.sites.values())
+    }
+
+    /// Total evaluation work charged since construction, including work before
+    /// failures or before profiling began. Excludes intermediate observations.
+    pub fn charged(&self) -> usize {
+        self.limit - self.remaining
     }
 
     /// Returns the remaining evaluation work, excluding the separate allowance
@@ -106,11 +131,7 @@ impl WorkBudget {
 
 impl Default for WorkBudget {
     fn default() -> Self {
-        Self {
-            remaining: LIMIT,
-            observation: LIMIT,
-            profile: None,
-        }
+        Self::new(LIMIT)
     }
 }
 

@@ -1424,3 +1424,39 @@ fn imported_option_diagnostics(call: &str, error: Option<(&str, Kind, &str)>) {
         }
     }
 }
+
+#[test]
+fn imported_closure_shares_the_custom_initialization_budget() {
+    let source = "len(range(0,600000)) as @n; x => len(range(0,@n)) + @x";
+    let g = graph(
+        "import('lib') as @f; @f(1)",
+        &[("lib", source)],
+        Limits::default(),
+    )
+    .unwrap();
+    let plan = g.check(|_| None, |_| None).unwrap();
+    let (entry, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let p = entry.bind(&g.aliases()).unwrap();
+    for program in [&p, &p.optimized()] {
+        for limit in [1_100_000, 1_300_000] {
+            let mut work = WorkBudget::new(limit).with_profile();
+            let mut host = |_: &str, _: &[Value]| unreachable!();
+            let inputs = plan.initialize(&mut host, &mut work).unwrap();
+            assert!(work.charged() >= 600_000);
+            let result = program.eval_detailed_in(&inputs, &mut host, &mut work);
+            if limit == 1_100_000 {
+                let err = result.unwrap_err();
+                assert_eq!(err.error.kind, Kind::Limit);
+                assert_eq!(err.limit_reason, Some(helixexpr::LimitReason::Work));
+                assert_eq!(err.source_id.as_deref(), Some("lib"));
+                let at = source.rfind("range").unwrap();
+                assert_eq!(err.error.span, at..at + 5);
+                assert_eq!(err.frames[0].source_id.as_deref(), Some("main"));
+            } else {
+                assert_eq!(result.unwrap(), Some(Int(600001)));
+                assert!(work.charged() >= 1_200_000);
+            }
+            assert_eq!(work.charged() + work.remaining(), limit);
+        }
+    }
+}
