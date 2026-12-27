@@ -151,6 +151,7 @@ assert.deepEqual(evaluate(wasm, `min([${lateDate},null,${earlyDate}])`), {
   type:"DateTime", value:JSON.stringify("2024-02-29T17:00:00+00:00")
 });
 assert.deepEqual(evaluate(wasm, `max(${lateDate},NaN)`), {error:"Type", start:0, end:3});
+assert.deepEqual(evaluate(wasm, '"中"; date:day_of_year(null)'), {error:"Type", start:5, end:21});
 assert.equal(evaluate(wasm, "env(1)").error, "Type");
 assert.deepEqual(evaluate(wasm, "9007199254740993"), {type:"Int", value:"9007199254740993"});
 assert.deepEqual(evaluate(wasm, "3 as @半径;\n@半径 % false"), {error:"Type", start:14, end:15});
@@ -370,6 +371,8 @@ for (const [id, pattern, input, expected] of [
   ["run-length", /"AAABBA"/, '"中中😀中"', '[[["中", 2], ["😀", 1], ["中", 1]], "中中😀中"]'],
   ["roman-decode", /^\["IV".*\]/m, '["I", "V", "VI", "IX"]', "[1, 5, 6, 9]"],
   ["pascal", /range\(0,5\)/, "range(0,0)", "[[1]]"],
+  ["utc-fields", /2024-03-01T01:04:05\.250\+08:00/,
+    "2017-01-01T07:59:60.999999999+08:00", "[2016, 12, 31, 366, 23, 59, 60]"],
   ["last-fridays", /^2024 as @year;/,
     '2023 as @year;',
     '["2023-01-27", "2023-02-24", "2023-03-31", "2023-04-28", "2023-05-26", "2023-06-30", "2023-07-28", "2023-08-25", "2023-09-29", "2023-10-27", "2023-11-24", "2023-12-29"]'],

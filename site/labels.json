@@ -64,7 +64,8 @@
     "parts": "Split and join",
     "sample-ids": "Extract sample identifiers",
     "decode": "Decode and check text",
-    "utc": "Normalize timestamps"
+    "utc": "Normalize timestamps",
+    "utc-fields": "Read UTC date and time fields"
   },
   "Formatting": {
     "sample-labels": "Label samples",

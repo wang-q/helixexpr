@@ -234,7 +234,7 @@ examples! {
     "count", ["[1,null,3]"], Int(3);
     "date:add_seconds", ["date:from_rfc3339('2000-01-01T00:00:00Z')","1"], DateTime("2000-01-01T00:00:01Z".parse().unwrap());
     "date:day", ["date:make(2000,1,2)"], Int(2);
-    "date:day_of_year", ["date:make(2000,1,2)"], Int(2);
+    "date:day_of_year", ["date:make(2000,2,29)"], Int(60);
     "date:days_in_month", ["2000","2"], Int(29);
     "date:floor", ["date:from_rfc3339('2000-01-02T16:00:00.999999999Z')","'day'"], DateTime("2000-01-02T00:00:00Z".parse().unwrap());
     "date:format", ["date:from_rfc3339('2000-01-02T00:00:00Z')","'%F'"], Text("2000-01-02".into());

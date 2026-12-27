@@ -115,23 +115,23 @@ $ hxe -E 'date:days_in_month(2024,2) as @end; date:make(2024,2,@end) | date:week
 
 ## 提取 UTC 字段
 
-七个函数各接收一个 `datetime` 并返回 UTC 日期的整数字段。文本先解析，其他类型（含 `null`、数组和函数）报 `Type`。它们不读时钟、系统时区或输入里的原始偏移量，不扫描或生成文本，也不接收命名选项。需要保留缺项时在调用处用 `if` 判断；批量提取可直接把函数名交给 `map`。
+下例的 `2024-03-01 01:04:05.250 +08:00` 换算到 UTC 是 2 月 29 日 17:04:05.250。程序返回 `[2024,2,29,60,17,4,5]`。这一天是 2 月的第 29 天，也是全年的第 60 天。[试算](https://wang-q.github.io/helixexpr/#utc-fields)
 
-| 函数 | 返回的 UTC 字段 |
-| --- | --- |
-| `date:year(t)` | 公历年，扩展范围内含 0 年和负年份 |
-| `date:month(t)` | 月，1 至 12 |
-| `date:day(t)` | 月内日，1 至 31 |
-| `date:day_of_year(t)` | 年内日序，1 至 365 或 366 |
-| `date:hour(t)` | 24 小时制的时，0 至 23 |
-| `date:minute(t)` | 分，0 至 59 |
-| `date:second(t)` | 整秒，普通秒 0 至 59，闰秒为 60 |
+```helixexpr
+date:from_rfc3339("2024-03-01T01:04:05.250+08:00") as @t;
+[date:year(@t), date:month(@t), date:day(@t), date:day_of_year(@t),
+ date:hour(@t), date:minute(@t), date:second(@t)]
+```
 
-`date:second` 直接读取 chrono 的整秒和闰秒纳秒部分，不舍入。小数秒仍用 `date:format(@t,"%f")` 取得。输入跨时区时，七个字段都按换算后的 UTC 日期和钟点取值。例如下面的输入本地日期是 3 月 1 日，UTC 日期是闰日 2 月 29 日。
+这七个函数都只接收一个 `datetime`，按 UTC 返回整数，不接收命名选项。直接传入文本、`null`、数组或其他类型都报 `Type`。文本先用 [`date:from_rfc3339`](#读取-rfc-3339-文本) 或 [`date:parse`](#从文本读出时刻) 读取。保留缺项可写 `if(is_null(@t),null,date:year(@t))`。
+
+- `date:year` 取[公历年](#构造时刻)，包括 0 年和负年份。`date:month` 取 1 至 12 月。
+- `date:day` 从每月 1 日数起。`date:day_of_year` 从 1 月 1 日数起，平年最后一天为 365，闰年为 366。
+- `date:hour` 取 0 至 23 时，`date:minute` 取 0 至 59 分。`date:second` 取整秒，不舍入，普通秒为 0 至 59，闰秒为 60。需要小数部分时，`date:format(@t,"%f")` 返回九位纳秒文本，例如 `"250000000"`。
+
+批量取秒可把 `date:second` 直接传给 `map`。下面的两个时刻相差不到一秒，分别落在闰秒和它前面的普通秒内。
 
 ```console
-$ hxe -E 'date:from_rfc3339("2024-03-01T01:04:05.250+08:00") as @t; [date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t),date:hour(@t),date:minute(@t),date:second(@t)]'
-2024	2	29	60	17	4	5
 $ hxe -E 'map([date:from_rfc3339("2016-12-31T23:59:60.250Z"),date:from_rfc3339("2016-12-31T23:59:59.999999999Z")],date:second)'
 60	59
 ```
@@ -143,7 +143,7 @@ $ hxe -E '[date:make(2024,2,28),date:make(2024,2,29),date:make(2023,2,28)] | map
 false	true	true
 ```
 
-按 UTC 年月分组时用 `[date:year(@t),date:month(@t)]` 作键，键里保留年份。按原始表格的年月日排班或分组时，先保留原列或用 `date:make` 构造日期，再从该日期提取，例如 `map([date:make(2023,12,31),date:make(2024,1,1)],date:year)`。
+按 UTC 年月[分组](higher-order.md#collect_by)时用 `[date:year(@t),date:month(@t)]` 作键，这样不同年份的一月会分开。按当地日期排班时保留原始年月日列，或用这三列调用 [`date:make`](#构造时刻)。
 
 ## 平移固定秒数
 

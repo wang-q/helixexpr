@@ -192,11 +192,11 @@ pub(super) fn date_days_in_month(args: &[Value]) -> Result<Value, Kind> {
     Ok(Int(i64::from(days)))
 }
 
-fn utc_datetime(args: &[Value]) -> Result<chrono::DateTime<Utc>, Kind> {
+fn utc_datetime(args: &[Value]) -> Result<&chrono::DateTime<Utc>, Kind> {
     let [DateTime(dt)] = args else {
         return Err(Kind::Type);
     };
-    Ok(*dt)
+    Ok(dt)
 }
 
 pub(super) fn date_weekday(args: &[Value]) -> Result<Value, Kind> {
@@ -231,9 +231,9 @@ pub(super) fn date_minute(args: &[Value]) -> Result<Value, Kind> {
 
 pub(super) fn date_second(args: &[Value]) -> Result<Value, Kind> {
     let dt = utc_datetime(args)?;
-    Ok(Int(i64::from(
-        dt.second() + dt.nanosecond() / 1_000_000_000,
-    )))
+    // Chrono stores a leap second as second 59 plus at least a billion nanoseconds.
+    let second = dt.second() + dt.nanosecond() / 1_000_000_000;
+    Ok(Int(i64::from(second)))
 }
 
 pub(super) fn date_add_seconds(args: &[Value]) -> Result<Value, Kind> {

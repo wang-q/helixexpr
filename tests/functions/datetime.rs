@@ -2,7 +2,7 @@
 //! JSONata function-tomillis. Interpret offsets with the documented UTC rules.
 use crate::{
     errors::{
-        Stage::{Check, Eval},
+        Stage::{self, Check, Eval},
         fails_at_call, fails_on,
     },
     support::check,
@@ -506,79 +506,83 @@ fn floor_handles_leap_second_instants_by_their_utc_date() {
     );
 }
 
-#[test]
-fn utc_field_extractors_read_dates_and_times_in_order() {
-    let cases = [
-        (
-            "date:from_rfc3339(\"2024-03-01T01:04:05.250+08:00\")",
-            [2024, 2, 29, 60, 17, 4, 5],
-        ),
-        (
-            "date:from_rfc3339(\"2023-12-31T23:30:00-01:00\")",
-            [2024, 1, 1, 1, 0, 30, 0],
-        ),
-        (
-            "date:from_rfc3339(\"2018-12-31T23:59:59.999999999Z\")",
-            [2018, 12, 31, 365, 23, 59, 59],
-        ),
-        (
-            "date:from_rfc3339(\"2016-12-31T23:59:60.250Z\")",
-            [2016, 12, 31, 366, 23, 59, 60],
-        ),
-        (
-            "date:from_rfc3339(\"1969-12-31T23:59:59.750Z\")",
-            [1969, 12, 31, 365, 23, 59, 59],
-        ),
-        ("date:make(1900,3,1)", [1900, 3, 1, 60, 0, 0, 0]),
-        ("date:make(2000,3,1)", [2000, 3, 1, 61, 0, 0, 0]),
-        ("date:make(0,2,29)", [0, 2, 29, 60, 0, 0, 0]),
-        ("date:make(-262143,1,1)", [-262143, 1, 1, 1, 0, 0, 0]),
-        ("date:make(262142,12,31)", [262142, 12, 31, 365, 0, 0, 0]),
-    ];
-    for (binding, expected) in cases {
-        let source = format!(
-            "{binding} as @t; [date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t),date:hour(@t),date:minute(@t),date:second(@t)]"
-        );
-        check(&source, List(expected.into_iter().map(Int).collect()));
-    }
+#[test_case(
+    "date:from_rfc3339('2024-03-01T01:04:05.250+08:00')",
+    [2024, 2, 29, 60, 17, 4, 5]; "offset back to leap day"
+)]
+#[test_case(
+    "date:from_rfc3339('2023-12-31T23:30:00-01:00')",
+    [2024, 1, 1, 1, 0, 30, 0]; "offset into the next year"
+)]
+#[test_case(
+    "date:from_rfc3339('2018-12-31T23:59:59.999999999Z')",
+    [2018, 12, 31, 365, 23, 59, 59]; "calendar year differs from ISO year"
+)]
+#[test_case(
+    "date:from_rfc3339('2016-12-31T23:59:60.250Z')",
+    [2016, 12, 31, 366, 23, 59, 60]; "leap second"
+)]
+#[test_case(
+    "date:parse('2017-01-01T07:59:60.999999999+08:00','%+')",
+    [2016, 12, 31, 366, 23, 59, 60]; "last nanosecond of a leap second with offset"
+)]
+#[test_case(
+    "date:from_rfc3339('1969-12-31T23:59:59.750Z')",
+    [1969, 12, 31, 365, 23, 59, 59]; "before the epoch"
+)]
+#[test_case("date:make(1900,3,1)", [1900, 3, 1, 60, 0, 0, 0]; "non leap century")]
+#[test_case("date:make(2000,3,1)", [2000, 3, 1, 61, 0, 0, 0]; "leap century")]
+#[test_case("date:make(0,2,29)", [0, 2, 29, 60, 0, 0, 0]; "year zero")]
+#[test_case("date:make(-262143,1,1)", [-262143, 1, 1, 1, 0, 0, 0]; "first date")]
+#[test_case("date:make(262142,12,31)", [262142, 12, 31, 365, 0, 0, 0]; "last date")]
+fn utc_fields(binding: &str, expected: [i64; 7]) {
+    let source = format!(
+        "{binding} as @t; [date:year(@t),date:month(@t),date:day(@t),\
+         date:day_of_year(@t),date:hour(@t),date:minute(@t),date:second(@t)]"
+    );
+    check(&source, List(expected.into_iter().map(Int).collect()));
 }
 
 #[test]
-fn utc_field_callbacks_and_errors_preserve_semantics() {
+fn utc_field_callback_reads_each_date() {
     check(
         "map([date:make(2023,12,31),date:make(2024,1,1)],date:year)",
         List([Int(2023), Int(2024)].into()),
     );
-    fails_on(
-        "'中'; date:day_of_year(null)",
-        Eval,
-        Type,
-        "date:day_of_year",
-    );
-    fails_on(
-        "map([date:make(2024,2,29),null],date:day)",
-        Eval,
-        Type,
-        "date:day",
-    );
-    fails_on(
-        "date:year(date:from_rfc3339(\"bad\"))",
-        Eval,
-        Domain,
-        "date:from_rfc3339",
-    );
-    fails_on(
-        "date:year(date:make(2024,2,29),zone=1)",
-        Check,
-        UnknownName,
-        "zone",
-    );
-    fails_on("if(false,date:year(),42)", Check, Arity, "date:year");
-    check("if(false,date:year(null),42)", Int(42));
+}
+
+#[test_case(
+    "map([date:make(2024,2,29),null],date:day)", Eval, Type, "date:day";
+    "bad callback input"
+)]
+#[test_case(
+    "date:year(date:from_rfc3339('bad'))", Eval, Domain, "date:from_rfc3339";
+    "inner error comes first"
+)]
+#[test_case(
+    "date:year(date:make(2024,2,29),zone=1)", Check, UnknownName, "zone";
+    "no named options"
+)]
+#[test_case("if(false,date:year(),42)", Check, Arity, "date:year"; "unselected arity")]
+fn utc_field_errors(source: &str, stage: Stage, kind: Kind, token: &str) {
+    fails_on(source, stage, kind, token);
 }
 
 #[test]
-fn utc_field_extractors_reject_non_datetime_inputs() {
+fn unselected_utc_field_does_not_check_the_input_type() {
+    check("if(false,date:year(null),42)", Int(42));
+}
+
+#[test_case("null"; "missing")]
+#[test_case("true"; "boolean")]
+#[test_case("1"; "integer")]
+#[test_case("1.0"; "integral float")]
+#[test_case("'2024-01-01'"; "date text")]
+#[test_case("'2024-02-29T00:00:00Z'"; "valid text still needs explicit parsing")]
+#[test_case("[1]"; "list")]
+#[test_case("[date:make(2024,2,29)]"; "no list broadcasting")]
+#[test_case("x=>@x"; "function")]
+fn utc_fields_require_a_datetime(input: &str) {
     for name in [
         "date:year",
         "date:month",
@@ -588,9 +592,7 @@ fn utc_field_extractors_reject_non_datetime_inputs() {
         "date:minute",
         "date:second",
     ] {
-        for input in ["null", "true", "1", "'2024-01-01'", "[1]", "x=>@x"] {
-            let source = format!("'中'; {name}({input})");
-            fails_on(&source, Eval, Type, name);
-        }
+        let source = format!("'中'; {name}({input})");
+        fails_on(&source, Eval, Type, name);
     }
 }

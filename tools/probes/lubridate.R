@@ -37,7 +37,7 @@ check_order("31/12/2024 00:00", "%d/%m/%Y %R", "2024-02-01")
 
 # Compute the expected fields with accessors, independently of strftime.
 iso_key <- function(x) sprintf("%04d-W%02d", isoyear(x), isoweek(x))
-check_fields <- function(text, utc) {
+check_formatted <- function(text, utc) {
   stopifnot(!anyNA(utc))
   expected <- sprintf(
     "%04d-%02d-%02d %03d %d %s", year(utc), month(utc), day(utc),
@@ -46,16 +46,24 @@ check_fields <- function(text, utc) {
   check_rows('date:format(date:from_rfc3339(@1),"%F %j %u %G-W%V")', text, expected)
 }
 
+fields <- paste(
+  'date:from_rfc3339(@1) as @t;',
+  '[date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t),',
+  'date:hour(@t),date:minute(@t),date:second(@t)]'
+)
+check_fields <- function(text, utc) {
+  stopifnot(!anyNA(utc))
+  expected <- paste(year(utc), month(utc), day(utc), yday(utc),
+                    hour(utc), minute(utc), as.integer(second(utc)), sep = "\t")
+  check_rows(fields, text, expected, builtin_hxe)
+}
+
 # One Gregorian cycle, including all ISO week-year boundaries.
 dates <- seq(as.Date("2000-01-01"), as.Date("2399-12-31"), by = "day")
 utc <- as.POSIXct(dates, tz = "UTC")
-check_fields(paste0(dates, "T00:00:00Z"), utc)
-check_rows(
-  'date:from_rfc3339(@1) as @t; [date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t)]',
-  paste0(dates, "T00:00:00Z"),
-  paste(year(utc), month(utc), day(utc), yday(utc), sep = "\t"),
-  builtin_hxe
-)
+midnights <- paste0(dates, "T00:00:00Z")
+check_formatted(midnights, utc)
+check_fields(midnights, utc)
 check_rows(
   paste('date:make(@1,@2,@3) as @t;',
         '[date:format(@t,"%F"),date:weekday(@t),date:format(date:floor(@t,"week"),"%F")]'),
@@ -68,35 +76,31 @@ different_year <- sum(year(utc) != isoyear(utc))
 stopifnot(length(dates) == 146097L, different_year == 687L)
 cat(length(dates), "days matched,", different_year, "with a different ISO year\n")
 
+# Every ordinary second, with a fractional-hour offset crossing back to leap day.
+clock <- format(ymd("2024-03-01", tz = "UTC") + 0:86399, "%FT%T+05:45", tz = "UTC")
+instants <- ymd_hms(clock, tz = "UTC")
+stopifnot(length(unique(instants)) == 86400L, sum(day(instants) == 29L) == 20700L)
+check_fields(clock, instants)
+cat(length(clock), "distinct clock times matched across the UTC leap-day boundary\n")
+
+# POSIXct rounds the last nanosecond up and cannot represent leap seconds.
+check_rows(
+  fields,
+  c("2024-03-01T01:04:05.250+08:00", "2023-12-31T23:30:07-01:00",
+    "2018-12-31T23:59:59.999999999Z", "1969-12-31T23:59:59.750Z",
+    "2016-12-31T23:59:60.250Z"),
+  c("2024\t2\t29\t60\t17\t4\t5", "2024\t1\t1\t1\t0\t30\t7",
+    "2018\t12\t31\t365\t23\t59\t59", "1969\t12\t31\t365\t23\t59\t59",
+    "2016\t12\t31\t366\t23\t59\t60"),
+  builtin_hxe
+)
+
 # Use the original calendar columns for the local key, not a fixed UTC offset.
 flights <- read.delim("docs/data/nyc-flights-2013-01.tsv")
 local_date <- make_date(flights$year, flights$month, flights$day)
 utc <- ymd_hms(flights$time_hour, tz = "UTC")
+check_formatted(flights$time_hour, utc)
 check_fields(flights$time_hour, utc)
-check_rows(
-  'date:from_rfc3339(@1) as @t; [date:hour(@t),date:minute(@t),date:second(@t)]',
-  flights$time_hour,
-  paste(as.integer(hour(utc)), as.integer(minute(utc)), as.integer(second(utc)), sep = "\t"),
-  builtin_hxe
-)
-seconds_input <- c(
-  "2024-03-01T01:04:05.250+08:00",
-  "2023-12-31T23:30:07-01:00",
-  "2018-12-31T23:59:59.999999999Z",
-  "1969-12-31T23:59:59.750Z"
-)
-check_rows(
-  'date:from_rfc3339(@1) as @t; [date:hour(@t),date:minute(@t),date:second(@t)]',
-  seconds_input,
-  c("17\t4\t5", "0\t30\t7", "23\t59\t59", "23\t59\t59"),
-  builtin_hxe
-)
-check_rows(
-  'date:from_rfc3339(@1) as @t; [date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t),date:hour(@t),date:minute(@t),date:second(@t)]',
-  "2016-12-31T23:59:60.250Z",
-  "2016\t12\t31\t366\t23\t59\t60",
-  builtin_hxe
-)
 different_date <- sum(local_date != as_date(utc))
 crossed <- iso_key(local_date) != iso_key(utc)
 stopifnot(nrow(flights) == 27004L, different_date == 4031L, sum(crossed) == 541L,
@@ -147,6 +151,8 @@ cat(weekend_changed, "flights changed weekend status\n")
 
 # time_hour is the scheduled hour in UTC. The other time columns use local HHMM.
 scheduled <- utc + dminutes(flights$minute)
+stopifnot(length(unique(minute(scheduled))) == 60L)
+check_fields(format(scheduled, "%FT%TZ", tz = "UTC"), scheduled)
 actual <- scheduled + dminutes(flights$dep_delay)
 local_hhmm <- function(t) {
   ny <- with_tz(t, "America/New_York")

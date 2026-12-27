@@ -301,6 +301,54 @@ fn returned_host_function_uses_the_invoking_host() {
         );
     }
 }
+
+#[test_case("year", 2024)]
+#[test_case("month", 2)]
+#[test_case("day", 29)]
+#[test_case("day_of_year", 60)]
+#[test_case("hour", 17)]
+#[test_case("minute", 4)]
+#[test_case("second", 5)]
+fn date_fields_coexist_with_host_short_names(member: &str, expected: i64) {
+    let field = format!("date:{member}");
+    assert_eq!(helixexpr::builtin_arity(&field), Some(1..=1));
+    assert_eq!(helixexpr::builtin_named_arguments(&field), None);
+    for alias in [member, &format!("std:{member}")] {
+        assert_eq!(helixexpr::builtin_arity(alias), None);
+        assert_eq!(
+            helixexpr::parse(&format!("{alias}(@t)")).unwrap_err(),
+            Error {
+                kind: Kind::UnknownName,
+                span: 0..alias.len()
+            }
+        );
+    }
+
+    let source = format!(
+        "date:from_rfc3339('2024-03-01T01:04:05.250+08:00') as @t; \
+         [{member}(@t),{field}(@t),std:map([@t],{field})]"
+    );
+    let program = parse_with_registry(&source, |name| {
+        assert_eq!(name, member);
+        Some(1..=1)
+    })
+    .unwrap()
+    .bind(&[])
+    .unwrap();
+    for program in [&program, &program.optimized()] {
+        let result = program.eval_with(&[], &mut |name, _| {
+            assert_eq!(name, member);
+            Ok(Int(99))
+        });
+        assert_eq!(
+            result,
+            Ok(Some(List(
+                [Int(99), Int(expected), List([Int(expected)].into())].into()
+            )))
+        );
+    }
+}
+
 #[test]
 fn date_builtins_ignore_host_registrations_and_old_short_names_remain_host_only() {
     assert_eq!(helixexpr::builtin_arity("date:parse"), Some(2..=2));
@@ -311,13 +359,6 @@ fn date_builtins_ignore_host_registrations_and_old_short_names_remain_host_only(
     assert_eq!(helixexpr::builtin_arity("date:weekday"), Some(1..=1));
     assert_eq!(helixexpr::builtin_arity("date:add_seconds"), Some(2..=2));
     assert_eq!(helixexpr::builtin_arity("date:floor"), Some(2..=2));
-    assert_eq!(helixexpr::builtin_arity("date:year"), Some(1..=1));
-    assert_eq!(helixexpr::builtin_arity("date:month"), Some(1..=1));
-    assert_eq!(helixexpr::builtin_arity("date:day"), Some(1..=1));
-    assert_eq!(helixexpr::builtin_arity("date:day_of_year"), Some(1..=1));
-    assert_eq!(helixexpr::builtin_arity("date:hour"), Some(1..=1));
-    assert_eq!(helixexpr::builtin_arity("date:minute"), Some(1..=1));
-    assert_eq!(helixexpr::builtin_arity("date:second"), Some(1..=1));
     assert_eq!(helixexpr::builtin_arity("date:now"), None);
     for old in [
         "strptime",
@@ -355,25 +396,6 @@ fn date_builtins_ignore_host_registrations_and_old_short_names_remain_host_only(
                 ]
                 .into()
             )
-        );
-    }
-
-    let fields = "date:from_rfc3339('2024-03-01T01:04:05.250+08:00') as @t;
-        [date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t),
-         date:hour(@t),date:minute(@t),date:second(@t)]";
-    let fields =
-        parse_with_registry(fields, |name| panic!("date field queried host: {name}"))
-            .unwrap()
-            .bind(&[])
-            .unwrap();
-    for program in [&fields, &fields.optimized()] {
-        let result = program
-            .eval_with(&[], &mut |name, _| panic!("date field called host: {name}"))
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            result,
-            List([2024, 2, 29, 60, 17, 4, 5].into_iter().map(Int).collect())
         );
     }
 
