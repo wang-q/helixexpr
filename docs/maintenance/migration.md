@@ -206,7 +206,7 @@ true
 
 ### 将日期函数迁入 date
 
-以 `f78e613` 为基线，核对调用、管道和函数值。原来的短名和 `std:` 全名都要更新。
+以 `f78e613` 为基线，核对调用、管道和函数值。原来的短名和 `std:` 全名都要更新。完整解析也检查未选分支里的旧名字。表头依赖表达式写法时，用 `as @utc` 等显式名字固定列名。
 
 | 旧写法 | 现行写法 |
 | --- | --- |
@@ -216,9 +216,36 @@ true
 | `std:strftime as @show`，只传时间值 | `date:format as @show` |
 | `now()` | `date:now()`，宿主须注册新全名 |
 
-旧 `strftime` 先求出两个实参，再检查格式类型并解析文本。嵌套调用可能提前报错。输入类型混合或实参带有输出时，按[迁移示例](../design/date-namespace-plan.md#作为函数值传递时怎样保留首个错误)保留求值顺序。用 `as @utc` 等显式名字固定结果列名。
+旧 `strftime` 解析文本时使用 `date:from_rfc3339` 对应的读取规则。若换成 `date:parse(@s,"%+")`，末尾的 `+0800` 和 `UTC` 会从 `Domain` 变成成功。见[两个读取入口](../design/date-namespace.md#为什么保留两个读取入口)。
 
-升级前先迁出宿主自有的 `date:` 名字，注册表和脚本可一起换成 `app:`。例如 `date:parse` 会改用内置实现，`date:custom` 会报 `UnknownName`。只有 [`date:now`](../host/functions.md#注册可传递的函数) 仍按宿主签名启用。
+升级前先迁出宿主自有的 `date:` 名字，注册表和脚本可一起换成 `app:`。例如 `date:parse` 会改用内置实现，`date:custom` 会报 `UnknownName`。只有 [`date:now`](../host/functions.md#注册可传递的函数) 仍按宿主签名启用。旧短名若已由宿主注册，调用仍会交给宿主。
+
+#### 作为函数值传递时怎样保留首个错误
+
+旧 `strftime` 先从左到右求出两个实参，再检查格式类型，最后才按需解析日期文本。输入混用时间值和文本、格式来自数据列或实参会产生输出时，可把 `std:strftime as @show;` 换成下面的绑定。写全 `std:if` 和 `std:is_string`，可以避开宿主对短名的覆盖。
+
+```text
+((v,f) => date:format(
+    std:if(std:is_string(@f) and std:is_string(@v),
+        date:from_rfc3339(@v),
+        @v),
+    @f
+)) as @show;
+@show("2024-03-01T01:00:00+08:00","%F")
+```
+
+上例得到 `"2024-02-29"`。第二列把最后一行换成表中的调用。第三列只运行嵌套表达式，例如第一行用 `date:format(date:from_rfc3339("bad"),1)`。错误位置按各自整段源码的 UTF-8 字节计算。
+
+| 调用 | 用上面的绑定 | 直接嵌套调用 |
+| --- | --- | --- |
+| `@show("bad",1)` | `Type 10..21`，格式类型不符 | 先解析 `"bad"`，报 `Domain 12..29` |
+| `@show("bad","%F")` | `Domain 83..100`，指向 `date:from_rfc3339` | `Domain 12..29`，同样指向 `date:from_rfc3339` |
+| `@show("broken",print("%Y"))` | 先打印 `%Y` 和换行，再报 `Domain 83..100` | 报 `Domain 12..29`，没有输出 |
+| `@show("broken",int("bad"))` | 在 `int` 报 `Type 154..157` | 在日期解析处报 `Domain 12..29` |
+
+[回调测试](../../tests/functions/datetime.rs)用 10 种输入和 7 种格式核对值或首个错误类别。只检查 `@v` 会让其中 8 组从 `Type` 变成 `Domain`。同时检查 `@f` 后，70 组都与基线一致。改写会改变错误范围和求值工作量。
+
+另用 `python3 tools/check_eval.py dates --baseline f78e613 --candidate HEAD` 对照 `strptime` 与 `date:parse`。从 `f78e613` 到 `c909816`，[探针](../../tools/probes/dates.rs)的 63,896 组输入中有 616 组成功。普通与优化程序的返回值或错误类别逐项一致，错误范围在各自源码上单独核对。
 
 ### 把文本比较改为函数调用
 

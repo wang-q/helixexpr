@@ -111,6 +111,11 @@ const oldSpec = new Map([
 // Renamed sections take priority over a whole-page move. Entries in
 // previous and oldSpec can still refer to the former handbook paths.
 const moved = new Map([
+  ["design/date-namespace-plan.md", "design/date-namespace.md"],
+  ["design/date-namespace-plan.md#四宿主和名字解析", "design/date-namespace.md#时钟怎样启用"],
+  ["design/date-namespace-plan.md#七第二轮的日历函数", "design/date-namespace.md#从-lubridate-借鉴了哪些函数"],
+  ["design/date-namespace-plan.md#九第三轮提取-utc-字段", "design/date-namespace.md#取字段时怎样保持签名一致"],
+  ["design/date-namespace-plan.md#其余日历字段怎样排期", "design/date-namespace.md#哪些需求用现有函数组合"],
   ["design/cli.md", "cli/README.md#从-perl-单行命令出发"],
   ["design/cli.md#为什么显式指定-stdin", "cli/input.md#为什么显式指定-stdin"],
   ["design/cli.md#错误诊断提供哪些信息", "spec/troubleshooting.md#读懂错误位置"],
