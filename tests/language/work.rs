@@ -49,6 +49,7 @@ use test_case::test_case;
 #[test_case("date:format(date:from_rfc3339('2024-01-01T00:00:00Z'),'%Y')", 4 + 20 + 2 + 4; "parse and format time")]
 #[test_case("date:from_rfc3339('2024-01-01T00:00:00Z')", 2 + 20; "read RFC 3339 text")]
 #[test_case("date:parse('2024-01-01T00:00:00','%Y-%m-%dT%H:%M:%S')", 3 + 19 + 17; "parse time and template")]
+#[test_case("date:floor(date:make(2024,2,29),'month')", 6 + 5; "read UTC floor unit")]
 #[test_case("str:split('中,a',',')", 3 + 5 + 1 + 4 + 2; "split into two slots")]
 #[test_case("str:split('中😀','')", 3 + 7 + 7 + 2; "empty delimiter creates one slot per scalar")]
 #[test_case("str:split(',,',',')", 3 + 2 + 1 + 3; "empty fields still need slots")]

@@ -5,7 +5,7 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{
-    Datelike, Days, NaiveDate, TimeDelta, Timelike, Utc,
+    Datelike, Days, Month, NaiveDate, NaiveTime, TimeDelta, Timelike, Utc,
     format::{Fixed, Item, Numeric, Parsed, StrftimeItems, parse_and_remainder},
 };
 use sha2::{Digest, Sha256};
@@ -165,52 +165,41 @@ pub(super) fn date_format(
     Ok(Text(text.into()))
 }
 
-pub(super) fn date_make(args: &[Value], _budget: &mut EvalState) -> Result<Value, Kind> {
-    let [year, month, day] = args else {
-        return Err(Kind::Type);
-    };
-    let year = exact_index(year)?;
-    let month = exact_index(month)?;
-    let day = exact_index(day)?;
+fn calendar_date(year: i64, month: i64, day: i64) -> Result<NaiveDate, Kind> {
     let year = i32::try_from(year).map_err(|_| Kind::Domain)?;
     let month = u32::try_from(month).map_err(|_| Kind::Domain)?;
     let day = u32::try_from(day).map_err(|_| Kind::Domain)?;
-    let date = NaiveDate::from_ymd_opt(year, month, day).ok_or(Kind::Domain)?;
-    let midnight = date.and_hms_opt(0, 0, 0).ok_or(Kind::Domain)?;
-    Ok(DateTime(chrono::DateTime::from_naive_utc_and_offset(
-        midnight, Utc,
-    )))
+    NaiveDate::from_ymd_opt(year, month, day).ok_or(Kind::Domain)
 }
 
-pub(super) fn date_days_in_month(
-    args: &[Value],
-    _budget: &mut EvalState,
-) -> Result<Value, Kind> {
+pub(super) fn date_make(args: &[Value]) -> Result<Value, Kind> {
+    let [year, month, day] = args else {
+        return Err(Kind::Type);
+    };
+    let date =
+        calendar_date(exact_index(year)?, exact_index(month)?, exact_index(day)?)?;
+    Ok(DateTime(date.and_time(NaiveTime::MIN).and_utc()))
+}
+
+pub(super) fn date_days_in_month(args: &[Value]) -> Result<Value, Kind> {
     let [year, month] = args else {
         return Err(Kind::Type);
     };
-    let year = exact_index(year)?;
-    let month = exact_index(month)?;
-    let year = i32::try_from(year).map_err(|_| Kind::Domain)?;
-    let month = u32::try_from(month).map_err(|_| Kind::Domain)?;
-    let date = NaiveDate::from_ymd_opt(year, month, 1).ok_or(Kind::Domain)?;
-    Ok(Int(i64::from(date.num_days_in_month())))
+    // Month::num_days only validates the year in February.
+    let first = calendar_date(exact_index(year)?, exact_index(month)?, 1)?;
+    let month = Month::try_from(first.month() as u8).map_err(|_| Kind::Domain)?;
+    let days = month.num_days(first.year()).ok_or(Kind::Domain)?;
+    Ok(Int(i64::from(days)))
 }
 
-pub(super) fn date_weekday(
-    args: &[Value],
-    _budget: &mut EvalState,
-) -> Result<Value, Kind> {
+pub(super) fn date_weekday(args: &[Value]) -> Result<Value, Kind> {
     let [DateTime(dt)] = args else {
         return Err(Kind::Type);
     };
     Ok(Int(i64::from(dt.weekday().number_from_monday())))
 }
 
-pub(super) fn date_add_seconds(
-    args: &[Value],
-    _budget: &mut EvalState,
-) -> Result<Value, Kind> {
+pub(super) fn date_add_seconds(args: &[Value]) -> Result<Value, Kind> {
     let [DateTime(dt), seconds] = args else {
         return Err(Kind::Type);
     };
@@ -223,15 +212,12 @@ pub(super) fn date_add_seconds(
     Ok(DateTime(shifted))
 }
 
-pub(super) fn date_floor(
-    args: &[Value],
-    _budget: &mut EvalState,
-) -> Result<Value, Kind> {
-    let [DateTime(dt), Text(unit)] = args else {
+pub(super) fn date_floor(args: &[Value], budget: &mut EvalState) -> Result<Value, Kind> {
+    let [DateTime(dt), unit] = args else {
         return Err(Kind::Type);
     };
     let date = dt.date_naive();
-    let (date, hour) = match unit.as_str() {
+    let (date, hour) = match scan(unit, budget)? {
         "hour" => (date, dt.hour()),
         "day" => (date, 0),
         "week" => {
@@ -241,21 +227,12 @@ pub(super) fn date_floor(
                 .ok_or(Kind::Overflow)?;
             (date, 0)
         }
-        "month" => {
-            let date = NaiveDate::from_ymd_opt(dt.year(), dt.month(), 1)
-                .ok_or(Kind::Overflow)?;
-            (date, 0)
-        }
-        "year" => {
-            let date = NaiveDate::from_ymd_opt(dt.year(), 1, 1).ok_or(Kind::Overflow)?;
-            (date, 0)
-        }
+        "month" => (date.with_day(1).ok_or(Kind::Overflow)?, 0),
+        "year" => (date.with_ordinal(1).ok_or(Kind::Overflow)?, 0),
         _ => return Err(Kind::Domain),
     };
     let naive = date.and_hms_opt(hour, 0, 0).ok_or(Kind::Overflow)?;
-    Ok(DateTime(chrono::DateTime::from_naive_utc_and_offset(
-        naive, Utc,
-    )))
+    Ok(DateTime(naive.and_utc()))
 }
 
 pub(super) type Pattern = std::sync::OnceLock<Result<regex::Regex, Kind>>;

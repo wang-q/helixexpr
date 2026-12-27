@@ -78,6 +78,8 @@ fn reserved_names_cannot_be_supplied_by_hosts(source: &str) {
 #[test_case("date:parse('0','%s')", DateTime("1970-01-01T00:00:00Z".parse().unwrap()); "date parse")]
 #[test_case("date:from_rfc3339('1970-01-01T00:00:00Z')", DateTime("1970-01-01T00:00:00Z".parse().unwrap()); "date reader")]
 #[test_case("date:format(date:from_rfc3339('1970-01-01T00:00:00Z'),'%F')", Text("1970-01-01".into()); "date format")]
+#[test_case("map([date:make(2024,2,date:days_in_month(2024,2))],date:weekday)", List([Int(4)].into()); "calendar callback")]
+#[test_case("date:make(2024,3,1) | date:add_seconds(-1) | date:floor('day')", DateTime("2024-02-29T00:00:00Z".parse().unwrap()); "date arithmetic pipe")]
 fn prefix_consumes_qualified_names_before_outer_colon(
     value: &str,
     expected: helixexpr::Value,
@@ -318,7 +320,12 @@ fn date_builtins_ignore_host_registrations_and_old_short_names_remain_host_only(
     ] {
         assert_eq!(helixexpr::builtin_arity(old), None, "{old}");
     }
-    let source = "[date:parse('0','%s'),date:from_rfc3339('2024-03-01T01:00:00+08:00'),date:format(date:from_rfc3339('1970-01-01T00:00:00Z'),'%F')]";
+    let source = "date:make(2024,2,date:days_in_month(2024,2)) as @end;
+        [date:parse('0','%s'),
+         date:from_rfc3339('2024-03-01T01:00:00+08:00'),
+         date:format(date:from_rfc3339('1970-01-01T00:00:00Z'),'%F'),
+         (date:weekday)(@end),
+         @end | date:add_seconds(86401) | date:floor('day')]";
     let expr =
         parse_with_registry(source, |name| panic!("date built-in queried host: {name}"))
             .unwrap();
@@ -335,6 +342,8 @@ fn date_builtins_ignore_host_registrations_and_old_short_names_remain_host_only(
                     DateTime("1970-01-01T00:00:00Z".parse().unwrap()),
                     DateTime("2024-02-29T17:00:00Z".parse().unwrap()),
                     Text("1970-01-01".into()),
+                    Int(4),
+                    DateTime("2024-03-01T00:00:00Z".parse().unwrap()),
                 ]
                 .into()
             )

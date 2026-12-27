@@ -449,6 +449,10 @@
 | `first(window(range(0,2000),1000))` | 求值 | Limit | `6..12` |
 | `count(zip(range(0,199998),range(0,199998)))` | 结果 | int | `199998` |
 | `first(zip(range(0,199999),range(0,199999)))` | 求值 | Limit | `6..9` |
+| `len(range(0,999987)); date:floor(date:make(2024,1,1),"day")` | 结果 | datetime | `2024-01-01T00:00:00Z` |
+| `len(range(0,999988)); date:floor(date:make(2024,1,1),"day")` | 求值 | Limit | `22..32` |
+| `len(range(0,999987)); date:floor(date:make(2024,1,1),"天")` | 求值 | Domain | `22..32` |
+| `len(range(0,999988)); date:floor(date:make(2024,1,1),"天")` | 求值 | Limit | `22..32` |
 
 ## 10 宿主与扩展
 

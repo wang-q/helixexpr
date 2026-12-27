@@ -238,6 +238,7 @@ fn date_warnings_follow_the_resolved_literal(
 #[test_case("'%Z' | date:parse('x',_)"; "format read through a placeholder")]
 #[test_case("date:parse('%Z',123)"; "type check remains dynamic")]
 #[test_case("(date:format)(@t,'%Z')"; "output format through reference")]
+#[test_case("date:floor(@t,'%Q')"; "floor unit is not a date format")]
 fn date_inspection_skips_valid_or_nonliteral_formats(source: &str) {
     assert!(parse(source).unwrap().date_warnings().is_empty());
 }

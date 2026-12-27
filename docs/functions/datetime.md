@@ -66,9 +66,9 @@ $ hxe -E 'date:from_rfc3339("2024-03-01T01:00:00+08:00")'
 
 ## 构造时刻
 
-`date:make(year, month, day)` 把年、月、日组成当天 UTC 零点的时刻。非法日期报 `Domain`，例如 `date:make(1900,2,29)` 和 `date:make(2024,4,31)` 不会进位到下月；超出日历范围的年份也报 `Domain`。
+`date:make(year, month, day)` 把年、月、日组成当天 UTC 零点的时刻。年份从 −262143 到 262142，包含两端和 0 年。整个范围都按公历规则计算。年份越界或日期无效报 `Domain`，例如 `date:make(1900,2,29)` 和 `date:make(2024,4,31)` 都不会进位到下月。
 
-年月日和其他日期函数的整数参数沿用[位置与数量](sequences.md#位置与数量)：`2.0` 可用，`2.5` 和非有限数报 `Domain`，超出有符号 64 位整数范围报 `Overflow`。其他类型（含 `null`）报 `Type`。需要保留缺项时在调用处用 `if` 判断。
+年月日和位移秒数沿用[整数值规则](sequences.md#位置与数量)。`2.0` 可用，`2.5` 和非有限数报 `Domain`，超出有符号 64 位整数范围报 `Overflow`。其他类型（含 `null`）报 `Type`。需要保留缺项时在调用处用 `if` 判断。
 
 ```console
 $ hxe -E 'date:make(2024,2,29)'
@@ -77,9 +77,16 @@ $ hxe -E '2024 | date:make(2,29) | date:format("%F")'
 2024-02-29
 ```
 
+年份小于 0 或大于 9999 时，`str` 输出带正负号的年份。用 `date:parse(@s,"%+")` 可以读回这些时刻，`date:from_rfc3339(@s)` 要求四位年份，遇到带符号的年份报 `Domain`。
+
+```console
+$ hxe -E 'date:make(10000,1,1) as @t; [str(@t),date:parse(str(@t),"%+") == @t]'
++10000-01-01T00:00:00+00:00	true
+```
+
 ## 当月天数
 
-`date:days_in_month(year, month)` 返回公历年的当月天数，按公历闰年规则处理世纪年。`month` 不是 1 至 12 或年份超出日历范围报 `Domain`。
+`date:days_in_month(year, month)` 返回当月天数，取值为 28 至 31。年份范围与 [`date:make`](#构造时刻) 相同，月份从 1 到 12。任一字段越界都报 `Domain`。世纪年只有能被 400 整除才是闰年。
 
 ```console
 $ hxe -E '[date:days_in_month(1900,2),date:days_in_month(2000,2),date:days_in_month(2024,4)]'
@@ -88,14 +95,18 @@ $ hxe -E '[date:days_in_month(1900,2),date:days_in_month(2000,2),date:days_in_mo
 
 ## 星期几
 
-`date:weekday(t)` 按 UTC 日历日期返回周一 1 到周日 7，与 `date:format(@t,"%u")` 一致。要按记录上的原始年月日判断星期几，先构造该日期，例如 `date:weekday(date:make(@year,@month,@day))`；直接从时间值读取会得到 UTC 日期。
+`date:weekday(t)` 只接收时间值，按 UTC 日期返回整数，周一为 1，周日为 7。`date:format(@t,"%u")` 的编号相同，返回文本。
+
+按记录上的原始年月日判断星期几时，先用 `date:make` 构造这一天。第二条命令中的当地日期是周五，换算到 UTC 还是周四。
 
 ```console
 $ hxe -E 'map([date:make(2021,1,3),date:make(2021,1,4)],date:weekday)'
 7	1
+$ hxe -E 'date:from_rfc3339("2024-03-01T01:00:00+08:00") as @t; [date:weekday(@t),date:weekday(date:make(2024,3,1))]'
+4	5
 ```
 
-结合当月天数和星期可以从月末倒推每月最后一个星期五。下例对 2024 年 2 月算出 23 日；完整例子见[每月最后一个星期五](../examples/records-and-statistics.md#last-friday-of-each-month)。
+从月末倒推[每月最后一个星期五](../examples/records-and-statistics.md#last-friday-of-each-month)时，用月末的星期编号算出要回退的天数。2024 年 2 月 29 日是周四，回退 6 天得到 23 日。
 
 ```console
 $ hxe -E 'date:days_in_month(2024,2) as @end; date:make(2024,2,@end) | date:weekday() as @w; @end - ((@w - 5 + 7) % 7)'
@@ -104,7 +115,9 @@ $ hxe -E 'date:days_in_month(2024,2) as @end; date:make(2024,2,@end) | date:week
 
 ## 平移固定秒数
 
-`date:add_seconds(t, n)` 给时间值加上整数秒 `n`，可为负，保留小数秒并允许跨日、跨年。`t` 只接受时间值，`n` 沿用[整数值规则](sequences.md#位置与数量)；类型不符（含 `null`）报 `Type`，小数或非有限数报 `Domain`，超出有符号 64 位整数或结果超出时间范围报 `Overflow`。只移动固定秒数，不推算日历月；从普通秒出发不会推算历史闰秒。加 0 保留原值，闰秒按 chrono 的表示移动。
+`date:add_seconds(t, n)` 给时间值加上整数秒 `n`，保留原有的小数秒，允许跨日、跨年。负数表示向前移动，例如 `-2.0` 表示提前两秒。`t` 只接受时间值，`n` 的检查规则见[构造时刻](#构造时刻)。位移或结果超出时间范围报 `Overflow`。
+
+从普通秒出发不会推算历史闰秒。从闰秒出发时，加 0 保留原值，减 1 到前一秒，加 1 到下一分钟。下例保留了原来的 250 毫秒。
 
 ```console
 $ hxe -E 'date:from_rfc3339("1969-12-31T23:59:59.250Z") | date:add_seconds(1) | date:format("%FT%T%.3fZ")'
@@ -115,14 +128,16 @@ $ hxe -E 'map([-1,0,1],n => date:from_rfc3339("2016-12-31T23:59:60.250Z") | date
 
 ## 按 UTC 取整
 
-`date:floor(t, unit)` 按 UTC 向下取整到指定单位的起点。`unit` 只接受 `"hour"`、`"day"`、`"week"`、`"month"` 或 `"year"`，其他文本报 `Domain`。周从周一零点开始。`t` 只接受时间值，`unit` 只接受文本，其他类型报 `Type`。恰在边界上的值保持原样，向下取整超出时间范围报 `Overflow`。
+`date:floor(t, unit)` 返回所在小时、日、周、月或年的 UTC 起点。周从周一零点开始。恰好落在起点的时刻保持原样，回退超出时间范围报 `Overflow`。
+
+`t` 只接受时间值，`unit` 只接受文本，其他类型报 `Type`。通过类型检查后，按单位名的 UTF-8 字节数计入[求值工作量](../spec/diagnostics.md#读取值和处理内容)。额度不足报 `Limit`。单位名只接受小写的 `"hour"`、`"day"`、`"week"`、`"month"` 或 `"year"`，其他文本报 `Domain`。
+
+按周汇总时，用 [`collect_by`](higher-order.md#collect_by) 保留每周起点作为时间值，可以继续比较和排序。最后再用 `date:format` 生成标签。
 
 ```console
-$ hxe -E '["2020-12-28T00:00:00Z","2021-01-03T22:12:34Z","2021-01-04T00:00:00Z"] | map(date:from_rfc3339) | map(t => date:floor(@t,"week") | date:format("%F"))'
-2020-12-28	2020-12-28	2021-01-04
+$ hxe -E '["2020-12-28T00:00:00Z","2021-01-03T22:12:34Z","2021-01-04T00:00:00Z"] | map(date:from_rfc3339) | collect_by(t => date:floor(@t,"week")) | map([start,rows] => [date:format(@start,"%F"),len(@rows)]) | str()'
+[["2020-12-28",2],["2021-01-04",1]]
 ```
-
-取整后的时刻仍可比较、排序和作为分组键。例如用 `collect_by` 保留每周一起点，分组后需要标签时再用 `date:format("%F")`。
 
 ## 比较两个时刻
 

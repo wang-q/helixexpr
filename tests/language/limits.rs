@@ -204,6 +204,8 @@ fn power_only_charges_the_conversions_it_performs(
 #[test_case("str:regex_replace(@s,'a',1)", Type; "invalid replacement")]
 #[test_case("str:regex_replace(@s,'[',1)", Domain; "pattern before replacement")]
 #[test_case("date:format(1,@s)", Type; "wrong date type precedes format scan")]
+#[test_case("date:floor(1,@s)", Type; "wrong date type precedes unit scan")]
+#[test_case("date:floor(date:make(2024,1,1),@s)", Limit; "scan the unit before rejecting its name")]
 #[test_case("str:regex_extract(@s,'a',group=1)", Limit; "valid capture number requires a scan")]
 #[test_case("date:format(date:from_rfc3339('2024-01-01T00:00:00Z'),@s)", Limit; "valid date requires a format scan")]
 fn validation_before_a_scan_keeps_the_first_error(call: &str, kind: helixexpr::Kind) {

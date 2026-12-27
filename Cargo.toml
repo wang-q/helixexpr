@@ -27,7 +27,7 @@ regex = "1.9.1"
 md5 = "0.8.0"
 sha2 = "0.10"
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono = { version = "0.4.40", default-features = false, features = ["std"] }
 clap = { version = "4", optional = true }
 flate2 = { version = "1", optional = true }
 helixtsv = { version = "0.2.1", optional = true }
