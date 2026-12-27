@@ -2,6 +2,16 @@
 
 ## Unreleased - ReleaseDate
 
+### Rust library
+
+- Hosts can set a shared evaluation limit with `WorkBudget::new(limit)`.
+  Intermediate segment observations get a separate allowance of the same
+  size. Both allowances still default to 1,000,000 units each.
+- `with_profile()` enables source-level profiling without resetting the
+  budget or existing records. `charged()` reports total evaluation work
+  since construction, including work before profiling began and work
+  charged before errors.
+
 ## 0.2.1 - 2026-12-27
 
 ### Functions and pipelines
