@@ -6,7 +6,6 @@ use crate::{
     builtin::Series,
     diagnostic::EvalState,
     eval::run,
-    plan::ArrayInput,
     program::{self, Id, Node},
     value,
 };
@@ -87,6 +86,7 @@ impl<'a> Call<'a> {
                         .terms
                         .alias_operation(app)
                         .expect("prefix stage requires a known array operation");
+                    let args = &app.args[1..];
                     (
                         Self {
                             terms: self.terms,
@@ -95,18 +95,16 @@ impl<'a> Call<'a> {
                             depth,
                             wrapper: Some(term),
                         },
-                        ArrayInput::Value,
-                        &app.args[1..],
+                        self.terms.array_input(args[0], operation),
+                        args,
                     )
                 }
                 _ => unreachable!("prefix pipeline requires a resolved array stage"),
             };
             let has_placeholder = placeholder_source.is_some();
-            if let Some(left) = placeholder_source.or_else(|| {
-                args.first()
-                    .is_some_and(|&id| self.terms.is_prefix_stage(id))
-                    .then(|| args[0])
-            }) {
+            if let Some(left) = placeholder_source
+                .or_else(|| self.terms.is_prefix_stage(args[0]).then_some(args[0]))
+            {
                 pending.push(Pending {
                     call,
                     args,
@@ -144,8 +142,8 @@ impl<'a> Call<'a> {
             if has_placeholder {
                 // An explicit pipe enters its right-hand call after the
                 // left side, even when the placeholder slot isn't assigned.
-                let entered = call.site.enter(call.depth, budget);
-                call.wrap_result(budget, entered)?;
+                let site = call.wrapper.unwrap_or(call.site);
+                site.enter(call.depth, budget)?;
                 self.terms[args[0]].enter(call.depth + 1, budget)?;
             }
             let (seed, callback) = call.prepare_args(args, slots, budget, host)?;
@@ -256,7 +254,15 @@ impl<'a> Call<'a> {
                 break;
             }
         }
-        Ok(List(out.into()))
+        let result = List(out.into());
+        // A fused alias skips the body term that normally checks result depth.
+        // Report the failure there before returning to the outer call.
+        if self.wrapper.is_some() {
+            budget
+                .check_depth(&result)
+                .map_err(|kind| self.wrapped_error(budget, kind))?;
+        }
+        Ok(result)
     }
 
     fn invoke_item(

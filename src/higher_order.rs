@@ -237,18 +237,18 @@ pub(super) struct Call<'a> {
 }
 
 impl<'a> Call<'a> {
-    pub fn wrapper_frame(&self, budget: &mut EvalState) {
+    fn wrapper_frame(&self, budget: &mut EvalState) {
         if let Some(site) = self.wrapper {
             budget.frame(self.terms, site, self.terms, None);
         }
     }
 
-    pub fn wrapped_error(&self, budget: &mut EvalState, error: Error) -> Error {
+    fn wrapped_error(&self, budget: &mut EvalState, kind: Kind) -> Error {
         self.wrapper_frame(budget);
-        error
+        self.site.error(kind)
     }
 
-    pub fn wrap_result<T>(
+    fn wrap_result<T>(
         &self,
         budget: &mut EvalState,
         result: Result<T, Error>,
@@ -354,10 +354,7 @@ impl<'a> Call<'a> {
                 return Ok(Prepared::Missing(seed));
             }
             Err(Null) => return Ok(Prepared::Missing(Null)),
-            Err(_) => {
-                let error = self.site.error(Kind::Type);
-                return Err(self.wrapped_error(budget, error));
-            }
+            Err(_) => return Err(self.wrapped_error(budget, Kind::Type)),
         };
         let function = self.check_callback(callback, budget)?;
         Ok(Prepared::Ready {
@@ -428,14 +425,9 @@ impl<'a> Call<'a> {
                     value,
                     self.operation.signature().callback_arity,
                     budget,
-                );
-                match function {
-                    Ok(function) => Callable::Stored(function),
-                    Err(kind) => {
-                        let error = self.site.error(kind);
-                        return Err(self.wrapped_error(budget, error));
-                    }
-                }
+                )
+                .map_err(|kind| self.wrapped_error(budget, kind))?;
+                Callable::Stored(function)
             }
         })
     }

@@ -665,4 +665,7 @@
 #[test_case(663; "case_0663_ch15_bool_str_lt_as_cmp_cmp_10_2")] // (15, "结果", "bool", "str:lt as @cmp; @cmp(\"10\",\"2\")")
 #[test_case(664; "case_0664_ch15_type_str_ge_as_cmp_cmp_true_a")] // (15, "求值", "Type", "\"中\"; str:ge as @cmp; @cmp(true,\"a\")")
 #[test_case(665; "case_0665_ch15_arity_if_false_str_eq_a_0")] // (15, "检查", "Arity", "if(false,str:eq(\"a\"),0)")
+#[test_case(666; "case_0666_ch15_limit_len_range_0_999991_std_map_as_map_x_0")] // (15, "求值", "Limit", "len(range(0,999991)); std:map as @映; map([],x=>0) | @映(_,x=>0) | take_until(x=>true)")
+#[test_case(667; "case_0667_ch15_limit_std_take_until_as_t_map_0_x_reduce_range_0_9")] // (15, "求值", "Limit", "std:take_until as @t; map([0],x=>reduce(range(0,96),null,(a,i)=>[@a])) | @t(x=>true)")
+#[test_case(668; "case_0668_ch15_int_std_take_while_as_t_map_0_x_reduce_range_0_96")] // (15, "结果", "int", "std:take_while as @t; map([0],x=>reduce(range(0,96),null,(a,i)=>[@a])) | @t(x=>false) | count()")
 fn regression(index: usize) { check(index); }

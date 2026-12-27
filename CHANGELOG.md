@@ -30,10 +30,13 @@
   through local aliases (including chained aliases) now retain per-item
   prefix traversal with `take_while`/`take_until`; output order, callback
   counts and the first error can change compared with full materialization.
-  Failed calls at the same inner location keep the original byte span and
-  call frames, including the outer alias frame. Bound results, dynamic
-  containers, user function boundaries and host overrides still evaluate
-  fully.
+  If the work budget runs out on entry, the error points to the alias call.
+  Errors inside the call retain their original spans and call frames,
+  including the alias frame when the result exceeds the depth limit.
+  Aliases can read integer ranges, windows and zipped rows on demand
+  while charging the full input cost.
+  Bound results, dynamic containers, user function boundaries and host
+  overrides still evaluate fully.
 - Add UTC date field accessors `date:year(t)`, `date:month(t)`, `date:day(t)`,
   `date:day_of_year(t)`, `date:hour(t)`, `date:minute(t)` and
   `date:second(t)`. Each takes one datetime, returns an integer and accepts

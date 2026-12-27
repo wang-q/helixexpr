@@ -401,6 +401,12 @@ fn effects_happen_once_before_a_callback_fails() {
 #[test_case("len(fmt('%(:999984)',0)); len(fmt('%(:03)',1))",LimitReason::Work,34..42; "replay stops at the template literal")]
 #[test_case("len(fmt('%(:999983)',0)); len(fmt('%(:03)',1))",LimitReason::Work,43..44; "replay stops at the format argument")]
 #[test_case("len(fmt('%(:999982)',0)); len(fmt('%(:03)',1))",LimitReason::Work,30..33; "replay reaches the renderer")]
+#[test_case("len(range(0,999991)); std:map as @映; map([],x=>0) | @映(_,x=>0) | take_until(x=>true)",
+    LimitReason::Work, 54..58; "entering the alias before its placeholder")]
+#[test_case("len(range(0,999990)); std:map as @映; map([],x=>0) | @映(_,x=>0) | take_until(x=>true)",
+    LimitReason::Work, 59..60; "reading the placeholder before the alias body")]
+#[test_case("std:map as @m; @m(window(range(0,2000),1000),x=>@x) | take_until(x=>true)",
+    LimitReason::Work, 18..24; "checking all windows before starting the alias")]
 fn limits_keep_the_original_span_and_record_only_the_known_reason(
     source: &str,
     reason: LimitReason,
@@ -1033,9 +1039,14 @@ fn alias_arity_error_happens_after_arguments_and_keeps_wrapper_frame() {
         }
     }
 }
-#[test]
-fn consumer_alias_keeps_inner_callback_frame_and_wrapper_frame() {
-    let source = "std:take_until as @t; [1,2] | @t(x=>item([],0))";
+
+#[test_case("std:take_until as @t; [1,2] | @t(x=>item([],0))", 30..32, 36..40; "plain array")]
+#[test_case("std:take_until as @t; map([1,2],x=>@x) | @t(x=>item([],0))", 41..43, 47..51; "prefix pipeline")]
+fn consumer_alias_keeps_inner_callback_frame_and_wrapper_frame(
+    source: &str,
+    site: Range<usize>,
+    failure: Range<usize>,
+) {
     let p = parse(source)
         .unwrap()
         .with_source_id("alias")
@@ -1047,7 +1058,7 @@ fn consumer_alias_keeps_inner_callback_frame_and_wrapper_frame() {
             detail.error,
             Error {
                 kind: Kind::Bounds,
-                span: 36..40,
+                span: failure.clone(),
             }
         );
         assert_eq!(detail.source_id.as_deref(), Some("alias"));
@@ -1055,16 +1066,19 @@ fn consumer_alias_keeps_inner_callback_frame_and_wrapper_frame() {
             detail.frames,
             [
                 frame("alias", 0..14, Some(("take_until", 0))),
-                frame("alias", 30..32, None),
+                frame("alias", site.clone(), None),
             ]
         );
         assert_eq!(program.eval(&[]), Err(detail.error));
     }
 }
 
-#[test]
-fn consumer_alias_predicate_type_error_keeps_wrapper_frame() {
-    let source = "std:take_until as @t; [1] | @t(0)";
+#[test_case("std:take_until as @t; [1] | @t(0)", 28..30; "plain array")]
+#[test_case("std:take_until as @t; map([1],x=>item([],0)) | @t(_,0)", 47..49; "before the first map callback")]
+fn consumer_alias_predicate_type_error_keeps_wrapper_frame(
+    source: &str,
+    site: Range<usize>,
+) {
     let p = parse(source)
         .unwrap()
         .with_source_id("alias")
@@ -1080,7 +1094,34 @@ fn consumer_alias_predicate_type_error_keeps_wrapper_frame() {
             }
         );
         assert_eq!(detail.source_id.as_deref(), Some("alias"));
-        assert_eq!(detail.frames, [frame("alias", 28..30, None)]);
+        assert_eq!(detail.frames, [frame("alias", site.clone(), None)]);
         assert_eq!(program.eval(&[]), Err(detail.error));
+    }
+}
+
+#[test_case("take_until"; "include the stopping item")]
+#[test_case("take_while"; "include the last matching item")]
+fn consumer_alias_reports_depth_when_collecting_the_result(name: &str) {
+    let source = format!(
+        "std:{name} as @t; map([0],x=>reduce(range(0,96),null,(a,i)=>[@a])) | @t(x=>true)"
+    );
+    let p = parse(&source)
+        .unwrap()
+        .with_source_id("alias")
+        .bind(&[])
+        .unwrap();
+    let expected = DetailedError {
+        error: Error {
+            kind: Kind::Limit,
+            span: 0..14,
+        },
+        source_id: Some("alias".into()),
+        frames: vec![frame("alias", 73..75, None)],
+        truncated: false,
+        limit_reason: Some(LimitReason::Depth),
+    };
+    for program in [&p, &p.optimized()] {
+        assert_eq!(program.eval_detailed(&[]).unwrap_err(), expected);
+        assert_eq!(program.eval(&[]).unwrap_err(), expected.error);
     }
 }

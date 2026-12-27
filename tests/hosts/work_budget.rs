@@ -1,4 +1,5 @@
 use helixexpr::{Kind, LimitReason, Value, WorkBudget, embed::Source, parse};
+use test_case::test_case;
 
 #[test]
 fn shared_work_keeps_each_programs_source_and_locals() {
@@ -189,6 +190,32 @@ fn profile_groups_repeated_sites_and_excludes_nested_charges() {
             sites.iter().map(|s| s.exclusive).sum::<usize>(),
             start - work.remaining()
         );
+    }
+}
+
+#[test_case("std:map as @m; @m(range(1,4),x=>@x) | take_until(x=>true)",
+    "range", 3 + 3; "local alias")]
+#[test_case("std:map as @m; window([1,2,3],1) | @m([x]=>@x) | take_until(x=>true)",
+    "window", 1 + 7 + 1 + 6 + 1; "implicit input and window destructuring")]
+#[test_case("(std:map)(zip([1,2],[3,4]),[x,y]=>@x) | take_until(x=>true)",
+    "zip", 1 + 5 + 5 + 6 + 2; "grouped reference and pair destructuring")]
+fn prefix_alias_fuses_the_series_and_charges_its_full_cost(
+    source: &str,
+    producer: &str,
+    input_and_unpack: usize,
+) {
+    let p = parse(source).unwrap().bind(&[]).unwrap();
+    for program in [&p, &p.optimized()] {
+        let mut work = WorkBudget::profiled();
+        let start = work.remaining();
+        let result = program
+            .eval_detailed_in(&[], &mut |_, _| unreachable!(), &mut work)
+            .unwrap();
+        assert_eq!(result, Some(Value::List([Value::Int(1)].into())));
+        // Two calls, two visits, two callback bodies and one result slot.
+        assert_eq!(start - work.remaining(), input_and_unpack + 7);
+        // A separately materialized series would have its own profile entry.
+        assert!(!work.sites().any(|s| &source[s.span.clone()] == producer));
     }
 }
 

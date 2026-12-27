@@ -328,6 +328,8 @@ fn range_validation_precedes_the_consumer(source: &str, kind: helixexpr::Kind) {
 #[test_case("window([1,2,3],2) | first()", "window", vec![ints(&[1,2,3]),Int(2)], ints(&[8]), Int(8); "host windows before a query")]
 #[test_case("window([1,2,3],2,3) | last()", "window", vec![ints(&[1,2,3]),Int(2),Int(3)], ints(&[8]), Int(8); "host override with a step")]
 #[test_case("map(window([1,2,3],2),x=>@x+1)", "window", vec![ints(&[1,2,3]),Int(2)], ints(&[8]), ints(&[9]); "host windows before map")]
+#[test_case("std:map as @m; window([1,2,3],2) | @m(x=>@x+1) | take_until(x=>true)",
+    "window", vec![ints(&[1,2,3]),Int(2)], ints(&[8,9]), ints(&[9]); "host windows before a map alias")]
 #[test_case("window([1,2,3],2) | count()", "count", vec![pairs(&[[1,2],[2,3]])], Int(9), Int(9); "host receives complete windows")]
 #[test_case("zip([1],[2]) | last()", "zip", vec![ints(&[1]),ints(&[2])], ints(&[8]), Int(8); "host zip before a query")]
 #[test_case("map(zip([1],[2]),x=>@x+1)", "zip", vec![ints(&[1]),ints(&[2])], ints(&[8]), ints(&[9]); "host zip before map")]
@@ -695,6 +697,7 @@ fn scan_keeps_accumulators_without_rebuilding_them() {
 #[test_case("std:map as @m; std:take_while as @t; [1,\"bad\"] | @m(std:int) | @t(x=>false)", ints(&[]); "alias chain")]
 #[test_case("std:map as @m; @m as @f; @f([1,\"bad\"],std:int) | take_until(x=>true)", ints(&[1]); "chained map alias")]
 #[test_case("std:map as @m; std:take_until as @t; range(0,200000) | @m(x=>@x+1) | @t(x=>@x>=3)", ints(&[1,2,3]); "alias traversal stops against the work budget")]
+#[test_case("std:map as @m; window(null,1) | @m(0) | take_until(0)", Null; "missing windows skip callback checks")]
 fn known_builtin_aliases_take_prefix(source: &str, expected: Value) {
     check(source, expected);
 }

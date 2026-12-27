@@ -680,7 +680,7 @@
 
 [注册函数的全名](functions.md#注册函数的全名) · [名字空间](evaluation.md#名字空间) · [长度和空值](../functions/sequences.md#长度和空值) · [UTF-8 字节数](../functions/text.md#strbyte_len) · [查找、截取和拼接](../functions/sequences.md#contains) · [反转](../functions/collections.md#flatten-和-reverse) · [回调检查](../functions/higher-order.md#实参和回调何时执行)
 
-[数值与日期时间极值](../functions/numbers.md#min-和-max) · [文本比较](../functions/text.md#文本比较) · [文本极值](../functions/text.md#strmin-和-strmax)
+[数值与日期时间极值](../functions/numbers.md#min-和-max) · [文本比较](../functions/text.md#文本比较) · [文本极值](../functions/text.md#strmin-和-strmax) · [逐项处理与截取](functions.md#逐项处理与截取)
 
 | 源码 | 阶段 | 类型或错误 | 值或范围 |
 | --- | --- | --- | --- |
@@ -790,3 +790,6 @@
 | `str:lt as @cmp; @cmp("10","2")` | 结果 | bool | `true` |
 | `"中"; str:ge as @cmp; @cmp(true,"a")` | 求值 | Type | `7..13` |
 | `if(false,str:eq("a"),0)` | 检查 | Arity | `9..15` |
+| `len(range(0,999991)); std:map as @映; map([],x=>0) \| @映(_,x=>0) \| take_until(x=>true)` | 求值 | Limit | `54..58` |
+| `std:take_until as @t; map([0],x=>reduce(range(0,96),null,(a,i)=>[@a])) \| @t(x=>true)` | 求值 | Limit | `0..14` |
+| `std:take_while as @t; map([0],x=>reduce(range(0,96),null,(a,i)=>[@a])) \| @t(x=>false) \| count()` | 结果 | int | `0` |
