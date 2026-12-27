@@ -213,11 +213,9 @@ returns `12`. The same function works as a unary callback in `map([1,2], @scale)
 `Function::arity()` counts positional parameters. Both `Function` and `Closure`
 expose `option_names()`, `call_with_options` and `call_detailed_with_options`.
 
-When [upgrading scripts](docs/maintenance/migration.md#固定位置参数和命名选项),
-use `range(0,n)` to count from zero. Pass the former third argument by name
-in `range` and `window` (`step`), `slice` (`end`), `str:substr` (`length`),
-`str:truncate` (`suffix`) and `str:regex_extract` (`group`). Inspect these signatures
-with `builtin_arity` and `builtin_named_arguments`.
+For example, `range(0,6,step=2)` returns `[0,2,4]`. Check the
+[function index](docs/functions/README.md) for the positional parameters
+and named options, or inspect them with `builtin_arity` and `builtin_named_arguments`.
 
 `ast::parse` preserves [named arguments](docs/host/functions.md#宿主的命名参数)
 even for unregistered functions. Use `parse` to check static calls, or declare
@@ -285,7 +283,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
 ```
 
 The [maintenance guide](docs/maintenance/README.md) documents conformance
-checks, host compatibility, release preparation and GitHub tag workflows.
+checks, host integration, release preparation and GitHub tag workflows.
 
 ## Project status
 

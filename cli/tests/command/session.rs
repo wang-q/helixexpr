@@ -60,6 +60,7 @@ fn regex_capture_group_is_checked_for_each_row() {
 }
 
 #[test_case::test_case("@missing", "missing\n", "UnknownName at bytes 0..8"; "missing column")]
+#[test_case::test_case("default(@__smu,0)+@1 as @__sum", "__sum\n", "UnknownName at bytes 8..14"; "misspelled accumulator")]
 #[test_case::test_case("1 as @__index", "__index\n", "Duplicate at bytes 5..13"; "read only index")]
 fn session_checks_start_on_the_first_record(source: &str, header: &str, message: &str) {
     for out in [run(&["-cE", source]), piped(&["-E", source], b"")] {

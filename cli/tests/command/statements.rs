@@ -11,6 +11,9 @@ use test_case::test_case;
 #[test_case("print(42)", "42\n42\n"; "print and return")]
 #[test_case("print(42);", "42\n"; "print only")]
 #[test_case("print(42); null", "42\n\n"; "print and return a missing field")]
+#[test_case("null | map(_,print(8) as @x); @x", "8\n8\n"; "callback argument runs even for missing input")]
+#[test_case("[1,2,99] | map(x=>print(@x)) | take_until(x=>@x==2) | str()", "1\n2\n[1,2]\n"; "stop printing at the matching item")]
+#[test_case("[1,2,99] | map(x=>print(@x)) as @values; @values | take_until(x=>@x==2) | str()", "1\n2\n99\n[1,2]\n"; "finish printing before binding the list")]
 #[test_case("1 as @x; @x + 2;", ""; "terminated sequence")]
 #[test_case("print('a;b'); 'c' // ;", "a;b\nc\n"; "literal and comment")]
 fn once(source: &str, stdout: &str) {

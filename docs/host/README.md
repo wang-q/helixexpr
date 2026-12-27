@@ -611,7 +611,7 @@ fn main() {
 
 ## 嵌入 HXS
 
-HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。HelixLang 0.4.0 开发版用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。`helixlang::expr` 重新导出 HelixExpr，两个入口可以直接传递同一类型的值和闭包。早期 HXS 的语法差异按版本记录在[维护文档](../maintenance/test-sources.md#hxs-语法对照)。
+HelixLang 是绘图宿主，HXS 在 HelixExpr 表达式之外还接受绘图语句。宿主用 [`eval_bindings_with`](#读取程序结束时的绑定) 取得一条表达式语句引入的名字，供后续绘图语句使用。`helixlang::expr` 重新导出 HelixExpr，两个入口可以直接传递同一类型的值和闭包。
 
 在 HXS 的表达式位置按[同一签名](../functions/collections.md#范围生成)计算位置参数数量。例如 `each range(0,@n) as @i` 用 0 作起点，`@x | range(3)` 用管道传入的值作起点，等价于 `range(@x,3)`。
 

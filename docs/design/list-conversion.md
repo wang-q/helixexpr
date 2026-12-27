@@ -242,7 +242,7 @@ $ hxe -E 'str([null | default(9) | list(),null | list() | default(9)])'
 
 ## 参考实现的取舍
 
-**直接借鉴的是 [Elixir 的 `List.wrap/1`](https://github.com/elixir-lang/elixir/blob/e35ffc5a903bff3b595e323eb1ac12c4ecd515ad/lib/elixir/lib/list.ex#L603-L634)**。它原样返回列表，把 `nil` 转为空列表，把其他值包成一项。本稿将这三个分支用于 `list(x)`，以 HelixExpr 的 `null` 对应 `nil`。是否让 `map` 等已有函数自动转换输入，是本项目另行评估的兼容性问题。
+**直接借鉴的是 [Elixir 的 `List.wrap/1`](https://github.com/elixir-lang/elixir/blob/e35ffc5a903bff3b595e323eb1ac12c4ecd515ad/lib/elixir/lib/list.ex#L603-L634)**。它原样返回列表，把 `nil` 转为空列表，把其他值包成一项。`list(x)` 采用这三个分支，以 HelixExpr 的 `null` 对应 `nil`。对 `map` 等函数，调用方[显式决定是否转换输入](#为什么暂不自动转换)。
 
 | 设计问题 | 来源与做法 | 本稿的取舍 |
 | --- | --- | --- |
@@ -292,12 +292,6 @@ $ hxe -E 'str([null | default(9) | list(),null | list() | default(9)])'
 
 要按字符取一项，先用 `str:split` 拆开。例如 `item(str:split("上海",""),-1)` 得 `"海"`，`nth(str:split("上海",""),2)` 得 `null`。截取文本用 [`str:substr`](../functions/sequences.md#strsubstr)，从下标 1 取到下标 3 之前写 `str:substr("abcd",1,length=2)`，`length` 指定长度。
 
-## 显式转换的兼容性
-
-HelixExpr 0.1.7 的普通入口对 `list(3)` 在 `0..4` 报 `UnknownName`，开发版返回 `[3]`。普通调用 `list(x)`、管道 `x | list()` 和 `x | list(_)` 结果相同。实参只求值一次，未选分支照常检查签名。
-
-按[注册表优先级](../spec/functions.md#核心和注册表)，已有同名宿主回调仍优先。用 `builtin_arity` 拒绝重名的宿主需检查新增的名字。局部绑定 `@list` 和字段 `:list` 保持原义。
-
 ## 航班样本验证
 
 [航班样本](../examples/flights.md)的 27,004 条记录中，606 条缺少到达延误，505 条正好准点。下面用同一列构造可缺失的数组，比较保留缺失和在 `map` 入口按零项处理的结果。两条命令只差一次 `list` 调用。
@@ -308,7 +302,7 @@ hxe -HsE 'if(is_null(@arr_delay),null,[@arr_delay]) as @xs; @xs | map(x=>@x)' "$
 hxe -HsE 'if(is_null(@arr_delay),null,[@arr_delay]) as @xs; list(@xs) | map(x=>@x)' "$input"
 ```
 
-扣除表头，第一条输出 26,398 行，第二条输出 27,004 行。第二条多出 606 行 `[]`，其余各行逐行相同。`-s` 跳过 `null`，保留空数组。两条命令都能运行，改变转换规则会直接改变已有脚本的输出行数。
+扣除表头，第一条输出 26,398 行，第二条输出 27,004 行。第二条多出 606 行 `[]`，其余各行逐行相同。原因是 `-s` 跳过 `null`，保留空数组。
 
 统计时也要决定如何解释缺失。对每行取 `sum(list(@arr_delay))`，结果为 0 的记录从实际准点的 505 条增加到 1,111 条。若要计算每趟航班的正延误分钟数，且约定缺失也计 0，可以在管道入口写一次 `list`，后续筛选和求和直接使用数组。
 
@@ -426,9 +420,7 @@ cargo run --locked --release --example expr_eval -- missing
 
 [宿主注册表](../spec/functions.md#核心和注册表)仍决定短名调用指向哪里。`list` 只改变显式传给它的值，不改变命名参数、回调、库结果或会话初值。
 
-### 旧脚本怎样保留原意
-
-如果将来重新评估自动转换，不能把 `map(@xs,@f)` 一律改成 `if(is_null(@xs),null,map(@xs,@f))`。当回调实参来自一次有输出或可能失败的调用，后者会跳过这次调用。必须按原顺序先求输入和所有实参，再分支。`reduce(null,print(9),(a,x)=>@a+@x)` 也必须打印 9 并返回这个初值。用 `is_list` 提前拦截标量还会改变首次错误的位置。若需原样保留这些约定，继续显式转换。
+提前判断空值还会影响实参求值。例如 `reduce(null,print(9),(a,x)=>@a+@x)` 打印 9 并返回这个初值。若用 `if` 在遇到 `null` 时跳过整个调用，`print(9)` 也不会执行。详见[实参和回调何时执行](../functions/higher-order.md#实参和回调何时执行)。
 
 ## 实现与验证
 

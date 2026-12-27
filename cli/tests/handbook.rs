@@ -20,7 +20,6 @@ macro_rules! transcript_pages {
 }
 
 transcript_pages!(
-    "maintenance/migration",
     "spec/syntax",
     "spec/values",
     "spec/operators",
