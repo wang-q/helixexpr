@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.2.2 - 2026-12-27
+
 ### Rust library
 
 - Hosts can set a shared evaluation limit with `WorkBudget::new(limit)`.
