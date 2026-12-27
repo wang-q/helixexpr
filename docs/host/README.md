@@ -68,7 +68,7 @@ fn main() {
 从单个函数到多套配置，见[用函数值组合独立程序](libraries.md)。
 由宿主提供源码时，见[加载静态依赖](libraries.md#加载静态依赖)。
 
-开发版提供 `WorkBudget`，可用[本地源码](#从本地源码引入)试用。宿主在一次操作开始时创建一份额度，依次传给各个程序。下例先生成 600000 个数，再在另一个程序中生成同样多的数。第二次调用超过[工作量上限](../spec/diagnostics.md#工作量和容量)。
+宿主在一次操作开始时创建一份 `WorkBudget`，依次传给多个程序，让它们共用求值额度。下例先生成 600000 个数，再在另一个程序中生成同样多的数。第二次调用超过[工作量上限](../spec/diagnostics.md#工作量和容量)。
 
 ```rust
 use helixexpr::{LimitReason, WorkBudget, parse};
@@ -89,14 +89,14 @@ fn main() {
 ```
 
 `eval_detailed_in` 取结果，`eval_bindings_in` 同时取可见绑定，`eval_segments_in` 在额度参数后还接收每段的回调。
-开发版的 `WorkBudget::remaining()` 返回普通求值的剩余额度。用调用前的读数减去调用后的读数，可得这次调用实际扣除的工作量。一次申请超过余额时，这笔申请不会扣除，所以超限后余额仍可能大于零。读数不含分段导出的额外额度，也无法区分同一次调用里的各个函数。
+`WorkBudget::remaining()` 返回普通求值的剩余额度。用调用前的读数减去调用后的读数，可得这次调用实际扣除的工作量。一次申请超过余额时，这笔申请不会扣除，所以超限后余额仍可能大于零。读数不含分段导出的额外额度，也无法区分同一次调用里的各个函数。
 三者都保留失败前已扣除的工作量。各次调用有独立的局部绑定、源码位置和调用栈。
 分段执行时，导出中间函数的额外额度也在同一个 `WorkBudget` 内跨程序累计，单独计量。
 普通求值入口仍各自创建额度，下一次独立操作也可用 `WorkBudget::default()` 重新开始。
 
 ### 按源码位置查看工作量
 
-开发版可用 `WorkBudget::profiled()` 代替 `WorkBudget::default()`，额度相同。每次求值返回后，包括出错时，用 `sites()` 读取这份额度累计的统计。默认额度不保存位置记录。下面的 `len` 在同一位置执行三次。
+要按源码位置记录工作量，用 `WorkBudget::profiled()` 代替 `WorkBudget::default()`，额度相同。每次求值返回后，包括出错时，用 `sites()` 读取这份额度累计的统计。默认额度不保存位置记录。下面的 `len` 在同一位置执行三次。
 
 ```rust
 use helixexpr::{WorkBudget, parse};
@@ -433,9 +433,9 @@ fn main() {
 
 [文本比较](../functions/text.md#文本比较)使用普通函数调用。构造 `str:lt(@a,@b)` 对应的树时写 `Expr::call("str:lt", vec![Expr::col_name("a"), Expr::col_name("b")])`。访问时匹配 `Expr::Call { name, args }`。`ast::BinaryOp` 已移除 `StrEq`、`StrNe`、`StrLt`、`StrLe`、`StrGt` 和 `StrGe`。
 
-开发版为[注册函数值](../spec/functions.md#注册函数的全名)加入 `ast::Expr::FunctionRef(String)`。穷举匹配 `Expr` 时需补这一支。`std:abs` 是保存完整名字的叶子，`std:abs(-2)` 是 `Expr::Call`，`(std:abs)(-2)` 是以这个叶子作目标的 `Expr::Apply`。管道右侧 `std:abs()` 和 `std:abs(_)` 仍用 `PipeRight::Call` 和 `PipeRight::CallWithPlaceholder`，两者的 `name` 都是 `"std:abs"`。
+语法树用 `ast::Expr::FunctionRef(String)` 表示[注册函数值](../spec/functions.md#注册函数的全名)。穷举匹配 `Expr` 时要处理这一分支。`std:abs` 是保存完整名字的叶子，`std:abs(-2)` 是 `Expr::Call`，`(std:abs)(-2)` 是以这个叶子作目标的 `Expr::Apply`。管道右侧 `std:abs()` 和 `std:abs(_)` 分别用 `PipeRight::Call` 和 `PipeRight::CallWithPlaceholder`，两者的 `name` 都是 `"std:abs"`。
 
-开发版为[字段函数管道](../spec/functions.md#调用字段中的函数)加入 `ast::PipeRight::Apply { callee, args, has_placeholder }`。穷举匹配 `PipeRight` 时需补上这一支。遍历 `2 | @lib:math:add(1)` 时，先访问 `Expr::Pipe` 的左侧 `2`，再访问 `callee` 中以 `@lib` 为根的两层 `Expr::Field` 和 `args` 中的 `1`。`has_placeholder` 为假时补首参，真时按当前管道的 `_` 传值。原来的裸名字调用与引用调用仍用 `Call` 和 `CallWithPlaceholder`。
+[管道调用字段中的函数](../spec/functions.md#调用字段中的函数)时，右侧用 `ast::PipeRight::Apply { callee, args, has_placeholder }` 表示。穷举匹配 `PipeRight` 时要处理这一分支。遍历 `2 | @lib:math:add(1)` 时，先访问 `Expr::Pipe` 的左侧 `2`，再访问 `callee` 中以 `@lib` 为根的两层 `Expr::Field` 和 `args` 中的 `1`。`has_placeholder` 为假时补首参，真时按当前管道的 `_` 传值。裸名字调用与引用调用使用 `Call` 或 `CallWithPlaceholder`。
 
 下面的应用能先预览输出的两列，再指出 `shift` 还没有注册。
 
@@ -508,8 +508,8 @@ fn main() {
 
 ## 从宿主文档读取表达式
 
-开发版的 `embed::Source` 可以从同一份文档的不同位置各读一个表达式。使用[本地源码](#从本地源码引入)
-运行下面的例子。文档中有一对坐标，`max` 的两个实参和两个坐标分量都用逗号分隔。
+`embed::Source` 可以从同一份宿主文档的不同字节位置分别读取表达式。
+下面的文档中有一对坐标，`max` 的两个实参和两个坐标分量都用逗号分隔。
 
 ```rust
 use helixexpr::{embed::Source, Value::Int};

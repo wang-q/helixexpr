@@ -140,28 +140,28 @@ Since 0.1.2, [`Program::eval_bindings`](docs/host/README.md#读取程序结束�
 returns the optional result and all visible `as` bindings in one run. Use
 `eval_bindings_with` when the program calls host functions.
 
-The development version lets hosts share a [`WorkBudget`](docs/host/README.md#跨程序共享工作量)
+Hosts can share a [`WorkBudget`](docs/host/README.md#跨程序共享工作量)
 across programs with `eval_detailed_in`, `eval_bindings_in` and `eval_segments_in`.
 Use `remaining()` to measure charges across calls. For a [breakdown by source location](docs/host/README.md#按源码位置查看工作量),
 create the budget with `WorkBudget::profiled()` and read `sites()` after success or failure.
 Reuse one `Arc<str>` with `with_source_id` across segments of a source. Separately
 allocated labels keep same-named libraries and external functions distinct.
 
-It also provides [`embed::Source`](docs/host/README.md#从宿主文档读取表达式)
-for reading individual expressions at byte offsets in a host document.
+Use [`embed::Source`](docs/host/README.md#从宿主文档读取表达式)
+to read individual expressions at byte offsets in a host document.
 `Expression::bind_scoped` keeps the host's lexical bindings separate from
 the original input row. Use `Source::sequence_with` and
 `Program::eval_segments_with` to observe bindings across host statements
 under a single work budget.
 
-In the development version, use [qualified names](docs/spec/functions.md#注册函数的全名)
+Use [qualified names](docs/spec/functions.md#注册函数的全名)
 to pass registered functions as values, as in `map([-2,3], std:abs)`.
 Calls can omit `std:`. A host can override `abs(-2)`, while `std:abs(-2)`
 always selects the built-in. Register fixed-arity host functions under an
 application prefix such as `app:`. The `std:`, `str:` and `date:` namespaces
 are reserved. The only host entry in them is the optional `date:now` clock.
 
-`len(x)` and `std:len(x)` now count the outer items of `list(x)`.
+`len(x)` and `std:len(x)` count the outer items of `list(x)`.
 Both `null` and `[]` count as zero. A string, including `""`, counts as one.
 Use `str:len("上海")` to count Unicode scalar values (2) or
 [`str:byte_len("上海")`](docs/functions/text.md#strbyte_len) to count UTF-8 bytes (6).
@@ -237,13 +237,13 @@ row sessions, custom functions, diagnostics and shared values.
 If you match `ast::Expr` exhaustively, handle `Expr::Compound(body)`
 for braced programs, `Expr::NamedArgument { name, value }` for named arguments
 and `Expr::FunctionRef(name)` for qualified function values.
-`Expr::Lambda` now has an `options` field with ordered name and default expression
-pairs. Use `options: vec![]` when constructing a positional-only lambda.
+The `options` field of `Expr::Lambda` stores names and default expressions
+in declaration order. Use `options: vec![]` for a positional-only lambda.
 
-In the development version you can [pipe into a function stored in a field](docs/spec/functions.md#调用字段中的函数),
+You can [pipe into a function stored in a field](docs/spec/functions.md#调用字段中的函数),
 as in `[["inc", x => @x+1]] as @ops; 2 | @ops:inc()`. This returns `3`.
-Exhaustive matches on `ast::PipeRight` now need an `Apply` arm. Visit both
-the field expression in `callee` and the written `args`.
+When matching `ast::PipeRight` exhaustively, handle `Apply` by visiting
+both the field expression in `callee` and the explicit arguments in `args`.
 
 ## Documentation
 

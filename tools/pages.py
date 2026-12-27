@@ -55,6 +55,12 @@ for file, body in sources.items():
     headings[file] = {anchor(title) for title in titles}
     if len(headings[file]) != len(titles) or not body.startswith("# "):
         raise ValueError(f"Missing title or duplicate heading in {file}")
+    # Rustdoc can supply main, but readers copy each example into src/main.rs.
+    if file == root / "README.md" or docs / "host" in file.parents:
+        for block in re.finditer(r"^```rust[ \t]*\n(.*?)^```[ \t]*$", body, re.M | re.S):
+            if not re.search(r"^(?:pub\s+)?fn\s+main\s*\(", block[1], re.M):
+                line = body.count("\n", 0, block.start()) + 1
+                raise ValueError(f"Rust example missing fn main() in {file}:{line}")
 
 links = {file: [] for file in sources}
 for file, body in sources.items():

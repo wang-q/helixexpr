@@ -2,7 +2,7 @@
 
 [宿主接入](README.md) · [设计取舍](../design/libraries.md) · [详细诊断](functions.md#定位回调和定义源码)
 
-下面把两段源码当作库和入口。Rust 负责选择源码、给它们取名，并把第一段的结果传给第二段。示例使用开发版的 [WorkBudget](README.md#跨程序共享工作量)，可从[本地源码](README.md#从本地源码引入)运行。无需文件加载器。
+下面把两段源码当作库和入口。Rust 负责选择源码、给它们取名，并把第一段的结果传给第二段。两个程序共用一份 [`WorkBudget`](README.md#跨程序共享工作量)，无需文件加载器。
 
 ## 先传一个函数
 
@@ -183,24 +183,30 @@ fn main() {
 下面在内存中提供一个函数库。第一个回调根据导入者和路径返回稳定身份，第二个只在首次遇到该身份时读取源码。这里的路径就是身份。文件宿主还要处理相对目录、路径别名、访问权限和读取上限。
 
 ```rust
-use helixexpr::{Value, WorkBudget, imports::{Graph, Limits}};
+use helixexpr::imports::{Graph, Limits};
+use helixexpr::{Value, WorkBudget};
 
-let graph = Graph::load(
-    "main", "import('scale') as @make; @make(3)(4)", Limits::default(),
-    |_, path| Ok(path.to_owned()),
-    |id| match id {
-        "scale" => Ok("r => (x => @x * @r)".into()),
-        _ => Err(format!("unknown library {id}")),
-    },
-).unwrap();
-let plan = graph.check(|_| None, |_| None).unwrap();
-let (entry, _) = graph.entry_program(|_| None, |_| None).unwrap();
-let program = entry.bind(&graph.aliases()).unwrap();
-let mut work = WorkBudget::default();
-let mut host = |_: &str, _: &[Value]| unreachable!();
-let inputs = plan.initialize(&mut host, &mut work).unwrap();
-let result = program.eval_detailed_in(&inputs, &mut host, &mut work).unwrap();
-assert_eq!(result, Some(Value::Int(12)));
+fn main() {
+    let graph = Graph::load(
+        "main",
+        "import('scale') as @make; @make(3)(4)",
+        Limits::default(),
+        |_, path| Ok(path.to_owned()),
+        |id| match id {
+            "scale" => Ok("r => (x => @x * @r)".into()),
+            _ => Err(format!("unknown library {id}")),
+        },
+    ).unwrap();
+    let plan = graph.check(|_| None, |_| None).unwrap();
+    let (entry, _) = graph.entry_program(|_| None, |_| None).unwrap();
+    let program = entry.bind(&graph.aliases()).unwrap();
+
+    let mut work = WorkBudget::default();
+    let mut host = |_: &str, _: &[Value]| unreachable!();
+    let inputs = plan.initialize(&mut host, &mut work).unwrap();
+    let result = program.eval_detailed_in(&inputs, &mut host, &mut work).unwrap();
+    assert_eq!(result, Some(Value::Int(12)));
+}
 ```
 
 `check` 只检查库。宿主应先检查入口的所有分段和输入冲突，再调用 `initialize`。每次调用都会重新初始化，返回值按入口声明排列。库和入口使用同一套回调权限，不能同时注册名为 `import` 的函数。加载或初始化失败时用 `Failure::source` 和 `error.span` 定位，`chain` 记录首次到达路径。初始化期间若错误来自图外闭包，主诊断指向最近能确认的图内调用处。若调用帧被截断，找不到图内位置，主诊断使用正在初始化的库末尾的空范围，消息说明调用位置不可用。`Failure` 的文本只列出核实过的图内调用帧，已作为主位置的帧不再重复显示。`detail` 保留原始错误和调用帧，其中的范围可能属于图外源码。

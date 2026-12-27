@@ -68,8 +68,8 @@ cargo test --locked -p helixexpr --lib handbook
 
 ### Rust 程序
 
-[接入指南](../host/README.md)中的每个 `rust` 代码块都能独立作为应用的 `src/main.rs`。写出导入项、输入和可执行断言。
-用 `cargo test --locked -p helixexpr --doc` 验证接入指南和[根目录 README](../../README.md#embed-in-rust) 的 Rust 代码。新增含 Rust 代码的接入章节时，在[库的文档测试](../../src/lib.rs)中引入该文件。
+[接入指南](../host/README.md)和[根目录 README](../../README.md#embed-in-rust) 中的每个 `rust` 代码块都能独立作为应用的 `src/main.rs`。写出导入项、`fn main()`、输入和可执行断言。
+用 `cargo test --locked -p helixexpr --doc` 编译并运行示例。Rustdoc 会自动补上缺失的入口，所以[站点构建](../../tools/pages.py)还会检查原文里是否写了 `fn main()`。新增含 Rust 代码的接入章节时，在[库的文档测试](../../src/lib.rs)中引入该文件。
 
 ## 新增或移动章节
 
