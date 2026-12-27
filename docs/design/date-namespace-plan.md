@@ -4,7 +4,9 @@
 
 **第一轮已实现，基线为 `f78e613`。** 前六节保留评审时的建议、拟用名字和对照预期，现行接口以[日期时间](../functions/datetime.md)和[函数索引](../functions/README.md)为准。第一轮迁入 `date:`、拆出 `date:from_rfc3339` 并启用 `date:now` 时钟。
 
-**第二轮已实现五个纯函数。** [第七节](#七第二轮的日历函数)用月历和航班说明如何从 lubridate 取舍，用 [R 对照脚本](#怎样复跑日期对照)分别核对内置函数和早期脚本原型。[其余日历字段](#其余日历字段怎样排期)仍留待具体需求出现后再补。
+**第二轮已实现五个纯函数。** [第七节](#七第二轮的日历函数)用月历和航班说明如何从 lubridate 取舍，用 [R 对照脚本](#怎样复跑日期对照)分别核对内置函数和早期脚本原型。
+
+**[第三轮待实施，基线为 `6872c05`](#九第三轮提取-utc-字段)。** 一次补齐年、月、月内日、年内日序、时、分、秒七个整数读取函数。直接从第九节开始，前两轮不必重做。
 
 例如，按指定格式读取时间，再按 UTC 日期分组，可把 `strptime(@s,"%F %R %z") | strftime("%F")` 改成 `date:parse(@s,"%F %R %z") | date:format("%F")`。输入 `2024-03-01 01:00 +0800` 时，分组键仍为 `"2024-02-29"`。
 
@@ -285,20 +287,6 @@ if(is_null(@dep_delay),null,date:add_seconds(@scheduled,60 * @dep_delay)) as @ac
 
 取整单位限定为 `"hour"`、`"day"`、`"week"`、`"month"`、`"year"`，其余文本报 `Domain`。一律按 UTC，周从[周一零点](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/tests/testthat/test-round.R#L693-L713)开始。恰好在边界上的值保持原样，向下取整超出时间范围报 `Overflow`。
 
-### 其余日历字段怎样排期
-
-从月末倒推的算法省去了读取年、月和年内日序的步骤。这些字段等到需要从已有时刻提取整数时再补。下表每项接收一个 `datetime`，返回整数，可与现有格式化结果对照。
-
-| 优先级 | 候选函数 | lubridate 的对照写法（`t` 为 UTC 时刻） | 约定与验收 |
-| --- | --- | --- | --- |
-| 已有时刻需按年月分组或按日序计算 | `date:year`、`date:month`、`date:day_of_year` | `year(t)`、`month(t)`、`yday(t)` | 公历年、月 1 至 12、年内第 1 至 366 天。`2024-02-29` 为第 60 天。对应 `%Y`、`%m`、`%j` |
-| 有拆列需求再补 | `date:day`、`date:hour`、`date:minute`、`date:second` | `day(t)`、`hour(t)`、`minute(t)`、`second(t)`。秒的[精度约定](#取字段时怎样保持签名一致)有差异 | 月内日 1 至 31，时 0 至 23，分 0 至 59，整秒与 `%S` 一致。闰秒 `60.250` 要读出 `60`，小数部分仍可经 `%f` 输出 |
-| 有按周汇总需求再成对引入 | `date:iso_year`、`date:iso_week` | `isoyear(t)`、`isoweek(t)`，注意和 [`week(t)` 的区别](#星期几和一年中的第几周) | `2018-12-31` 属于 `2019-W01`，`2021-01-03` 属于 `2020-W53`。成对对照 `%G` 和 `%V`，避免把公历年和 ISO 周数组合 |
-
-若以后增加 `date:year` 和 `date:month`，可对逐日排列的输入用 `filter(t => date:weekday(@t) == 5)` 选出周五，再用 `chunk_by(t => [date:year(@t),date:month(@t)])` 按年月切段，最后用 `map(std:last)` 取每段最后一项。用两个年份的一月检查分组键，不能只按月号合并。
-
-暂缓单独引入 `leap_year`、`today` 和 `quarter`。判闰年可以用 `date:days_in_month(@year,2) == 29`。当前 UTC 日期标签已有写法。季度还要区分[自然年和财年](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-quarter.r#L11-L40)。等实际报表要求明确后再选定参数和返回类型。
-
 ### 实现和验收
 
 - 在 [`src/builtin/mod.rs`](../../src/builtin/mod.rs) 按完整名字注册。用[分派测试](../../tests/functions/dispatch.rs)核对直接调用、管道、占位符和函数值。`2024 | date:make(2,29)` 和 `2.0 | date:make(2024,_,29)` 得到同一时刻。`map([date:make(2021,1,3),date:make(2021,1,4)],date:weekday)` 得到 `[7,1]`。
@@ -367,7 +355,7 @@ HelixExpr 只有表示时刻的 `datetime`。`date:parse("2024-02-29","%F")` 报
 
 逐日筛选[每月最后一个星期五](../examples/records-and-statistics.md#last-friday-of-each-month)时，需要回答“全年迭代多少天”“哪几天是星期五”“哪些记录属于同一个月”。lubridate 的 [`yday`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-day.r#L135-L142) 从 1 数起，`yday(ymd("2024-12-31"))` 直接给出 366。[`wday`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-day.r#L63-L109) 和 [`month`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-month.r#L32-L53) 既能返回编号，也能按语言环境给出标签。对筛选和分组，整数已经足够。月份键还要带上年份，最后输出才需要日期文本。
 
-**同名的字段函数可以有不同的含义。** [`year`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-year.r#L23-L35) 对时刻取公历年，对 `Period` 取年分量。`year(ymd("2024-02-29"))` 得 2024，`year(years(2))` 得 2。第二轮的字段读取函数只从单个 `datetime` 读取 UTC 字段，返回整数。遍历由 `map` 负责，文本标签交给 `date:format`。
+**同名的字段函数可以有不同的含义。** [`year`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-year.r#L23-L35) 对时刻取公历年，对 `Period` 取年分量。`year(ymd("2024-02-29"))` 得 2024，`year(years(2))` 得 2。[第三轮](#九第三轮提取-utc-字段)沿用 `date:weekday` 的签名，只从单个 `datetime` 读取 UTC 字段，返回整数。遍历由 `map` 负责，文本标签交给 `date:format`。
 
 **取秒要单独核对精度。** [`second`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-second.r#L20-L32) 从 `POSIXlt` 读取带小数的秒，`23:59:59.250` 得 `59.25`。这里建议的 `date:second` 取整数秒，与 `%S` 一致。对 `2016-12-31T23:59:60.250Z`，现有 `date:format(@t,"%S %f %s")` 得 `"60 250000000 1483228799"`。用 Unix 秒数除以 60 取余只能得到 59，会丢掉[闰秒](../functions/datetime.md#从文本读出时刻)。
 
@@ -441,3 +429,87 @@ Rscript --vanilla tools/probes/lubridate.R target/release/hxe
 ```
 
 只传一个路径时，该程序必须同时能运行内置函数和原型。要对照第二轮之前的 hxe，按 `Rscript --vanilla tools/probes/lubridate.R 旧版路径 target/release/hxe` 的顺序传入两个路径。旧版运行第一轮的读取与格式化检查和脚本原型，第二个程序运行第二轮的内置函数。两者分别与独立预期比较。
+
+## 九、第三轮提取 UTC 字段
+
+**范围已定，尚未实现。** 第二轮从月末倒推星期五，输入里已经有年月。这次要处理相反的情形，手上只有一个时刻，需要整数参与比较、计算和分组。以判断当天是否为月末为例，基线 `6872c05` 需要三次格式化再转整数。
+
+```text
+int(date:format(@t,"%d")) ==
+  date:days_in_month(int(date:format(@t,"%Y")),int(date:format(@t,"%m")))
+```
+
+实施后用下面的程序验收。预期为 `[false,true,true]`，同时覆盖平年和闰年的二月。
+
+```text
+[date:make(2024,2,28),date:make(2024,2,29),date:make(2023,2,28)]
+  | map(t => date:day(@t) == date:days_in_month(date:year(@t),date:month(@t)))
+```
+
+### 七个函数的契约
+
+每个函数只接收一个 `datetime` 位置参数，返回 `int`，无命名选项。按时刻的 UTC 日期和钟点取值，不读时钟、系统时区或原始偏移量。文本需先解析，其他类型（含 `null`、数组、函数）报 `Type`。保留缺项可写 `if(is_null(@t),null,date:year(@t))`，批量提取用 `map(@times,date:year)`。
+
+| 拟用签名 | 整数含义与范围 | lubridate 对照 | 输出对照 | chrono 读取方式 |
+| --- | --- | --- | --- | --- |
+| `date:year(t)` | 公历年，`-262143` 至 `262142`，含 0 年 | `year(t)` | `%Y` | `year()` |
+| `date:month(t)` | 月，1 至 12 | `month(t)` | `%m` | `month()` |
+| `date:day(t)` | 月内日，1 至 31 | [`day(t)`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-day.r#L52-L59) | `%d` | `day()` |
+| `date:day_of_year(t)` | 年内日序，1 至 365 或 366 | `yday(t)` | `%j` | `ordinal()` |
+| `date:hour(t)` | 24 小时制，0 至 23 | [`hour(t)`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-hour.r#L20-L27) | `%H` | `hour()` |
+| `date:minute(t)` | 分，0 至 59 | [`minute(t)`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-minute.r#L20-L27) | `%M` | `minute()` |
+| `date:second(t)` | 整秒，通常为 0 至 59，闰秒为 60 | `second(t)` 的整数部分 | `%S` | 见下文 |
+
+**整秒不舍入。** 对齐 [`%S` 的闰秒规则](#取字段时怎样保持签名一致)。chrono 把闰秒多出的一秒放在纳秒字段里，用 `dt.second() + dt.nanosecond() / 1_000_000_000` 读取。`59.999999999` 得 59，`60.250` 得 60。只调用 `second()` 或对 Unix 秒数取余会漏掉闰秒。小数部分仍可用 `date:format(@t,"%f")` 读取。
+
+### 先写这些用例
+
+在 [`tests/functions/datetime.rs`](../../tests/functions/datetime.rs) 按下列顺序断言七个整数。带 `T` 的输入用 `date:from_rfc3339` 读取，年月日三列用 `date:make` 构造。预期直接写入测试，格式化结果只作交叉检查。
+
+```text
+[date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t),
+ date:hour(@t),date:minute(@t),date:second(@t)]
+```
+
+| 输入 | 预期 | 验证重点 |
+| --- | --- | --- |
+| `2024-03-01T01:04:05.250+08:00` | `[2024,2,29,60,17,4,5]` | 换算 UTC 后回到闰日 |
+| `2023-12-31T23:30:00-01:00` | `[2024,1,1,1,0,30,0]` | 跨年后日序归 1 |
+| `2018-12-31T23:59:59.999999999Z` | `[2018,12,31,365,23,59,59]` | 已进入 ISO 周年 2019，公历年仍为 2018 |
+| `2016-12-31T23:59:60.250Z` | `[2016,12,31,366,23,59,60]` | 保留闰秒和当天的年月日 |
+| `1969-12-31T23:59:59.750Z` | `[1969,12,31,365,23,59,59]` | 纪元前取非负整秒 |
+| `1900,3,1` 和 `2000,3,1` | `[1900,3,1,60,0,0,0]` 和 `[2000,3,1,61,0,0,0]` | 世纪年的闰年规则 |
+| `0,2,29` | `[0,2,29,60,0,0,0]` | 0 年为闰年 |
+| `-262143,1,1` 和 `262142,12,31` | `[-262143,1,1,1,0,0,0]` 和 `[262142,12,31,365,0,0,0]` | 日历两端 |
+
+基线对七个全名都报 `UnknownName`。例如 `date:year(date:make(2024,2,29))` 在检查时指向 `0..9`，实施后应得整数 `2024`。下表是实施后的预期。分别验证普通程序与 `optimized()`，错误范围按原始 UTF-8 字节计算。
+
+| 源码 | 阶段与预期 |
+| --- | --- |
+| `map([date:make(2023,12,31),date:make(2024,1,1)],date:year)` | 结果 `[2023,2024]` |
+| `"中"; date:day_of_year(null)` | 求值 `Type 7..23` |
+| `map([date:make(2024,2,29),null],date:day)` | 求值 `Type 32..40`，指向回调全名 |
+| `date:year(date:from_rfc3339("bad"))` | 求值 `Domain 10..27`，保留内层解析错误 |
+| `date:year(date:make(2024,2,29),zone=1)` | 检查 `UnknownName 31..35`，指向选项名 |
+| `if(false,date:year(),42)` | 检查 `Arity 9..18` |
+| `if(false,date:year(null),42)` | 结果 `42`，不执行未选分支 |
+
+### 实施顺序与完成条件
+
+1. **先固定调用和错误。** 在[分派测试](../../tests/functions/dispatch.rs)按函数索引的字母顺序为七项各加一例，覆盖直接调用、自动传入首参、`_` 占位和函数值。用同一组错误输入检查全部七项。先在基线上确认新名字报 `UnknownName`。
+2. **注册和取值。** 在 [`src/builtin/mod.rs`](../../src/builtin/mod.rs) 登记七个 `1..=1` 的普通内置函数并接入分派。在 [`src/transform.rs`](../../src/transform.rs) 沿用 `date:weekday` 的类型检查，直接读取 chrono 字段并转换为 `Value::Int`。无需新依赖或语法树分支。
+3. **核对宿主和额度。** 在[宿主测试](../../tests/hosts/namespaces.rs)确认全名跳过宿主注册表，`date:year(@t):30` 给宿主留下 `:30`。不添加短名或 `std:` 别名，`date:now` 仍是唯一的宿主例外。取字段不扫描或生成文本。在[工作量测试](../../tests/language/work.rs)中用 `exact_work("date:year(date:make(2024,2,29))", 5, "29")` 核对两次调用和三个字面量共 5 单位。少 1 单位时应在最后一个字面量 `29` 报 `Limit`。
+4. **同步手册和演示。** 更新[函数索引](../functions/README.md)、[日期手册](../functions/datetime.md)、[语言评审](language-review.md)、README 和 CHANGELOG。把月末判断和跨时区取值写成可运行示例。[站点检查](../../site/test.mjs)核对完整签名和顺序。日期内置从 8 个增至 15 个，另有可选时钟。全站签名从 124 个增至 131 个，自动列出的 `std:` 全名仍为 76 个。
+5. **补规范回归。** 在[第 07 组](../spec/cases.md#07-函数)末尾追加值、回调、类型和静态检查用例，按[维护步骤](../maintenance/conformance.md#维护核验用例)生成测试入口。下列命令覆盖入口刷新、专项测试和 WASI 回归。完成[仓库提交前检查](../../AGENTS.md#构建与验证)后，把文首和本节状态改为已实现。
+
+```sh
+UPDATE_SPEC_ENTRIES=1 cargo test --locked -p helixexpr --test conformance entry_list_matches_fixtures
+cargo test --locked --test functions --test hosts --test language --test conformance --test handbook
+python3 tools/regressions.py
+```
+
+**可选的独立对照。** 扩展[日期对照脚本](../../tools/probes/lubridate.R)时，把七字段表达式交给 `builtin_hxe`。2000 至 2399 年的 146,097 天用 lubridate 核对年月日和年内日序，另用航班计划时刻和带非零秒的样本核对时分秒。闰秒用上表的独立预期。常规测试继续脱离 R 和 `ref/` 运行。
+
+### 其余日历字段怎样排期
+
+本轮只做上表七项。按年月分组时使用 `[date:year(@t),date:month(@t)]` 作键，避免把两个年份的一月合并。[ISO 周年与周数](#星期几和一年中的第几周)已有 `%G`、`%V`，需要整数时再成对考虑 `date:iso_year` 和 `date:iso_week`。判闰年可以用 `date:days_in_month(@year,2) == 29`。`leap_year`、`today`、`quarter` 仍暂缓，季度还要区分[自然年和财年](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-quarter.r#L11-L40)。
