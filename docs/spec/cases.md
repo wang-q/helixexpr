@@ -386,6 +386,21 @@
 | `first("")` | 求值 | Type | `0..5` |
 | `last("")` | 求值 | Type | `0..4` |
 | `str:reverse("")` | 结果 | string | `""` |
+| `date:year(date:make(2024,2,29))` | 结果 | int | `2024` |
+| `date:month(date:make(2024,2,29))` | 结果 | int | `2` |
+| `date:day(date:make(2024,2,29))` | 结果 | int | `29` |
+| `date:day_of_year(date:make(2024,2,29))` | 结果 | int | `60` |
+| `date:hour(date:make(2024,2,29))` | 结果 | int | `0` |
+| `date:minute(date:from_rfc3339("2024-03-01T01:04:05.250+08:00"))` | 结果 | int | `4` |
+| `date:second(date:from_rfc3339("2016-12-31T23:59:60.250Z"))` | 结果 | int | `60` |
+| `date:second(date:from_rfc3339("2016-12-31T23:59:59.999999999Z"))` | 结果 | int | `59` |
+| `map([date:make(2023,12,31),date:make(2024,1,1)],date:year)==[2023,2024]` | 结果 | bool | `true` |
+| `"中"; date:day_of_year(null)` | 求值 | Type | `7..23` |
+| `map([date:make(2024,2,29),null],date:day)` | 求值 | Type | `32..40` |
+| `date:year(date:from_rfc3339("bad"))` | 求值 | Domain | `10..27` |
+| `date:year(date:make(2024,2,29),zone=1)` | 检查 | UnknownName | `31..35` |
+| `if(false,date:year(),42)` | 检查 | Arity | `9..18` |
+| `if(false,date:year(null),42)` | 结果 | int | `42` |
 
 ## 08 错误
 

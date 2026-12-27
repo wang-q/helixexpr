@@ -101,6 +101,11 @@ fn operation_work(call: &str, units: usize) {
     exact_work(call, units, name);
 }
 
+#[test]
+fn utc_field_extraction_work() {
+    exact_work("date:year(date:make(2024,2,29))", 5, "29");
+}
+
 #[test_case("'中' == '中文'", 3 + 3, "=="; "shorter left text")]
 #[test_case("'中文' != '中'", 3 + 3, "!="; "shorter right text")]
 #[test_case("[1,2]", 3 + 2, "["; "list literal slots")]

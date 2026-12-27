@@ -845,14 +845,16 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 124);
+assert.equal(functions.length, 131);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
 assert.equal(qualified.length, 76);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("date:")).map(f => f.signature),
-  ["date:add_seconds(t, n)", "date:days_in_month(year, month)", "date:floor(t, unit)",
-    "date:format(t, format)", "date:from_rfc3339(s)", "date:make(year, month, day)",
-    "date:parse(s, format)", "date:weekday(t)", "date:now()"]);
+  ["date:add_seconds(t, n)", "date:day(t)", "date:day_of_year(t)",
+    "date:days_in_month(year, month)", "date:floor(t, unit)", "date:format(t, format)",
+    "date:from_rfc3339(s)", "date:hour(t)", "date:make(year, month, day)",
+    "date:minute(t)", "date:month(t)", "date:parse(s, format)", "date:second(t)",
+    "date:weekday(t)", "date:year(t)", "date:now()"]);
 assert.deepEqual(functions.filter(f => f.signature.startsWith("str:")).map(f => f.signature.split("(")[0]),
   ["str:base64", "str:byte_len", "str:concat", "str:contains", "str:drop", "str:ends_with",
     "str:eq", "str:ge", "str:gt", "str:is_empty", "str:le", "str:len", "str:lower", "str:lt",

@@ -677,3 +677,21 @@ fn embedded_date_call_stops_before_a_host_colon_and_reads_its_arguments() {
         );
     }
 }
+
+#[test]
+fn embedded_utc_field_call_stops_before_a_host_colon() {
+    let text = "date:year(@t):30";
+    let source = Source::new(text);
+    let (expr, end) = source
+        .prefix_in(0, |_| None, |_| None, |at| text[at..].starts_with(':'))
+        .unwrap();
+    assert_eq!(&text[end..], ":30");
+    let program = expr.bind(&["t"]).unwrap();
+    let input = DateTime("2024-02-29T00:00:00Z".parse().unwrap());
+    for program in [&program, &program.optimized()] {
+        assert_eq!(
+            program.eval(std::slice::from_ref(&input)),
+            Ok(Some(Int(2024)))
+        );
+    }
+}

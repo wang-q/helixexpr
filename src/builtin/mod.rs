@@ -145,6 +145,13 @@ builtins! {
     DateWeekday => "date:weekday", 1..=1;
     DateAddSeconds => "date:add_seconds", 2..=2;
     DateFloor => "date:floor", 2..=2;
+    DateYear => "date:year", 1..=1;
+    DateMonth => "date:month", 1..=1;
+    DateDay => "date:day", 1..=1;
+    DateDayOfYear => "date:day_of_year", 1..=1;
+    DateHour => "date:hour", 1..=1;
+    DateMinute => "date:minute", 1..=1;
+    DateSecond => "date:second", 1..=1;
 
     // Text operations always require the string namespace.
     Base64 => "str:base64", 1..=1;
@@ -428,6 +435,13 @@ impl Builtin {
             Self::DateWeekday => transform::date_weekday(args),
             Self::DateAddSeconds => transform::date_add_seconds(args),
             Self::DateFloor => transform::date_floor(args, budget),
+            Self::DateYear => transform::date_year(args),
+            Self::DateMonth => transform::date_month(args),
+            Self::DateDay => transform::date_day(args),
+            Self::DateDayOfYear => transform::date_day_of_year(args),
+            Self::DateHour => transform::date_hour(args),
+            Self::DateMinute => transform::date_minute(args),
+            Self::DateSecond => transform::date_second(args),
             Self::Base64 => transform::base64(&args[0], budget),
             Self::Unbase64 => transform::unbase64(&args[0], budget),
             Self::Md5 => transform::md5(&args[0], budget),

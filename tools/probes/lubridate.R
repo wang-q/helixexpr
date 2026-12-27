@@ -51,6 +51,12 @@ dates <- seq(as.Date("2000-01-01"), as.Date("2399-12-31"), by = "day")
 utc <- as.POSIXct(dates, tz = "UTC")
 check_fields(paste0(dates, "T00:00:00Z"), utc)
 check_rows(
+  'date:from_rfc3339(@1) as @t; [date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t)]',
+  paste0(dates, "T00:00:00Z"),
+  paste(year(utc), month(utc), day(utc), yday(utc), sep = "\t"),
+  builtin_hxe
+)
+check_rows(
   paste('date:make(@1,@2,@3) as @t;',
         '[date:format(@t,"%F"),date:weekday(@t),date:format(date:floor(@t,"week"),"%F")]'),
   paste(year(dates), month(dates), day(dates), sep = "\t"),
@@ -67,6 +73,30 @@ flights <- read.delim("docs/data/nyc-flights-2013-01.tsv")
 local_date <- make_date(flights$year, flights$month, flights$day)
 utc <- ymd_hms(flights$time_hour, tz = "UTC")
 check_fields(flights$time_hour, utc)
+check_rows(
+  'date:from_rfc3339(@1) as @t; [date:hour(@t),date:minute(@t),date:second(@t)]',
+  flights$time_hour,
+  paste(as.integer(hour(utc)), as.integer(minute(utc)), as.integer(second(utc)), sep = "\t"),
+  builtin_hxe
+)
+seconds_input <- c(
+  "2024-03-01T01:04:05.250+08:00",
+  "2023-12-31T23:30:07-01:00",
+  "2018-12-31T23:59:59.999999999Z",
+  "1969-12-31T23:59:59.750Z"
+)
+check_rows(
+  'date:from_rfc3339(@1) as @t; [date:hour(@t),date:minute(@t),date:second(@t)]',
+  seconds_input,
+  c("17\t4\t5", "0\t30\t7", "23\t59\t59", "23\t59\t59"),
+  builtin_hxe
+)
+check_rows(
+  'date:from_rfc3339(@1) as @t; [date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t),date:hour(@t),date:minute(@t),date:second(@t)]',
+  "2016-12-31T23:59:60.250Z",
+  "2016\t12\t31\t366\t23\t59\t60",
+  builtin_hxe
+)
 different_date <- sum(local_date != as_date(utc))
 crossed <- iso_key(local_date) != iso_key(utc)
 stopifnot(nrow(flights) == 27004L, different_date == 4031L, sum(crossed) == 541L,

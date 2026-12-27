@@ -1,7 +1,10 @@
 //! Date boundaries from CEL-Go timestamp_test.go and round trips from
 //! JSONata function-tomillis. Interpret offsets with the documented UTC rules.
 use crate::{
-    errors::{Stage::Eval, fails_at_call, fails_on},
+    errors::{
+        Stage::{Check, Eval},
+        fails_at_call, fails_on,
+    },
     support::check,
 };
 use helixexpr::{Error, Kind, Kind::*, Value, Value::*, standard};
@@ -501,4 +504,93 @@ fn floor_handles_leap_second_instants_by_their_utc_date() {
         "date:from_rfc3339(\"2016-12-31T23:59:60.250Z\") | date:floor(\"hour\") | date:format(\"%FT%TZ\")",
         Text("2016-12-31T23:00:00Z".into()),
     );
+}
+
+#[test]
+fn utc_field_extractors_read_dates_and_times_in_order() {
+    let cases = [
+        (
+            "date:from_rfc3339(\"2024-03-01T01:04:05.250+08:00\")",
+            [2024, 2, 29, 60, 17, 4, 5],
+        ),
+        (
+            "date:from_rfc3339(\"2023-12-31T23:30:00-01:00\")",
+            [2024, 1, 1, 1, 0, 30, 0],
+        ),
+        (
+            "date:from_rfc3339(\"2018-12-31T23:59:59.999999999Z\")",
+            [2018, 12, 31, 365, 23, 59, 59],
+        ),
+        (
+            "date:from_rfc3339(\"2016-12-31T23:59:60.250Z\")",
+            [2016, 12, 31, 366, 23, 59, 60],
+        ),
+        (
+            "date:from_rfc3339(\"1969-12-31T23:59:59.750Z\")",
+            [1969, 12, 31, 365, 23, 59, 59],
+        ),
+        ("date:make(1900,3,1)", [1900, 3, 1, 60, 0, 0, 0]),
+        ("date:make(2000,3,1)", [2000, 3, 1, 61, 0, 0, 0]),
+        ("date:make(0,2,29)", [0, 2, 29, 60, 0, 0, 0]),
+        ("date:make(-262143,1,1)", [-262143, 1, 1, 1, 0, 0, 0]),
+        ("date:make(262142,12,31)", [262142, 12, 31, 365, 0, 0, 0]),
+    ];
+    for (binding, expected) in cases {
+        let source = format!(
+            "{binding} as @t; [date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t),date:hour(@t),date:minute(@t),date:second(@t)]"
+        );
+        check(&source, List(expected.into_iter().map(Int).collect()));
+    }
+}
+
+#[test]
+fn utc_field_callbacks_and_errors_preserve_semantics() {
+    check(
+        "map([date:make(2023,12,31),date:make(2024,1,1)],date:year)",
+        List([Int(2023), Int(2024)].into()),
+    );
+    fails_on(
+        "'中'; date:day_of_year(null)",
+        Eval,
+        Type,
+        "date:day_of_year",
+    );
+    fails_on(
+        "map([date:make(2024,2,29),null],date:day)",
+        Eval,
+        Type,
+        "date:day",
+    );
+    fails_on(
+        "date:year(date:from_rfc3339(\"bad\"))",
+        Eval,
+        Domain,
+        "date:from_rfc3339",
+    );
+    fails_on(
+        "date:year(date:make(2024,2,29),zone=1)",
+        Check,
+        UnknownName,
+        "zone",
+    );
+    fails_on("if(false,date:year(),42)", Check, Arity, "date:year");
+    check("if(false,date:year(null),42)", Int(42));
+}
+
+#[test]
+fn utc_field_extractors_reject_non_datetime_inputs() {
+    for name in [
+        "date:year",
+        "date:month",
+        "date:day",
+        "date:day_of_year",
+        "date:hour",
+        "date:minute",
+        "date:second",
+    ] {
+        for input in ["null", "true", "1", "'2024-01-01'", "[1]", "x=>@x"] {
+            let source = format!("'中'; {name}({input})");
+            fails_on(&source, Eval, Type, name);
+        }
+    }
 }

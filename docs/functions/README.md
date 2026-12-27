@@ -26,7 +26,7 @@
 
 表中 76 个短名属于默认名字空间 `std`。调用时可以写 `abs(-2)` 或 `std:abs(-2)`，传递函数值时要写[全名](../spec/functions.md#注册函数的全名)，如 `map([-2,3],std:abs)`。
 
-字符串库的 33 个函数和日期库的 8 个内置函数始终保留 `str:` 和 `date:` 前缀。例如 `reverse(@cities)` 颠倒城市顺序，`map(@cities,str:reverse)` 逐个反转城市名，`map(@times,date:from_rfc3339)` 逐个读取时刻。时钟 `date:now` 另列在[标准环境](#标准环境)中。
+字符串库的 33 个函数和日期库的 15 个内置函数始终保留 `str:` 和 `date:` 前缀。例如 `reverse(@cities)` 颠倒城市顺序，`map(@cities,str:reverse)` 逐个反转城市名，`map(@times,date:from_rfc3339)` 逐个读取时刻。时钟 `date:now` 另列在[标准环境](#标准环境)中。
 
 `str(x)` 转换任意值，`join` 用分隔符连接数组中的各项，`fmt` 按模板排版。这三个函数都属于 `std`。处理文本本身时写全名，例如 `str:upper("abc")` 和 `str:split("a,b",",")`。
 
@@ -48,13 +48,20 @@
 | [`cos(x)`](numbers.md#三角函数) | 浮点 | 余弦，输入弧度 |
 | [`count(xs)`](sequences.md#lencount-和-strlen) | 整数 | 元素总数，`null` 元素也计入 |
 | [`date:add_seconds(t, n)`](datetime.md#平移固定秒数) | 日期时间 | 加上整数秒，保留小数秒，越界报 `Overflow` |
+| [`date:day(t)`](datetime.md#提取-utc-字段) | 整数 | 按 UTC 返回月内日，1 至 31 |
+| [`date:day_of_year(t)`](datetime.md#提取-utc-字段) | 整数 | 按 UTC 返回年内日序，1 至 365 或 366 |
 | [`date:days_in_month(year, month)`](datetime.md#当月天数) | 整数 | 公历年月的天数，含闰年判断 |
 | [`date:floor(t, unit)`](datetime.md#按-utc-取整) | 日期时间 | 按 UTC 向下取整到小时、日、周、月或年起点 |
 | [`date:format(t, format)`](datetime.md#按指定格式输出) | 文本 | 按 UTC 格式化时间值 |
 | [`date:from_rfc3339(s)`](datetime.md#读取-rfc-3339-文本) | 日期时间 | 读取 RFC 3339 文本并换算到 UTC |
+| [`date:hour(t)`](datetime.md#提取-utc-字段) | 整数 | 按 UTC 返回 24 小时制的时，0 至 23 |
 | [`date:make(year, month, day)`](datetime.md#构造时刻) | 日期时间 | 用年月日构造 UTC 当天零点 |
+| [`date:minute(t)`](datetime.md#提取-utc-字段) | 整数 | 按 UTC 返回分，0 至 59 |
+| [`date:month(t)`](datetime.md#提取-utc-字段) | 整数 | 按 UTC 返回月，1 至 12 |
 | [`date:parse(s, format)`](datetime.md#从文本读出时刻) | 日期时间 | 按指定格式读入时刻，换算到 UTC |
+| [`date:second(t)`](datetime.md#提取-utc-字段) | 整数 | 按 UTC 返回整秒，闰秒为 60，不舍入 |
 | [`date:weekday(t)`](datetime.md#星期几) | 整数 | 按 UTC 返回周一 1 到周日 7 |
+| [`date:year(t)`](datetime.md#提取-utc-字段) | 整数 | 按 UTC 返回公历年，含 0 年和扩展年份 |
 | [`default(value, fallback)`](../spec/operators.md#条件选择与短路) | 值 | 仅当原值为 `null` 时计算并返回备用值 |
 | [`drop(xs, n)`](sequences.md#take-和-drop) | 数组或空值 | 从切分点取到数组末尾，负数从末尾倒数 |
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |

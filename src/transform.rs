@@ -192,11 +192,48 @@ pub(super) fn date_days_in_month(args: &[Value]) -> Result<Value, Kind> {
     Ok(Int(i64::from(days)))
 }
 
-pub(super) fn date_weekday(args: &[Value]) -> Result<Value, Kind> {
+fn utc_datetime(args: &[Value]) -> Result<chrono::DateTime<Utc>, Kind> {
     let [DateTime(dt)] = args else {
         return Err(Kind::Type);
     };
-    Ok(Int(i64::from(dt.weekday().number_from_monday())))
+    Ok(*dt)
+}
+
+pub(super) fn date_weekday(args: &[Value]) -> Result<Value, Kind> {
+    Ok(Int(i64::from(
+        utc_datetime(args)?.weekday().number_from_monday(),
+    )))
+}
+
+pub(super) fn date_year(args: &[Value]) -> Result<Value, Kind> {
+    Ok(Int(i64::from(utc_datetime(args)?.year())))
+}
+
+pub(super) fn date_month(args: &[Value]) -> Result<Value, Kind> {
+    Ok(Int(i64::from(utc_datetime(args)?.month())))
+}
+
+pub(super) fn date_day(args: &[Value]) -> Result<Value, Kind> {
+    Ok(Int(i64::from(utc_datetime(args)?.day())))
+}
+
+pub(super) fn date_day_of_year(args: &[Value]) -> Result<Value, Kind> {
+    Ok(Int(i64::from(utc_datetime(args)?.ordinal())))
+}
+
+pub(super) fn date_hour(args: &[Value]) -> Result<Value, Kind> {
+    Ok(Int(i64::from(utc_datetime(args)?.hour())))
+}
+
+pub(super) fn date_minute(args: &[Value]) -> Result<Value, Kind> {
+    Ok(Int(i64::from(utc_datetime(args)?.minute())))
+}
+
+pub(super) fn date_second(args: &[Value]) -> Result<Value, Kind> {
+    let dt = utc_datetime(args)?;
+    Ok(Int(i64::from(
+        dt.second() + dt.nanosecond() / 1_000_000_000,
+    )))
 }
 
 pub(super) fn date_add_seconds(args: &[Value]) -> Result<Value, Kind> {

@@ -4,6 +4,12 @@
 
 ### Expressions
 
+- Add UTC date field accessors `date:year(t)`, `date:month(t)`, `date:day(t)`,
+  `date:day_of_year(t)`, `date:hour(t)`, `date:minute(t)` and
+  `date:second(t)`. Each takes one datetime, returns an integer and accepts
+  no named options. `date:second` returns 60 for leap seconds without
+  rounding fractional seconds. Other input types, including `null`, raise
+  `Type`.
 - Add `date:make(year, month, day)`, `date:days_in_month(year, month)`,
   `date:weekday(t)`, `date:add_seconds(t, n)` and `date:floor(t, unit)`.
   Dates start at UTC midnight and weekdays run from Monday (1) to

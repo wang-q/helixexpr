@@ -80,6 +80,7 @@ fn reserved_names_cannot_be_supplied_by_hosts(source: &str) {
 #[test_case("date:format(date:from_rfc3339('1970-01-01T00:00:00Z'),'%F')", Text("1970-01-01".into()); "date format")]
 #[test_case("map([date:make(2024,2,date:days_in_month(2024,2))],date:weekday)", List([Int(4)].into()); "calendar callback")]
 #[test_case("date:make(2024,3,1) | date:add_seconds(-1) | date:floor('day')", DateTime("2024-02-29T00:00:00Z".parse().unwrap()); "date arithmetic pipe")]
+#[test_case("date:year(date:make(2024,2,29))", Int(2024); "date year")]
 fn prefix_consumes_qualified_names_before_outer_colon(
     value: &str,
     expected: helixexpr::Value,
@@ -310,6 +311,13 @@ fn date_builtins_ignore_host_registrations_and_old_short_names_remain_host_only(
     assert_eq!(helixexpr::builtin_arity("date:weekday"), Some(1..=1));
     assert_eq!(helixexpr::builtin_arity("date:add_seconds"), Some(2..=2));
     assert_eq!(helixexpr::builtin_arity("date:floor"), Some(2..=2));
+    assert_eq!(helixexpr::builtin_arity("date:year"), Some(1..=1));
+    assert_eq!(helixexpr::builtin_arity("date:month"), Some(1..=1));
+    assert_eq!(helixexpr::builtin_arity("date:day"), Some(1..=1));
+    assert_eq!(helixexpr::builtin_arity("date:day_of_year"), Some(1..=1));
+    assert_eq!(helixexpr::builtin_arity("date:hour"), Some(1..=1));
+    assert_eq!(helixexpr::builtin_arity("date:minute"), Some(1..=1));
+    assert_eq!(helixexpr::builtin_arity("date:second"), Some(1..=1));
     assert_eq!(helixexpr::builtin_arity("date:now"), None);
     for old in [
         "strptime",
@@ -347,6 +355,25 @@ fn date_builtins_ignore_host_registrations_and_old_short_names_remain_host_only(
                 ]
                 .into()
             )
+        );
+    }
+
+    let fields = "date:from_rfc3339('2024-03-01T01:04:05.250+08:00') as @t;
+        [date:year(@t),date:month(@t),date:day(@t),date:day_of_year(@t),
+         date:hour(@t),date:minute(@t),date:second(@t)]";
+    let fields =
+        parse_with_registry(fields, |name| panic!("date field queried host: {name}"))
+            .unwrap()
+            .bind(&[])
+            .unwrap();
+    for program in [&fields, &fields.optimized()] {
+        let result = program
+            .eval_with(&[], &mut |name, _| panic!("date field called host: {name}"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            result,
+            List([2024, 2, 29, 60, 17, 4, 5].into_iter().map(Int).collect())
         );
     }
 
