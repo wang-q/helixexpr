@@ -31,12 +31,18 @@ fn signatures(heading: &str) -> impl Iterator<Item = (&'static str, &'static str
                 .and_then(|(call, _)| call.split_once('('))
                 .unwrap_or_else(|| panic!("Malformed signature: {row}"))
         })
+        .filter(|(name, _)| {
+            cfg!(feature = "probability")
+                || !(name.starts_with("dist:") || name.starts_with("stat:"))
+        })
 }
 
 #[test]
 fn handbook_lists_every_registered_function() {
     let builtins = [
         Builtin::NAMES,
+        #[cfg(feature = "probability")]
+        crate::builtin::Probability::NAMES,
         RegexOp::NAMES,
         Special::NAMES,
         Operation::NAMES,

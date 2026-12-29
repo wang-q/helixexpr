@@ -33,6 +33,7 @@ pub fn parse(source: &str) -> Result<Expression<'_>, Error> {
 /// Register fixed host signatures. Short names override built-ins. Register
 /// a qualified name outside the reserved `std:`, `str:` and `date:`
 /// namespaces (except `date:now`) to also pass a function as a value.
+/// Enabling `probability` also reserves `dist:` and `stat:`.
 ///
 /// ```
 /// use helixexpr::{parse_with_functions, Value::Int};
@@ -60,7 +61,8 @@ pub fn parse_with_functions<'s>(
 /// argument parsing because only the built-ins introduce branch scopes.
 /// The reserved `std:`, `str:` and `date:` namespaces bypass the host
 /// registry, except `date:now`, which uses the host only for its fixed
-/// zero-argument optionless signature. Other qualified names, including
+/// zero-argument optionless signature. With `probability` enabled, `dist:`
+/// and `stat:` bypass the registry too. Other qualified names, including
 /// function references, use their full spelling without whitespace or
 /// comments. A reference requires a fixed arity.
 pub fn parse_with_registry(
@@ -337,8 +339,7 @@ impl Arguments<'_> {
         Ok(())
     }
 
-    // A known lambda keeps the resolved indices. Registered functions only
-    // need to validate the names and collect no additional data.
+    // The indices identify the options without reordering any expressions.
     fn check_signature<T, C: FromIterator<T>>(
         &self,
         positional: RangeInclusive<usize>,
@@ -593,6 +594,8 @@ impl<'s, 'f> Reader<'s, 'f> {
         let builtin = Resolved::lookup(name);
         if name.starts_with("std:")
             || name.starts_with("str:")
+            || (cfg!(feature = "probability")
+                && (name.starts_with("dist:") || name.starts_with("stat:")))
             || (name.starts_with("date:") && name != "date:now")
         {
             // Explicit library names are independent of the host registry.
@@ -1007,8 +1010,12 @@ impl<'s, 'f> Reader<'s, 'f> {
             kind: Kind::UnknownName,
             span: span.clone(),
         })?;
-        arguments.check_registered(call.signature(), span)?;
-        self.builtin_node(call, arguments.ids, span, scope)
+        let signature = call.signature();
+        let keys = signature.options.unwrap_or_default();
+        let indices = arguments.check_signature(signature.positional, span, |key| {
+            keys.iter().position(|&name| name == key)
+        })?;
+        self.builtin_node(call, arguments.ids, span, scope, indices)
     }
 
     fn builtin_node(
@@ -1017,9 +1024,10 @@ impl<'s, 'f> Reader<'s, 'f> {
         args: Vec<Id>,
         span: &Range<usize>,
         scope: usize,
+        indices: Box<[usize]>,
     ) -> Result<Node, Error> {
         let node = match call {
-            Resolved::Ordinary(op) => self.code.builtin(op, args),
+            Resolved::Ordinary(op) => self.code.builtin(op, args, indices),
             Resolved::Regex(op) => self.code.regex(op, args),
             Resolved::Special(Special::If) => Node::Call(Call::If, args),
             Resolved::Special(Special::Default) => Node::Call(Call::Default, args),
@@ -1065,7 +1073,7 @@ impl<'s, 'f> Reader<'s, 'f> {
         // A host supplies its own arity, possibly usize::MAX. Bound the
         // total slot count without expanding a host signature into terms.
         let slot = self.code.locals;
-        let extra = usize::from(signature.options.is_some());
+        let extra = usize::from(builtin.is_none() && signature.options.is_some());
         let end = slot
             .checked_add(arity)
             .and_then(|n| n.checked_add(extra))
@@ -1077,18 +1085,12 @@ impl<'s, 'f> Reader<'s, 'f> {
             for index in slot..end {
                 args.push(self.emit(Node::Slot(index), span.clone())?);
             }
-            let with_option = match signature.options {
-                Some(&[key]) => {
-                    let call =
-                        self.builtin_node(op, args.clone(), &span, self.scope.len())?;
-                    args.pop();
-                    Some((key, self.emit(call, span.clone())?))
-                }
-                None => None,
-                Some(_) => unreachable!("built-in declarations allow one named option"),
-            };
-            let node = self.builtin_node(op, args, &span, self.scope.len())?;
-            (node, Parameters::Builtin(with_option))
+            let node =
+                self.builtin_node(op, args, &span, self.scope.len(), Box::default())?;
+            (
+                node,
+                Parameters::Builtin(signature.options.unwrap_or_default()),
+            )
         } else {
             (
                 Node::Host(name, HostArgs::Slots(slot..end)),

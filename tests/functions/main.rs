@@ -16,6 +16,7 @@ mod function_values;
 mod higher_order;
 mod namespaces;
 mod options;
+mod probability;
 mod regex;
 mod sequences;
 mod text;

@@ -8,6 +8,7 @@
 
 - **在浏览器里做题**。从 [主题示例索引](examples/README.md#按主题选示例)挑一道题。可以把[连续整数压缩成区间](examples/sequences-and-matrices.md#range-extraction)，再[展开区间](examples/sequences-and-matrices.md#range-expansion)核对原数组。想看递推怎样一步步更新，试试[杨辉三角](examples/stepwise-algorithms.md#pascals-triangle)。
 - **手里有一张表**。先用 [hxe 处理第一张表](cli/README.md)，再试试[清理字段](examples/fields.md)、[按条件累计](examples/totals.md#只累计达标行)或[筛出一整月的延误航班](examples/flights.md#筛出延误的航班)。
+- **分析一组观测**。从[分布的分位数](functions/probability.md#从概率求分位数)生成理论位置，用[固定种子](functions/probability.md#可复现抽样)重复抽样，再比较[配对与独立两组的检验](functions/statistics.md#均值的-t-检验)。
 - **在 Rust 中接入**。从[一次绑定，多次求值](host/README.md#一次绑定多次求值)开始，按需学习[复用程序](host/README.md#语法树和解析缓存)、[组合独立程序](host/libraries.md)、[逐行求值](host/rows.md)或[注册函数](host/functions.md)。
 
 ## 查写法和规则

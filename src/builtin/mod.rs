@@ -1,5 +1,7 @@
 //! Signatures and application of named built-ins.
 mod numeric;
+#[cfg(feature = "probability")]
+mod probability;
 mod sequences;
 mod series;
 mod text;
@@ -24,24 +26,54 @@ pub(super) struct RegisteredSignature {
     pub options: Option<&'static [&'static str]>,
 }
 
+// Option values stay in evaluation order. The corresponding indices point
+// into the declaration, so an absent key never needs a sentinel value.
+#[derive(Clone, Copy)]
+pub(super) struct Options<'a> {
+    indices: &'a [usize],
+    values: &'a [Value],
+}
+
+impl<'a> Options<'a> {
+    pub fn new(indices: &'a [usize], values: &'a [Value]) -> Self {
+        debug_assert_eq!(indices.len(), values.len());
+        Self { indices, values }
+    }
+
+    pub fn get(self, index: usize) -> Option<&'a Value> {
+        self.indices
+            .iter()
+            .position(|&i| i == index)
+            .map(|i| &self.values[i])
+    }
+}
+
 macro_rules! builtins {
-    ($kind:ident, $($op:ident => $name:literal, $arity:expr $(, $option:literal)?;)+) => {
+    ($kind:ident, $($op:ident => $name:literal, $arity:expr $(, $option:literal)*;)+
+     $(#[$feature:meta] + $group:ident;)? ) => {
         #[derive(Clone, Copy, PartialEq, Eq)]
         pub(super) enum $kind {
             $($op,)+
+            $(#[$feature] $group($group),)?
         }
 
         impl $kind {
             pub(super) fn lookup(name: &str) -> Option<Self> {
                 match name {
                     $($name => Some(Self::$op),)+
-                    _ => None,
+                    _ => {
+                        $(#[$feature] if let Some(op) = $group::lookup(name) {
+                            return Some(Self::$group(op));
+                        })?
+                        None
+                    }
                 }
             }
 
             pub fn name(self) -> &'static str {
                 match self {
                     $(Self::$op => $name,)+
+                    $(#[$feature] Self::$group(op) => op.name(),)?
                 }
             }
 
@@ -49,8 +81,9 @@ macro_rules! builtins {
                 match self {
                     $(Self::$op => RegisteredSignature {
                         positional: $arity,
-                        options: builtins!(@options $($option)?),
+                        options: builtins!(@options $($option)*),
                     },)+
+                    $(#[$feature] Self::$group(op) => op.signature(),)?
                 }
             }
 
@@ -59,7 +92,7 @@ macro_rules! builtins {
         }
     };
     (@options) => { None };
-    (@options $option:literal) => { Some(&[$option]) };
+    (@options $($option:literal)+) => { Some(&[$($option),+]) };
 }
 
 // These calls need their own executable nodes for branches and captures.
@@ -184,6 +217,77 @@ builtins! {
     Unbase64 => "str:unbase64", 1..=1;
     Upper => "str:upper", 1..=1;
     Wordcount => "str:wordcount", 1..=1;
+
+    #[cfg(feature = "probability")] + Probability;
+}
+
+#[cfg(feature = "probability")]
+builtins! {
+    Probability,
+    UniformPdf => "dist:uniform_pdf", 1..=1, "min", "max";
+    UniformCdf => "dist:uniform_cdf", 1..=1, "min", "max", "upper_tail";
+    UniformQuantile => "dist:uniform_quantile", 1..=1, "min", "max", "upper_tail";
+    UniformSample => "dist:uniform_sample", 2..=2, "min", "max";
+    NormalPdf => "dist:normal_pdf", 1..=1, "mean", "sd";
+    NormalCdf => "dist:normal_cdf", 1..=1, "mean", "sd", "upper_tail";
+    NormalQuantile => "dist:normal_quantile", 1..=1, "mean", "sd", "upper_tail";
+    NormalSample => "dist:normal_sample", 2..=2, "mean", "sd";
+    TPdf => "dist:t_pdf", 2..=2;
+    TCdf => "dist:t_cdf", 2..=2, "upper_tail";
+    TQuantile => "dist:t_quantile", 2..=2, "upper_tail";
+    TSample => "dist:t_sample", 3..=3;
+
+    BinomialPmf => "dist:binomial_pmf", 3..=3;
+    BinomialCdf => "dist:binomial_cdf", 3..=3, "upper_tail";
+    BinomialQuantile => "dist:binomial_quantile", 3..=3, "upper_tail";
+    BinomialSample => "dist:binomial_sample", 4..=4;
+
+    PoissonPmf => "dist:poisson_pmf", 2..=2;
+    PoissonCdf => "dist:poisson_cdf", 2..=2, "upper_tail";
+    PoissonQuantile => "dist:poisson_quantile", 2..=2, "upper_tail";
+    PoissonSample => "dist:poisson_sample", 3..=3;
+
+    ExponentialPdf => "dist:exponential_pdf", 2..=2;
+    ExponentialCdf => "dist:exponential_cdf", 2..=2, "upper_tail";
+    ExponentialQuantile => "dist:exponential_quantile", 2..=2, "upper_tail";
+    ExponentialSample => "dist:exponential_sample", 3..=3;
+
+    GammaPdf => "dist:gamma_pdf", 3..=3;
+    GammaCdf => "dist:gamma_cdf", 3..=3, "upper_tail";
+    GammaQuantile => "dist:gamma_quantile", 3..=3, "upper_tail";
+    GammaSample => "dist:gamma_sample", 4..=4;
+
+    BetaPdf => "dist:beta_pdf", 3..=3;
+    BetaCdf => "dist:beta_cdf", 3..=3, "upper_tail";
+    BetaQuantile => "dist:beta_quantile", 3..=3, "upper_tail";
+    BetaSample => "dist:beta_sample", 4..=4;
+
+    ChiSquarePdf => "dist:chi_square_pdf", 2..=2;
+    ChiSquareCdf => "dist:chi_square_cdf", 2..=2, "upper_tail";
+    ChiSquareQuantile => "dist:chi_square_quantile", 2..=2, "upper_tail";
+    ChiSquareSample => "dist:chi_square_sample", 3..=3;
+
+    FPdf => "dist:f_pdf", 3..=3;
+    FCdf => "dist:f_cdf", 3..=3, "upper_tail";
+    FQuantile => "dist:f_quantile", 3..=3, "upper_tail";
+    FSample => "dist:f_sample", 4..=4;
+
+    Median => "stat:median", 1..=1;
+    Quantile => "stat:quantile", 2..=2;
+    MedianAbsDev => "stat:median_abs_dev", 1..=1;
+    Rank => "stat:rank", 1..=1;
+    Var => "stat:var", 1..=1;
+    Sd => "stat:sd", 1..=1;
+    Cov => "stat:cov", 2..=2;
+    Cor => "stat:cor", 2..=2;
+
+    OneSampleT => "stat:one_sample_t_test", 1..=1, "mu", "alternative", "confidence";
+    PairedT => "stat:paired_t_test", 2..=2, "mu", "alternative", "confidence";
+    WelchT => "stat:welch_t_test", 2..=2, "mu", "alternative", "confidence";
+    PearsonCor => "stat:pearson_cor_test", 2..=2, "alternative", "confidence";
+    ExactBinomial => "stat:exact_binomial_test", 3..=3, "alternative", "confidence";
+    ChiSquareIndependence => "stat:chi_square_independence_test", 1..=1, "correct";
+    AdjustP => "stat:adjust_p", 1..=1, "method";
 }
 
 builtins! {
@@ -225,6 +329,8 @@ impl Resolved {
         let name = match name.split_once(':') {
             Some(("std", member)) if !member.contains(':') => member,
             Some(("str" | "date", _)) => name,
+            #[cfg(feature = "probability")]
+            Some(("dist" | "stat", _)) => name,
             Some(_) => return None,
             None => name,
         };
@@ -255,7 +361,9 @@ impl Resolved {
 /// Named options accepted by a built-in, before host overrides. Each option
 /// is independent of the required positional count in [builtin_arity].
 /// Both `window` and `std:window` accept `step`. String functions require
-/// their full names, e.g. `str:substr` accepts `length`.
+/// their full names, e.g. `str:substr` accepts `length`. With `probability`,
+/// `dist:normal_quantile` accepts `mean`, `sd` and `upper_tail` in any order.
+/// This function lists them in declaration order.
 pub fn builtin_named_arguments(name: &str) -> Option<&'static [&'static str]> {
     Resolved::lookup(name)?.signature().options
 }
@@ -264,7 +372,8 @@ pub fn builtin_named_arguments(name: &str) -> Option<&'static [&'static str]> {
 /// The `std:` prefix is optional. The `str:` and `date:` prefixes are required,
 /// so `str:upper` takes one argument and `upper` and `std:upper` return `None`.
 /// `date:now` is registered by a standard environment and always returns
-/// `None` here. A qualified name never falls back to a host override.
+/// `None` here. The `probability` feature enables fully qualified `dist:`
+/// and `stat:` names. When disabled this function returns `None` for them.
 pub fn builtin_arity(name: &str) -> Option<RangeInclusive<usize>> {
     Resolved::lookup(name).map(|call| call.signature().positional)
 }
@@ -275,6 +384,10 @@ impl Builtin {
     }
 
     pub fn can_fold(self) -> bool {
+        #[cfg(feature = "probability")]
+        if let Self::Probability(op) = self {
+            return op.can_fold();
+        }
         !self.is_series() && self != Self::Split
     }
 
@@ -315,9 +428,14 @@ impl Builtin {
     pub fn apply(
         self,
         args: &mut [Value],
+        indices: &[usize],
         budget: &mut EvalState,
     ) -> Result<Value, Kind> {
+        let (positional, supplied) = args.split_at(args.len() - indices.len());
+        let options = Options::new(indices, supplied);
         match self {
+            #[cfg(feature = "probability")]
+            Self::Probability(op) => op.apply(positional, options, budget),
             Self::Type => Ok(Text(args[0].type_name().into())),
             Self::IsNull => Ok(Bool(matches!(args[0], Null))),
             Self::IsBool => Ok(Bool(matches!(args[0], Bool(_)))),
@@ -413,7 +531,7 @@ impl Builtin {
             Self::StrReverse => text::reverse(&args[0], budget),
             Self::StrTake => text::substr(&args[0], &Int(0), Some(&args[1]), budget),
             Self::StrDrop | Self::Substr => {
-                text::substr(&args[0], &args[1], args.get(2), budget)
+                text::substr(&positional[0], &positional[1], options.get(0), budget)
             }
             Self::Str => stringify(&args[0], budget).map(|s| Text(s.into())),
             Self::Upper => text::map_text(&args[0], str::to_uppercase, budget),
@@ -447,5 +565,22 @@ impl Builtin {
             Self::Md5 => transform::md5(&args[0], budget),
             Self::Sha256 => transform::sha256(&args[0], budget),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn option_indices_retain_omissions_and_explicit_nulls() {
+        let args = [Int(3), Null];
+        let options = Options::new(&[2, 0], &args);
+        assert_eq!(options.get(0), Some(&Null));
+        assert_eq!(options.get(1), None);
+        assert_eq!(options.get(2), Some(&Int(3)));
+        let options = Options::new(&[2], &args[..1]);
+        assert_eq!(options.get(0), None);
+        assert_eq!(options.get(2), Some(&Int(3)));
     }
 }

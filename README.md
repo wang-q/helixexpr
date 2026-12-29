@@ -108,8 +108,8 @@ describes input selection, headers, output modes and protected output paths.
 
 ## Embed in Rust
 
-Add `helixexpr` to your application's `Cargo.toml`. Disable the default
-`cli` feature to keep `clap`, `flate2` and `helixtsv` out of the library build.
+Add `helixexpr` to your application's `Cargo.toml`. Disable default features
+to keep `clap`, `flate2` and `helixtsv` out of the library build.
 
 ```toml
 [dependencies]
@@ -118,6 +118,20 @@ helixexpr = { version = "0.2.2", default-features = false }
 
 For development, you can also use a [local checkout](docs/host/README.md#从本地源码引入)
 or [pin a Git tag](docs/host/README.md#通过-git-标签引入).
+
+The current source tree enables `cli` and `probability` by default. For a
+library-only build with [distributions](docs/functions/probability.md) and
+[statistics](docs/functions/statistics.md), select just `probability`. It
+adds no dependencies. While testing the unreleased feature, use a checkout.
+
+```toml
+helixexpr = { path = "../helixexpr", default-features = false, features = ["probability"] }
+```
+
+Use `map([0.025,0.5,0.975],dist:normal_quantile)` for theoretical quantiles.
+Use `stat:quantile(@xs,0.25)` for the lower quartile of observed data.
+`dist:normal_sample(1000,42,mean=10,sd=2)` generates a repeatable sample.
+Each call starts from its explicit seed.
 
 Parse and bind once, then reuse the program for multiple inputs:
 
@@ -160,6 +174,8 @@ Calls can omit `std:`. A host can override `abs(-2)`, while `std:abs(-2)`
 always selects the built-in. Register fixed-arity host functions under an
 application prefix such as `app:`. The `std:`, `str:` and `date:` namespaces
 are reserved. The only host entry in them is the optional `date:now` clock.
+The `probability` feature also reserves all of `dist:` and `stat:`. Hosts can
+use those prefixes for their own functions when the feature is disabled.
 
 `len(x)` and `std:len(x)` count the outer items of `list(x)`.
 Both `null` and `[]` count as zero. A string, including `""`, counts as one.
@@ -260,13 +276,16 @@ both the field expression in `callee` and the explicit arguments in `args`.
 ## Local development
 
 Run the checks from the repository root. The default test run covers the
-library and `hxe`. The second run checks the library on its own.
+library and `hxe`. The other runs check each optional feature in isolation
+and the library with both disabled.
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked
 cargo test --locked --no-default-features
+cargo test --locked --no-default-features --features probability
+cargo test --locked --no-default-features --features cli
 cargo check --workspace --locked --examples
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps
 cargo package --locked -p helixexpr
@@ -280,6 +299,13 @@ rustup target add wasm32-wasip1
 python3 tools/pages.py
 python3 tools/regressions.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory target/pages
+```
+
+To also check a library-only WebAssembly build for non-WASI hosts, run
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --locked --lib --target wasm32-unknown-unknown --no-default-features --features probability
 ```
 
 The [maintenance guide](docs/maintenance/README.md) documents conformance

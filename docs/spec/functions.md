@@ -120,6 +120,8 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 
 调用和传递[日期函数](../functions/datetime.md)都要保留 `date:` 前缀。`date:from_rfc3339(@s) | date:format("%F")` 先读出时刻，再输出 UTC 日期。
 
+[分布](../functions/probability.md)和[统计](../functions/statistics.md)函数同样使用全名。`map([0.25,0.5,0.75],dist:normal_quantile)` 接收默认参数的函数值。固定选项时写 `map(@ps,p=>dist:normal_quantile(@p,mean=10,sd=2))`。
+
 名字空间无需导入，也不会创建同名变量。`map(@times,date:year)` 把取年份的函数传给 `map`。写成 `@date:year` 时，先读变量 `@date`，再取它的[字段](values.md#固定键和动态键) `year`。用 [`import`](libraries.md#库返回什么) 取得的多函数库也按字段取值。
 
 全名可以存进变量、数组或字段，也能从函数返回。`std:abs as @f; @f(-2)` 和 `(std:abs)(-2)` 都得到 2。取函数值时不会调用函数。`type(std:abs)` 得 `"lambda"`，调用和传递时保留位置参数数量与命名选项。
@@ -144,6 +146,7 @@ $ hxe -E 'std:range as @f; @f(0,5,step=2)'
 - 普通调用和管道中的短名都先查宿主注册表，再查默认名字空间。显式注册的同名函数采用宿主签名，
   参数数量不符报 `Arity`，不得回退到内置函数。两处都没有这个名字时报 `UnknownName`。
 - `std:`、`str:` 和 `date:` 固定查对应的内置函数，宿主不能覆盖或扩展这些名字空间。`date:now` 是唯一例外：只有宿主把全名 `date:now` 声明为零个位置参数且没有命名选项时才启用时钟，注册缺失或签名不符都按未注册处理并报 `UnknownName`。假定宿主的 `len` 总是返回 99，`len([1,2])` 就得 99，`std:len([1,2])` 仍得 2。`std:if` 和 `std:default` 保留短路，`std:fmt` 保留模板捕获。
+- 启用 [`probability`](../host/README.md#选择概率和统计函数) 时，`dist:` 和 `stat:` 整个名字空间由内置函数保留。未知成员报 `UnknownName`，不查询宿主。关闭时两个前缀都可注册为宿主函数。该特性不占用 `test:`，也不增加任何短名或 `std:` 别名。
 - 其他全名由宿主按完整名字注册。`geo:scale` 与 `scale` 独立查找。只注册短名不会自动产生全名。`print` 等[标准环境](../functions/environment.md)中的函数也不属于 `std:`；除 `date:now` 外，`date:` 中的其他名字也不查询宿主。
 - 每处短名或宿主全名独立查询一次。解析 `if` 或 `default` 时在读取实参前选定定义，用同一份答复确定分支作用域和调用目标。
   [静态检查](diagnostics.md#失败阶段)先处理实参里的调用，再检查外层签名。覆盖 `if` 或 `default` 后按普通调用求全部实参，前面实参引入的绑定在后面仍可见。

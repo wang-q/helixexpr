@@ -76,7 +76,7 @@ fn main() {
 
 ### 注册可传递的函数
 
-短名由宿主优先解析。`std:`、`str:` 和 `date:` 是保留的名字空间，只有时钟入口 `date:now` 会查询宿主的签名和选项。例如宿主覆盖 `len` 后，脚本仍可用 `std:len` 数项，用 `str:len` 数字符。`builtin_arity` 和 `builtin_named_arguments` 都接受内置函数的全名，对 `date:now` 都返回 `None`。
+短名由宿主优先解析。`std:`、`str:` 和 `date:` 是保留的名字空间，只有时钟入口 `date:now` 会查询宿主的签名和选项。[启用 `probability`](README.md#选择概率和统计函数) 时，`dist:` 和 `stat:` 也保留给内置函数，包括尚未登记的成员。此时 `builtin_named_arguments("dist:normal_quantile")` 按声明顺序给出 `mean`、`sd`、`upper_tail`。例如宿主覆盖 `len` 后，脚本仍可用 `std:len` 数项，用 `str:len` 数字符。`builtin_arity` 和 `builtin_named_arguments` 都接受内置函数的全名，对 `date:now` 都返回 `None`。
 
 时钟的位置参数范围必须是 `Some(0..=0)`，命名选项必须是 `None`。已耗尽的范围不接受任何参数数量，`Some(&[])` 会让回调多收到一个空列表，两种声明都不能启用时钟。缺少注册或签名不符时，调用和函数值都在解析阶段报 `UnknownName`，指向全名 `date:now`。普通 `parse("date:now()")` 也报这个错误，不会回退到短名 `now`。见[只启用时钟](#只启用时钟)。
 
@@ -277,7 +277,7 @@ fn main() {
 
 直接选择所需入口即可。每次调用只执行一次，不收集实参和字段内容。失败的会话行不提交，已发生的宿主输出仍会保留。
 
-发生 `Kind::Limit` 时，可查 `limit_reason`。求值器能区分深度（`Depth`）、工作量（`Work`）、会话保留量（`Retained`）、正则编译大小（`RegexSize`）和浮点格式精度（`Precision`）。宿主函数只返回 `Kind::Limit` 时原因是 `None`。具体限额见[资源限制](../spec/diagnostics.md#资源限制)。
+发生 `Kind::Limit` 时，可查 `limit_reason`。求值器能区分深度（`Depth`）、工作量（`Work`）、会话保留量（`Retained`）、正则编译大小（`RegexSize`）、浮点格式精度（`Precision`）和数值算法迭代上限（`Iterations`）。宿主函数只返回 `Kind::Limit` 时原因是 `None`。具体限额见[资源限制](../spec/diagnostics.md#资源限制)。
 
 ### 取得失败原因
 

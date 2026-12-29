@@ -5,8 +5,7 @@
 use super::{Meter, Number};
 use std::f64::consts::{LN_2, SQRT_2};
 
-#[derive(Clone, Copy)]
-struct Pair(f64, f64);
+use super::super::precise::Pair;
 
 // High part round(c) and low part round(c-round(c)) from 90 decimal digits.
 const LOG_TWO: Pair = Pair(LN_2, 2.3190468138462996e-17);
@@ -14,26 +13,6 @@ const LOG_MAX: Pair = Pair(709.782712893384, 2.3636017071323592e-14);
 const LOG_SQRT_PI: Pair = Pair(0.5723649429247001, 5.132975581353913e-18);
 
 impl Pair {
-    fn add(self, other: Self) -> Self {
-        let s = self.0 + other.0;
-        let a = s - self.0;
-        let e = (self.0 - (s - a)) + (other.0 - a) + (self.1 + other.1);
-        let h = s + e;
-        Self(h, (s - h) + e)
-    }
-
-    fn times(self, other: Self) -> Self {
-        let p = self.0 * other.0;
-        let e = self.0.mul_add(other.0, -p) + self.0 * other.1 + self.1 * other.0;
-        Self(p, 0.0).add(Self(e, 0.0))
-    }
-
-    fn over(self, other: Self) -> Self {
-        let q = self.0 / other.0;
-        let e = self.add(other.times(Self(-q, 0.0)));
-        Self(q, 0.0).add(Self(e.0 / other.0, 0.0))
-    }
-
     fn log(self) -> Self {
         // Scale into [1/sqrt(2),sqrt(2)], including subnormal inputs.
         let x = self.times(Self(2f64.powi(54), 0.0));

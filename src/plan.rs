@@ -17,7 +17,7 @@ pub(super) struct BuiltinCall {
 impl std::fmt::Debug for BuiltinCall {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let name = match &self.plan {
-            Plan::Ordinary(op)
+            Plan::Ordinary(op, _)
             | Plan::KnownLambda(op, _)
             | Plan::SeriesQuery(op, _)
             | Plan::SplitQuery(op, _)
@@ -30,7 +30,8 @@ impl std::fmt::Debug for BuiltinCall {
 }
 
 pub(super) enum Plan {
-    Ordinary(Builtin),
+    // Indices refer to the signature, in argument evaluation order.
+    Ordinary(Builtin, Box<[usize]>),
     KnownLambda(Builtin, Box<Value>),
     Regex(RegexOp, PatternSource),
     Members(Box<Members>),
@@ -48,7 +49,7 @@ pub(super) enum Fold {
 impl Plan {
     pub fn folding(&self) -> Fold {
         match self {
-            Self::Ordinary(op) if !op.can_fold() => Fold::Skip,
+            Self::Ordinary(op, _) if !op.can_fold() => Fold::Skip,
             Self::MapAggregate(_) => Fold::Skip,
             // Capture expansion can require more work up front than is charged.
             Self::Regex(RegexOp::Replace, _) => Fold::Recheck,
@@ -129,7 +130,12 @@ impl Code {
     }
 
     // Host overrides have already been resolved and arity has been checked.
-    pub fn builtin(&mut self, op: Builtin, args: Vec<Id>) -> Node {
+    pub fn builtin(
+        &mut self,
+        op: Builtin,
+        args: Vec<Id>,
+        indices: Box<[usize]>,
+    ) -> Node {
         let plan = if op == Builtin::Contains && self.reserve_members(args[0]) {
             Plan::Members(Box::default())
         } else if let [id] = args.as_slice()
@@ -143,14 +149,14 @@ impl Code {
                     Plan::SeriesQuery(op, query)
                 }
                 Some((Builtin::Split, _)) => Plan::SplitQuery(op, query),
-                _ => Plan::Ordinary(op),
+                _ => Plan::Ordinary(op, indices),
             }
         } else if matches!(op, Builtin::Sum | Builtin::Mean)
             && matches!(self[args[0]].node, Node::ArrayCall(Operation::Map, ..))
         {
             Plan::MapAggregate(op)
         } else {
-            Plan::Ordinary(op)
+            Plan::Ordinary(op, indices)
         };
         Node::Builtin(BuiltinCall { plan, args })
     }
@@ -176,7 +182,7 @@ impl Node {
     pub fn ordinary_builtin(&self) -> Option<(Builtin, &[Id])> {
         match self {
             Self::Builtin(BuiltinCall {
-                plan: Plan::Ordinary(op),
+                plan: Plan::Ordinary(op, _),
                 args,
             }) => Some((*op, args)),
             _ => None,

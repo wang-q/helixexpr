@@ -1,10 +1,6 @@
-//! Numerical experiment for docs/design/probability-plan.md.
-//! See the plan for native and WASI test commands.
-//! The caller supplies valid distribution parameters and probabilities.
-//! Only numerical iterations are metered here. The evaluator owns argument
-//! checks, output budgets, and error spans.
-#![forbid(unsafe_code)]
-
+//! Continuous uniform, normal and central t laws and a deterministic stream.
+//! The caller validates parameters and reserves the evaluator's fixed cost.
+//! Meter bounds numerical iterations independently of the evaluator.
 mod boundary;
 use std::f64::consts::{LN_2, PI};
 

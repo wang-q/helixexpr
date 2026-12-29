@@ -15,7 +15,7 @@
 ## 项目边界
 
 HelixExpr 从 TVA 的表达式引擎迁出，用 Chumsky 重写解析器，保留通用函数和语言能力。
-Cargo 包名和 Rust 引用名都是 `helixexpr`。同一个包用默认特性 `cli` 构建 `cli/` 下的命令行程序 `hxe` 和进程测试。只用库的宿主可设置 `default-features = false`。
+Cargo 包名和 Rust 引用名都是 `helixexpr`。默认特性 `cli` 构建 `cli/` 下的命令行程序 `hxe` 和进程测试，`probability` 启用 `dist:` 和 `stat:`。只用库的宿主可设置 `default-features = false`，按需[单独选择概率和统计函数](docs/host/README.md#选择概率和统计函数)。
 
 - 核心负责解析、绑定、求值和诊断。通用运算即使只有一个宿主在用，也可进入核心。`Session` 提供跨行状态机制，宿主决定会话何时创建、重绑和重置。
 - hxe 按顺序执行用户脚本，管理文件、解压、表头、记录和输出。共用的 TSV 读取交给 HelixTSV，专用原生算法由 TVA 维护。参见[项目分工](docs/maintenance/README.md#项目分工)。

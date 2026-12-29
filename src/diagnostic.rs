@@ -66,6 +66,8 @@ pub enum LimitReason {
     RegexSize,
     /// Floating-point formatting precision exceeds the implementation limit.
     Precision,
+    /// A bounded numerical method did not converge.
+    Iterations,
 }
 
 /// The target of an explicit numeric conversion.

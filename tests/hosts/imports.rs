@@ -1460,3 +1460,28 @@ fn imported_closure_shares_the_custom_initialization_budget() {
         }
     }
 }
+
+#[cfg(feature = "probability")]
+#[test]
+fn probability_libraries_export_functions_with_options() {
+    let g = graph(
+        "import('normal') as @q; [@q(0.5,sd=2),@q(0.5,sd=2,mean=10),map([0.5],@q)]",
+        &[("normal", "dist:normal_quantile")],
+        Limits::default(),
+    )
+    .unwrap();
+    let plan = g.check(|_| None, |_| None).unwrap();
+    let (entry, _) = g.entry_program(|_| None, |_| None).unwrap();
+    let p = entry.bind(&g.aliases()).unwrap();
+    for p in [&p, &p.optimized()] {
+        let mut host = |_: &str, _: &[Value]| unreachable!();
+        let mut work = WorkBudget::default();
+        let values = plan.initialize(&mut host, &mut work).unwrap();
+        assert_eq!(
+            p.eval_detailed_in(&values, &mut host, &mut work).unwrap(),
+            Some(List(
+                [Float(0.), Float(10.), List([Float(0.)].into())].into()
+            ))
+        );
+    }
+}

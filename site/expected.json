@@ -1,4 +1,10 @@
 {
+  "normal-quantiles": ["-1.9600","0.0000","1.9600"],
+  "binomial-jumps": [0.5,0.75,0.25,[0,1]],
+  "repeat-sample": [8,true,true],
+  "paired-statistics": [4,1,2],
+  "paired-and-welch": ["0.100272","0.005986"],
+  "adjust-p-values": ["0.045699","0.017959","1.000000"],
   "offset": 3,
   "count-items": [2,[2,3]],
   "named-start": [3,10],

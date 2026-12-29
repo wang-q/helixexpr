@@ -109,9 +109,17 @@ python3 tools/pages.py
 
 修改规范用例、求值器、回归数据或 WASM 入口时另跑 `python3 tools/regressions.py`。它用 Node.js 在 `wasm32-wasip1` 上执行核心行为和一致性测试，再逐条比较原生与 WASI 的[通用及按行回归结果](test-sources.md#从-tva-迁入的测试)。两端共用 Rust 实现，其他实现也可以读取[同一份核验表](../spec/cases.md)独立检查预期。
 
+改动特性开关或可选函数时，另跑以下组合。用 `cargo tree --locked --no-default-features --edges normal --prefix none` 加和不加 `--features probability` 对比运行依赖，包名和版本应相同。第二个 WASM 目标只检查纯库构建，实际执行由 WASI 回归覆盖。
+
+```sh
+cargo test --locked --no-default-features --features cli
+cargo test --locked --no-default-features --features probability
+cargo build --locked --lib --target wasm32-unknown-unknown --no-default-features --features probability
+```
+
 ## 发布前核对
 
-库和 `hxe` 同属 Cargo 包 `helixexpr`，版本只在根目录的 `Cargo.toml` 中声明。默认特性 `cli` 启用命令行及其依赖。网页演示、WASI 回归和[只用库的宿主](../host/README.md#通过-cratesio-引入)关闭默认特性。
+库和 `hxe` 同属 Cargo 包 `helixexpr`，版本只在根目录的 `Cargo.toml` 中声明。默认特性 `cli` 启用命令行及其依赖，`probability` 启用不增加依赖的[分布与统计函数](test-sources.md#概率分布和统计计算)。网页演示和需要这些函数的[纯库宿主](../host/README.md#选择概率和统计函数)只选 `probability`。WASI 先跑无特性回归，再单独运行概率和统计测试。
 `Cargo.toml` 将上传目标限定为 crates.io。用 `cargo release config` 核对生效的配置。完整发布时 `publish`、`tag` 和 `push` 均为 `true`。上传包由本地 cargo-release 执行，推送标签后 GitHub Actions 构建各平台的 `hxe`。
 
 在待发布内容上完成[代码验收](#代码验收)和以下检查，再做[本地打包与安装](#本地打包与安装)。同一轮已通过的项目无需重复运行。

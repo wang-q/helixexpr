@@ -1125,3 +1125,25 @@ fn consumer_alias_reports_depth_when_collecting_the_result(name: &str) {
         assert_eq!(program.eval(&[]).unwrap_err(), expected.error);
     }
 }
+
+#[cfg(feature = "probability")]
+#[test]
+fn probability_error_reports_the_failed_callback_index() {
+    let p = parse("map([0.5,-1,0.9],dist:normal_quantile)")
+        .unwrap()
+        .with_source_id("plot")
+        .bind(&[])
+        .unwrap();
+    for p in [&p, &p.optimized()] {
+        let detail = p.eval_detailed(&[]).unwrap_err();
+        assert_eq!(
+            detail.error,
+            Error {
+                kind: Kind::Domain,
+                span: 17..37
+            }
+        );
+        assert_eq!(detail.source_id.as_deref(), Some("plot"));
+        assert_eq!(detail.frames, [frame("plot", 0..3, Some(("map", 1)))]);
+    }
+}

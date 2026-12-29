@@ -10,6 +10,8 @@
 | --- | --- |
 | 认出空值，决定要不要填补 | [类型判断](../spec/values.md#类型判断)、[空字段](../spec/rows.md#字段什么时候变成值)、[选择备用值](../spec/operators.md#选择备用值) |
 | 转换数字、取整或汇总 | [数值函数](numbers.md)、[统计时怎样处理空值](numbers.md#数值与缺省值)、[无穷和 NaN](../spec/values.md#非有限浮点数) |
+| 按分布计算概率、分位数或抽样 | [概率分布](probability.md)、[上尾和下尾](probability.md#上尾和下尾)、[给定种子重放样本](probability.md#可复现抽样) |
+| 总结观测数据或检验假设 | [描述统计](statistics.md#描述统计)、[假设检验](statistics.md#假设检验)、[多重检验校正](statistics.md#多重检验校正) |
 | 判断相等或先后 | [按值比较、数值和日期时间的顺序](../spec/operators.md#比较)、[文本比较](text.md#文本比较) |
 | 取最小值或最大值 | [数值和日期时间](numbers.md#min-和-max)、[按字典序选取文本](text.md#strmin-和-strmax) |
 | 测量、查找或截取文本和数组 | [长度和空值](sequences.md#长度和空值)、[查子串或数组成员](sequences.md#contains)、[按终点或长度截取](sequences.md#位置与数量) |
@@ -27,6 +29,8 @@
 表中 76 个短名属于默认名字空间 `std`。调用时可以写 `abs(-2)` 或 `std:abs(-2)`，传递函数值时要写[全名](../spec/functions.md#注册函数的全名)，如 `map([-2,3],std:abs)`。
 
 字符串库的 33 个函数和日期库的 15 个内置函数始终保留 `str:` 和 `date:` 前缀。例如 `reverse(@cities)` 颠倒城市顺序，`map(@cities,str:reverse)` 逐个反转城市名，`map(@times,date:from_rfc3339)` 逐个读取时刻。时钟 `date:now` 另列在[标准环境](#标准环境)中。
+
+默认启用的 `probability` 特性提供 40 个 [`dist:` 分布函数](probability.md)和 15 个 [`stat:` 统计函数](statistics.md)。调用和传递函数值时都须保留前缀。关闭该特性时，两个名字空间都[交给宿主](../host/README.md#选择概率和统计函数)。
 
 `str(x)` 转换任意值，`join` 用分隔符连接数组中的各项，`fmt` 按模板排版。这三个函数都属于 `std`。处理文本本身时写全名，例如 `str:upper("abc")` 和 `str:split("a,b",",")`。
 
@@ -63,6 +67,46 @@
 | [`date:weekday(t)`](datetime.md#星期几) | 整数 | 按 UTC 返回周一 1 到周日 7 |
 | [`date:year(t)`](datetime.md#提取-utc-字段) | 整数 | 按 UTC 返回公历年，含 0 年和扩展年份 |
 | [`default(value, fallback)`](../spec/operators.md#条件选择与短路) | 值 | 仅当原值为 `null` 时计算并返回备用值 |
+| [`dist:beta_cdf(x, shape1, shape2, upper_tail=false)`](probability.md#beta-分布) | 浮点 | Beta 分布的累计概率 |
+| [`dist:beta_pdf(x, shape1, shape2)`](probability.md#beta-分布) | 浮点 | Beta 分布的概率密度 |
+| [`dist:beta_quantile(p, shape1, shape2, upper_tail=false)`](probability.md#beta-分布) | 浮点 | Beta 分布的分位数 |
+| [`dist:beta_sample(n, seed, shape1, shape2)`](probability.md#beta-分布) | 数组 | 按种子生成 Beta 分布样本 |
+| [`dist:binomial_cdf(x, trials, prob, upper_tail=false)`](probability.md#二项分布) | 浮点 | 二项分布的累计概率 |
+| [`dist:binomial_pmf(x, trials, prob)`](probability.md#二项分布) | 浮点 | 二项分布的单点概率 |
+| [`dist:binomial_quantile(p, trials, prob, upper_tail=false)`](probability.md#二项分布) | 整数 | 二项分布的分位数 |
+| [`dist:binomial_sample(n, seed, trials, prob)`](probability.md#二项分布) | 数组 | 按种子生成二项分布样本 |
+| [`dist:chi_square_cdf(x, df, upper_tail=false)`](probability.md#卡方分布) | 浮点 | 卡方分布的累计概率 |
+| [`dist:chi_square_pdf(x, df)`](probability.md#卡方分布) | 浮点 | 卡方分布的概率密度 |
+| [`dist:chi_square_quantile(p, df, upper_tail=false)`](probability.md#卡方分布) | 浮点 | 卡方分布的分位数 |
+| [`dist:chi_square_sample(n, seed, df)`](probability.md#卡方分布) | 数组 | 按种子生成卡方分布样本 |
+| [`dist:exponential_cdf(x, rate, upper_tail=false)`](probability.md#指数分布) | 浮点 | 指数分布的累计概率 |
+| [`dist:exponential_pdf(x, rate)`](probability.md#指数分布) | 浮点 | 指数分布的概率密度 |
+| [`dist:exponential_quantile(p, rate, upper_tail=false)`](probability.md#指数分布) | 浮点 | 指数分布的分位数 |
+| [`dist:exponential_sample(n, seed, rate)`](probability.md#指数分布) | 数组 | 按种子生成指数分布样本 |
+| [`dist:f_cdf(x, df1, df2, upper_tail=false)`](probability.md#f-分布) | 浮点 | F 分布的累计概率 |
+| [`dist:f_pdf(x, df1, df2)`](probability.md#f-分布) | 浮点 | F 分布的概率密度 |
+| [`dist:f_quantile(p, df1, df2, upper_tail=false)`](probability.md#f-分布) | 浮点 | F 分布的分位数 |
+| [`dist:f_sample(n, seed, df1, df2)`](probability.md#f-分布) | 数组 | 按种子生成 F 分布样本 |
+| [`dist:gamma_cdf(x, shape, scale, upper_tail=false)`](probability.md#gamma-分布) | 浮点 | Gamma 分布的累计概率 |
+| [`dist:gamma_pdf(x, shape, scale)`](probability.md#gamma-分布) | 浮点 | Gamma 分布的概率密度 |
+| [`dist:gamma_quantile(p, shape, scale, upper_tail=false)`](probability.md#gamma-分布) | 浮点 | Gamma 分布的分位数 |
+| [`dist:gamma_sample(n, seed, shape, scale)`](probability.md#gamma-分布) | 数组 | 按种子生成 Gamma 分布样本 |
+| [`dist:normal_cdf(x, mean=0, sd=1, upper_tail=false)`](probability.md#正态分布) | 浮点 | 正态分布的累计概率 |
+| [`dist:normal_pdf(x, mean=0, sd=1)`](probability.md#正态分布) | 浮点 | 正态分布的概率密度 |
+| [`dist:normal_quantile(p, mean=0, sd=1, upper_tail=false)`](probability.md#正态分布) | 浮点 | 正态分布的分位数 |
+| [`dist:normal_sample(n, seed, mean=0, sd=1)`](probability.md#正态分布) | 数组 | 按种子生成正态分布样本 |
+| [`dist:poisson_cdf(x, lambda, upper_tail=false)`](probability.md#泊松分布) | 浮点 | 泊松分布的累计概率 |
+| [`dist:poisson_pmf(x, lambda)`](probability.md#泊松分布) | 浮点 | 泊松分布的单点概率 |
+| [`dist:poisson_quantile(p, lambda, upper_tail=false)`](probability.md#泊松分布) | 整数 | 泊松分布的分位数 |
+| [`dist:poisson_sample(n, seed, lambda)`](probability.md#泊松分布) | 数组 | 按种子生成泊松分布样本 |
+| [`dist:t_cdf(x, df, upper_tail=false)`](probability.md#中心-t-分布) | 浮点 | 中心 t 分布的累计概率 |
+| [`dist:t_pdf(x, df)`](probability.md#中心-t-分布) | 浮点 | 中心 t 分布的概率密度 |
+| [`dist:t_quantile(p, df, upper_tail=false)`](probability.md#中心-t-分布) | 浮点 | 中心 t 分布的分位数 |
+| [`dist:t_sample(n, seed, df)`](probability.md#中心-t-分布) | 数组 | 按种子生成中心 t 分布样本 |
+| [`dist:uniform_cdf(x, min=0, max=1, upper_tail=false)`](probability.md#均匀分布) | 浮点 | 均匀分布的累计概率 |
+| [`dist:uniform_pdf(x, min=0, max=1)`](probability.md#均匀分布) | 浮点 | 均匀分布的概率密度 |
+| [`dist:uniform_quantile(p, min=0, max=1, upper_tail=false)`](probability.md#均匀分布) | 浮点 | 均匀分布的分位数 |
+| [`dist:uniform_sample(n, seed, min=0, max=1)`](probability.md#均匀分布) | 数组 | 按种子生成均匀分布样本 |
 | [`drop(xs, n)`](sequences.md#take-和-drop) | 数组或空值 | 从切分点取到数组末尾，负数从末尾倒数 |
 | [`exp(x)`](numbers.md#幂和对数) | 浮点 | 自然指数 |
 | [`filter(xs, predicate)`](higher-order.md#filter-和-filter_index) | 数组 | 保留满足条件的原元素 |
@@ -117,6 +161,21 @@
 | [`sort(xs)`](higher-order.md#稳定排序) | 数组 | 按元素值稳定排序 |
 | [`sort_by(xs, key)`](higher-order.md#稳定排序) | 数组 | 按计算出的键稳定排序 |
 | [`sqrt(x)`](numbers.md#absceilfloorround-和-sqrt) | 浮点 | 平方根，负数得 `NaN` |
+| [`stat:adjust_p(ps, method="holm")`](statistics.md#多重检验校正) | 数组 | 按原顺序返回 Holm、BH 或 Bonferroni 校正值 |
+| [`stat:chi_square_independence_test(table, correct=true)`](statistics.md#卡方独立性检验) | 关联列表 | 检验列联表的行和列是否独立 |
+| [`stat:cor(xs, ys)`](statistics.md#方差与相关) | 浮点或空值 | 成对观测的 Pearson 相关系数 |
+| [`stat:cov(xs, ys)`](statistics.md#方差与相关) | 浮点或空值 | 成对观测的样本协方差 |
+| [`stat:exact_binomial_test(k, trials, prob, alternative="two_sided", confidence=0.95)`](statistics.md#二项精确检验) | 关联列表 | 检验成功概率 |
+| [`stat:median(xs)`](statistics.md#中位数与分位数) | 浮点或空值 | 样本中位数 |
+| [`stat:median_abs_dev(xs)`](statistics.md#中位数与分位数) | 浮点或空值 | 到中位数的绝对距离的中位数，不缩放 |
+| [`stat:one_sample_t_test(xs, mu=0, alternative="two_sided", confidence=0.95)`](statistics.md#均值的-t-检验) | 关联列表 | 检验单组的总体均值 |
+| [`stat:paired_t_test(xs, ys, mu=0, alternative="two_sided", confidence=0.95)`](statistics.md#均值的-t-检验) | 关联列表 | 检验配对差值的总体均值 |
+| [`stat:pearson_cor_test(xs, ys, alternative="two_sided", confidence=0.95)`](statistics.md#pearson-相关性检验) | 关联列表 | 检验总体相关系数是否为零 |
+| [`stat:quantile(xs, p)`](statistics.md#中位数与分位数) | 浮点或空值 | 在有序样本上做线性插值 |
+| [`stat:rank(xs)`](statistics.md#秩) | 数组 | 从 1 起给秩，并列取平均 |
+| [`stat:sd(xs)`](statistics.md#方差与相关) | 浮点或空值 | 样本标准差 |
+| [`stat:var(xs)`](statistics.md#方差与相关) | 浮点或空值 | 样本方差，分母为有效项数减一 |
+| [`stat:welch_t_test(xs, ys, mu=0, alternative="two_sided", confidence=0.95)`](statistics.md#均值的-t-检验) | 关联列表 | 检验两独立总体的均值差，允许方差不同 |
 | [`str(x)`](../spec/values.md#文本表示) | 文本 | 标量转文本，集合转紧凑表示，函数显示为 `<lambda>` |
 | [`str:base64(s)`](text.md#编码和摘要) | 文本 | 将 UTF-8 编码成 Base64 |
 | [`str:byte_len(s)`](text.md#strbyte_len) | 整数 | 文本的 UTF-8 字节数，空文本为 0 |

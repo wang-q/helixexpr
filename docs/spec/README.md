@@ -44,7 +44,7 @@ HelixExpr 按顺序执行语句，再求可选的结果表达式。失败时会�
 | [程序库与静态导入](libraries.md) | [库的结果](libraries.md#库返回什么)、[别名和输入](libraries.md#名字与输入)、[加载与初始化](libraries.md#加载检查和初始化)、[跨文件错误](libraries.md#跨文件的错误位置) |
 | [表格输入与会话](rows.md) | [列名和列号](rows.md#表格输入)、[字段转换](rows.md#字段什么时候变成值)、[同名列与变量](rows.md#列名和会话变量重名时)、[跨行状态](rows.md#会话)、[保存闭包](rows.md#跨行保存闭包) |
 | [错误与资源限制](diagnostics.md) | [失败阶段](diagnostics.md#失败阶段)、[错误位置](diagnostics.md#位置)、[递归深度](diagnostics.md#深度)、[工作量与容量](diagnostics.md#工作量和容量) |
-| [函数库](../functions/README.md) | [数值与统计](../functions/numbers.md)、[文本与编码](../functions/text.md)、[正则](../functions/regex.md)、[日期](../functions/datetime.md)、[截取和拼接](../functions/sequences.md)、[数组操作](../functions/collections.md)、[回调](../functions/higher-order.md#实参和回调何时执行)、[模板](../functions/fmt.md#格式模板)、[环境与输出](../functions/environment.md) |
+| [函数库](../functions/README.md) | [数值](../functions/numbers.md)、[概率分布](../functions/probability.md)、[样本统计与检验](../functions/statistics.md)、[文本与编码](../functions/text.md)、[正则](../functions/regex.md)、[日期](../functions/datetime.md)、[截取和拼接](../functions/sequences.md)、[数组操作](../functions/collections.md)、[回调](../functions/higher-order.md#实参和回调何时执行)、[模板](../functions/fmt.md#格式模板)、[环境与输出](../functions/environment.md) |
 | [排查表达式和脚本问题](troubleshooting.md) | [按错误名查找](troubleshooting.md#按错误名查找)、[定位输入记录](troubleshooting.md#从报错找到输入记录)、[在网页上重现命令](troubleshooting.md#在网页上重现终端命令) |
 | [核验用例附录](cases.md) | 按组查源码、预期类型和值，或失败的阶段、类别和字节范围 |
 
@@ -56,8 +56,8 @@ HelixExpr 按顺序执行语句，再求可选的结果表达式。失败时会�
 语言由本目录的规则和[函数库](../functions/README.md)的签名与行为共同定义。示例用来说明规则。
 实现与规则不一致时，用最小输入[复现](../maintenance/README.md#复核命令)，按下文的判据核对结果。
 
-- **公共核心**包括完整语法、值、内置函数和显式命名输入。检查语法不需要输入数据。
-- **可选能力**包括表格输入、会话、标准环境和宿主专用函数。使用某项能力时遵循相应规则。
+- **公共核心**包括完整语法、值、无条件提供的内置函数和显式命名输入。检查语法不需要输入数据。
+- **可选能力**包括默认启用的 [`probability` 函数](../host/README.md#选择概率和统计函数)、表格输入、会话、标准环境和宿主专用函数。使用某项能力时遵循相应规则。
 - **宿主约定**包括取得脚本、拆分文件、构造列名和展示结果。例如把一个数组分成多个输出字段由 [hxe](../cli/output.md#输出文本和各模式) 决定。另见 [Rust 接入](../host/README.md)和 [HXS 嵌入要求](../host/README.md#嵌入-hxs)。
 - **实现限制**包括[具体计量方式与上限](diagnostics.md#资源限制)。解析算法、内存布局、诊断措辞和缓存策略留给实现。宿主可以施加额外限制，须说明拒绝执行的原因。
 

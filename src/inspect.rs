@@ -145,8 +145,8 @@ impl Expression<'_> {
         let mut warnings = Vec::new();
         for (plan, args) in self.builtin_calls() {
             let parsing = match plan {
-                Plan::Ordinary(Builtin::DateParse) => true,
-                Plan::Ordinary(Builtin::DateFormat) => false,
+                Plan::Ordinary(Builtin::DateParse, _) => true,
+                Plan::Ordinary(Builtin::DateFormat, _) => false,
                 _ => continue,
             };
             let format = &self.terms[args[1]];

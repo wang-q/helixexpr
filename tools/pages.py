@@ -12,8 +12,10 @@ root = Path(__file__).resolve().parents[1]
 target = root / "target"
 pages = target / "pages"
 wasm = target / "wasm32-wasip1/release/examples/playground.wasm"
-subprocess.run(["cargo", "build", "--locked", "--no-default-features", "--release",
-                "--target", "wasm32-wasip1", "--example", "playground", "--target-dir", target],
+playground_build = ["cargo", "build", "--locked", "--no-default-features",
+                    "--features", "probability", "--example", "playground",
+                    "--target-dir", target]
+subprocess.run([*playground_build, "--release", "--target", "wasm32-wasip1"],
                cwd=root, check=True)
 pages.mkdir(exist_ok=True)
 docs = root / "docs"
@@ -259,8 +261,7 @@ buttons = [dict(id=slug, name=name, source=by_id[slug]["source"], section=by_id[
 
 catalog = pages / "catalog.json"
 catalog.write_text(json.dumps(examples, ensure_ascii=False), encoding="utf-8")
-subprocess.run(["cargo", "build", "--locked", "--no-default-features",
-                "--example", "playground", "--target-dir", target], cwd=root, check=True)
+subprocess.run(playground_build, cwd=root, check=True)
 native = target / "debug/examples" / ("playground.exe" if os.name == "nt" else "playground")
 manual = pages / "reference.json"
 manual.write_text(json.dumps(reference, ensure_ascii=False), encoding="utf-8")

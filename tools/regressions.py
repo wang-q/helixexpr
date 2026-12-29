@@ -29,6 +29,15 @@ subprocess.run(
     cwd=root, check=True,
     env={**os.environ, "CARGO_TARGET_WASM32_WASIP1_RUNNER": " ".join(runner)},
 )
+# Exercise the optional numerical kernels, dispatch, limits and host APIs.
+subprocess.run(
+    ["cargo", "test", "--locked", "--no-default-features", "--features", "probability",
+     "--release", "--target", "wasm32-wasip1", "--lib", "--test", "functions",
+     "--test", "hosts", "--no-fail-fast", "--", "probability",
+     "--test-threads=1", "--no-capture", "--quiet"],
+    cwd=root, check=True,
+    env={**os.environ, "CARGO_TARGET_WASM32_WASIP1_RUNNER": " ".join(runner)},
+)
 native = transcript("")
 wasm = transcript("wasm32-wasip1")
 for suite, count in [("pure",896),("row",505)]:

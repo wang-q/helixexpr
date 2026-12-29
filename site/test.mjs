@@ -145,6 +145,12 @@ assert.deepEqual(evaluate(wasm, `[str:eq("",""),str:ne("A","a"),"10" | str:lt("2
   type:"List", value:"[true, true, true, true, true, false, false, true]"
 });
 assert.deepEqual(evaluate(wasm, 'str:lt as @f; @f("10","2")'), {type:"Bool", value:"true"});
+assert.deepEqual(evaluate(wasm, "map([0.5,-1,0.9],dist:normal_quantile)"),
+  {error:"Domain", start:17, end:37});
+assert.deepEqual(evaluate(wasm, "'图'; dist:normal_sample(1000000,42)"),
+  {error:"Limit", start:5, end:23});
+assert.equal(evaluate(wasm, "count(dist:normal_sample(10000,42))").value, "10000");
+assert.equal(evaluate(wasm, "stat:median([1,null,3])").type, "Float");
 const earlyDate = 'date:parse("2024-03-01 01:00 +0800","%F %R %z")';
 const lateDate = 'date:parse("2024-02-29 18:00 +0000","%F %R %z")';
 assert.deepEqual(evaluate(wasm, `min([${lateDate},null,${earlyDate}])`), {
@@ -772,6 +778,22 @@ for (const [bookmark, target] of [
   ["design/hosts.md", "host/README.md#核心与宿主的职责"],
   ["design/hosts.md#符号设计与宿主语言兼容性", "host/README.md#嵌入-hxs"],
   ["design/README.md#时间值表示一个确定的时刻", "spec/values.md#时间值与-utc"],
+  ["design/probability-plan.md", "functions/probability.md"],
+  ["design/probability-plan.md#假设检验", "functions/statistics.md#假设检验"],
+  ["design/probability-plan.md#独立验收", "host/README.md#选择概率和统计函数"],
+  ["design/probability-plan.md#十种分布的全名", "functions/README.md#内置函数"],
+  ["design/probability-plan.md#与-r-和-helixlang-的对照", "design/README.md#分布和统计的名字"],
+  ["design/probability-plan.md#需求和分工", "host/README.md#选择概率和统计函数"],
+  ["design/probability-plan.md#算法和依赖选型", "design/README.md#分布和统计的名字"],
+  ["design/probability-plan.md#第一步让内置函数接收多个命名选项", "spec/functions.md#声明命名选项"],
+  ["design/probability-plan.md#两尾和求逆", "functions/probability.md#上尾和下尾"],
+  ["design/probability-plan.md#第三步注册-dist-函数并实现均匀分布", "functions/probability.md#均匀分布"],
+  ["design/probability-plan.md#第四步实现正态和中心-t-分布", "functions/probability.md#正态分布"],
+  ["design/probability-plan.md#第六步更新发行配置和手册", "host/README.md#选择概率和统计函数"],
+  ["design/probability-plan.md#数值对照", "functions/probability.md#从概率求分位数"],
+  ["design/probability-plan.md#诊断用例", "spec/diagnostics.md#分布与统计的工作量"],
+  ["design/probability-plan.md#后续七种分布", "functions/probability.md#离散观测和分位数"],
+  ["design/probability-plan.md#复算统计示例", "functions/statistics.md#假设检验"],
   ["design/date-namespace-plan.md", "functions/datetime.md"],
   ["design/date-namespace-plan.md#四宿主和名字解析", "host/functions.md#注册可传递的函数"],
   ["design/date-namespace-plan.md#七第二轮的日历函数", "functions/datetime.md#构造时刻"],
@@ -885,7 +907,9 @@ for (const [bookmark, target] of [
 }
 console.log("Verified " + chapters.size + " manual chapters and their section links");
 const functions = indexFunctions(chapters);
-assert.equal(functions.length, 131);
+assert.equal(functions.length, 186);
+assert.equal(functions.filter(f => f.signature.startsWith("dist:")).length, 40);
+assert.equal(functions.filter(f => f.signature.startsWith("stat:")).length, 15);
 assert.equal(new Set(functions.map(f => f.signature)).size, functions.length);
 const qualified = functions.map(f => f.qualified).filter(Boolean);
 assert.equal(qualified.length, 76);

@@ -127,3 +127,29 @@ fn script_file_keeps_print_separate_from_the_empty_result_file() {
     assert_eq!(std::fs::read(&dest).unwrap(), b"");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn probability_in_inline_and_file_scripts() {
+    let source = "[dist:normal_quantile(0.5,sd=2,mean=3),stat:median([1,null,3]),dist:uniform_sample(1,42)]";
+    let file =
+        std::env::temp_dir().join(format!("hxe-probability-{}.hxe", std::process::id()));
+    std::fs::write(&file, source).unwrap();
+    let path = file.to_str().unwrap();
+    for args in [&["-E", source][..], &["-F", path], &[path]] {
+        let out = piped(args, b"a\nb\n");
+        if cfg!(feature = "probability") {
+            assert!(out.status.success(), "{out:?}");
+            assert_eq!(out.stdout, b"3\t2\t[0.08386297105988227]\n".repeat(2));
+            assert!(out.stderr.is_empty());
+        } else {
+            assert_eq!(out.status.code(), Some(1));
+            assert!(out.stdout.is_empty());
+            assert!(
+                String::from_utf8_lossy(&out.stderr)
+                    .contains("UnknownName at bytes 1..21"),
+                "{out:?}"
+            );
+        }
+    }
+    std::fs::remove_file(file).unwrap();
+}

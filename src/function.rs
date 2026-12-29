@@ -120,7 +120,7 @@ impl Lambda {
         host: &mut Host<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
-        let mut body = self.body;
+        let body = self.body;
         match &terms.parameters[self.index] {
             Parameters::Script { options, .. } if !options.is_empty() => {
                 supplied.sort_unstable_by_key(|&(i, _)| i);
@@ -133,11 +133,14 @@ impl Lambda {
                     };
                 }
             }
-            Parameters::Builtin(Some((_, with_option))) => {
-                if let Some((_, value)) = supplied.pop() {
-                    slots[self.slot + self.arity] = value;
-                    body = *with_option;
-                }
+            Parameters::Builtin(_) if !supplied.is_empty() => {
+                return terms[body].forward_options(
+                    terms,
+                    &slots[self.slot..self.slot + self.arity],
+                    supplied,
+                    budget,
+                    depth,
+                );
             }
             Parameters::Host(Some(names)) => {
                 // Each pair copies a key, creates two items and occupies one

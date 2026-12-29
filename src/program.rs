@@ -89,8 +89,7 @@ pub(super) enum Parameters {
         // Lookup by public name without reordering defaults or copying names.
         by_name: Box<[usize]>,
     },
-    // Built-in signatures allow at most one option. The extra call uses it.
-    Builtin(Option<(&'static str, Id)>),
+    Builtin(&'static [&'static str]),
     Host(Option<&'static [&'static str]>),
 }
 
@@ -131,13 +130,12 @@ impl Parameters {
     pub fn option_names(&self) -> impl ExactSizeIterator<Item = &str> {
         let len = match self {
             Self::Script { options, .. } => options.len(),
-            Self::Builtin(option) => usize::from(option.is_some()),
+            Self::Builtin(names) => names.len(),
             Self::Host(names) => names.unwrap_or_default().len(),
         };
         (0..len).map(move |i| match self {
             Self::Script { options, .. } => options[i].name.as_str(),
-            Self::Builtin(Some((name, _))) => *name,
-            Self::Host(Some(names)) => names[i],
+            Self::Builtin(names) | Self::Host(Some(names)) => names[i],
             _ => unreachable!("no options"),
         })
     }
@@ -338,7 +336,7 @@ impl Code {
             if let Node::Builtin(call) = &mut term.node
                 && let Plan::MapAggregate(op) = call.plan
             {
-                call.plan = Plan::Ordinary(op);
+                call.plan = Plan::Ordinary(op, Box::default());
                 count += 1;
             }
         }

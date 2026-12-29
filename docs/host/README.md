@@ -8,7 +8,7 @@
 ## 通过 crates.io 引入
 
 HelixExpr 的 Cargo 包名和 Rust 引用名都是 `helixexpr`。同一个包还提供[命令行程序 hxe](../cli/README.md#运行第一条命令)。
-只嵌入表达式引擎时，用 `default-features = false` 关闭默认的 `cli` 特性，避免引入 `clap`、`flate2` 和 `helixtsv`。
+只嵌入表达式引擎时，用 `default-features = false` 关闭默认特性，避免引入 `clap`、`flate2` 和 `helixtsv`。
 从 0.1.2 起，宿主可以在一次求值中[读取程序结束时的绑定](#读取程序结束时的绑定)。
 
 还没有应用时，运行 `cargo new --bin offsets`，然后进入 `offsets` 目录。
@@ -33,6 +33,33 @@ helixexpr = { path = "../helixexpr", default-features = false }
 
 ```toml
 helixexpr = { git = "https://github.com/wang-q/helixexpr.git", tag = "v0.1.2", default-features = false }
+```
+
+### 选择概率和统计函数
+
+当前源码默认开启 `cli` 和 `probability`。前者提供 hxe，后者一次启用 [`dist:`](../functions/probability.md) 和 [`stat:`](../functions/statistics.md)，不引入新依赖。仅使用库又需要分布函数时，可用本地检出验证以下设置。
+
+```toml
+helixexpr = { path = "../helixexpr", default-features = false, features = ["probability"] }
+```
+
+| 选用的特性 | hxe | `dist:` 和 `stat:` |
+| --- | --- | --- |
+| 默认 | 有 | 内置 |
+| 仅 `probability` | 无 | 内置 |
+| 仅 `cli` | 有 | 宿主可注册 |
+| 全关 | 无 | 宿主可注册 |
+
+原先宿主若提供 `dist:normal_quantile`，启用后同一全名将调用内置函数。自定义成员也要移到应用自己的前缀，或确保依赖图中未启用 `probability`。入口、导入的库和嵌入的表达式均按[同一规则](../spec/functions.md#核心和注册表)检查函数全名。
+
+在 HXS 中可以把 `dist:normal_quantile` 作为一元回调，固定自由度的 t 分位数写成 `p=>dist:t_quantile(@p,4)`。分组回归按各组残差自由度计算一次临界值。需要多次使用同一批数据时，先绑定 `dist:normal_sample(1000,42) as @xs`。筛选观测、概率位置和绘图坐标的有效性由宿主决定。
+
+下面的纯表达式在普通和优化程序中都消耗 304,016 个[工作量单位](#跨程序共享工作量)，默认额度为 1,000,000。结果含 4,000 个理论分位数的项数和两端，约为 `[4000,-3.662260,3.662260]`。这个测量不含绘图库初始化或绘图开销。
+
+```text
+map(range(0,4000),i=>(@i+0.5)/4000) as @ps;
+map(@ps,dist:normal_quantile) as @qs;
+[count(@qs),first(@qs),last(@qs)]
 ```
 
 ## 核心与宿主的职责

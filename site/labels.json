@@ -16,6 +16,14 @@
   "Pairs, matrices and ranges": {
     "distance-script": "Skip missing positions"
   },
+  "Probability and statistics": {
+    "normal-quantiles": "Normal quantiles",
+    "binomial-jumps": "Discrete quantile jumps",
+    "repeat-sample": "Replay a seeded sample",
+    "paired-statistics": "Keep complete pairs",
+    "paired-and-welch": "Paired and Welch t tests",
+    "adjust-p-values": "Adjust a group of p-values"
+  },
   "Values": {
     "types": "Mixed values",
     "quotes": "Raw strings",

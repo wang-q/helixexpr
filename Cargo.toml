@@ -18,7 +18,8 @@ include = [
 ]
 
 [features]
-default = ["cli"]
+default = ["cli", "probability"]
+probability = []
 cli = ["dep:clap", "dep:flate2", "dep:helixtsv"]
 
 [dependencies]

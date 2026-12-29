@@ -427,3 +427,97 @@ fn date_names_have_no_aliases_or_host_fallback(source: &str, end: usize) {
         }
     );
 }
+
+#[cfg(feature = "probability")]
+#[test_case("dist:normal_quantile(0.5,sd=2,mean=10)", Float(10.))]
+#[test_case("std:map([0.5],dist:normal_quantile)", List([Float(0.)].into()))]
+#[test_case("stat:median([1,3])", Float(2.))]
+fn probability_prefix(value: &str, expected: helixexpr::Value) {
+    let head = "图形 ";
+    let source = format!("{head}{value}:30");
+    let doc = Source::new(&source).with_named_arguments(|_| panic!("reserved name"));
+    let (expr, end) = doc
+        .prefix_with(
+            head.len(),
+            |_| panic!("reserved name"),
+            |at| source[at..].starts_with(':'),
+        )
+        .unwrap();
+    assert!(expr.references().is_empty());
+    assert_eq!(&source[end..], ":30");
+    let p = expr.bind(&[]).unwrap();
+    for p in [&p, &p.optimized()] {
+        assert_eq!(p.eval(&[]), Ok(Some(expected.clone())));
+    }
+}
+
+#[cfg(feature = "probability")]
+#[test_case("dist:other(1)")]
+#[test_case("stat:other(1)")]
+fn probability_reserves_even_unrecognized_names(source: &str) {
+    let error = Source::new(source)
+        .with_named_arguments(|_| panic!("reserved name"))
+        .program_with_registry(|_| panic!("reserved name"))
+        .unwrap_err();
+    assert_eq!(
+        error,
+        Error {
+            kind: Kind::UnknownName,
+            span: 0..10
+        }
+    );
+}
+
+#[cfg(feature = "probability")]
+#[test]
+fn probability_rust_calls_forward_sparse_options_and_keep_the_definition() {
+    let source = "dist:normal_quantile";
+    let p = helixexpr::parse(source)
+        .unwrap()
+        .with_source_id("quantile")
+        .bind(&[])
+        .unwrap();
+    for p in [&p, &p.optimized()] {
+        let closure = p.capture(&[]).unwrap();
+        let Some(Lambda(function)) = p.eval(&[]).unwrap() else {
+            panic!()
+        };
+        let names = ["mean", "sd", "upper_tail"];
+        assert_eq!(function.option_names().collect::<Vec<_>>(), names);
+        assert_eq!(closure.option_names().collect::<Vec<_>>(), names);
+        let opts = [("upper_tail", Bool(true)), ("mean", Int(10))];
+        let mut host = |_: &str, _: &[helixexpr::Value]| unreachable!();
+        assert_eq!(
+            closure.call_with_options(Float(0.5), &opts, &mut host),
+            Ok(Float(10.))
+        );
+        assert_eq!(
+            function.call_with_options(vec![Float(0.5)], &opts, &mut host),
+            Ok(Float(10.))
+        );
+        assert_eq!(closure.call(Float(0.5)), Ok(Float(0.)));
+        assert_eq!(function.call(vec![Float(0.5)]), Ok(Float(0.)));
+        for (name, kind) in [
+            ("sd", Kind::Duplicate),
+            ("mean", Kind::Type),
+            ("x", Kind::UnknownName),
+        ] {
+            let opts = [("sd", Int(2)), (name, Null)];
+            let detail = closure
+                .call_detailed_with_options(Float(0.5), &opts, &mut host)
+                .unwrap_err();
+            assert_eq!(
+                detail.error,
+                Error {
+                    kind,
+                    span: 0..source.len()
+                }
+            );
+            assert_eq!(detail.source_id.as_deref(), Some("quantile"));
+            assert_eq!(
+                function.call_detailed_with_options(vec![Float(0.5)], &opts, &mut host),
+                Err(detail)
+            );
+        }
+    }
+}

@@ -133,6 +133,7 @@ fn explain(kind: Kind, reason: EvaluationReason) -> Option<String> {
                 format!("Nesting depth exceeds {}", helixexpr::MAX_DEPTH)
             }
             LimitReason::Work => "Evaluation work budget exceeded".into(),
+            LimitReason::Iterations => "Numerical iteration limit exceeded".into(),
             LimitReason::Retained => {
                 "Retained session state exceeds the size limit".into()
             }

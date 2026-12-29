@@ -1,6 +1,6 @@
 # 测试来源与复测
 
-[维护与验证](README.md) · [回归测试](#从-tva-迁入的测试) · [样本](#钻石样本) · [日期](#用-lubridate-复核日期计算) · [嵌入](#以函数全名开头的语句) · [扩展验证](#扩展验证)
+[维护与验证](README.md) · [回归测试](#从-tva-迁入的测试) · [样本](#钻石样本) · [日期](#用-lubridate-复核日期计算) · [概率与统计](#概率分布和统计计算) · [嵌入](#以函数全名开头的语句) · [扩展验证](#扩展验证)
 
 常规构建和测试只需本仓库。参考项目提供边界输入，预期按 [HelixExpr 的规则](../spec/README.md#如何判定一致)独立确定。新增回归时把能触发问题的最小输入和断言一起放进测试。
 
@@ -74,6 +74,77 @@ Rscript --vanilla tools/probes/lubridate.R target/release/hxe
 - **读取字段。** [`year`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-year.r#L23-L35) 也能取 `Period` 的年分量，[`month`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-month.r#L32-L53) 可以给出标签。HelixExpr 的[字段函数](../functions/datetime.md#提取-utc-字段)统一从一个时刻取整数。年内日序像 [`yday`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-day.r#L135-L142) 一样从 1 数起。对照整秒时，脚本只取 [`second`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-second.r#L20-L32) 结果的整数部分。
 - **平移时刻。** [`dminutes`](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/durations.r#L320-L328) 将分钟换成秒，再把[时长加到时刻上](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/ops-addition.r#L16-L36)。`date:add_seconds` 适用于这类固定时长。推算当地次日同一钟点还要处理夏令时，[按月推算](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/ops-m+.r#L123-L151)还要规定目标月缺少这一天时如何处理。
 - **组合已有函数。** ISO 周年和周数配套格式化，闰年用二月天数判断。[今天](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/instants.r#L38-L52)取决于时钟和时区，[季度](https://github.com/tidyverse/lubridate/blob/8e9f2b289ee8384d9499e2527fb1e449c97e5370/R/accessors-quarter.r#L11-L40)还要选定财年起点。这五项沿用[常用日历计算](../functions/datetime.md#常用日历计算)中的组合写法，不增设函数。
+
+## 概率分布和统计计算
+
+[内置实现](../../src/builtin/probability/mod.rs)使用标准库。常规测试读取固定预期，不需要 R、Python 数值包、参考仓库或外部服务。运行 `cargo test --locked --no-default-features --features probability --lib --test functions --test hosts -- probability`，可单独检查分布、抽样、统计、检验、调用方式和宿主接入。
+
+### 公式和选型
+
+- [均匀、正态和中心 t](../../src/builtin/probability/core/mod.rs)沿用首批独立原型的公式和[边界用例](../../src/builtin/probability/core/tests.rs)。均匀分布按距两端的距离分别求概率。正态按 NIST DLMF [7.6.2](https://dlmf.nist.gov/7.6#E2) 和 [7.9.1](https://dlmf.nist.gov/7.9#E1) 在中心级数和尾部连分式之间切换，在较小尾概率的对数上求逆。
+- 中心 t 用[不完全 Beta 函数](https://dlmf.nist.gov/8.17)一个参数为 1/2 的特例。归一化采用 [Gamma 倍角公式](https://dlmf.nist.gov/5.5#E5)、[零点附近的展开](https://dlmf.nist.gov/5.7#E3)和 [Stirling 展开](https://dlmf.nist.gov/5.11#E1)。在 `ln(abs(x))` 上反解，远尾首项和极小自由度的处理也参考了 [epistat](https://github.com/tkragholm/epistat/blob/c6c6d67058801461e021684ff59a59ac3be20409/crates/epistat-stats/src/dist/t.rs#L91-L108) 和 [StatOxide](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-dist/src/continuous.rs#L590-L605) 的思路。临近溢出时保留[舍入残差](../../src/builtin/probability/core/boundary.rs)判定边界。
+- [通用算法](../../src/builtin/probability/special.rs)用正则化不完全 Beta 函数求二项、Beta 和 F 的两尾，用正则化不完全 Gamma 函数求泊松、Gamma 和卡方的两尾，参见 DLMF [8.7](https://dlmf.nist.gov/8.7)、[8.9](https://dlmf.nist.gov/8.9) 和 [8.17](https://dlmf.nist.gov/8.17)。大形状参数下改在中心化的对数坐标上做分段 Gauss–Legendre 积分。离散分位数按尾概率不等式二分。算法限制单次迭代次数，求值器按[固定工作量](../spec/diagnostics.md#分布与统计的工作量)预扣，避免平台舍入影响剩余额度。
+- [SplitMix64](https://prng.di.unimi.it/splitmix64.c) 和 [`xoshiro256** 1.0`](https://prng.di.unimi.it/xoshiro256starstar.c) 的短序列取自作者的 C 参考实现。每项用一个输出再做[分位数变换](../functions/probability.md#可复现抽样)。检查九个种子的前八个整数、种子 42 的前三项及一万项中的区间计数。默认均匀数逐位比较，跨平台连续样本按 `1e-10 × max(1,abs(a),abs(b))` 容差检查。
+
+首批曾在同一组尾概率、分位数和 WASM 构建上对照多个库。[rv 0.20.2](https://github.com/promised-ai/rv/blob/3a63db9182916c846a80ec94ff012741a0e78b01/src/dist/gaussian.rs#L374-L391) 的标准正态 9 处上尾得到零，`statrs 0.19.1` 在自由度 1 的极小上尾反解偏离柯西分布公式。[StatOxide 0.8.1](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-dist/Cargo.toml) 的 `so-dist` 还会引入自动微分和线性代数。使用 `so-special` 加本地公式通过了首批数值对照，但嵌套求逆的收敛状态和计算上限难以交给求值器控制。因此按公式自研，保留独立预期和这些反例。
+
+### 独立复算
+
+下面的[可选脚本](../../tools/probes/probability.R)用 R 自带的 `stats` 对照十种分布和全部十五个统计函数。每组取 500 行，输入按 17 位有效数字写入 TSV，交给本次构建的 hxe。复算只在本地运行，不加入常规构建或 CI。
+
+```sh
+cargo build --locked --release --bin hxe
+Rscript --vanilla tools/probes/probability.R target/release/hxe
+```
+
+脚本逐项核对密度、单点概率、两尾概率、分位数、统计量和区间端点等 48,000 个结果。概率和密度用 `1e-10` 相对误差，其他有限浮点值用 `1e-10 × max(1,abs(x))` 容差。R 的 `qgamma` 和 `qchisq` 在极小上尾可能损失精度，因此分位数用 R 的累计概率复核。连续分布检查结果加减容差后能否夹住目标概率，计数分布则检查该整数和前一整数处的[跳点条件](../functions/probability.md#离散观测和分位数)。抽样用固定的整数流和分位数变换单独验证。
+
+R `stats` 的分布词干依次是 `unif`、`norm`、`t`、`binom`、`pois`、`exp`、`gamma`、`beta`、`chisq` 和 `f`。前面加 `d`、`p`、`q` 分别对应密度或单点概率、累计概率和分位数。上尾用 `lower.tail=FALSE`。Gamma 显式指定 `scale`。以下是[函数测试](../../tests/functions/probability.rs)所用的 R 4.4.2 复算方法，更多固定输入见[其余分布](../../tests/functions/probability/distributions.rs)、[描述统计](../../tests/functions/probability/statistics.rs)和[检验](../../tests/functions/probability/inference.rs)。
+
+```r
+options(digits=17)
+pnorm(9, lower.tail=FALSE)
+qnorm((c(0,3999)+0.5)/4000)
+qt(0.975, c(4,8,2.5))
+qpois(1e-20, 2, lower.tail=FALSE)
+qgamma(0.3, shape=0.7, scale=3.4)
+qbeta(1e-20, 2, 10, lower.tail=FALSE)
+qf(0.9, 4, 7)
+quantile(c(0,10,20,30), 0.25, type=7)
+mad(1:3, constant=1)
+x <- 1:4
+y <- c(3,4,4,6)
+t.test(x-y)
+t.test(x,y,paired=TRUE)
+t.test(x,y,var.equal=FALSE,alternative="greater")
+cor.test(x,y,method="pearson")
+binom.test(0,10,p=0.2)
+tab <- matrix(c(12,8,3,17),nrow=2,byrow=TRUE)
+sapply(c(TRUE,FALSE), function(b) chisq.test(tab,correct=b)$p.value)
+sapply(c("bonferroni","holm","BH"), function(m) p.adjust(c(.06,.01,.06,.4),method=m))
+f <- read.delim("docs/data/nyc-flights-2013-01.tsv")
+t.test(f$arr_delay,f$dep_delay,paired=TRUE)$statistic
+```
+
+极小概率用相对误差，避免把零判为正确。R 也有极端输入误差，例如 `qt(1e-20,0.1,lower.tail=FALSE)` 在上述版本得到无穷。用 mpmath 1.3.0 的 `betainc` 按双精度实际输入复算，预期约 `1.60442570566653e196`。下例还复核中位数附近的分位数约 `4.551439015188661e-8`。
+
+```python
+from mpmath import mp
+mp.dps = 110
+for p, df in [(1e-20, .1), (.4999999999999999, 1e-16)]:
+    p, df = mp.mpf(p), mp.mpf(df)
+    lo, hi = mp.mpf(-40), mp.mpf(720)
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        z = df / (df + mp.exp(2*mid))
+        if mp.betainc(df/2, mp.mpf(".5"), 0, z, regularized=True) / 2 > p:
+            lo = mid
+        else:
+            hi = mid
+    print(mp.nstr(mp.exp((lo + hi)/2), 16))
+```
+
+F 分布两个自由度相差很大时，可以用同一套高精度工具独立复核。设 `a=df1/2`、`b=df2/2`、`t=x*a/b`。密度为 `exp(-a*log1p(1/t)-b*log1p(t)-log(x))/beta(a,b)`。反解下尾分位数时，在返回值乘 `1±1e-10` 的两个位置计算 `betainc(a,b,0,t/(1+t),regularized=True)`，检查目标概率是否夹在两者之间。上尾将形状参数交换，积分上限用 `1/(1+t)`。测试中的两个不对称 F 分布预期用这种方法复核。
 
 ## 以函数全名开头的语句
 

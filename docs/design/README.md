@@ -10,8 +10,7 @@ HelixExpr 的公共核心是一门面向数据计算与变换的表达式语言�
 - [为什么用函数值组织程序库](libraries.md)对照 Nix、Dhall 和 Jsonnet，解释为何独立绑定每份源码、限制声明位置并保留普通调用。
 - [计算能力](#计算能力与终止性)和[数据处理成本](#读取值与处理数据)说明求值能力和资源边界。
 - [关联列表](#用数组表示关联列表)、[缺失数据](#区分缺失数据与失败)和[精度](#共享语义按数据精度设计)说明如何保留原始表格信息。
-
-[概率分布、可复现抽样与统计计算计划](probability-plan.md)按[函数用途](probability-plan.md#函数命名)分成两个名字空间。`dist:` 提供十种分布，首批均匀、正态和中心 t 分布已有[自研原型](probability-plan.md#算法和依赖选型)。`stat:` 先做[描述统计](probability-plan.md#描述统计)，再做[假设检验](probability-plan.md#假设检验)和[多重检验校正](probability-plan.md#多重检验校正)。检验函数统一以 `_test` 结尾。
+- [分布和统计的名字](#分布和统计的名字)说明怎样区分理论分布和样本数据。
 
 ## 用值表达计算过程
 
@@ -198,6 +197,14 @@ JSONata 的 `evaluateFunction` 也先求各实参，
 用名词表示操作或统计量时，沿用 `range`、`window`、`frequency` 这样的单数形式。返回多项也沿用同一个名字，例如 `filter_index` 可以返回多个下标。
 
 判断输入的性质时，可以把管道左侧读成主语。`@s | str:starts_with("A")` 问的是文本是否以 A 开头，和 `str:ends_with`、`str:contains`、`str:is_empty` 一样，谓语的形式能提示调用者结果是布尔值。
+
+### 分布和统计的名字
+
+给定分布及其参数，用 [`dist:`](../functions/probability.md) 求理论值。已有观测、计数或一组 p 值，用 [`stat:`](../functions/statistics.md) 计算。例如 `dist:normal_quantile(0.25)` 取标准正态下四分位数，`stat:quantile(@xs,0.25)` 在样本中插值。函数名告诉读者要提供哪类数据。
+
+十种分布借鉴 R `stats` 对密度、累计概率、分位数和抽样的分组方式，把分布名放在操作前，使每组的四项在索引中相邻。`dist:normal_quantile` 作为全名时可以直接传给 `map`。短写 `dist:qnorm` 没有登记。两个冒号已有明确的分组规则，`dist:normal:quantile` 会对 `dist:normal` [取字段](../spec/values.md#关联列表)。
+
+检验用 `stat:` 下的 `_test` 后缀标明具体方法。配对和独立观测即使形状相同也必须由调用方选择，见[对照例](../functions/statistics.md#均值的-t-检验)。`test:` 仍可留给宿主的测试辅助函数。抽样显式传入种子，使同一程序的结果与行号、求值顺序和宿主环境无关。算法选型和边界复算见[测试依据](../maintenance/test-sources.md#概率分布和统计计算)。
 
 ### 宿主调用中的命名参数
 

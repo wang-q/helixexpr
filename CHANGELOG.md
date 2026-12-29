@@ -2,6 +2,19 @@
 
 ## Unreleased - ReleaseDate
 
+### Probability and statistics
+
+- Add 40 `dist:` functions for ten distributions, including direct upper
+  tails, quantiles and reproducible samples with explicit seeds.
+- Add 15 `stat:` functions for descriptive statistics, six hypothesis tests
+  and p-value adjustment. Paired calculations retain complete observations.
+- Built-ins accept multiple named options in direct calls, pipelines and
+  function values. Explicit arguments are evaluated in source order.
+- The default `probability` feature reserves `dist:` and `stat:` and adds
+  no dependencies. Library hosts can enable it independently of `cli`.
+  Disable it to register custom functions under those prefixes.
+- Report non-convergent numerical calculations as `LimitReason::Iterations`.
+
 ## 0.2.2 - 2026-12-27
 
 ### Rust library

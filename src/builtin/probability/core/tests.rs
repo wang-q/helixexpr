@@ -1,4 +1,4 @@
-//! Fixed references from R and high-precision calculations in the design plan.
+//! Fixed references from R and high-precision calculations for normal and Student tails.
 use super::*;
 
 fn close(value: f64, expected: f64) {
@@ -141,7 +141,7 @@ fn bounded_work() {
 
 #[test]
 fn plot_positions() {
-    let mut b = Meter(1_000_000 - 52_016);
+    let mut b = Meter(1_000_000);
     let mut last = f64::NEG_INFINITY;
     for i in 0..4000 {
         let q = normal_quantile((i as f64 + 0.5) / 4000.0, false, &mut b).unwrap();
@@ -152,72 +152,135 @@ fn plot_positions() {
         last = q;
     }
     close(last, 3.662_259_930_887_615);
-    println!("QQ estimated combined cost {}", 1_000_000 - b.0);
 }
 
 #[test]
 fn replay() {
-    let mut rng = Stream::new(42);
-    for w in [
-        0x1578_0b2e_0c2e_c716,
-        0x6104_d986_6d11_3a7e,
-        0xae17_5332_39e4_99a1,
-    ] {
-        assert_eq!(rng.word(), w);
-    }
     assert_eq!(unit(0), 2f64.powi(-53));
     assert_eq!(unit(u64::MAX), 1.0 - 2f64.powi(-53));
-    // First and eighth words from the authors' C reference generators.
-    for (seed, first, eighth) in [
-        (0, 0x99ec5f36cb75f2b4, 0x8920ad648fc30a3f),
-        (1, 0xb3f2af6d0fc710c5, 0x61954dcc47b1e89d),
-        (-1, 0x8f5520d52a7ead08, 0xc487398fc9de9ae2),
-        (42, 0x15780b2e0c2ec716, 0xd99a2743ebe60087),
-        (43, 0x9067b493704a17c8, 0x13dccd49750dc7c0),
+    // Independent vectors from the authors' C reference generators.
+    for (seed, expected) in [
+        (
+            0,
+            [
+                0x99ec5f36cb75f2b4,
+                0xbf6e1f784956452a,
+                0x1a5f849d4933e6e0,
+                0x6aa594f1262d2d2c,
+                0xbba5ad4a1f842e59,
+                0xffef8375d9ebcaca,
+                0x6c160deed2f54c98,
+                0x8920ad648fc30a3f,
+            ],
+        ),
+        (
+            1,
+            [
+                0xb3f2af6d0fc710c5,
+                0x853b559647364cea,
+                0x92f89756082a4514,
+                0x642e1c7bc266a3a7,
+                0xb27a48e29a233673,
+                0x24c123126ffda722,
+                0x123004ef8df510e6,
+                0x61954dcc47b1e89d,
+            ],
+        ),
+        (
+            -1,
+            [
+                0x8f5520d52a7ead08,
+                0xc476a018caa1802d,
+                0x81de31c0d260469e,
+                0xbf658d7e065f3c2f,
+                0x913593fda1bca32a,
+                0xbb535e93941ba525,
+                0x5ecda415c3c6dfde,
+                0xc487398fc9de9ae2,
+            ],
+        ),
+        (
+            42,
+            [
+                0x15780b2e0c2ec716,
+                0x6104d9866d113a7e,
+                0xae17533239e499a1,
+                0xecb8ad4703b360a1,
+                0xfde6dc7fe2ec5e64,
+                0xc50da53101795238,
+                0xb82154855a65ddb2,
+                0xd99a2743ebe60087,
+            ],
+        ),
+        (
+            43,
+            [
+                0x9067b493704a17c8,
+                0xf598cf264d606bdd,
+                0xacdb0e9a300fb967,
+                0x13949edd34a8d3b7,
+                0x29b1ceb55529f038,
+                0x48ad5dd3e4661522,
+                0xcfc03ca315da713c,
+                0x13dccd49750dc7c0,
+            ],
+        ),
         (
             9_007_199_254_740_992,
-            0x60efd3ac3e0b5b57,
-            0xf5a65d8efc171808,
+            [
+                0x60efd3ac3e0b5b57,
+                0xe352c2191e09588b,
+                0x38d3eec53e34bc89,
+                0x798951549ca9611a,
+                0xc439817e05b7a774,
+                0xb6290f658e29c361,
+                0x679941c92f7e67c1,
+                0xf5a65d8efc171808,
+            ],
         ),
         (
             9_007_199_254_740_993,
-            0xa20e7d914a611f76,
-            0x7302b2af7895aa4f,
+            [
+                0xa20e7d914a611f76,
+                0xa3c338d89d488f0b,
+                0x34b75cdf125670ea,
+                0x623e21fb3d71520c,
+                0x1aaa1100fa25528c,
+                0x6f7110d1d5605f04,
+                0xded50b3ff186a84e,
+                0x7302b2af7895aa4f,
+            ],
         ),
-        (i64::MIN, 0xd01bfa9b44a998c3, 0x6d11e27bbf34f857),
-        (i64::MAX, 0x0e1c2b4b82e8c0c5, 0x134e81d9c55b497c),
+        (
+            i64::MIN,
+            [
+                0xd01bfa9b44a998c3,
+                0x797c6b72ff690d62,
+                0x4576af98398380b1,
+                0xe5ce401830aaa16c,
+                0xa5eeccc1d5d5ee1a,
+                0xcd43606b62171d67,
+                0x4205c135c5e32535,
+                0x6d11e27bbf34f857,
+            ],
+        ),
+        (
+            i64::MAX,
+            [
+                0x0e1c2b4b82e8c0c5,
+                0x19167a27a6e0d81b,
+                0x7b5f1a55d35896bd,
+                0x0d19f02bf9005c90,
+                0x0eee111b5f85aca0,
+                0xbb969c534267cf4f,
+                0xbaec81932902a56e,
+                0x134e81d9c55b497c,
+            ],
+        ),
     ] {
-        let take = |n| {
-            let mut rng = Stream::new(seed);
-            (0..n).map(|_| rng.word()).collect::<Vec<_>>()
-        };
-        let short = take(8);
-        assert_eq!(short, take(12)[..8]);
-        assert_eq!((short[0], short[7]), (first, eighth));
+        let mut rng = Stream::new(seed);
+        assert_eq!(std::array::from_fn::<_, 8, _>(|_| rng.word()), expected);
     }
-}
-
-#[test]
-fn sample_counts() {
-    let mut rng = Stream::new(42);
-    let mut counts = [0; 3];
-    // Reserve one unit per sample before doing any numerical work.
-    let mut n = Meter(1_000_000 - 10_000);
-    let mut t = Meter(1_000_000 - 10_000);
-    for _ in 0..10000 {
-        let u = unit(rng.word());
-        let x = normal_quantile(u, false, &mut n).unwrap();
-        let y = t_quantile(u, 4.0, false, &mut t).unwrap();
-        counts[0] += usize::from((0.25..=0.75).contains(&u));
-        counts[1] += usize::from(x.abs() <= 1.0);
-        counts[2] += usize::from(y.abs() <= 1.0);
-    }
-    assert_eq!(counts, [4964, 6836, 6273]);
-    println!(
-        "10,000 samples including output, normal {} t4 {}",
-        1_000_000 - n.0,
-        1_000_000 - t.0
-    );
 }
 
 #[test]

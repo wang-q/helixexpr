@@ -14,7 +14,11 @@ macro_rules! transcript_pages {
 
         $(#[test_case($page)])+
         fn transcripts(page: &str) {
-            run_transcripts(page);
+            if cfg!(feature = "probability")
+                || !matches!(page, "functions/probability" | "functions/statistics")
+            {
+                run_transcripts(page);
+            }
         }
     };
 }
@@ -28,6 +32,8 @@ transcript_pages!(
     "spec/rows",
     "spec/troubleshooting",
     "functions/numbers",
+    "functions/probability",
+    "functions/statistics",
     "functions/text",
     "functions/regex",
     "functions/datetime",

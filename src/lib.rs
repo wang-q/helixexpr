@@ -11,6 +11,13 @@
 //! [Value::Null] and a top-level program yields `None`.
 //! Use [Program::eval_bindings] to read the final visible locals as well.
 //!
+//! The default features are `cli` (the `hxe` executable) and `probability`
+//! (the `dist:` distribution and `stat:` statistics functions). For a library
+//! build without the CLI, disable defaults and opt into `probability` as needed.
+//! This feature adds no dependencies. With it enabled, [parse] accepts calls
+//! such as `dist:normal_quantile(0.5,mean=10,sd=2)` and `map(@groups,stat:sd)`.
+//! Without it both namespaces are available to [parse_with_registry] hosts.
+//!
 //! ```
 //! use helixexpr::{parse, Value::Int};
 //! let tree = parse("[['x',@start]] as @row; reduce([2,3],@row:x,(s,x)=>@s+@x)").unwrap();

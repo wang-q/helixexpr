@@ -209,9 +209,21 @@ impl Term {
         host: &mut Host<'_>,
         depth: usize,
     ) -> Result<Value, Error> {
+        self.profiled(terms, budget, |budget| {
+            self.run_inner(terms, slots, budget, host, depth)
+        })
+    }
+
+    #[inline(always)]
+    fn profiled(
+        &self,
+        terms: &BoundCode,
+        budget: &mut EvalState,
+        eval: impl FnOnce(&mut EvalState) -> Result<Value, Error>,
+    ) -> Result<Value, Error> {
         let before = budget.remaining;
         let prior = budget.profile.as_ref().map(|p| p.attributed);
-        let result = self.run_inner(terms, slots, budget, host, depth);
+        let result = eval(budget);
         if let (Some(prior), Some(profile)) = (prior, &mut budget.profile)
             && !matches!(
                 self.node,
@@ -224,6 +236,45 @@ impl Term {
             profile.record(terms, self, before - budget.remaining, prior);
         }
         result
+    }
+
+    // A reference has just one forwarding body, with positional slot reads.
+    // Its caller already evaluated and checked the explicit option values.
+    pub(super) fn forward_options(
+        &self,
+        terms: &BoundCode,
+        args: &[Value],
+        supplied: Vec<(usize, Value)>,
+        budget: &mut EvalState,
+        depth: usize,
+    ) -> Result<Value, Error> {
+        let Node::Builtin(call) = &self.node else {
+            unreachable!()
+        };
+        self.profiled(terms, budget, |budget| {
+            self.enter(depth, budget)?;
+            let error = |k| self.error(k);
+            for _ in 0..args.len() + supplied.len() {
+                self.enter(depth + 1, budget)?;
+            }
+            let mut values = Vec::with_capacity(args.len() + supplied.len());
+            values.extend_from_slice(args);
+            let mut indices = Vec::with_capacity(supplied.len());
+            for (i, value) in supplied {
+                indices.push(i);
+                values.push(value);
+            }
+            let v = match &call.plan {
+                Plan::Ordinary(op, _) => op.apply(&mut values, &indices, budget),
+                Plan::Regex(op, source) => {
+                    transform::pattern(*op, &values, budget, source)
+                }
+                _ => unreachable!("only eager built-ins declare options"),
+            }
+            .map_err(error)?;
+            budget.check_depth(&v).map_err(error)?;
+            Ok(v)
+        })
     }
 
     #[inline(always)]
@@ -1168,9 +1219,9 @@ impl BuiltinCall {
         let mut child =
             |id, budget: &mut EvalState| run(terms, id, slots, budget, host, depth + 1);
         match plan {
-            Plan::Ordinary(op) => {
+            Plan::Ordinary(op, indices) => {
                 apply_eager(t, args, budget, child, |values, budget| {
-                    op.apply(values, budget)
+                    op.apply(values, indices, budget)
                 })
             }
             Plan::Regex(op, source) => {
@@ -1182,7 +1233,9 @@ impl BuiltinCall {
             Plan::SeriesQuery(op, query) => {
                 match series_input(terms, args[0], slots, budget, host, depth + 1)? {
                     Some(items) => Ok(query.series(items)),
-                    None => op.apply(&mut [Value::Null], budget).map_err(|k| t.error(k)),
+                    None => op
+                        .apply(&mut [Value::Null], &[], budget)
+                        .map_err(|k| t.error(k)),
                 }
             }
             Plan::SplitQuery(_, query) => {

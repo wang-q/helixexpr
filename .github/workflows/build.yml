@@ -35,10 +35,14 @@ jobs:
       - run: cargo doc --workspace --locked --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
-      - name: Check the library without the CLI
+      - name: Check the CLI and library feature combinations
         run: |
           cargo test --locked --no-default-features
+          cargo test --locked --no-default-features --features cli
+          cargo test --locked --no-default-features --features probability
           deps=$(cargo tree --locked --no-default-features --edges normal --prefix none)
+          with_stats=$(cargo tree --locked --no-default-features --features probability --edges normal --prefix none)
+          diff -u <(sort -u <<< "$deps") <(sort -u <<< "$with_stats")
           if grep -E '^(clap|flate2|helixtsv) ' <<< "$deps"; then
             echo "Unexpected CLI dependency in the library build" >&2
             exit 1
