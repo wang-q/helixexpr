@@ -113,7 +113,7 @@ to keep `clap`, `flate2` and `helixtsv` out of the library build.
 
 ```toml
 [dependencies]
-helixexpr = { version = "0.2.2", default-features = false }
+helixexpr = { version = "0.2.3", default-features = false }
 ```
 
 For development, you can also use a [local checkout](docs/host/README.md#从本地源码引入)
@@ -314,7 +314,7 @@ checks, host integration, release preparation and GitHub tag workflows.
 
 ## Project status
 
-Current release: 0.2.2
+Current release: 0.2.3
 
 GitHub Actions tests the source and the unpacked crate, installs `hxe`
 from the crate and builds the browser playground. A full release uses

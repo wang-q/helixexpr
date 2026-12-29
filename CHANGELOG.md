@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.2.3 - 2026-12-29
+
 ### Probability and statistics
 
 - Add 40 `dist:` functions for ten distributions, including direct upper
