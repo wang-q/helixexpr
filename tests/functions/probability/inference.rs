@@ -102,6 +102,11 @@ fn scalar_cases(source: &str, expected: f64) {
     close(&both(source).unwrap(), expected)
 }
 
+#[test_case(
+    "stat:one_sample_t_test([1e-300,2e-300],mu=1e300):statistic",
+    Float(f64::NEG_INFINITY)
+)]
+#[test_case("stat:one_sample_t_test([1e-300,2e-300],mu=-1e300):p_value", Float(0.))]
 #[test_case("stat:adjust_p([])",List([].into()))]
 #[test_case("stat:adjust_p([null,null])",List([Null,Null].into()))]
 #[test_case("stat:adjust_p([0.01,null,0.5])",List([Float(0.02),Null,Float(0.5)].into()))]
@@ -121,11 +126,15 @@ fn missing_values(source: &str, expected: Value) {
 #[test_case("stat:paired_t_test([1,2],[3])", Kind::Domain)]
 #[test_case("stat:paired_t_test([1,2],[2,3])", Kind::Domain)]
 #[test_case("stat:welch_t_test([1,2],[3,4],confidence=1)", Kind::Domain)]
+#[test_case("stat:welch_t_test([1,1],[2,2])", Kind::Domain)]
 #[test_case("stat:pearson_cor_test([1,2,3],[1,1,1])", Kind::Domain)]
 #[test_case("stat:pearson_cor_test([1,2],[2,3])", Kind::Domain)]
 #[test_case("stat:exact_binomial_test(3,2,0.5)", Kind::Domain)]
 #[test_case("stat:exact_binomial_test(0,0,0.5)", Kind::Domain)]
 #[test_case("stat:exact_binomial_test(1,2,1.01)", Kind::Domain)]
+#[test_case("stat:chi_square_independence_test([[1,2]])", Kind::Domain)]
+#[test_case("stat:chi_square_independence_test([[1],[2]])", Kind::Domain)]
+#[test_case("stat:chi_square_independence_test([[0,0],[1,2]])", Kind::Domain)]
 #[test_case("stat:chi_square_independence_test([[1,2],[3]])", Kind::Domain)]
 #[test_case("stat:chi_square_independence_test([[0,1],[0,1]])", Kind::Domain)]
 #[test_case("stat:chi_square_independence_test([[1,2],[1,-1]])", Kind::Domain)]
@@ -136,6 +145,7 @@ fn missing_values(source: &str, expected: Value) {
 )]
 #[test_case("stat:adjust_p([0,1,1.1])", Kind::Domain)]
 #[test_case("stat:adjust_p([],method='other')", Kind::Domain)]
+#[test_case("stat:adjust_p([],method=false)", Kind::Type)]
 #[test_case("stat:adjust_p([0.01,'2'])", Kind::Type)]
 fn diagnostics(source: &str, kind: Kind) {
     fails_at_call(source, Eval, kind)

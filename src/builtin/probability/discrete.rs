@@ -138,16 +138,21 @@ impl Count {
                 }
             };
         }
-        // Compare the smaller tail, so adjacent steps near one do not
-        // collapse to the same rounded cumulative probability.
-        let (p, upper) = if p > 0.5 {
-            (1. - p, !upper)
-        } else {
-            (p, upper)
-        };
-        let reached = |k| {
-            let value = self.tail(k, upper).map_err(|_| Kind::Limit)?;
-            Ok::<_, Kind>(if upper { value <= p } else { value >= p })
+        let tail = |k, upper| self.tail(k, upper).map_err(|_| Kind::Limit);
+        let reached = |k| -> Result<bool, Kind> {
+            let value = tail(k, upper)?;
+            // At a jump, 1 - cdf(k) can round below sf(k). Preserve an
+            // exact match unless rounding near one has erased a difference
+            // larger than the relative accuracy target in the smaller tail.
+            // Never apply a tolerance to distinct input probabilities.
+            if p > 0.5 && value == p {
+                let q = 1. - p;
+                let other = tail(k, !upper)?;
+                if (other - q).abs() > 1e-10 * q {
+                    return Ok(if upper { other >= q } else { other <= q });
+                }
+            }
+            Ok(if upper { value <= p } else { value >= p })
         };
         let mut hi = match self {
             Self::Binomial(n, _) => n,

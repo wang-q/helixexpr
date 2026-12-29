@@ -11,6 +11,12 @@ use test_case::test_case;
 #[test_case("dist:binomial_cdf(8,125,0.005,upper_tail=true)", 1.772332438872907e-8)]
 #[test_case("dist:binomial_pmf(500000,1000000,0.5)", 0.0007978843613317499)]
 #[test_case("dist:binomial_cdf(500000,1000000,0.5)", 0.5003989421806658)]
+// For an integral floating-point observation at the mode, Stirling's
+// leading term 1/sqrt(2*pi*lambda) is accurate even beyond i64::MAX.
+#[test_case("dist:poisson_pmf(1e30,1e30)", 3.989_422_804_014_327e-16)]
+#[test_case("dist:poisson_pmf(1e308,1e308)", 3.989_422_804_014_327e-155)]
+#[test_case("dist:poisson_cdf(1e30,1e30)", 0.5)]
+#[test_case("dist:poisson_cdf(1e30,1e30,upper_tail=true)", 0.5)]
 #[test_case("dist:poisson_pmf(4,3)", 0.16803135574154082)]
 #[test_case("dist:poisson_cdf(4,3)", 0.8152632445237722)]
 #[test_case("dist:poisson_cdf(30,0.25,upper_tail=true)", 2.0699045209492004e-53)]
@@ -97,6 +103,21 @@ fn references(source: &str, expected: f64) {
 #[test_case("dist:binomial_quantile(1e-20,100,0.5,upper_tail=true)", Int(93))]
 #[test_case("dist:poisson_quantile(1e-20,2,upper_tail=true)", Int(26))]
 #[test_case("dist:poisson_pmf(0.5,1)", Float(0.))]
+#[test_case("dist:poisson_pmf(Inf,1)", Float(0.))]
+#[test_case("dist:poisson_cdf(Inf,1)", Float(1.))]
+#[test_case("dist:poisson_cdf(Inf,1,upper_tail=true)", Float(0.))]
+#[test_case("dist:poisson_cdf(1e30,0)", Float(1.))]
+#[test_case("dist:binomial_cdf(1e30,20,0.5)", Float(1.))]
+#[test_case("dist:binomial_pmf(1e30,20,0.5)", Float(0.))]
+#[test_case("dist:binomial_quantile(1,20,0.5)", Int(20))]
+#[test_case("dist:binomial_quantile(0,20,0.5,upper_tail=true)", Int(20))]
+#[test_case("dist:beta_quantile(1,2,3)", Float(1.))]
+#[test_case("dist:beta_quantile(0,2,3,upper_tail=true)", Float(1.))]
+#[test_case("dist:f_quantile(1,2,3)", Float(f64::INFINITY))]
+#[test_case("dist:f_cdf(Inf,2,3)", Float(1.))]
+#[test_case("dist:f_pdf(2,2e5,2e5)", Float(0.))]
+#[test_case("dist:gamma_pdf(Inf,2,1)", Float(0.))]
+#[test_case("dist:uniform_cdf(0,min=-1e308,max=1e308,upper_tail=true)", Float(0.5))]
 #[test_case("dist:poisson_cdf(-0.5,1)", Float(0.))]
 #[test_case("dist:poisson_cdf(1.5,0)", Float(1.))]
 #[test_case("dist:poisson_quantile(1,0)", Int(0))]
@@ -147,6 +168,53 @@ fn support_and_jumps(source: &str, expected: Value) {
 #[test_case("dist:chi_square_pdf(1,'2')", Kind::Type)]
 fn diagnostics(source: &str, kind: Kind) {
     fails_at_call(source, Eval, kind)
+}
+
+// At these steps the complementary probability only differs by rounding.
+// Match the step itself but leave the next representable input distinct.
+#[test_case("binomial", ",1,0.1", 0, false)]
+#[test_case("binomial", ",10,0.3", 4, false)]
+#[test_case("binomial", ",3,0.65", 0, true)]
+#[test_case("poisson", ",0.001", 0, false)]
+#[test_case("poisson", ",3", 0, true)]
+fn isolated_jump(name: &str, params: &str, k: i64, upper: bool) {
+    let args = format!("{params},upper_tail={upper}");
+    let cdf = format!("dist:{name}_cdf({k}{args})");
+    let p = both(&cdf).unwrap().as_float().unwrap();
+    let beyond = if upper { p.next_down() } else { p.next_up() };
+    check(&format!("dist:{name}_quantile({cdf}{args})"), Int(k));
+    check(
+        &format!("dist:{name}_quantile({beyond:e}{args})"),
+        Int(k + 1),
+    );
+}
+
+// At p = 1 - 2^-53, even a unique rounded CDF can hide a large
+// discrepancy in the other tail. The exact binomial P(X > 17) is
+// about 1.5571e-16. Poisson(35) has P(X > 93) = 1.26997e-16 and
+// Poisson(37) has P(X <= 0) = exp(-37) = 8.53305e-17.
+#[test_case("binomial", ",20,0.1", false, 18)]
+#[test_case("binomial", ",20,0.9", true, 2)]
+#[test_case("poisson", ",35", false, 94)]
+#[test_case("poisson", ",37", true, 1)]
+fn rounded_near_one(name: &str, params: &str, upper: bool, expected: i64) {
+    let s =
+        format!("dist:{name}_quantile(0.9999999999999999{params},upper_tail={upper})");
+    check(&s, Int(expected));
+}
+
+#[test]
+fn repeated_rounded_jumps_use_the_smaller_tail() {
+    // F(5409) and F(5410) both round to 1 - 2^-53, but only the second
+    // exceeds it. Reflect the two positions to also cover the upper tail.
+    check(
+        "0.9999999999999999 as @p;
+         [dist:binomial_cdf(5409,10000,0.5)==@p,
+          dist:binomial_cdf(5410,10000,0.5)==@p,
+          dist:binomial_quantile(@p,10000,0.5),
+          dist:binomial_quantile(@p,10000,0.5,upper_tail=true)]",
+        List([Bool(true), Bool(true), Int(5410), Int(4590)].into()),
+    );
 }
 
 #[test_case("binomial", ",10,0.4")]

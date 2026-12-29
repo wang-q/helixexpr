@@ -53,6 +53,8 @@ mod distributions;
 mod inference;
 #[cfg(feature = "probability")]
 mod statistics;
+#[cfg(feature = "probability")]
+mod upstream;
 
 #[cfg(feature = "probability")]
 mod enabled {

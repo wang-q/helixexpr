@@ -104,6 +104,13 @@ true	0.5	1
 
 对 `0 < p < 1`，下尾分位数取使 P(X ≤ k) ≥ p 的最小整数 `k`，上尾分位数取使 P(X > k) ≤ p 的最小整数 `k`。概率恰好落在台阶上时取台阶的左端。端点按实际可能取到的最小值和最大值处理，退化分布的所有分位数都等于唯一可能值。
 
+当累计概率非常接近 1，舍入可能让它略高于原来的台阶。例如 20 次试验、单次成功率 0.1 时，成功超过 17 次的概率约为 `1.5571e-16`。在 17 处求下尾，结果舍入为 `0.9999999999999999`，用这个值反查得到 18。要保留小概率的精度，求概率和反查分位数时都选上尾。
+
+```console
+$ hxe -E 'dist:binomial_cdf(17,20,0.1) as @p; dist:binomial_cdf(17,20,0.1,upper_tail=true) as @q; [@p,dist:binomial_quantile(@p,20,0.1),dist:binomial_quantile(@q,20,0.1,upper_tail=true)]'
+0.9999999999999999	18	17
+```
+
 ## 二项分布
 
 `dist:binomial_pmf`、`dist:binomial_cdf`、`dist:binomial_quantile` 和 `dist:binomial_sample` 接收非负整数试验次数 `trials` 和单次成功概率 `prob`。零次试验或成功率为 0 时总是得到 0，成功率为 1 时得到 `trials`。

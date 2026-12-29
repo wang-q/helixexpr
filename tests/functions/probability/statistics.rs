@@ -24,6 +24,7 @@ use test_case::test_case;
 #[test_case("stat:sd([])", Null)]
 #[test_case("stat:sd([1,null,3])",Float(2f64.sqrt()))]
 #[test_case("stat:sd([1,1,1])", Float(0.))]
+#[test_case("stat:sd([0,0,0])", Float(0.))]
 #[test_case("stat:cov([1,2,3],[2,4,6])", Float(2.))]
 #[test_case("stat:cov([1,null,7,3],[2,30,null,6])", Float(4.))]
 #[test_case("stat:cov([1,null],[null,2])", Null)]

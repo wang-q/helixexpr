@@ -88,6 +88,28 @@ Rscript --vanilla tools/probes/lubridate.R target/release/hxe
 
 首批曾在同一组尾概率、分位数和 WASM 构建上对照多个库。[rv 0.20.2](https://github.com/promised-ai/rv/blob/3a63db9182916c846a80ec94ff012741a0e78b01/src/dist/gaussian.rs#L374-L391) 的标准正态 9 处上尾得到零，`statrs 0.19.1` 在自由度 1 的极小上尾反解偏离柯西分布公式。[StatOxide 0.8.1](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-dist/Cargo.toml) 的 `so-dist` 还会引入自动微分和线性代数。使用 `so-special` 加本地公式通过了首批数值对照，但嵌套求逆的收敛状态和计算上限难以交给求值器控制。因此按公式自研，保留独立预期和这些反例。
 
+### 从上游迁入的测试
+
+[迁入用例](../../tests/functions/probability/upstream.rs)直接调用脚本公开的函数，对照普通求值和 `optimized()`。固定数据随测试分发，运行无需下载上游库。四个项目均按 MIT 许可使用，版权和许可文本见[测试目录](../../tests/functions/probability/upstream/LICENSE-MIT)。
+
+```sh
+cargo test --locked --no-default-features --features probability --test functions -- probability::upstream
+```
+
+| 上游版本与测试位置 | 在 HelixExpr 复核的内容 |
+| --- | --- |
+| [rv 0.20.2 的 src/dist](https://github.com/promised-ai/rv/tree/3a63db9182916c846a80ec94ff012741a0e78b01/src/dist) | [密度和概率表](../../tests/functions/probability/upstream/rv.rs)保留二项分布的全部 11 个位置、两组 Beta 分布曲线等。用复合 Simpson 公式积分正态密度，与 100 个位置上的累计概率比较 |
+| [statrs 0.19.1 的分布](https://github.com/statrs-dev/statrs/tree/4775e876d0d6d1c46ef4dada162fc001a7ebea0e/src/distribution)和[单样本检验](https://github.com/statrs-dev/statrs/blob/4775e876d0d6d1c46ef4dada162fc001a7ebea0e/src/stats_tests/ttest_onesample.rs) | [二项分位数 #185、#330，小形状 Gamma #361、#373](../../tests/functions/probability/upstream/statrs.rs)，Beta 端点、30 组 mpsci 高精度 t 分位数及 JMP 样本的三个备择方向 |
+| [StatOxide 0.8.1 的 so-dist](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-dist/src/tests.rs) | [t 和 F 的极端自由度与尾部](../../tests/functions/probability/upstream/statoxide.rs)，[十种分布的性质](../../tests/functions/probability/upstream/invariants.rs)包括密度积分或质量求和、两尾互补和分位数反查。14 组参数各抽 25,000 项，均值与理论值相差至多 6 个标准误，样本方差相对误差至多 12% |
+| [同一版的 so-stats](https://github.com/EthanNOV56/StatOxide/tree/1823255bfe518a14c573d4654773d64b25f56798/crates/so-stats/src) | [描述统计、六种检验和三种校正](../../tests/functions/probability/upstream/statistics.rs)。包括跨尺度相关、#11 的完全相关与相邻交换、并列秩、原始中位数绝对偏差、二项概率枚举、打乱输入后的校正顺序 |
+| [epistat-stats 0.3.0 的 tests](https://github.com/tkragholm/epistat/tree/c6c6d67058801461e021684ff59a59ac3be20409/crates/epistat-stats/tests) | [两尾参考表和递推关系](../../tests/functions/probability/upstream/epistat.rs)取自 `beta_mpmath` 和 `gamma_mpmath`。另查极小非零数、极大形状参数和低至 `1e-300` 的分位数输入 |
+
+上游用速率表示 Gamma 分布时换算成尺度 `1/rate`。带位置和尺度的 t 样本用中心 t 做线性变换。抽样沿用本项目的整数流，独立计算样本矩。只迁入有对应语义的断言。例如校正后并列项按数值相等判定，正负零相等，普通求值和优化求值之间仍逐位核对。上游的算法内部误差估计依赖具体的级数和连分式，参考表改按两尾各自的 `1e-10` 相对误差核对，反查连续分位数时用相邻区间夹住目标概率。
+
+要从指定版本的 epistat 源码刷新表格，运行 `python3 tools/probes/epistat.py /path/to/epistat`。[转换脚本](../../tools/probes/epistat.py)保留 Gamma 的 324 组常规值、112 组闭式解和 299 组递推项。Beta 原始 2,786 行同时提供 `x` 与 `1-x`，以较小一侧为准。利用 `I_x(a,b) = 1 - I_(1-x)(b,a)` 同时交换形状和两尾的原始值，合并重复项后保留 2,053 行。两侧位置能精确表示时两个方向都测试。其中 66 行的两个形状参数都至少为 `1e5`。取较小一尾的高精度概率反查 Beta 分位数 `x`，再用 `b*x/(a*(1-x))` 核对自由度为 `2a` 和 `2b` 的 F 分位数。
+
+[离散分位数](../../tests/functions/probability/distributions.rs)同时检查跳点和紧邻的浮点数。`dist:binomial_quantile(dist:binomial_cdf(4,10,0.3),10,0.3)` 应为 4。直接换算另一尾会因舍入得到 5。当传入的概率与较大一尾恰好相等时，若较小一尾与目标补数的相对差超过 `1e-10`，按较小一尾判断，见[接近 1 的反例](../functions/probability.md#离散观测和分位数)。可用 [Python 标准库复核脚本](../../tools/probes/probability_jumps.py)按 450 位十进制精度累加二项和泊松概率质量，检查任一方向上偏离原位置的反查结果。运行命令为 `python3 tools/probes/probability_jumps.py target/release/hxe`。
+
 ### 独立复算
 
 下面的[可选脚本](../../tools/probes/probability.R)用 R 自带的 `stats` 对照十种分布和全部十五个统计函数。每组取 500 行，输入按 17 位有效数字写入 TSV，交给本次构建的 hxe。复算只在本地运行，不加入常规构建或 CI。
