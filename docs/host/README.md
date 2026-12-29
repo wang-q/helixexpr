@@ -29,7 +29,7 @@ helixexpr = { path = "../helixexpr", default-features = false }
 
 ### 通过 Git 标签引入
 
-需要复测某个发布标签时，将依赖行改为下列写法。Cargo 会把标签对应的提交写入锁文件。
+复测旧版本时可按标签指定提交。例如下面的依赖固定到 `v0.1.2`，该版本还没有概率和统计函数。Cargo 会把标签对应的提交写入锁文件。
 
 ```toml
 helixexpr = { git = "https://github.com/wang-q/helixexpr.git", tag = "v0.1.2", default-features = false }
@@ -37,7 +37,9 @@ helixexpr = { git = "https://github.com/wang-q/helixexpr.git", tag = "v0.1.2", d
 
 ### 选择概率和统计函数
 
-当前源码默认开启 `cli` 和 `probability`。前者提供 hxe，后者一次启用 [`dist:`](../functions/probability.md) 和 [`stat:`](../functions/statistics.md)，不引入新依赖。仅使用库又需要分布函数时，可用本地检出验证以下设置。
+默认开启 `cli` 和 `probability`。前者提供 hxe，后者同时启用 [`dist:`](../functions/probability.md) 和 [`stat:`](../functions/statistics.md)，不引入新依赖。已发布的 0.2.2 及更早版本没有 `probability` 特性。
+
+使用支持该特性的版本时，若只需要库和统计函数，在[上面的 crates.io 依赖](#通过-cratesio-引入)中保留 `default-features = false`，再加上 `features = ["probability"]`。本地路径依赖使用相同的设置。
 
 ```toml
 helixexpr = { path = "../helixexpr", default-features = false, features = ["probability"] }

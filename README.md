@@ -119,10 +119,11 @@ helixexpr = { version = "0.2.2", default-features = false }
 For development, you can also use a [local checkout](docs/host/README.md#从本地源码引入)
 or [pin a Git tag](docs/host/README.md#通过-git-标签引入).
 
-The current source tree enables `cli` and `probability` by default. For a
-library-only build with [distributions](docs/functions/probability.md) and
-[statistics](docs/functions/statistics.md), select just `probability`. It
-adds no dependencies. While testing the unreleased feature, use a checkout.
+This checkout enables `cli` and `probability` by default. The latter
+provides [distributions](docs/functions/probability.md) and
+[statistics](docs/functions/statistics.md) without extra dependencies.
+For a library-only build, enable just `probability` as shown below.
+Releases through 0.2.2 do not include this feature.
 
 ```toml
 helixexpr = { path = "../helixexpr", default-features = false, features = ["probability"] }

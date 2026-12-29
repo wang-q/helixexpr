@@ -7,7 +7,7 @@ hxe 可以计算一条[表达式](../spec/README.md#读懂一条管道)，也能
 
 ## 运行第一条命令
 
-运行 `cargo install --locked helixexpr` 从 crates.io 安装 `hxe`。Cargo 包 `helixexpr` 默认启用 `cli` 特性，库和命令使用同一个版本号。
+运行 `cargo install --locked helixexpr` 从 crates.io 安装 `hxe`。库和命令使用同一个版本号。本手册使用默认启用 `cli` 和 [`probability`](../host/README.md#选择概率和统计函数) 的构建，可直接调用 `dist:` 和 `stat:` 函数。
 从本地源码安装时，在仓库根目录运行 `cargo install --locked --path .`。预编译程序见 [GitHub Release](https://github.com/wang-q/helixexpr/releases)。
 
 只在当前终端试用时，可在仓库根目录用 Bash 构建并把编译目录加入 PATH。后面的 `$` 是提示符，复制时省略。
