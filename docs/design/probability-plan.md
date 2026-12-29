@@ -2,8 +2,9 @@
 
 [设计原则](README.md) · [待决事项](#评审时要决定什么) · [首批签名](#首批签名) · [算法和依赖选型](#算法和依赖选型) · [实施顺序](#实施顺序) · [数值对照](#数值对照) · [诊断用例](#诊断用例) · [独立验收](#独立验收)
 
-**待评审，尚未实施。** 基线为 HelixExpr 0.2.2（`b8f8a8c`）。需求来自 HelixLang `f404d142` 的 `docs/design/40-helixexpr-probability.md`，其中的绘图基线为 `77af77cf`。
-下文的 `dist:` 是拟议接口。现行用法见[函数索引](../functions/README.md)。
+**已决定自研，首批三种分布不增加 Cargo 依赖。** [数值原型](#算法和依赖选型)已在原生和两种 WASM 目标上验证。`dist:` 仍是拟议接口，尚未接入表达式库或 hxe。现行用法见[函数索引](../functions/README.md)。
+
+基线为 HelixExpr 0.2.2（`b8f8a8c`）。需求来自 HelixLang `f404d142` 的 `docs/design/40-helixexpr-probability.md`，其中的绘图基线为 `77af77cf`。
 
 让同一个分位数函数既能直接计算，也能交给别的程序调用。下面的表达式应返回约 `[-1.9599639845,0.0,1.9599639845]`。
 
@@ -31,10 +32,10 @@ map([0.025,0.5,0.975],dist:qnorm)
 
 | 议题 | 建议 | 影响 |
 | --- | --- | --- |
-| 构建方式 | 新增独立特性 `probability`，默认启用 `cli` 和 `probability`。两者互不依赖 | 默认发行的 hxe 可用，纯库宿主可单独选入，在线演示显式选入 |
+| 构建方式 | 新增独立特性 `probability = []`，默认启用 `cli` 和 `probability`。特性控制内置函数及名字的可用性 | 默认发行的 hxe 可用，纯库宿主可单独选入，在线演示显式选入。开启前后纯库的依赖树相同 |
 | 名字归属 | 启用时保留整个 `dist:`，关闭时沿用[宿主注册规则](../spec/functions.md#核心和注册表) | 现有宿主若注册 `dist:qnorm`，启用后该全名改指内置。自定义 `dist:other` 也须换用应用前缀或关闭特性 |
-| 合法参数的结果超出浮点范围 | 建议沿用[浮点运算](../spec/values.md#非有限浮点数)的无穷和下溢零，单独测试可表示却因中间运算溢出的情况 | 例如 `dist:qt(0.975,0.001)` 的数学结果超出双精度范围。须在选算法前确定返回 `Inf` 还是报 `Overflow`，并说明对抽样的影响 |
-| 算法与依赖 | [选型试验](#算法和依赖选型)后建议优先验证 StatOxide 的 `so-special 0.8.1` 和 `rand_xoshiro 0.8.2`，均只由 `probability` 启用 | HelixExpr 需要维护中心 t 的分布公式、极端参数处理和计费。两项依赖均待确认，尚未写入清单 |
+| 合法参数的结果超出浮点范围 | 建议沿用[浮点运算](../spec/values.md#非有限浮点数)的无穷和下溢零。原型据此核验 | `dist:qt(0.975,0.001)` 得 `Inf`，抽样可能含无穷。若决定报 `Overflow`，同一输入报错，遇到这种样本整批失败。可表示的结果都要防止中间溢出 |
+| 计算费用 | 建议按函数预扣固定费用，批量按项计，算法另设[迭代上限](#第二步确认数值实现和工作量上限) | 若逐轮扣用户额度，收敛步数的细微差别会让同一程序在原生和 WASM 上先后超限。具体费用仍待接入后校准 |
 | 种子与重放 | [每项消耗一个整数](#第五步实现可重放的抽样)，再按分布求分位数 | 同一种子的三组样本共用概率位置，改变分布不会产生独立样本。评审时一起确认短样本和跨平台容差 |
 
 ## 首批签名
@@ -73,20 +74,38 @@ map([0.025,0.5,0.975],dist:qnorm)
 
 ## 算法和依赖选型
 
-**建议复用特殊函数和随机数生成器，在 HelixExpr 里组合分布。** 项目最低版本 Rust 1.97.1 上，调用 `f64::erfc` 和 `f64::ln_gamma` 仍报 E0658。现有依赖也没有所需的分位数实现。从零实现还要自行维护不完全 Beta 函数、求逆和收敛判定。
+**自己实现首批分布和种子重放，外部库只用于对照。** 最低 Rust 版本 1.97.1 上，调用 `f64::erfc` 和 `f64::ln_gamma` 仍报 E0658。首批只需要标准正态和中心 t 的两尾及反解，t 的不完全 Beta 函数始终有一个参数为 1/2。把实现限在这个范围内，可以直接检查收敛状态、限制嵌套迭代，保留很小的上尾概率。后续分布按实际需求再扩展。
 
-| 工作 | 建议分工 |
+| 工作 | [原型](../../tools/probes/probability/mod.rs)的做法和依据 |
 | --- | --- |
-| 均匀分布 | 自行实现区间检查、密度、两尾概率和插值，处理两个端点都有限而宽度溢出的情形 |
-| 正态分布 | 复用 StatOxide 的 [`so-special` 正态函数](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/erf.rs#L198-L226)。用 `norm_ppf` 和 `norm_isf` 分别求两尾分位数，自己处理均值和标准差 |
-| 中心 t 分布 | 复用 [`student_t_cdf`](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/noncentral.rs#L635-L663)、`lbeta` 和[两种逆不完全 Beta 函数](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/beta.rs#L577-L627)。自己实现密度、分位数和极端参数分支 |
-| 抽样和求值 | `rand_xoshiro` 只生成整数。种子映射、开区间转换、每项消耗、参数检查、诊断和工作量都由 HelixExpr 规定 |
+| 均匀分布 | 两尾分别用到左右端点的距离。宽度溢出时先把端点和位置减半。跨零插值用 `mul_add` 保留相消时的舍入误差 |
+| 正态分布 | 按 NIST DLMF [7.6.2](https://dlmf.nist.gov/7.6#E2) 的正项级数求中心概率，按 [7.9.1](https://dlmf.nist.gov/7.9#E1) 的连分式求尾概率与密度之比。对小尾概率的对数做牛顿迭代求分位数 |
+| 中心 t 分布 | 按 [8.17](https://dlmf.nist.gov/8.17) 的对称关系、两种级数和连分式直接求较小的一尾。[Gamma 倍角公式](https://dlmf.nist.gov/5.5#E5)、[零点附近的展开](https://dlmf.nist.gov/5.7#E3)和 [Stirling 展开](https://dlmf.nist.gov/5.11#E1)只用于求归一化常数。直接在 `ln(abs(x))` 上求逆，省去通用逆 Beta 接口 |
+| 可复现抽样 | 按作者公布的 [SplitMix64](https://prng.di.unimi.it/splitmix64.c) 和 [`xoshiro256** 1.0`](https://prng.di.unimi.it/xoshiro256starstar.c) 实现整数生成器。三种分布共用[开区间转换和分位数变换](#第五步实现可重放的抽样) |
+
+### 源码借鉴和验证范围
+
+分布公式按上述数学资料实现。极端输入的处理也参考了 [epistat 的远尾首项](https://github.com/tkragholm/epistat/blob/c6c6d67058801461e021684ff59a59ac3be20409/crates/epistat-stats/src/dist/t.rs#L91-L108)和 [StatOxide 的小自由度展开](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-dist/src/continuous.rs#L590-L605)。原型从公式计算所需系数，没有移入候选库的源文件或系数表。
+
+`rv` 和 `statrs` 标明 MIT，`so-special` 和 `rand_xoshiro` 标明 MIT 或 Apache-2.0。两份生成器参考代码有公有领域声明和使用许可，Rust 实现标注了作者和来源。以后若直接移植第三方代码，逐文件核对上游版本、作者、许可和转引来源。采用 [MIT 许可](https://opensource.org/license/mit) 的代码时保留相应版权与许可声明，检查发布包和网页产物是否随附。R 和 mpmath 用于独立复算，常规构建和测试不依赖它们。
+
+原型只接收已经验证过的参数。[独立测试](../../tools/probes/probability/tests.rs)保留两尾、极端输入、工作量、QQ 点和种子向量。以下命令可在独立检出中运行。后两行需要 WASI 目标和 Node。
+
+```sh
+mkdir -p target
+rustc --edition 2024 -O --test tools/probes/probability/mod.rs -o target/probability-tests
+target/probability-tests --nocapture
+rustc --edition 2024 -O --test --target wasm32-wasip1 tools/probes/probability/mod.rs -o target/probability-tests.wasm
+node --no-warnings tools/wasi.mjs target/probability-tests.wasm --nocapture
+```
+
+在原生、WASI 和无宿主导入的 WASM 上，原型分别通过下表的 10,142 项对照和[新增的 5,219 项边界对照](#自研原型的补充对照)。这些批量读数来自隔离试验，上面的命令只跑保留在仓库中的回归测试。多选项、`dist:` 注册、诊断和真实求值额度留到[正式接入](#实施顺序)时验证。
 
 ### 两种接入 StatOxide 的方式
 
 按 0.8.1 发布包比较。[`so-dist` 的清单](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-dist/Cargo.toml)直接依赖自动微分和线性代数，关闭默认特性后仍间接引入 Rayon。
 它的 [`StudentT`](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-dist/src/continuous.rs#L1056-L1083) 对自由度 1、2、4 有专门公式，重复使用同一自由度时可以只构造一次。
-[`so-special` 的清单](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/Cargo.toml)只依赖 `libm`。它没有直接的中心 t 分位数接口，组合方式影响精度。
+[`so-special` 的清单](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/Cargo.toml)只依赖 `libm`。它有[正态分位数](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/erf.rs#L198-L226)和[中心 t 累计概率](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/noncentral.rs#L635-L663)。中心 t 分位数需要组合[两种逆不完全 Beta 函数](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/beta.rs#L577-L627)，组合方式影响精度。
 
 五组[数值对照](#怎样复核选型结果)共 10,142 项。表中记录通过数，原生和两个 WASM 目标各跑一次。第一行使用现成的分布接口，第三、四行在库外处理极端参数。第二行和第四行的差异来自本地公式，使用的是同一个版本的 `so-special`。
 
@@ -96,6 +115,7 @@ map([0.025,0.5,0.975],dist:qnorm)
 | `so-special` 只用下尾逆 Beta，按概率选公式 | 5,505 | 2,000 | 883 | 1,113 | 38 |
 | `so-dist` 加极端参数处理 | 5,554 | 2,000 | 1,344 | 1,140 | 99 |
 | `so-special` 分开求两尾，加极端参数处理 | 5,554 | 2,000 | 1,344 | 1,140 | 104 |
+| HelixExpr 自研原型 | 5,554 | 2,000 | 1,344 | 1,140 | 104 |
 
 **同一个分位数在三种目标上可能算出不同的值。** 例如 `dist:qt(0.4999999999999999,1e-16,lower_tail=false)` 的[高精度参考值](#容易误判的边界)约为 `4.551439015188661e-8`。在 Rust 中单独调用 `StudentT::new(1e-16).unwrap().isf(0.4999999999999999)`，确认三个目标读到的两个实参都逐位相同，仍能复现下表第一行的差异。
 
@@ -103,6 +123,7 @@ map([0.025,0.5,0.975],dist:qnorm)
 | --- | ---: | ---: | ---: |
 | `so-dist` | `7.42963843e13` | `0.0774320952` | `2.36677207e22` |
 | `so-special` 加分布公式 | `4.55143902e-8` | `4.55143902e-8` | `4.55143902e-8` |
+| HelixExpr 自研原型 | `4.55143902e-8` | `4.55143902e-8` | `4.55143902e-8` |
 
 StatOxide 的[开区间生成方法](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-core/src/rng.rs#L262-L277)与本计划的 52 位中点法相同。
 但 [`Uniform`](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-dist/src/continuous.rs#L3393-L3499) 拒绝 `[-1e308,1e308]`，抽样使用允许 0 的 `next_f64()`。
@@ -112,8 +133,8 @@ StatOxide 的[开区间生成方法](https://github.com/EthanNOV56/StatOxide/blo
 
 | 候选 | 实测结果及取舍 |
 | --- | --- |
-| [`epistat-stats 0.3.0`](https://github.com/tkragholm/epistat/blob/c6c6d67058801461e021684ff59a59ac3be20409/crates/epistat-stats/src/dist/t.rs#L152-L222) | 原先的首选，有直接上尾接口，基础和回归对照全过，下表中 WASI 增量最小。但 `qt(0.975,1e308)` 在本机超过 5 秒被终止，`df=1e19` 时 `x=9` 的上尾约为 0.414，参考值约为 `1.13e-19`。[连分式上限](https://github.com/tkragholm/epistat/blob/c6c6d67058801461e021684ff59a59ac3be20409/crates/epistat-stats/src/dist/beta.rs#L85-L94)随参数增大，调用方不能中断。改用正态极限后通过大自由度对照，极小自由度仍有误差 |
-| [`scioxide-random 0.1.0`](https://github.com/kakune/scioxide/blob/a023b9d0bac667a6179ddbff2bf2d552f9d0a670/crates/scioxide-random/src/distribution/mod.rs#L72-L115) | 基础、回归和大自由度对照均过，内含所需生成器。`LawOptions` 可限制一次计算的工作量，若必须直接控制库内迭代，优先复核此方案。WASI 增量最大，且 `df=0.001` 时把最大有限数处的上尾算成了零 |
+| [`epistat-stats 0.3.0`](https://github.com/tkragholm/epistat/blob/c6c6d67058801461e021684ff59a59ac3be20409/crates/epistat-stats/src/dist/t.rs#L152-L222) | 有直接上尾接口，基础和回归对照全过，下表中 WASI 增量最小。但 `qt(0.975,1e308)` 在本机超过 5 秒被终止，`df=1e19` 时 `x=9` 的上尾约为 0.414，参考值约为 `1.13e-19`。[连分式上限](https://github.com/tkragholm/epistat/blob/c6c6d67058801461e021684ff59a59ac3be20409/crates/epistat-stats/src/dist/beta.rs#L85-L94)随参数增大，调用方不能中断。改用正态极限后通过大自由度对照，极小自由度仍有误差 |
+| [`scioxide-random 0.1.0`](https://github.com/kakune/scioxide/blob/a023b9d0bac667a6179ddbff2bf2d552f9d0a670/crates/scioxide-random/src/distribution/mod.rs#L72-L115) | 基础、回归和大自由度对照均过，内含所需生成器。`LawOptions` 可限制一次计算的工作量。WASI 增量最大，且 `df=0.001` 时把最大有限数处的上尾算成了零 |
 | [`rv 0.20.2`](https://github.com/promised-ai/rv/blob/3a63db9182916c846a80ec94ff012741a0e78b01/src/dist/students_t.rs#L158-L243) | 4,000 个正态 QQ 点通过。[正态](https://github.com/promised-ai/rv/blob/3a63db9182916c846a80ec94ff012741a0e78b01/src/dist/gaussian.rs#L374-L391)的 `sf(9)` 和 `cdf(-9)` 都得零，`-invcdf(1e-20)` 得 `NaN`。中心 t 调用 `cdf`、`invcdf` 均报 E0599。关闭默认特性仍引入 `getrandom 0.3.4`，WASI 可编译，无 JS 绑定的网页目标编译失败 |
 | [`statrs 0.19.1`](https://github.com/statrs-dev/statrs/blob/4775e876d0d6d1c46ef4dada162fc001a7ebea0e/src/distribution/students_t.rs#L221-L237) | 只开 `std`，下文 11 项和回归对照均过。但自由度 1 的上尾 `1e-20` 分位数得约 `9.20e7`，柯西分布公式 `1/tan(πp)` 得约 `3.18e19`。`qt(0.975,1e10)` 超过 5 秒被终止 |
 | [`cdflib 0.4.4`](https://github.com/vigna/CDFLIB-rs/blob/98476cddbd07ed33a61f5471678f2938674ee167/src/dist/students_t.rs#L9-L13) | 11 项均过，但 `qt(0.975,df)` 在 1 至 500 中有 70 项超差，最大绝对误差约 `8.30e-9`，出现在自由度 39 |
@@ -127,16 +148,17 @@ StatOxide 的[开区间生成方法](https://github.com/EthanNOV56/StatOxide/blo
 | `so-dist` 加极端参数处理 | 29 | 43,223 | 0.036 | 0.084 | 0.99 |
 | `epistat-stats` 加大自由度处理 | 15 | 10,239 | 0.032 | 0.083 | 14.53 |
 | `scioxide-random` | 9 | 268,497 | 0.081 | 0.230 | 21.27 |
+| HelixExpr 自研原型 | 0 | 12,438 | 0.686 | 1.974 | 0.264 |
 
-包数按 `cargo tree -e normal` 与关闭默认特性的 HelixExpr 取包名和版本的差集。前三行计入 `rand_xoshiro`，第四行使用自带生成器。若 `so-dist` 改用 `so-core` 的 `SoRng`，新增 27 个包，种子对应的序列也会变化。
+包数按 `cargo tree -e normal` 与关闭默认特性的 HelixExpr 取包名和版本的差集。前三行计入 `rand_xoshiro`，第四行使用自带生成器。第一行的四个包分别是 `so-special`、`libm`、`rand_xoshiro` 和 `rand_core`。若 `so-dist` 改用 `so-core` 的 `SoRng`，新增 27 个包，种子对应的序列也会变化。
 
 WASI 用临时复制的[演示程序](../../examples/playground.rs)强制链接标量计算，减去基线 2,226,808 字节。未计入正式注册、抽样和诊断，也没有测量 HelixLang 画廊。
 计时用 Ryzen 9 7945HX、Rust 1.100.1、Linux 原生 `release`，预热后每组取 13 轮中位数，再取 5 组的中位数。含建表，不含脚本解析。
-t 抽样固定自由度 4，每项按标量调用。提前构造一次 `StudentT` 后，`so-dist` 约 0.23 毫秒，SciOxide 约 15.55 毫秒。其他自由度要另测。
+t 抽样固定自由度 4，每项按标量调用。提前构造一次 `StudentT` 后，`so-dist` 约 0.23 毫秒，SciOxide 约 15.55 毫秒。自研原型对自由度 4 有专用公式。换成自由度 2.5、8、30，原型生成一万项分别约 5.81、5.41、5.15 毫秒。
 
-**取舍。** 首批主要用途是 QQ 图和每组一次的回归临界值。`so-special` 加生成器只多出 `so-special`、`libm`、`rand_xoshiro`、`rand_core` 四个包，能保留对两尾计算的控制。代价是要维护下文的 t 分布公式。
-若以后大量抽取固定自由度的 t 样本成为主要开销，可在解决中位数附近的反例后再评估 `so-dist`。首批只选一套实现。
-上表所列数值包和生成器均声明 MIT 或 Apache-2.0。若选 SciOxide，还要核对其第三方声明。
+自研正态分位数慢于 `so-special`，本机 4,000 个 QQ 点的差距约 0.65 毫秒。首批接受这项成本，以便限制单次开销、辨认未收敛并减少发布依赖。维护成本集中在 t 的两尾、切换阈值和溢出判定，修改这些公式时须复跑[边界对照](#自研原型的补充对照)。
+
+`so-special` 加本地公式的数值对照也全部通过，但[反解](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/beta.rs#L519-L575)最多迭代 100 次，内部[连分式](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/beta.rs#L272-L324)最多迭代 9,999 次。一次分位数可能求逆两次，调用方无法中断或检查收敛状态。
 
 ## 实施顺序
 
@@ -172,16 +194,31 @@ dist:qnorm as @q;
 
 ### 第二步　确认数值实现和工作量上限
 
-先用[边界反例](#容易误判的边界)检验候选方案。以下是 `so-special` 试验中有效的计算方法，阈值仍需检查相邻浮点数和误差界。常规测试保存独立参考值，构建和运行均不依赖 R、`ref/` 或 HelixLang。
+把[原型](../../tools/probes/probability/mod.rs)经过复核的部分移到 `src/builtin/` 下的私有模块。数值计算只接收已校验的参数，注册层负责 `Value`、默认值、额度和错误位置。迁入后把独立预期转为库测试，移除原型中重复的实现。构建与测试均可脱离姊妹仓库、`ref/` 和本机统计软件。
 
-1. 正态和中心 t 直接求所选尾部，标准分布可利用对称性。R 中 `1-pnorm(9)` 在双精度下为 0，`1-1e-20` 为 1。上尾传入的小概率必须原样进入求逆过程。
-2. 令 `ν = df`、`a = ν/2`。中心 t 的对数密度为 `-ln(ν)/2 - ln B(a,1/2) - (ν+1) ln(1+x²/ν)/2`。最后一项用 `ln_1p`，若比值已溢出，用 `2 ln|x| - ln(ν)` 求对数。普通下尾用 `student_t_cdf(x,ν)`，上尾用 `student_t_cdf(-x,ν)`。
-3. 除去端点和中位数，取较小的尾部概率 `u = min(p,1-p)`。先求 `w = betainccinv(1/2,a,2u)`。若 `w ≤ 1/2`，分位数绝对值是 `sqrt(νw/(1-w))`。否则直接求 `z = betaincinv(a,1/2,2u)`，用 `sqrt(ν(1-z)/z)`。这样可保留接近 0 的一侧。最后按尾部和 `p` 在中位数哪一侧决定正负。
-4. 即使分位数有限，`z` 也可能下溢。试验在 `z < 1e-285` 时改用[不完全 Beta 的首项](https://github.com/tkragholm/epistat/blob/c6c6d67058801461e021684ff59a59ac3be20409/crates/epistat-stats/src/dist/t.rs#L91-L108)，求 `ln|x| ≈ ln(ν)/2 - (ln(2u) + L)/ν`，其中 `L = ln(a B(a,1/2))`。在 `|x| > 1e20` 时用同一关系回算小尾部。对 `ν < 1e-4`，用[级数](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-dist/src/continuous.rs#L590-L605)的前三项 `L/ν ≈ ln(2) - π²ν/24 + ζ(3)ν²/4`，避免两个接近的数相减后再除以极小的自由度。
-5. 试验在 `ν ≥ 1e17` 时使用标准正态极限。在 `ν < 1e-20` 时单独检查有限 `x` 的两尾是否均舍入为 0.5、非中位分位数是否均超出双精度范围。密度用 `sqrt(ν)/2 × (sqrt(ν)/hypot(sqrt(ν),x))` 近似。实施前须说明这些近似适用的范围，保留正自由度的公开约定。
+#### 两尾和求逆
 
-**计费仍待解决。** `so-special` 的[反解](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/beta.rs#L519-L575)最多迭代 100 次，内部[连分式](https://github.com/EthanNOV56/StatOxide/blob/1823255bfe518a14c573d4654773d64b25f56798/crates/so-special/src/beta.rs#L272-L324)最多迭代 9,999 次。一次分位数可能求逆两次。库返回浮点数，调用方不能在中途扣费，也拿不到收敛状态。
-先验证最坏输入的成本和同尾回算，检查每次调用及整批抽样能否预扣合理的费用。若无法控制单次开销或辨认未收敛，回到选型步骤。进程超时只用于隔离试验。计算未收敛、数学结果超出浮点范围、求值额度耗尽须分别处理。
+正态和中心 t 利用对称性，先处理端点和中位数，再取 `u = min(p,1-p)`。求上尾分位数时，小概率原样进入计算。双精度的 `1-pnorm(9)` 为 0，`1-1e-20` 为 1，先求补数会丢掉整个尾部。
+
+1. 标准正态在 `abs(x) < 2.5` 时算中心概率，外侧直接算小尾概率。用 `ln(2u)` 作目标，牛顿步由尾概率与密度之比给出。非标准正态在对数密度中扣除 `ln(sd)`，还原分位数时用 `mul_add`，避免 `sd * q` 溢出后才加均值。
+2. 令 `ν = df`、`a = ν/2`、`L = ln(a B(a,1/2))`、`z = ν/(ν+x²)`。中心 t 的对数密度是 `ln(ν)/2 - ln(2) - L + (ν+1) ln(z)/2`。用 `-ln_1p(x²/ν)` 求 `ln(z)`。比值溢出时用 `ln(ν) - 2 ln(abs(x))`。当 `ν ≤ 0.01` 时直接展开 `L/ν`，其余把 `a` 递推到至少 10 后用 Stirling 展开。
+3. t 的较小尾概率为 `I_z(a,1/2)/2`。`z ≤ 1/2` 时按 `z` 展开，把首项后的修正单独累加。其余用 `w = -exp_m1(ln(z))` 保住接近零的 `1-z`。`a w ≤ 1.5` 时按 `w` 展开中心概率，否则把连分式的奇偶两层合并，避免 `z` 接近 1 时分母相消。
+4. 自由度 1、2、4 用专用分位数公式。其余在 `ln(abs(x))` 上用牛顿法求解 `ln(I_z) = ln(2u)`，越出当前区间时改取中点。右侧远尾满足 `-(ln(2u)+L)/ν > 20` 时用首项 `ln(abs(x)) ≈ ln(ν)/2 - (ln(2u)+L)/ν`，避免先把极小的 `z` 舍入为 0。接近浮点上限时另做[溢出判定](#自研原型的补充对照)。
+5. 原型在 `ν ≥ 1e17` 时用标准正态极限。在 `ν < 1e-20` 时，有限位置的两尾均舍入为 0.5，非中位分位数均超出双精度范围，密度近似为 `sqrt(ν)/2 × (sqrt(ν)/hypot(sqrt(ν),x))`。这些阈值经过抽点对照，正式接入时还要复核适用范围和截断误差。
+
+#### 迭代和求值额度
+
+原型用 `Meter` 记录数值计算的迭代次数。级数和求逆逐轮检查，固定深度的连分式预扣。下表给出代码中的上限，实际运行通常提前收敛。
+
+| 计算 | 内部上限 |
+| --- | --- |
+| 正态 | 求逆最多 10 步，每步求尾概率用至多 48 项级数或 72 层连分式 |
+| 中心 t | 归一化最多平移 10 次，求逆最多 64 步。每步只选一种算法，最多 80 或 96 项级数，或 128 对连分式系数 |
+| t 分位数贴近浮点上限 | 走独立分支，最多平移 16 次、求 4 个对数，每个对数 18 项 |
+
+**用户额度建议按函数固定预扣。** 种子 42、自由度 8、抽 10,000 项，按每轮迭代和每项输出各计 1，原生需 1,078,300，WASI 需 1,078,342。浮点末位会影响收敛步数。若直接按实跑轮数扣费，恰好给前一个额度时，同一批输入在 WASI 会失败。
+
+正式实现先校验实参，标量按函数收费，批量按 `n × (单次费用 + 1)` 预扣。乘法溢出或费用超过剩余额度时，在分配数组前报 `Limit`，原因记为 `Work`。固定费用用[独立验收](#独立验收)的 4,000 点 QQ 和[抽样试验](#第五步实现可重放的抽样)的 10,000 项样本校准。每次计算仍有上述硬上限。算法未收敛与数学结果超出浮点范围分开处理，未收敛时禁止把最后一次近似当作成功结果。
 
 ### 第三步　注册 dist 函数并实现均匀分布
 
@@ -208,8 +245,8 @@ dist:qnorm as @q;
 
 每次调用只使用本次实参，不读取时钟或全局状态。建议采用以下重放约定。
 
-1. 把 `i64` 种子按原位模式转为 `u64`。用 [`rand_xoshiro 0.8.2` 的 `Xoshiro256StarStar::seed_from_u64`](https://github.com/rust-random/rngs/blob/aeaa3f312f915fdf72f0d43af6a84197b079bf81/rand_xoshiro/src/xoshiro256starstar.rs#L137-L142) 通过 SplitMix64 初始化 `xoshiro256**`。
-2. 每项调用一次 `next_u64()`，取高 52 位为 `k`，令 `u = (k + 0.5) / 2^52`。最小值为 `2^-53`，最大值为 `1 - 2^-53`，两端都可精确表示。均匀分布按区间插值，舍入后也不越界。其余两种分布取各自的下尾分位数。
+1. 把 `i64` 种子按原位模式转为 `u64`，作为 SplitMix64 的初始状态。连续取四个 64 位输出，依次放进 `xoshiro256** 1.0` 的四个状态字。加法和乘法按模 `2^64` 计算。该约定也可与 [`rand_xoshiro 0.8.2` 的初始化](https://github.com/rust-random/rngs/blob/aeaa3f312f915fdf72f0d43af6a84197b079bf81/rand_xoshiro/src/xoshiro256starstar.rs#L137-L142)对照。
+2. 每项推进一次生成器，取输出的高 52 位为 `k`，令 `u = (k + 0.5) / 2^52`。最小值为 `2^-53`，最大值为 `1 - 2^-53`，两端都可精确表示。均匀分布按区间插值，舍入后也不越界。其余两种分布取各自的下尾分位数。
 3. 同一种子在三种分布中产生相同的一串 `u`。这适合比较同一概率位置，不适合把两组结果当作独立样本。需要分开抽样时应换种子。无须与 R 的随机序列相同。将来若改变同一种子的输出，说明受影响的函数和复算旧样本所需的版本。
 
 种子 42 的试验向量如下。整数和默认均匀数逐位核对，后两列为近似值。
@@ -231,7 +268,7 @@ dist:runif(3,7);
 1. 先校验参数，检查数量转换、容量和剩余额度，再分配。每个输出位置至少计一个构造单位，迭代或重试有明确上限。超限报 `Limit`，原因记为 `Work`，不交付部分数组。`count` 和 `first` 都要承担整组样本的工作量。
 2. 初版建议让三个抽样函数跳过[常量折叠](../../src/plan.rs)，防止为未选分支预先分配数组。标量调用若折叠，仍须回放费用，额度不足时保留原始首错和位置。
 3. 用 `WorkBudget::charged()` 测单次扣费 `c`。同一份[共享额度](../host/README.md#跨程序共享工作量)下连续运行两次，`2*c` 刚好成功，`2*c-1` 第二次失败。换足额预算重试，样本与首次逐项相同。另查 `if(false,dist:runif(9223372036854775807,42),1)` 返回 1。
-4. 为 0、1、−1、42、43、上述相邻大整数和有符号 64 位两端保存短序列。原生与 WASI 的试验中，九个种子的前八项以及种子 42 的 10,000 项，原始整数和默认均匀数逐位相等。同一目标重复运行逐项相等。跨目标涉及超越函数时，有限样本按 `abs(a-b) <= 1e-10 * max(1,abs(a),abs(b))` 检查。
+4. 为 0、1、−1、42、43、上述相邻大整数和有符号 64 位两端保存短序列。九个种子的前八项加上种子 42 的 10,000 项，共 10,072 个原始整数与作者的 C 参考实现逐位相同。原生和 WASI 的默认均匀数也逐位相同。同一目标重复运行逐项相等。跨目标涉及超越函数时，有限样本按 `abs(a-b) <= 1e-10 * max(1,abs(a),abs(b))` 检查。
 5. 用种子 42 分别取 10,000 项。标准均匀样本落在 [0.25,0.75]、标准正态和自由度 4 的 t 样本落在 [−1,1] 的比例应接近 0.5、0.68268949、0.62609903。试验中分别落入 4,964、6,836、6,273 项。比例绝对偏差超过 0.02 时保留失败样本并排查。固定序列和分布比例分别检查。
 
 ### 第六步　更新发行配置和手册
@@ -276,7 +313,7 @@ stopifnot(all(dim(critical) == c(500,4)))
 
 ### 怎样复核选型结果
 
-2026 年 12 月 29 日在仓库外的临时 Cargo 项目中锁定上述版本，关闭 HelixExpr 的默认特性。两种 StatOxide 方案都在 Rust 1.97.1 上检查编译。用 Rust 1.100.1 构建原生、`wasm32-wasip1` 和 `wasm32-unknown-unknown`，后两种由 Node 24.22.2 实际运行。后一种模块不导入宿主函数。三种目标的[通过数](#两种接入-statoxide-的方式)一致。
+2026 年 12 月 29 日在仓库外的临时 Cargo 项目中锁定上述版本，关闭 HelixExpr 的默认特性。Rust 1.97.1 上检查了两种 StatOxide 方案的编译，也运行了自研原型的独立测试。用 Rust 1.100.1 构建原生、`wasm32-wasip1` 和 `wasm32-unknown-unknown`，后两种由 Node 24.22.2 实际运行。后一种模块不导入宿主函数。三种目标的[通过数](#两种接入-statoxide-的方式)一致。
 
 | 组别 | 输入和判据 |
 | --- | --- |
@@ -309,6 +346,19 @@ pS <- .5 - outer(dfS, c(.05,.5,1,3,6,10,25,75,150,300,355))
 stopifnot(sum(pS < .5) == 104)
 ```
 
+### 自研原型的补充对照
+
+另用 mpmath 1.3.0 检查公式切换和浮点范围。下列 5,219 项只跑了自研原型，未计入外部库的比较。有限值沿用基础组扩展判据，无穷须与预期同号。
+
+| 组别 | 输入和独立预期 |
+| --- | --- |
+| 公式切换和边界共 1,639 项 | 用 110 位十进制精度检查 45 项正态值、1,236 项 t 密度和上尾、358 项 t 上尾分位数。取切换点及两侧相邻浮点数，覆盖正态的 2.5、4、8，t 的 `z=1/2`、`a w=1.5`、极小自由度和专用公式。t 求逆用下节的高精度二分 |
+| 分位数溢出共 3,580 项 | 取 `ν = 10^(-19+19k/1200)`，`k = 0..1200` 含两端。以 100 位精度求最大有限数 `M` 处的上尾分界，取舍入值及左右邻居，只留 `0 < p < 0.5`。用远尾首项在对数域判定分位数是否超过 `M`，此处分界的高阶修正小于所用精度 |
+
+第一组最初有 5 项把应溢出的分位数算成了有限数。例如自由度 0.01 时，两个相邻上尾概率 `0.0004012640746830277` 和 `0.00040126407468302775` 的分位数应分别为 `Inf` 和约 `1.7976931348623077e308`，直接计算的 `ln(abs(x))` 却都舍入为 `ln(M)`。
+
+[修正分支](../../tools/probes/probability/boundary.rs)只在估计的对数距 `ln(M)` 小于 `1e-10` 时启用。保留浮点运算的舍入余量，判定 `D = ln(2u) + L + ν (ln(M) - ln(ν)/2)` 的符号。`D < 0` 表示超出上限，其余用 `M × exp(-D/ν)` 还原。修正后再跑第二组，三种目标均能区分这些输入。该试验没有证明所有双精度输入都能正确舍入。
+
 ### 容易误判的边界
 
 仅靠 R 或同一实现的回算可能漏错。R 4.4.2 的 `qt(1e-20,0.1,lower.tail=FALSE)` 得到 `Inf`，实际分位数有限。
@@ -324,9 +374,10 @@ stopifnot(sum(pS < .5) == 104)
 
 对正的 `x`，上尾为 `I_z(ν/2,1/2)/2`，其中 `z = ν/(ν+x²)`，`I` 是正则化不完全 Beta 函数。用 mpmath 1.3.0 先把双精度输入转为高精度数，保留脚本实际传入的值。基础对照中，小自由度的极小尾概率用 90 位十进制精度求逆，`df=1e308` 时靠近 0 的累计概率用 370 位精度核对。
 
-下面的 Python 代码在 `ln(x)` 上二分，可独立复算上表第一项和[中位数附近的反例](#两种接入-statoxide-的方式)。两项应分别得 `1.60442570566653e196`、`4.551439015188661e-8`。
+下面的 Python 代码在 `ln(x)` 上二分，可独立复算上表第一项和[中位数附近的反例](#两种接入-statoxide-的方式)。两项应分别得 `1.60442570566653e196`、`4.551439015188661e-8`。末段直接用不完全 Beta 函数求 `M` 处的上尾，独立检查溢出判定。3,580 项里有 1,800 项应超过上限。
 
 ```python
+import math, sys
 from mpmath import mp
 mp.dps = 110
 def upper(x, df):
@@ -344,6 +395,18 @@ for p, df in [(1e-20, .1), (.4999999999999999, 1e-16)]:
         else:
             hi = mid
     print(mp.nstr(mp.exp((lo + hi)/2), 16))
+
+M = mp.mpf(sys.float_info.max)
+total = outside = 0
+for k in range(1201):
+    df = mp.mpf(float(mp.power(10, -19 + 19*k/1200)))
+    limit = upper(M, df)
+    p = float(limit)
+    for q in [math.nextafter(p, 0), p, math.nextafter(p, 1)]:
+        if 0 < q < .5:
+            total += 1
+            outside += q < limit
+assert (total, outside) == (3580, 1800)
 ```
 
 ## 诊断用例
@@ -375,14 +438,14 @@ map(@ps,dist:qnorm) as @qs;
 [count(@qs),first(@qs),last(@qs)]
 ```
 
-隔离试验用 [`parse_with_functions`](../host/functions.md#宿主调用) 临时注册 `dist:qnorm`，普通和优化程序均调用 4,000 次，扣费 52,016 单位。该读数只涵盖当前求值器和宿主回调，不含数值库内部工作，也没有加载绘图库。正式内置函数接入后重新测量。
+隔离试验用 [`parse_with_functions`](../host/functions.md#宿主调用) 临时注册自研的 `dist:qnorm`，普通和优化程序均调用 4,000 次，求值器和宿主回调扣费 52,016 单位。原型另记 263,148 次数值迭代，按每次 1 单位估算合计 315,164。未加载绘图库，该估算也不代表正式内置函数的扣费。接入后按选定的预扣规则重新测量。
 
 实施后在[常规检查](../maintenance/README.md#复核命令)之外核对下列组合。用 `cargo tree -e normal` 配同一组特性核对运行依赖。构建矩阵和演示构建分别落实在 [Build](../../.github/workflows/build.yml) 和 [Playground](../../.github/workflows/pages.yml)。
 
 | 命令 | 通过条件 |
 | --- | --- |
-| `cargo test --locked --no-default-features` | 不含 CLI 和概率专用依赖。`dist:qnorm(0.5)` 默认报 `UnknownName`，`0..10`。同名宿主可注册 |
-| `cargo test --locked --no-default-features --features probability` | 纯库通过十二个签名、计算、诊断、导入和额度测试，不引入 CLI 依赖 |
+| `cargo test --locked --no-default-features` | 不含 CLI 和内置分布函数。`dist:qnorm(0.5)` 默认报 `UnknownName`，`0..10`。同名宿主可注册 |
+| `cargo test --locked --no-default-features --features probability` | 纯库通过十二个签名、计算、诊断、导入和额度测试。与上一行相比没有新增包 |
 | `cargo test --locked --no-default-features --features cli` | hxe 能独立运行，未启用的概率函数不出现在内置表中 |
 | `cargo test --workspace --locked` | 默认库、hxe 与手册一致，普通解析、注册表解析和嵌入入口读到同一批函数 |
 | `python3 tools/pages.py` 和 `python3 tools/regressions.py` | 对照原生和 WASI 演示，实际执行抽样、数值和超限重试用例，保留无特性的回归 |
