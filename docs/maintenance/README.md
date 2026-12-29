@@ -80,31 +80,48 @@ cargo test --locked --test command files::
 
 ## 复核命令
 
-在 HelixExpr 根目录执行。先运行改动涉及的测试，交付前再运行全套。[本地构建说明](../../README.md#local-development)列出站点和 WASI 所需的工具。
-原生测试会[检查子模块](../../tests/support/discovery.rs)和[测试来源对应表](test-sources.md#从-tva-迁入的测试)。这两项需要读取目录或启动测试程序，仅在原生环境运行。
-`tools/regressions.py` 用 Node.js 在 `wasm32-wasip1` 上执行核心行为和一致性测试，再逐条比较原生与 WASI 的[通用及按行回归结果](test-sources.md#从-tva-迁入的测试)。
-两端共用 Rust 实现，其他实现也可以读取[同一份核验表](../spec/cases.md)独立检查预期。
+在 HelixExpr 根目录执行。按实际改动选择检查。同一改动涉及多类任务时，重复的检查只做一次。[本地构建说明](../../README.md#local-development)列出站点和 WASI 所需的工具。
+
+| 任务 | 核对范围 |
+| --- | --- |
+| 讨论、咨询或只读审核 | 查相关源码、测试和文档。行为有疑问时用最小输入复现 |
+| 设计稿、维护说明或纯文字修改 | 核对结论、引用和链接，按需复算关键数值。未实施的提案无需搭建临时实现 |
+| 手册签名、命令或 Rust 示例 | 函数索引用 `cargo test --locked --lib handbook`，命令示例用 `cargo test --locked --test handbook`，Rustdoc 示例用 `cargo test --locked --doc`。核对[对应章节](handbook.md) |
+| 在线示例、章节目录、站点生成或界面 | 运行 `python3 tools/pages.py`。显示或交互有变化时再预览相关页面 |
+| 实现、测试或构建配置 | 开发中[按模块复跑](#按模块复跑)，提交前运行[代码验收](#代码验收)。工具或工作流有变化时直接核对受影响的命令 |
+| 发布 | 执行[发布前核对](#发布前核对)，包括跨平台回归、打包和安装 |
+
+按文件的用途判断检查范围。例如 `docs/spec/cases.md` 的表格是测试输入，改动用例要按[维护核验用例](conformance.md#维护核验用例)刷新入口并复测。只改同一页的说明文字时，核对受影响的段落和链接即可。
+
+同一轮在最终内容上每种配置验收一次。输入、配置和工具链都没变时复用已通过的结果。若检查失败，先复现首个错误，修复后重跑受影响的检查，补齐尚未运行的项目。长日志按命令保存在 `target/`，核对退出状态、通过数、失败数和忽略数。筛选结果为零时先查测试名。
+
+### 代码验收
 
 ```sh
-cargo test --locked --test syntax --test conformance
-cargo test --locked --lib handbook
-cargo test --locked --test command --test handbook
-cargo test --locked --doc
 cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
-cargo check --workspace --locked --examples
-RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps
 cargo test --workspace --locked
 cargo test --locked --no-default-features
-cargo test --workspace --locked --release
 python3 tools/pages.py
-python3 tools/regressions.py
 ```
+
+原生测试会[检查子模块](../../tests/support/discovery.rs)和[测试来源对应表](test-sources.md#从-tva-迁入的测试)。这两项需要读取目录或启动测试程序，仅在原生环境运行。
+
+修改规范用例、求值器、回归数据或 WASM 入口时另跑 `python3 tools/regressions.py`。它用 Node.js 在 `wasm32-wasip1` 上执行核心行为和一致性测试，再逐条比较原生与 WASI 的[通用及按行回归结果](test-sources.md#从-tva-迁入的测试)。两端共用 Rust 实现，其他实现也可以读取[同一份核验表](../spec/cases.md)独立检查预期。
 
 ## 发布前核对
 
 库和 `hxe` 同属 Cargo 包 `helixexpr`，版本只在根目录的 `Cargo.toml` 中声明。默认特性 `cli` 启用命令行及其依赖。网页演示、WASI 回归和[只用库的宿主](../host/README.md#通过-cratesio-引入)关闭默认特性。
 `Cargo.toml` 将上传目标限定为 crates.io。用 `cargo release config` 核对生效的配置。完整发布时 `publish`、`tag` 和 `push` 均为 `true`。上传包由本地 cargo-release 执行，推送标签后 GitHub Actions 构建各平台的 `hxe`。
+
+在待发布内容上完成[代码验收](#代码验收)和以下检查，再做[本地打包与安装](#本地打包与安装)。同一轮已通过的项目无需重复运行。
+
+```sh
+cargo check --workspace --locked --examples
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps
+cargo test --workspace --locked --release
+python3 tools/regressions.py
+```
 
 ### 本地打包与安装
 
@@ -124,7 +141,7 @@ test "$("$prefix/bin/hxe" --version)" = "hxe $version"
 
 ### 发布 Cargo 包与 GitHub 标签
 
-1. 整理 [CHANGELOG](../../CHANGELOG.md) 和 README。在干净的 main 分支执行[复核命令](#复核命令)和[本地打包与安装](#本地打包与安装)。
+1. 整理 [CHANGELOG](../../CHANGELOG.md) 和 README。在干净的 main 分支完成[发布前核对](#发布前核对)。
 2. 用 `cargo release minor -v` 预演次版本发布，修订版用 `patch`。核对目标版本、日期和标签 `vX.Y.Z`。
 3. 按授权范围决定是否上传包、打标签和推送。只发 GitHub 时加 `--no-publish`，只生成本地发布提交和标签时再加 `--no-push`。单用 `--no-push` 仍会上传包。执行时在核对过的预演命令上加 `--execute`。
 4. 推送后用 `git ls-remote` 核对分支和标签。用 `cargo install --locked helixexpr --version X.Y.Z` 验证已发布的包和 `hxe --version`。[发布工作流](../../.github/workflows/publish.yml)按标签生成各平台二进制和 `SHA256SUMS`。若发布中断，先核对已有提交、包、标签和附件，避免重复升版。

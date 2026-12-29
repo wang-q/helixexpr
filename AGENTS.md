@@ -5,7 +5,8 @@
 ## 语言与工作方式
 
 - 与用户交流、本文件和 `docs/` 正文使用中文。README、代码注释、Rustdoc、报错、命令行帮助、演示界面和 Git 提交信息使用英文。
-- 开始前检查 `git status`，阅读相关实现、测试和文档。多步工作先列出要改什么、怎样验证。只改与任务有关的文件，保留用户已有修改。
+- 开始前检查 `git status`，按需阅读相关实现、测试和文档，复用已经核实且未变的内容。多步工作先列出要改什么、怎样验证。只改与任务有关的文件，保留用户已有修改。
+- 简单问题直接回答，过程只汇报有用的发现、阻碍和结果。按[任务范围](docs/maintenance/README.md#复核命令)选择验证方式。已有资料足以判断时，不为讨论或设计稿另写验证程序。
 - 新能力先写用例。修缺陷先用最小输入复现，记录实际结果和预期，再修实现。
 - 以现行规范和用户确认的设计为准。重构期间无需兼容早期 HelixExpr 或 TVA 的写法和结果。语义尚未确定时，用最小输入说明不同选择的结果，请用户决定。
 - 不使用 `unsafe`。优先使用标准库和已有依赖。增加运行或开发依赖前，先说明现有方案的限制、哪个包需要它并征得同意。
@@ -86,11 +87,13 @@ Cargo 包名和 Rust 引用名都是 `helixexpr`。同一个包用默认特性 `
 
 - `src/handbook.rs` 核对函数索引与两个注册表的名字、分组、顺序和参数数量。`cli/tests/handbook.rs` 检查命令行选项，直接运行手册 `console` 块里的 `$ hxe` 命令并核对输出。按现有格式给表达式加单引号，保留制表符和换行。依赖 Shell 的管道、重定向和多步命令用 `sh` 块并单独验证。
 - `docs/examples/` 按 Rosetta Code 编程题和实际表格任务组织。基础写法跟随 `docs/spec/` 的对应规则，`docs/spec/quick.md` 的表格提供单行表达式、类型和结果。每段在线程序只写在讲解处，格式见[维护说明](docs/maintenance/handbook.md#可运行的示例)。Rosetta Code 与实际任务共用主题文档，题目和运行链接统一在[示例索引](docs/examples/README.md#按主题选示例)登记。其他程序的英文名称和分组见 `site/labels.json`。核对 `site/expected.json` 和 `site/test.mjs` 的预期，变更时说明依据。
-- `tools/pages.py` 构建 `target/pages/`，对照原生和 WASM 示例，验证示例链接与诊断。修改 `site/` 或文档源，重新构建后预览。界面改动用浏览器验证选例、编辑、运行、错误高亮和窄屏布局，尤其检查 UTF-8 字节位置到 UTF-16 选区的转换。
+- `tools/pages.py` 构建 `target/pages/`，对照原生和 WASM 示例，验证示例链接与诊断。改动在线示例、站点生成或界面时重新构建。涉及显示或交互时才用浏览器预览受影响的部分，按需验证选例、编辑、运行、错误高亮和窄屏布局，尤其检查 UTF-8 字节位置到 UTF-16 选区的转换。
 
 ## 构建与验证
 
 在仓库根目录运行。最低 Rust 版本见 `Cargo.toml` 和 `.github/workflows/build.yml`。演示构建需要 Python 3、Node.js 和 `wasm32-wasip1` 目标，安装与本地预览见 [README](README.md#local-development)。
+
+以下是局部复跑示例，按需选用。
 
 ```sh
 cargo run --locked --bin hxe -- -E 'map([1,2,3], x => @x * 2)'
@@ -99,7 +102,10 @@ cargo test --locked --test syntax --test conformance
 cargo test --locked --test command --test handbook
 ```
 
-提交前运行以下检查。局部测试通过后仍需验证整个工作区。
+- 讨论和只读审核围绕具体问题取证。只改设计稿或维护说明时，核对内容、链接和必要的数值依据。手册按改动核对示例、签名或章节。文档中的测试输入、生成数据和可执行示例按实际用途验证。
+- 同一轮已通过且输入、配置和工具链未变的检查直接复用，修复后重跑受影响的项目。长日志放在 `target/`，先看退出状态、测试数和首个错误。
+- 发布时按[发布前核对](docs/maintenance/README.md#发布前核对)补齐检查。
+- 改代码、测试或构建配置时先[按模块复跑](docs/maintenance/README.md#按模块复跑)，确认筛选命中了预期用例。提交前对最终内容运行以下全套检查。
 
 ```sh
 cargo fmt --all --check
