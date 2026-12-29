@@ -2,7 +2,7 @@
 //! count laws, continuous laws and hypothesis tests. See DLMF 5.11, 8.7,
 //! 8.9 and 8.17. No iteration count depends unboundedly on a parameter.
 use super::core::Error::{self, NoConvergence};
-use super::precise::Pair;
+use super::precise::{Pair, unit};
 use std::f64::consts::PI;
 
 pub(super) type Number = Result<f64, Error>;
@@ -277,9 +277,12 @@ impl Fraction {
     pub fn odds(log: f64) -> Self {
         let r = (-log.abs()).exp();
         let h = r.ln_1p();
+        // Compute the smaller fraction first. Rounding 1+r before
+        // reciprocation can skip the nearest float below one.
+        let x = r / (1. + r);
         let pair = Self {
-            x: r / (1. + r),
-            y: 1. / (1. + r),
+            x,
+            y: 1. - x,
             lx: -log.abs() - h,
             ly: -h,
         };
@@ -346,6 +349,12 @@ fn small_beta(a: f64, b: f64, f: Fraction, upper: bool) -> Number {
     Err(NoConvergence)
 }
 
+// (a+b)*x-a with the low bits of both products, for a <= b.
+fn beta_residual(a: f64, b: f64, x: f64) -> f64 {
+    let bx = b * x;
+    a.mul_add(x, bx - a) + b.mul_add(x, -bx)
+}
+
 pub(super) fn beta_kernel(a: f64, b: f64, f: Fraction) -> f64 {
     if a >= 8. && b >= 8. {
         let n = a + b;
@@ -357,7 +366,14 @@ pub(super) fn beta_kernel(a: f64, b: f64, f: Fraction) -> f64 {
         // Direct subtraction of log B from a log x + b log y would
         // lose precision in the center of a sharply concentrated law.
         let scaled = |x: f64| if n.is_finite() { n * x } else { a * x + b * x };
-        return norm - deviance(a, scaled(f.x)) - deviance(b, scaled(f.y));
+        let delta = if a <= b {
+            beta_residual(a, b, f.x)
+        } else {
+            -beta_residual(b, a, f.y)
+        };
+        return norm
+            - deviance_at(a, scaled(f.x), -delta)
+            - deviance_at(b, scaled(f.y), delta);
     }
     a * f.lx + b * f.ly - log_beta(a, b)
 }
@@ -371,6 +387,17 @@ pub(super) fn beta_tail(a: f64, b: f64, f: Fraction, upper: bool) -> Number {
     }
     if a == b && f.x == 0.5 && f.y == 0.5 {
         return Ok(0.5);
+    }
+    if a.min(b) >= 1e5 {
+        let (a, b, f, upper) = if a <= b {
+            (a, b, f, upper)
+        } else {
+            (b, a, f.flip(), !upper)
+        };
+        // log((b*x)/(a*(1-x))) from the residual of the cross product.
+        let residual = beta_residual(a, b, f.x);
+        let h = ((residual / a / f.y).max(-1.)).ln_1p();
+        return large_tail(a, b, h / (1. / a + 1. / b).sqrt(), upper);
     }
     // In the extreme shape-ratio limit the scaled beta variable is
     // gamma. The first correction is O((a+x*b)^2/b) near the smaller
@@ -402,26 +429,18 @@ pub(super) fn beta_tail(a: f64, b: f64, f: Fraction, upper: bool) -> Number {
     if b < 0.1 && f.y <= 0.5 && a * f.y <= 1. {
         return small_beta(b, a, f.flip(), !upper);
     }
-    if a.min(b) >= 1e5 {
-        let (a, b, f, upper) = if a <= b {
-            (a, b, f, upper)
-        } else {
-            (b, a, f.flip(), !upper)
-        };
-        // log((b*x)/(a*(1-x))) from the residual of the cross product.
-        let bx = b * f.x;
-        let residual = a.mul_add(f.x, bx - a) + b.mul_add(f.x, -bx);
-        let h = ((residual / a / f.y).max(-1.)).ln_1p();
-        return large_tail(a, b, h / (1. / a + 1. / b).sqrt(), upper);
-    }
-    let (a, b, f, complement) = if (b + 1.) * f.x > (a + 1.) * f.y {
+    let balance = (a + 1.) * f.y - (b + 1.) * f.x;
+    let (a, b, f, complement) = if balance < 0. {
         (b, a, f.flip(), !upper)
     } else {
         (a, b, f, upper)
     };
     // DLMF 8.17.22-23. Contract the two adjacent levels into one
     // denominator to keep the small difference when x is close to 1.
-    let base = (a + 1.) * f.y - (b - 1.) * f.x;
+    // After the swap the balance is nonnegative. Add 2*x separately
+    // so the initial denominator stays positive even when b-1 and b+1
+    // round to the same value at the switch between tails.
+    let base = balance.abs() + 2. * f.x;
     let mut h = base / (a + 1.);
     let mut c = h;
     let mut d = 0.;
@@ -480,6 +499,31 @@ fn centered_density(a: f64, b: f64) -> impl Fn(f64) -> f64 {
     }
 }
 
+// Compute the center and its residual with a normal scale. For the
+// smallest subnormal scale, a half-unit residual otherwise rounds to zero.
+fn gamma_scale(scale: f64) -> (f64, f64) {
+    if scale.is_subnormal() {
+        (scale / f64::EPSILON, f64::EPSILON)
+    } else {
+        (scale, 1.)
+    }
+}
+
+// Center before division. With a concentrated gamma law, rounding
+// x/scale first can shift the observation by many standard deviations.
+pub(super) fn large_gamma(
+    a: f64,
+    scale: f64,
+    x: f64,
+    upper: bool,
+    density: bool,
+) -> Number {
+    let (scale, unit) = gamma_scale(scale);
+    let delta = (-a).mul_add(scale, x / unit) / scale;
+    let h = (delta / a).max(-1.).ln_1p();
+    large_observation(a, f64::INFINITY, h, x, upper, density)
+}
+
 // For F the centered log odds are exactly log(x). Adding log(a/b) and
 // subtracting it again can lose the entire offset for large degrees.
 pub(super) fn large_f(a: f64, b: f64, x: f64, upper: bool, density: bool) -> Number {
@@ -488,6 +532,17 @@ pub(super) fn large_f(a: f64, b: f64, x: f64, upper: bool, density: bool) -> Num
     } else {
         (b, a, -x.ln(), !upper)
     };
+    large_observation(a, b, h, x, upper, density)
+}
+
+fn large_observation(
+    a: f64,
+    b: f64,
+    h: f64,
+    x: f64,
+    upper: bool,
+    density: bool,
+) -> Number {
     let step = (1. / a + 1. / b).sqrt();
     if !density {
         return large_tail(a, b, h / step, upper);
@@ -506,7 +561,9 @@ fn large_tail(a: f64, b: f64, t: f64, upper: bool) -> Number {
     if t.is_nan() {
         return Err(NoConvergence);
     }
-    let complement = upper != (t >= 0.);
+    // Use the same sign as the integration step, including when a
+    // reflected law puts the center at -0. The tails need not be equal.
+    let complement = upper != t.is_sign_positive();
     if t.abs() >= 42. {
         return Ok(if complement { 1. } else { 0. });
     }
@@ -535,8 +592,8 @@ fn large_tail(a: f64, b: f64, t: f64, upper: bool) -> Number {
     Err(NoConvergence)
 }
 
-// Bracket the smaller tail on a logarithmic axis. +/-1500 covers the
-// exponent range of the quotient of any two positive finite binary64s.
+// F log odds include both log(x) and log(df1/df2). A bracket of
+// +/-3000 keeps even their sum outside the binary64 range at both ends.
 fn inverse(p: f64, upper: bool, tail: impl Fn(f64, bool) -> Number) -> Number {
     let (p, upper) = if p > 0.5 {
         (1. - p, !upper)
@@ -550,7 +607,7 @@ fn inverse(p: f64, upper: bool, tail: impl Fn(f64, bool) -> Number) -> Number {
             f64::NEG_INFINITY
         });
     }
-    let (mut lo, mut hi) = (-1500., 1500.);
+    let (mut lo, mut hi) = (-3000., 3000.);
     for _ in 0..80 {
         let mid = 0.5 * (lo + hi);
         let q = tail(mid, upper)?;
@@ -562,24 +619,58 @@ fn inverse(p: f64, upper: bool, tail: impl Fn(f64, bool) -> Number) -> Number {
     Err(NoConvergence)
 }
 
-pub(super) fn gamma_inverse(a: f64, p: f64, upper: bool) -> Number {
-    if a >= 1e5 {
-        let t = inverse(p, upper, |t, up| large_tail(a, f64::INFINITY, t, up))?;
-        return Ok(a.ln() + t / a.sqrt());
-    }
-    inverse(p, upper, |t, up| gamma_tail(a, t.exp(), t, up))
+// Return the log displacement from the center, never the log of the
+// absolute position. Adding a large log location could erase the spread.
+fn large_inverse(a: f64, b: f64, p: f64, upper: bool) -> Number {
+    let t = inverse(p, upper, |t, up| {
+        if a <= b {
+            large_tail(a, b, t, up)
+        } else {
+            large_tail(b, a, -t, !up)
+        }
+    })?;
+    Ok(t * (1. / a + 1. / b).sqrt())
 }
 
-pub(super) fn beta_inverse_odds(a: f64, b: f64, p: f64, upper: bool) -> Number {
-    if a.min(b) >= 1e5 {
-        let t = inverse(p, upper, |t, up| {
-            if a <= b {
-                large_tail(a, b, t, up)
-            } else {
-                large_tail(b, a, -t, !up)
-            }
-        })?;
-        return Ok((a.ln() - b.ln()) + t * (1. / a + 1. / b).sqrt());
+pub(super) fn gamma_inverse(a: f64, scale: f64, p: f64, upper: bool) -> Number {
+    if a >= 1e5 {
+        let delta = large_inverse(a, f64::INFINITY, p, upper)?;
+        let (scale, unit) = gamma_scale(scale);
+        let center = a * scale;
+        if !center.is_finite() || !delta.is_finite() {
+            return Ok(a * delta.exp() * scale * unit);
+        }
+        let error = a.mul_add(scale, -center);
+        return Ok((center + center.mul_add(delta.exp_m1(), error)) * unit);
     }
+    let log = inverse(p, upper, |t, up| gamma_tail(a, t.exp(), t, up))?;
+    Ok((log + scale.ln()).exp())
+}
+
+fn inverse_odds(a: f64, b: f64, p: f64, upper: bool) -> Number {
     inverse(p, upper, |t, up| beta_tail(a, b, Fraction::odds(t), up))
+}
+
+pub(super) fn beta_inverse(a: f64, b: f64, p: f64, upper: bool) -> Number {
+    if a.min(b) >= 1e5 {
+        let d = large_inverse(a, b, p, upper)?;
+        if d.is_infinite() {
+            return Ok(if d < 0. { 0. } else { 1. });
+        }
+        // Evaluate a*exp(d)/(a*exp(d)+b) in a common power-of-two
+        // unit. Keep both the displacement and the denominator's low
+        // bits until division, even when exp(d) would round to one.
+        let scale = unit(a.max(b));
+        let a = Pair(a / scale, 0.);
+        let shifted = a.add(a.times(Pair(d.exp_m1(), 0.)));
+        return Ok(shifted.over(shifted.add(Pair(b / scale, 0.))).0);
+    }
+    Ok(Fraction::odds(inverse_odds(a, b, p, upper)?).x)
+}
+
+pub(super) fn f_inverse(a: f64, b: f64, p: f64, upper: bool) -> Number {
+    if a.min(b) >= 1e5 {
+        return Ok(large_inverse(a, b, p, upper)?.exp());
+    }
+    Ok((inverse_odds(a, b, p, upper)? - (a.ln() - b.ln())).exp())
 }

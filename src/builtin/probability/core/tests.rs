@@ -285,21 +285,21 @@ fn replay() {
 
 #[test]
 fn uniform() {
-    let u = Uniform(-1e308, 1e308);
-    assert_eq!(u.prob(0.0, false), 0.5);
+    let u = Uniform(Pair(-1e308, 0.), Pair(1e308, 0.));
+    assert_eq!(u.prob(Pair(0.0, 0.), false), 0.5);
     assert_eq!(u.quantile(0.5, true), 0.0);
-    assert_eq!(u.density(0.0), 5e-309);
-    let u = Uniform(2.0, 6.0);
+    assert_eq!(u.density(Pair(0.0, 0.)), 5e-309);
+    let u = Uniform(Pair(2.0, 0.), Pair(6.0, 0.));
     for (x, p) in [(2.0, 0.0), (3.0, 0.25), (6.0, 1.0)] {
-        assert_eq!(u.density(x), 0.25);
-        assert_eq!(u.prob(x, false), p);
+        assert_eq!(u.density(Pair(x, 0.)), 0.25);
+        assert_eq!(u.prob(Pair(x, 0.), false), p);
         assert_eq!(u.quantile(p, false), x);
-        assert_eq!(u.prob(x, true), 1.0 - p);
+        assert_eq!(u.prob(Pair(x, 0.), true), 1.0 - p);
         assert_eq!(u.quantile(p, true), 8.0 - x);
     }
-    let u = Uniform(-1e308, 1.0);
-    close(u.prob(0.0, true), 1e-308);
-    let u = Uniform(-f64::MAX, f64::MAX);
+    let u = Uniform(Pair(-1e308, 0.), Pair(1.0, 0.));
+    close(u.prob(Pair(0.0, 0.), true), 1e-308);
+    let u = Uniform(Pair(-f64::MAX, 0.), Pair(f64::MAX, 0.));
     assert_eq!(u.quantile(0.0, true), f64::MAX);
     assert_eq!(u.quantile(1.0, true), -f64::MAX);
     close(u.quantile(0.25, true), 0.5 * f64::MAX);
@@ -324,18 +324,24 @@ fn student_overflow_neighbors() {
 #[test]
 fn scaled_intervals_and_normal() {
     // The interval width, x-mean and sd*q can overflow independently.
-    let u = Uniform(-1e308, 1e308);
+    let u = Uniform(Pair(-1e308, 0.), Pair(1e308, 0.));
     let p = 0.5_f64.next_up();
     close(u.quantile(p, false), 1e308 * f64::EPSILON);
     close(u.quantile(p, true), -1e308 * f64::EPSILON);
     let b = &mut Meter(1000);
-    let n = Normal(-1e308, 1e308);
-    close(n.density(1e308), 5.3990966513188e-310);
-    close(n.prob(1e308, true, b).unwrap(), 0.02275013194817921);
+    let n = Normal(Pair(-1e308, 0.), 1e308);
+    close(n.density(Pair(1e308, 0.)), 5.3990966513188e-310);
+    close(
+        n.prob(Pair(1e308, 0.), true, b).unwrap(),
+        0.02275013194817921,
+    );
     close(n.quantile(0.975, false, b).unwrap(), 9.599639845400536e307);
     // At 40 deviations the standard density has already underflowed.
-    close(Normal(0.0, 1e-300).density(4e-299), 1.4632702508383808e-48);
-    let n = Normal(10.0, 2.0);
+    close(
+        Normal(Pair(0.0, 0.), 1e-300).density(Pair(4e-299, 0.)),
+        1.4632702508383808e-48,
+    );
+    let n = Normal(Pair(10.0, 0.), 2.0);
     close(n.quantile(0.975, false, b).unwrap(), 13.919927969080106);
     close(n.quantile(0.025, true, b).unwrap(), 13.919927969080106);
 }

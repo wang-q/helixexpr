@@ -2,6 +2,7 @@
 //! The caller validates parameters and reserves the evaluator's fixed cost.
 //! Meter bounds numerical iterations independently of the evaluator.
 mod boundary;
+use super::Pair;
 use std::f64::consts::{LN_2, PI};
 
 #[derive(Debug, PartialEq)]
@@ -53,22 +54,22 @@ pub fn unit(word: u64) -> f64 {
     ((word >> 12) as f64 + 0.5) / (1u64 << 52) as f64
 }
 
-pub struct Uniform(pub f64, pub f64);
+pub struct Uniform(pub Pair, pub Pair);
 
 impl Uniform {
-    pub fn density(&self, x: f64) -> f64 {
+    pub fn density(&self, x: Pair) -> f64 {
         let Self(l, r) = *self;
         if x < l || x > r {
             return 0.0;
         }
-        if (r - l).is_finite() {
-            1.0 / (r - l)
+        if (r.0 - l.0).is_finite() {
+            1.0 / r.minus(l).0
         } else {
-            0.5 / (r * 0.5 - l * 0.5)
+            0.5 / (r.0 * 0.5 - l.0 * 0.5)
         }
     }
 
-    pub fn prob(&self, x: f64, upper: bool) -> f64 {
+    pub fn prob(&self, x: Pair, upper: bool) -> f64 {
         let Self(l, r) = *self;
         if x <= l {
             return if upper { 1.0 } else { 0.0 };
@@ -76,40 +77,18 @@ impl Uniform {
         if x >= r {
             return if upper { 0.0 } else { 1.0 };
         }
-        let d = if upper { r - x } else { x - l };
-        if (r - l).is_finite() {
-            d / (r - l)
+        let (a, b) = if upper { (r, x) } else { (x, l) };
+        if (r.0 - l.0).is_finite() {
+            a.minus(b).0 / r.minus(l).0
         } else {
-            let d2 = if upper {
-                r * 0.5 - x * 0.5
-            } else {
-                x * 0.5 - l * 0.5
-            };
-            d2 / (r * 0.5 - l * 0.5)
+            (a.0 * 0.5 - b.0 * 0.5) / (r.0 * 0.5 - l.0 * 0.5)
         }
     }
 
     pub fn quantile(&self, p: f64, upper: bool) -> f64 {
-        let (a, b) = if upper {
-            (self.1, self.0)
-        } else {
-            (self.0, self.1)
-        };
-        if p == 0.0 {
-            return a;
-        }
-        if p == 1.0 {
-            return b;
-        }
-        let (a, b, p) = if p <= 0.5 { (a, b, p) } else { (b, a, 1.0 - p) };
-        if a.is_sign_negative() == b.is_sign_negative() {
-            return (b - a).mul_add(p, a);
-        }
-        // The two terms can nearly cancel. Keep the rounding error in
-        // a*(1-p) without ever forming b-a, which could overflow.
-        let left = (-p).mul_add(a, a);
-        let error = (-p).mul_add(a, a - left);
-        (p.mul_add(b, left) + error).clamp(self.0, self.1)
+        let Self(l, r) = *self;
+        let (a, b) = if upper { (r, l) } else { (l, r) };
+        a.interpolate(b, p).0
     }
 }
 
@@ -129,34 +108,36 @@ fn signed(p: f64, upper: bool, x: f64) -> f64 {
 // Log of the standard normal density at zero.
 const LOG_PHI_0: f64 = -0.9189385332046727;
 
-pub struct Normal(pub f64, pub f64);
+pub struct Normal(pub Pair, pub f64);
 
 impl Normal {
-    fn standardize(&self, x: f64) -> f64 {
-        let d = x - self.0;
-        if d.is_finite() {
-            d / self.1
+    fn standardize(&self, x: Pair) -> f64 {
+        let Self(mean, sd) = *self;
+        if (x.0 - mean.0).is_finite() {
+            x.minus(mean).0 / sd
         } else {
-            ((0.5 * x - 0.5 * self.0) / self.1) * 2.0
+            ((0.5 * x.0 - 0.5 * mean.0) / sd) * 2.0
         }
     }
 
-    pub fn density(&self, x: f64) -> f64 {
+    pub fn density(&self, x: Pair) -> f64 {
         let z = self.standardize(x);
         (LOG_PHI_0 - 0.5 * z * z - self.1.ln()).exp()
     }
 
-    pub fn prob(&self, x: f64, upper: bool, work: &mut Meter) -> Number {
+    pub fn prob(&self, x: Pair, upper: bool, work: &mut Meter) -> Number {
         normal_prob(self.standardize(x), upper, work)
     }
 
     pub fn quantile(&self, p: f64, upper: bool, work: &mut Meter) -> Number {
-        Ok(normal_quantile(p, upper, work)?.mul_add(self.1, self.0))
+        let Self(mean, sd) = *self;
+        let z = normal_quantile(p, upper, work)?;
+        Ok(mean.add_product(z, sd))
     }
 }
 
 pub fn normal_density(x: f64) -> f64 {
-    Normal(0.0, 1.0).density(x)
+    Normal(Pair::default(), 1.0).density(Pair(x, 0.))
 }
 
 // Return log(2 P(Z>x)) and the Mills ratio P(Z>x) / density(x), for x>=0.

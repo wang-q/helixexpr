@@ -11,6 +11,17 @@ use test_case::test_case;
 #[test_case("dist:binomial_cdf(8,125,0.005,upper_tail=true)", 1.772332438872907e-8)]
 #[test_case("dist:binomial_pmf(500000,1000000,0.5)", 0.0007978843613317499)]
 #[test_case("dist:binomial_cdf(500000,1000000,0.5)", 0.5003989421806658)]
+// At the switch between beta tails, the two products in the initial
+// denominator can round to the same float. Sum the binomial recurrence
+// at 90 decimal digits for n=2^63-1, p=2^-53, k=0..=1022.
+#[test_case(
+    "dist:binomial_cdf(1022,9223372036854775807,1.1102230246251565e-16)",
+    0.4833783970079601
+)]
+#[test_case(
+    "dist:beta_cdf(1.1102230246251565e-16,1023,9223372036854774784)",
+    0.5166216029920399
+)]
 // For an integral floating-point observation at the mode, Stirling's
 // leading term 1/sqrt(2*pi*lambda) is accurate even beyond i64::MAX.
 #[test_case("dist:poisson_pmf(1e30,1e30)", 3.989_422_804_014_327e-16)]
@@ -21,6 +32,18 @@ use test_case::test_case;
 #[test_case("dist:poisson_cdf(4,3)", 0.8152632445237722)]
 #[test_case("dist:poisson_cdf(30,0.25,upper_tail=true)", 2.0699045209492004e-53)]
 #[test_case("dist:poisson_cdf(1000000,1000000)", 0.5002659614862837)]
+#[test_case(
+    "dist:normal_cdf(9007199254740993,mean=9007199254740992)",
+    0.8413447460685429
+)]
+#[test_case(
+    "dist:normal_cdf(9007199254740992.0,mean=9007199254740993)",
+    0.15865525393145707
+)]
+#[test_case(
+    "dist:normal_pdf(9007199254740993,mean=9007199254740992)",
+    0.24197072451914337
+)]
 #[test_case("dist:exponential_pdf(1,2)", 0.2706705664732254)]
 #[test_case("dist:exponential_cdf(1,2,upper_tail=true)", 0.1353352832366127)]
 #[test_case("dist:exponential_quantile(1e-20,2)", 5e-21)]
@@ -30,6 +53,10 @@ use test_case::test_case;
 #[test_case("dist:gamma_cdf(54,2.5,1,upper_tail=true)", 1.0840750016876477e-21)]
 #[test_case("dist:gamma_quantile(1e-20,2.5,1,upper_tail=true)", 51.71448861887898)]
 #[test_case("dist:gamma_cdf(1e6,1e6,1)", 0.5001329807608725)]
+// In units of the smallest positive float, x=100000. At unit scale
+// the 75th percentile is 100213.61084464728, rounding to 100214 here.
+#[test_case("dist:gamma_cdf(4.94066e-319,100000.5,5e-324)", 0.49978973871703475)]
+#[test_case("dist:gamma_quantile(0.75,100000.5,5e-324)/5e-324", 100214.)]
 #[test_case("dist:beta_pdf(0.2,1.5,2.75)", 1.759103540246914)]
 #[test_case("dist:beta_cdf(0.2,1.5,2.75)", 0.27776282694734294)]
 #[test_case("dist:beta_quantile(0.1,1.5,2.75)", 0.09337569264697102)]
@@ -41,6 +68,14 @@ use test_case::test_case;
 #[test_case("dist:chi_square_quantile(0.95,3)", 7.814727903251179)]
 #[test_case("dist:chi_square_cdf(120,3,upper_tail=true)", 7.716790355634158e-26)]
 #[test_case("dist:chi_square_quantile(1e-20,3,upper_tail=true)", 96.23912393809383)]
+// At the center of a skewed law, swapping the parameters can produce
+// negative zero in log odds. The two tails there are still distinct.
+#[test_case("dist:f_cdf(1,400000,200000)", 0.49982832248945064)]
+#[test_case("dist:f_cdf(1,200000,400000,upper_tail=true)", 0.49982832248945064)]
+#[test_case("dist:f_cdf(1,400000,200000,upper_tail=true)", 0.5001716775105494)]
+#[test_case("dist:f_quantile(0.5,400000,200000)", 1.0000016666705762)]
+#[test_case("dist:beta_quantile(0.5,300000,100000)", 0.750000416667001)]
+#[test_case("dist:binomial_cdf(299999,399999,0.75)", 0.5002427886356728)]
 #[test_case("dist:f_pdf(1.8,4,7)", 0.1892039904842213)]
 #[test_case("dist:f_cdf(1.8,4,7)", 0.7666317270808817)]
 #[test_case("dist:f_quantile(0.9,4,7)", 2.9605340887350966)]
@@ -89,10 +124,60 @@ fn references(source: &str, expected: f64) {
     );
 }
 
+// The log-coordinate shift must remain visible at large shape
+// parameters. Each of these laws has several representable positions
+// on both sides of its median, even within two standard deviations.
+#[test_case("gamma", "1e30,1e-30")]
+#[test_case("beta", "1e30,1e100")]
+#[test_case("beta", "1e30,4e30")]
+#[test_case("beta", "1e30,5e30")]
+#[test_case("beta", "1e30,1.6e31")]
+#[test_case("f", "2e30,2e100")]
+#[test_case("f", "2e100,2e30")]
+fn concentrated_quantiles(name: &str, params: &str) {
+    for upper in [false, true] {
+        let expr = format!(
+            "map([0.025,0.5,0.975],p=>dist:{name}_quantile(@p,{params},upper_tail={upper}))"
+        );
+        let List(xs) = both(&expr).unwrap() else {
+            panic!("{expr}")
+        };
+        let mut q = xs.iter().map(|v| v.as_float().unwrap()).collect::<Vec<_>>();
+        if upper {
+            q.reverse();
+        }
+        assert!(q[0] < q[1] && q[1] < q[2], "{expr}: {q:?}");
+        for (x, p) in q.into_iter().zip([0.025, 0.5, 0.975]) {
+            let f = |y: f64| {
+                both(&format!("dist:{name}_cdf({y:e},{params})"))
+                    .unwrap()
+                    .as_float()
+                    .unwrap()
+            };
+            assert!(
+                f(x.next_down()) <= p && p <= f(x.next_up()),
+                "{expr}: {p} outside bracket at {x:e}"
+            );
+        }
+    }
+}
+
+// Even the nearest positive float has a CDF above 0.5 in the
+// first case. Interchanging the F degrees reciprocates the median.
+#[test_case("dist:f_quantile(0.5,1e-300,1e300)", Float(0.))]
+#[test_case("dist:f_quantile(0.5,1e300,1e-300)", Float(f64::INFINITY))]
+// The exact binary64 product 1e40*1e-40 lies over 4,000 standard
+// deviations below 1. Likewise the binary64 literal 0.2 lies above 1/5.
+#[test_case("dist:gamma_cdf(1,1e40,1e-40)", Float(1.))]
+#[test_case("dist:gamma_pdf(1,1e40,1e-40)", Float(0.))]
+#[test_case("dist:beta_cdf(0.2,1e40,4e40)", Float(1.))]
+#[test_case("dist:beta_pdf(0.2,1e40,4e40)", Float(0.))]
 #[test_case("dist:binomial_pmf(1.5,2,0.5)", Float(0.))]
 #[test_case("dist:binomial_cdf(1.5,2,0.5)", Float(0.75))]
 #[test_case("dist:binomial_cdf(1,2,0.5,upper_tail=true)", Float(0.25))]
 #[test_case("dist:binomial_pmf(2,64,1e-162)", Float(2.016e-321))]
+#[test_case("dist:binomial_quantile(0.5,399999,0.75)", Int(299999))]
+#[test_case("dist:binomial_quantile(0.5,399999,0.75,upper_tail=true)", Int(299999))]
 #[test_case("dist:binomial_quantile(0.25,1,0.75)", Int(0))]
 #[test_case("dist:binomial_quantile(0.25000000000000006,1,0.75)", Int(1))]
 #[test_case("dist:binomial_quantile(0.0625,2,0.75)", Int(0))]
@@ -111,12 +196,36 @@ fn references(source: &str, expected: f64) {
 #[test_case("dist:binomial_pmf(1e30,20,0.5)", Float(0.))]
 #[test_case("dist:binomial_quantile(1,20,0.5)", Int(20))]
 #[test_case("dist:binomial_quantile(0,20,0.5,upper_tail=true)", Int(20))]
+// The first median is 2^(-1/a). Both medians lie closer to the
+// predecessor of 1 than to 1 itself or to the next lower float.
+#[test_case("dist:beta_quantile(0.5,5000000000000000,1)", Float(1f64.next_down()))]
+#[test_case("dist:beta_quantile(0.5,1e21,1e5)", Float(1f64.next_down()))]
+// The exact mean is within 0.01 ulp of this float and the standard
+// deviation below 1e-9 ulp. The median must round to the same float.
+#[test_case("dist:beta_quantile(0.5,5e50,1.8e51)", Float(0.21739130434782608))]
 #[test_case("dist:beta_quantile(1,2,3)", Float(1.))]
 #[test_case("dist:beta_quantile(0,2,3,upper_tail=true)", Float(1.))]
 #[test_case("dist:f_quantile(1,2,3)", Float(f64::INFINITY))]
 #[test_case("dist:f_cdf(Inf,2,3)", Float(1.))]
 #[test_case("dist:f_pdf(2,2e5,2e5)", Float(0.))]
 #[test_case("dist:gamma_pdf(Inf,2,1)", Float(0.))]
+#[test_case(
+    "dist:uniform_pdf(9007199254740993,min=0,max=9007199254740992)",
+    Float(0.)
+)]
+#[test_case(
+    "dist:uniform_pdf(9007199254740992,min=9007199254740992,max=9007199254740993)",
+    Float(1.)
+)]
+#[test_case(
+    "dist:uniform_cdf(9007199254740993,min=9007199254740992,max=9007199254740994)",
+    Float(0.5)
+)]
+#[test_case("dist:uniform_quantile(0.5,min=-9223372036854775808,max=9223372036854775807)", Float(-0.5))]
+#[test_case(
+    "dist:normal_quantile(0.75,mean=9007199254740993)",
+    Float(9007199254740994.)
+)]
 #[test_case("dist:uniform_cdf(0,min=-1e308,max=1e308,upper_tail=true)", Float(0.5))]
 #[test_case("dist:poisson_cdf(-0.5,1)", Float(0.))]
 #[test_case("dist:poisson_cdf(1.5,0)", Float(1.))]

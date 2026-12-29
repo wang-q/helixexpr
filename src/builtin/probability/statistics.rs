@@ -1,6 +1,11 @@
 //! Observed samples. Keep original positions until missing pairs have been
 //! removed, and retain integer low bits until after subtraction.
-use super::{Probability, Probability::*, precise::Pair, probability};
+use super::{
+    Probability,
+    Probability::*,
+    precise::{Pair, unit},
+    probability,
+};
 use crate::{Kind, Value, Value::*, diagnostic::EvalState};
 
 pub(super) fn list(v: &Value) -> Result<&[Value], Kind> {
@@ -82,54 +87,43 @@ fn quantile(xs: &mut [Pair], p: f64, budget: &mut EvalState) -> Result<Pair, Kin
     xs.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap());
     let pos = p * (xs.len() - 1) as f64;
     let index = pos as usize;
-    let a = xs[index];
     let f = pos.fract();
     if f == 0. {
-        return Ok(a);
+        return Ok(xs[index]);
     }
-    let b = xs[index + 1];
-    if a == b {
-        return Ok(a);
-    }
-    // Form the weights separately so b-a cannot overflow. For tiny
-    // observations round to a subnormal only after combining both terms.
-    let scale = unit(a.0.abs().max(b.0.abs())).min(1.);
-    let t = Pair(f, 0.);
-    let value = a
-        .scaled(scale)
-        .times(Pair(1., 0.).minus(t))
-        .add(b.scaled(scale).times(t));
-    Ok(Pair(value.0 * scale, value.1 * scale))
-}
-
-// An exact power of two for rescaling without rounding the significand.
-pub(super) fn unit(max: f64) -> f64 {
-    if max == 0. {
-        1.
-    } else {
-        f64::from_bits(max.to_bits() & (0x7ff << 52)).max(f64::MIN_POSITIVE)
-    }
+    Ok(xs[index].interpolate(xs[index + 1], f))
 }
 
 pub(super) struct Centered {
     pub scale: f64,
     pub mean: Pair,
-    pub values: Vec<f64>,
-    pub squares: f64,
+    pub values: Vec<Pair>,
+    squares: Pair,
+}
+
+pub(super) struct Correlation {
+    pub r: f64,
+    // sqrt(1-r²), retained even when r rounds to 1 or -1.
+    pub residual: f64,
 }
 
 impl Centered {
-    pub fn new(xs: &[Pair]) -> Result<Self, Kind> {
-        if xs.len() < 2 {
+    pub fn new(mut values: Vec<Pair>) -> Result<Self, Kind> {
+        if values.len() < 2 {
             return Err(Kind::Domain);
         }
-        let scale = unit(xs.iter().map(|x| x.0.abs()).fold(0., f64::max));
-        let origin = xs[0].scaled(scale);
-        let shifted = || xs.iter().map(|v| v.scaled(scale).minus(origin));
-        let delta = shifted()
-            .fold(Pair::default(), Pair::add)
-            .over(Pair(xs.len() as f64, 0.));
-        let values: Vec<_> = shifted().map(|d| d.minus(delta).0).collect();
+        let scale = unit(values.iter().map(|x| x.0.abs()).fold(0., f64::max));
+        let origin = values[0].scaled(scale);
+        let mut sum = Pair::default();
+        for v in &mut values {
+            *v = v.scaled(scale).minus(origin);
+            sum = sum.add(*v);
+        }
+        let delta = sum.over(Pair(values.len() as f64, 0.));
+        // Discarding the low words here can erase the entire covariance.
+        for v in &mut values {
+            *v = v.minus(delta);
+        }
         let squares = products(&values, &values);
         Ok(Self {
             scale,
@@ -140,40 +134,48 @@ impl Centered {
     }
 
     pub fn variance(&self) -> f64 {
-        self.squares / (self.values.len() - 1) as f64
+        self.squares.0 / (self.values.len() - 1) as f64
     }
 
-    pub fn cor(&self, other: &Self) -> Option<f64> {
-        let denominator = (self.squares * other.squares).sqrt();
+    pub fn cor(&self, other: &Self) -> Option<Correlation> {
+        let denominator = (self.squares.0 * other.squares.0).sqrt();
         if denominator == 0. {
             return None;
         }
-        let r = products(&self.values, &other.values) / denominator;
+        let xy = products(&self.values, &other.values);
+        let r = xy.0 / denominator;
         if r.abs() < 0.9 {
-            return Some(r);
+            return Some(Correlation {
+                r,
+                residual: ((1. - r) * (1. + r)).sqrt(),
+            });
         }
-        // Near ±1, compute 1-|r| from the distance of the normalized
-        // vectors. Rounding the dot product and the norms separately
-        // can otherwise give a nonzero p-value for a perfect line.
-        let x = self.squares.sqrt();
-        let y = other.squares.sqrt().copysign(r);
-        let distance: f64 = self
+        // Compute 1-r² as the fraction of variance left after projecting
+        // the second column onto the first, without subtracting near equals.
+        let slope = xy.over(self.squares);
+        let rss: f64 = self
             .values
             .iter()
             .zip(&other.values)
-            .map(|(a, b)| (a / x - b / y).powi(2))
+            .map(|(&x, &y)| y.minus(x.times(slope)).0.powi(2))
             .sum();
-        Some((1. - 0.5 * distance).copysign(r))
+        let mut residual = (rss / other.squares.0).sqrt();
+        // An exactly straight line can leave roundoff in the low words.
+        if residual <= 8. * f64::EPSILON.powi(2) {
+            residual = 0.;
+        }
+        Some(Correlation {
+            // Round 1-|r| just once, even for almost identical columns.
+            r: (1. - residual * residual / (1. + r.abs())).copysign(r),
+            residual,
+        })
     }
 }
 
-fn products(xs: &[f64], ys: &[f64]) -> f64 {
+fn products(xs: &[Pair], ys: &[Pair]) -> Pair {
     xs.iter()
         .zip(ys)
-        .fold(Pair::default(), |sum, (&x, &y)| {
-            sum.add(Pair(x, 0.).times(Pair(y, 0.)))
-        })
-        .0
+        .fold(Pair::default(), |sum, (&x, &y)| sum.add(x.times(y)))
 }
 
 pub(super) fn apply(
@@ -189,11 +191,11 @@ pub(super) fn apply(
         if xs.len() < 2 {
             return Ok(Null);
         }
-        let (x, y) = (Centered::new(&xs)?, Centered::new(&ys)?);
+        let (x, y) = (Centered::new(xs)?, Centered::new(ys)?);
         if op == Cor {
-            return Ok(x.cor(&y).map_or(Null, Float));
+            return Ok(x.cor(&y).map_or(Null, |c| Float(c.r)));
         }
-        let cov = products(&x.values, &y.values) / (xs.len() - 1) as f64;
+        let cov = products(&x.values, &y.values).0 / (x.values.len() - 1) as f64;
         // Combine opposing exponents before restoring the original units.
         let (lo, hi) = (x.scale.min(y.scale), x.scale.max(y.scale));
         return Ok(Float(if lo < 1. && hi > 1. {
@@ -232,7 +234,7 @@ pub(super) fn apply(
         }
         Var | Sd if xs.len() == 1 => Ok(Null),
         Var | Sd => {
-            let x = Centered::new(&xs)?;
+            let x = Centered::new(xs)?;
             Ok(Float(if op == Var {
                 x.variance() * x.scale * x.scale
             } else {

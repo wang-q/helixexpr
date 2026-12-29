@@ -63,6 +63,22 @@ fn intervals_and_adjustment(s: &str, xs: &[f64]) {
     assert_list(s, xs)
 }
 
+#[test_case(
+    "stat:exact_binomial_test(299999,399999,0.75,alternative='less'):p_value",
+    0.5002427886356728
+)]
+// For n=2^63-512 and failure probability 2^-53 the mode has 1023
+// failures. Summing the probabilities of 0..=900 and 1152..=4096
+// failures at 90 decimal digits leaves a remainder below 1e-1134.
+#[test_case(
+    "stat:exact_binomial_test(9223372036854774144,9223372036854775296,0.9999999999999999):p_value",
+    8.745071870004361e-5
+)]
+#[test_case(
+    "stat:exact_binomial_test(1152,9223372036854775296,1.1102230246251565e-16):p_value",
+    8.745071870004361e-5
+)]
+#[test_case("stat:exact_binomial_test(0,9,0.1):p_value", 1.)]
 #[test_case("stat:exact_binomial_test(0,10,0.2):p_value", 0.228248064)]
 #[test_case("stat:exact_binomial_test(7,10,0.25):p_value", 0.003505706787109375)]
 #[test_case(
@@ -83,6 +99,20 @@ fn intervals_and_adjustment(s: &str, xs: &[f64]) {
     "stat:chi_square_independence_test([[12,8],[3,17]],correct=false):p_value",
     0.0032886143038479295
 )]
+// For x=[0,1,2], y=[0,m,2m+1], Sxx*Syy-Sxy^2 = 1/3. Hence
+// t=sqrt(3)*(2m+1) and the two-sided p-value is 2*atan(1/t)/pi.
+#[test_case(
+    "stat:pearson_cor_test([0,1,2],[0,100000000,200000001]):p_value",
+    1.837762975550492e-9
+)]
+#[test_case(
+    "stat:pearson_cor_test([0,1,2],[0,-100000000,-200000001]):statistic",
+    -346410163.24582624
+)]
+#[test_case(
+    "stat:pearson_cor_test([0,1,2],[0,1000000,2000001]):statistic",
+    3464103.347188562
+)]
 #[test_case("stat:pearson_cor_test([1,2,3],[1,2,6]):p_value", 0.21229561500966)]
 #[test_case("stat:pearson_cor_test([1,2,3],[1,2,3]):p_value", 0.)]
 #[test_case("stat:pearson_cor_test([1,2,5],[3,6,15]):p_value", 0.)]
@@ -90,6 +120,26 @@ fn intervals_and_adjustment(s: &str, xs: &[f64]) {
     "stat:one_sample_t_test([9007199254740992,9007199254740993],mu=9007199254740992):statistic",
     1.
 )]
+// The means straddle a power of two. Subtract before rounding the
+// variable group's mean, which lies halfway between adjacent floats.
+#[test_case(
+    "stat:welch_t_test([9007199254740992,9007199254740992],[9007199254740991,9007199254740990]):estimate",
+    1.5
+)]
+#[test_case(
+    "stat:welch_t_test([9007199254740991,9007199254740990],[9007199254740992,9007199254740992]):estimate",
+    -1.5
+)]
+// A constant column contributes to the difference of means, but it
+// must not determine the unit in which we square the varying column.
+#[test_case("stat:paired_t_test([1e200,1e200],[1,3],mu=1e200):statistic", -2.)]
+#[test_case("stat:paired_t_test([1,3],[1e200,1e200],mu=-1e200):statistic", 2.)]
+#[test_case("stat:welch_t_test([1e200,1e200],[1e-200,3e-200],mu=1e200):statistic", -2.)]
+#[test_case(
+    "stat:welch_t_test([1e-200,3e-200],[1e200,1e200],mu=-1e200):statistic",
+    2.
+)]
+#[test_case("stat:welch_t_test([0,0],[0,5e-324]):statistic", -1.)]
 #[test_case(
     "stat:paired_t_test([1.5e308,-1.5e308],[-1.5e308,1.5e308]):estimate",
     0.
@@ -149,6 +199,16 @@ fn missing_values(source: &str, expected: Value) {
 #[test_case("stat:adjust_p([0.01,'2'])", Kind::Type)]
 fn diagnostics(source: &str, kind: Kind) {
     fails_at_call(source, Eval, kind)
+}
+
+#[test]
+fn large_binomial_estimate_and_interval_round_to_the_same_float() {
+    let p = Float(1f64.next_down());
+    check(
+        "stat:exact_binomial_test(9223372036854774144,9223372036854775296,0.9999999999999999) as @r;
+        [@r:estimate,first(@r:confidence_interval),last(@r:confidence_interval)]",
+        List([p.clone(), p.clone(), p].into())
+    );
 }
 
 // Pair before removing missing observations. Independently checked by

@@ -25,6 +25,13 @@ use test_case::test_case;
 #[test_case("stat:sd([1,null,3])",Float(2f64.sqrt()))]
 #[test_case("stat:sd([1,1,1])", Float(0.))]
 #[test_case("stat:sd([0,0,0])", Float(0.))]
+// The first column has zero mean. The covariance is half the
+// difference between the first two entries of the second column.
+#[test_case(
+    "stat:cov([1,-1,0],[9223372036854775807,9223372036854775806,0])",
+    Float(0.5)
+)]
+#[test_case("stat:cov([1000000000000,-1000000000000,1],[1,1,4])", Float(1.))]
 #[test_case("stat:cov([1,2,3],[2,4,6])", Float(2.))]
 #[test_case("stat:cov([1,null,7,3],[2,30,null,6])", Float(4.))]
 #[test_case("stat:cov([1,null],[null,2])", Null)]

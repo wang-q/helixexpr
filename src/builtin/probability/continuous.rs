@@ -43,7 +43,7 @@ pub(super) fn gamma(a: f64, scale: f64, action: Action, x: f64, upper: bool) -> 
                 -(-x).ln_1p() * scale
             });
         }
-        return Ok((special::gamma_inverse(a, x, upper)? + scale.ln()).exp());
+        return special::gamma_inverse(a, scale, x, upper);
     }
     if x <= 0. {
         return Ok(if action == Action::Cdf {
@@ -53,6 +53,9 @@ pub(super) fn gamma(a: f64, scale: f64, action: Action, x: f64, upper: bool) -> 
         } else {
             0.
         });
+    }
+    if a >= 1e5 {
+        return special::large_gamma(a, scale, x, upper, action == Action::Density);
     }
     let y = x / scale;
     let log_y = if y == 0. { x.ln() - scale.ln() } else { y.ln() };
@@ -65,7 +68,7 @@ pub(super) fn gamma(a: f64, scale: f64, action: Action, x: f64, upper: bool) -> 
 
 pub(super) fn beta(a: f64, b: f64, action: Action, x: f64, upper: bool) -> Number {
     if action == Action::Quantile {
-        return Ok(Fraction::odds(special::beta_inverse_odds(a, b, x, upper)?).x);
+        return special::beta_inverse(a, b, x, upper);
     }
     if x <= 0. || x >= 1. {
         return Ok(if action == Action::Cdf {
@@ -87,9 +90,8 @@ pub(super) fn beta(a: f64, b: f64, action: Action, x: f64, upper: bool) -> Numbe
 }
 
 pub(super) fn fisher(a: f64, b: f64, action: Action, x: f64, upper: bool) -> Number {
-    let shift = a.ln() - b.ln();
     if action == Action::Quantile {
-        return Ok((special::beta_inverse_odds(a, b, x, upper)? - shift).exp());
+        return special::f_inverse(a, b, x, upper);
     }
     if x <= 0. || x.is_infinite() {
         return Ok(if action == Action::Cdf {
@@ -103,7 +105,7 @@ pub(super) fn fisher(a: f64, b: f64, action: Action, x: f64, upper: bool) -> Num
     if a.min(b) >= 1e5 {
         return special::large_f(a, b, x, upper, action == Action::Density);
     }
-    let f = Fraction::odds(x.ln() + shift);
+    let f = Fraction::odds(x.ln() + (a.ln() - b.ln()));
     if action == Action::Cdf {
         special::beta_tail(a, b, f, upper)
     } else {

@@ -9,7 +9,7 @@ use super::{
     nonnegative_int,
     precise::Pair,
     probability,
-    special::{self, Fraction, Number},
+    special::{self, Number},
     statistics::{Centered, list, observed, paired, sample, sort_cost},
 };
 use crate::{Kind, LimitReason, Value, Value::*, diagnostic::EvalState};
@@ -128,12 +128,24 @@ fn t_test(
     let settings = Settings::new(options, 1, budget)?;
     // Keep the estimate and standard error in a common unit through the
     // final division. Squaring raw standard errors can easily overflow.
+    let mut offset = Pair::default();
     let (mean, scale, error, df, n) = if op == WelchT {
-        let x = Centered::new(&sample(&args[0], budget)?)?;
-        let y = Centered::new(&sample(&args[1], budget)?)?;
+        let x = Centered::new(sample(&args[0], budget)?)?;
+        let y = Centered::new(sample(&args[1], budget)?)?;
         let (nx, ny) = (x.values.len(), y.values.len());
-        let scale = x.scale.max(y.scale);
-        let (sx, sy) = (x.scale / scale, y.scale / scale);
+        // Keep both means in the same unit when their leading words
+        // can cancel. A much larger constant group contributes only an
+        // offset and must not force the other standard error to underflow.
+        let (scale, sx, sy) = if x.variance() == 0. && y.scale < x.scale * f64::EPSILON {
+            offset = x.mean.times(Pair(x.scale, 0.));
+            (y.scale, 0., 1.)
+        } else if y.variance() == 0. && x.scale < y.scale * f64::EPSILON {
+            offset = y.mean.times(Pair(-y.scale, 0.));
+            (x.scale, 1., 0.)
+        } else {
+            let scale = x.scale.max(y.scale);
+            (scale, x.scale / scale, y.scale / scale)
+        };
         let mean = x.mean.times(Pair(sx, 0.)).minus(y.mean.times(Pair(sy, 0.)));
         let a = sx * (x.variance() / nx as f64).sqrt();
         let b = sy * (y.variance() / ny as f64).sqrt();
@@ -161,12 +173,23 @@ fn t_test(
             for (x, y) in xs.iter_mut().zip(ys) {
                 *x = x.scaled(unit).minus(y.scaled(unit));
             }
+            // Differences can agree in every high word while the low
+            // words carry the entire spread. Center these in their own unit.
+            if unit == 1.
+                && let Some(first) = xs.first()
+                && xs.iter().all(|v| v.0 == first.0)
+            {
+                offset = Pair(first.0, 0.);
+                for v in &mut xs {
+                    *v = Pair(v.1, 0.);
+                }
+            }
             (xs, unit)
         } else {
             (sample(&args[0], budget)?, 1.)
         };
-        let x = Centered::new(&values)?;
-        let n = values.len();
+        let x = Centered::new(values)?;
+        let n = x.values.len();
         let se = (x.variance() / n as f64).sqrt();
         if se == 0. {
             return Err(Kind::Domain);
@@ -182,7 +205,13 @@ fn t_test(
         )
     };
     budget.spend(192)?;
-    let null = mu.scaled(scale);
+    // Cancel a common offset before rescaling. For opposite signs a
+    // raw subtraction can overflow, so divide those terms separately.
+    let null = if (mu.0 - offset.0).is_finite() {
+        mu.minus(offset).scaled(scale)
+    } else {
+        Pair(mu.0 / scale - offset.0 / scale, 0.)
+    };
     let t = if null.0.is_infinite() {
         -null.0
     } else {
@@ -198,13 +227,14 @@ fn t_test(
         ),
         budget,
     )?;
+    let restore = |x: f64| offset.add_product(x, scale);
     let ci = settings.interval(
-        (-critical).mul_add(error, mean.0) * scale,
-        critical.mul_add(error, mean.0) * scale,
+        restore(mean.add_product(-critical, error)),
+        restore(mean.add_product(critical, error)),
         f64::NEG_INFINITY,
         f64::INFINITY,
     );
-    Ok(result(mean.0 * scale, t, df, p, ci, n))
+    Ok(result(restore(mean.0), t, df, p, ci, n))
 }
 
 fn pearson(
@@ -218,16 +248,18 @@ fn pearson(
     if n < 3 {
         return Err(Kind::Domain);
     }
-    let r = Centered::new(&xs)?
-        .cor(&Centered::new(&ys)?)
+    let cor = Centered::new(xs)?
+        .cor(&Centered::new(ys)?)
         .ok_or(Kind::Domain)?;
     budget.spend(192)?;
     let df = (n - 2) as f64;
-    let t = r * (df / ((1. - r) * (1. + r))).sqrt();
+    let r = cor.r;
+    let t = r * df.sqrt() / cor.residual;
     let p = numerical(settings.t_probability(t, df), budget)?;
     // Fisher's z interval needs a strictly positive n-3.
     let ci = if n > 3 {
-        let z = r.atanh();
+        // atanh(r) = asinh(r/sqrt(1-r²)), including the signed limits.
+        let z = (r / cor.residual).asinh();
         let half = numerical(
             core::normal_quantile(
                 settings.critical_p,
@@ -243,11 +275,24 @@ fn pearson(
     Ok(result(r, t, df, p, ci, Int(n as i64)))
 }
 
+// floor((n+1)*p), including the low count bits beyond 2^53. The
+// significand has 53 bits and n+1 has at most 64, so u128 suffices.
+fn binomial_mode(n: i64, p: f64) -> i64 {
+    let bits = p.abs().to_bits();
+    let exponent = (bits >> 52) as u32;
+    if exponent < 1023 - 63 {
+        return 0;
+    }
+    let significand = (bits & ((1 << 52) - 1)) | (1 << 52);
+    let product = (n as u128 + 1) * u128::from(significand);
+    (product >> (1023 + 52 - exponent)).min(n as u128) as i64
+}
+
 // The counts with mass greater than the observed mass form one interval
 // containing a mode. Locate its edges in O(log n), then add the two tails.
 fn two_sided_binomial(k: i64, n: i64, p: f64) -> Number {
     let law = Count::Binomial(n, p);
-    let mode = (((n as f64 + 1.) * p) as i64).min(n);
+    let mode = binomial_mode(n, p);
     let log = law.log_mass(k);
     if log == f64::NEG_INFINITY {
         return Ok(0.);
@@ -304,34 +349,32 @@ fn exact(
     let lower = if k == 0 || settings.side == Side::Less {
         0.
     } else {
-        Fraction::odds(numerical(
-            special::beta_inverse_odds(
+        numerical(
+            special::beta_inverse(
                 k as f64,
                 (n - k) as f64 + 1.,
                 settings.critical_p,
                 !settings.critical_upper,
             ),
             budget,
-        )?)
-        .x
+        )?
     };
     let upper = if k == n || settings.side == Side::Greater {
         1.
     } else {
-        Fraction::odds(numerical(
-            special::beta_inverse_odds(
+        numerical(
+            special::beta_inverse(
                 k as f64 + 1.,
                 (n - k) as f64,
                 settings.critical_p,
                 settings.critical_upper,
             ),
             budget,
-        )?)
-        .x
+        )?
     };
     Ok(List(
         [
-            entry("estimate", Float(k as f64 / n as f64)),
+            entry("estimate", Float(Pair::from(k).over(Pair::from(n)).0)),
             entry("statistic", Int(k)),
             entry("p_value", Float(p)),
             entry(

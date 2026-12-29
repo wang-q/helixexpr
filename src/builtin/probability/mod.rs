@@ -125,8 +125,8 @@ impl Probability {
         let params = &args[if action == Action::Sample { 2 } else { 1 }..];
         let law = match self {
             UniformPdf | UniformCdf | UniformQuantile | UniformSample => {
-                let lo = options.get(0).map_or(Ok(0.), finite)?;
-                let hi = options.get(1).map_or(Ok(1.), finite)?;
+                let lo = options.get(0).map_or(Ok(Pair::default()), precise_number)?;
+                let hi = options.get(1).map_or(Ok(Pair(1., 0.)), precise_number)?;
                 if lo >= hi {
                     return Err(Kind::Domain);
                 }
@@ -134,7 +134,7 @@ impl Probability {
             }
             NormalPdf | NormalCdf | NormalQuantile | NormalSample => {
                 Law::Normal(Normal(
-                    options.get(0).map_or(Ok(0.), finite)?,
+                    options.get(0).map_or(Ok(Pair::default()), precise_number)?,
                     options.get(1).map_or(Ok(1.), positive)?,
                 ))
             }
@@ -202,7 +202,11 @@ impl Probability {
                 .map(Float)
                 .map_err(|_| budget.limit(LimitReason::Iterations));
         }
-        law.calculate(action, x, upper, budget)
+        let input = match args[0] {
+            Int(i) => Pair::from(i),
+            _ => Pair(x, 0.),
+        };
+        law.calculate(action, input, upper, budget)
     }
 }
 
@@ -243,7 +247,7 @@ impl Law {
         let mut stream = Stream::new(seed);
         for _ in 0..n {
             let p = core::unit(stream.word());
-            result.push(self.calculate(Action::Quantile, p, false, budget)?);
+            result.push(self.calculate(Action::Quantile, Pair(p, 0.), false, budget)?);
         }
         Ok(List(result.into()))
     }
@@ -251,20 +255,21 @@ impl Law {
     fn calculate(
         &self,
         action: Action,
-        x: f64,
+        input: Pair,
         upper: bool,
         budget: &mut EvalState,
     ) -> Result<Value, Kind> {
         use Action::*;
+        let x = input.0;
         // Even the general Student inverse uses at most 64 * (128 + 1)
         // iterations plus ten shifts and a possible overflow boundary check.
         let m = &mut Meter(8500);
         let result = match (self, action) {
-            (Self::Uniform(u), Density) => Ok(u.density(x)),
-            (Self::Uniform(u), Cdf) => Ok(u.prob(x, upper)),
+            (Self::Uniform(u), Density) => Ok(u.density(input)),
+            (Self::Uniform(u), Cdf) => Ok(u.prob(input, upper)),
             (Self::Uniform(u), Quantile) => Ok(u.quantile(x, upper)),
-            (Self::Normal(n), Density) => Ok(n.density(x)),
-            (Self::Normal(n), Cdf) => n.prob(x, upper, m),
+            (Self::Normal(n), Density) => Ok(n.density(input)),
+            (Self::Normal(n), Cdf) => n.prob(input, upper, m),
             (Self::Normal(n), Quantile) => n.quantile(x, upper, m),
             (Self::Student(df), Density) => core::t_density(x, *df, m),
             (Self::Student(df), Cdf) => core::t_prob(x, *df, upper, m),

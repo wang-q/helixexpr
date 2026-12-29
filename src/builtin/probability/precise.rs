@@ -38,4 +38,41 @@ impl Pair {
     pub(super) fn scaled(self, unit: f64) -> Self {
         Self(self.0 / unit, self.1 / unit)
     }
+
+    // Preserve a large integer offset through the final rounding. The
+    // usual single-word case also covers cancellation after overflow.
+    pub(super) fn add_product(self, a: f64, b: f64) -> f64 {
+        if self.1 == 0. || !(a * b).is_finite() {
+            a.mul_add(b, self.0)
+        } else {
+            self.add(Self(a, 0.).times(Self(b, 0.))).0
+        }
+    }
+
+    pub(super) fn interpolate(self, end: Self, weight: f64) -> Self {
+        if weight == 0. || self == end {
+            return self;
+        }
+        if weight == 1. {
+            return end;
+        }
+        // Form the weights separately so end-self cannot overflow.
+        // Rescale tiny positions before rounding to a subnormal.
+        let scale = unit(self.0.abs().max(end.0.abs())).min(1.);
+        let t = Self(weight, 0.);
+        let value = self
+            .scaled(scale)
+            .times(Self(1., 0.).minus(t))
+            .add(end.scaled(scale).times(t));
+        Self(value.0 * scale, value.1 * scale)
+    }
+}
+
+// An exact power of two for rescaling without rounding the significand.
+pub(super) fn unit(max: f64) -> f64 {
+    if max == 0. {
+        1.
+    } else {
+        f64::from_bits(max.to_bits() & (0x7ff << 52)).max(f64::MIN_POSITIVE)
+    }
 }

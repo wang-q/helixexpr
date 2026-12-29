@@ -6,10 +6,13 @@
 
 - Add 40 `dist:` functions for ten distributions, including direct upper
   tails, quantiles and reproducible samples with explicit seeds.
-- Preserve binomial and Poisson quantile jumps when converting between
-  tails would lose a rounding bit. Resolve near-one ties in the smaller tail.
+- Keep adjacent integer positions distinct in uniform and normal laws.
+  Preserve discrete quantile jumps and resolve near-one ties in the
+  smaller tail.
 - Add 15 `stat:` functions for descriptive statistics, six hypothesis tests
   and p-value adjustment. Paired calculations retain complete observations.
+  Pearson tests use residuals even when the reported correlation rounds
+  to 1 or -1.
 - Built-ins accept multiple named options in direct calls, pipelines and
   function values. Explicit arguments are evaluated in source order.
 - The default `probability` feature reserves `dist:` and `stat:` and adds

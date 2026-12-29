@@ -40,7 +40,7 @@ true	0
 
 ## 均匀分布
 
-`dist:uniform_pdf`、`dist:uniform_cdf`、`dist:uniform_quantile` 和 `dist:uniform_sample` 默认区间为 [0,1]。选项 `min` 和 `max` 都须有限，且 `min < max`。密度在闭区间内是宽度的倒数，区间外为 0。
+`dist:uniform_pdf`、`dist:uniform_cdf`、`dist:uniform_quantile` 和 `dist:uniform_sample` 默认区间为 [0,1]。选项 `min` 和 `max` 都须有限，且 `min < max`。密度在闭区间内是宽度的倒数，区间外为 0。比较位置和端点、计算区间宽度时保留整数差。例如 `dist:uniform_cdf(9007199254740993,min=9007199254740992,max=9007199254740994)` 得 0.5。分位数和抽样结果仍是浮点数，可能无法精确表示这些大整数。
 
 ```console
 $ hxe -E '[dist:uniform_pdf(2,min=2,max=6),dist:uniform_cdf(3,min=2,max=6),0.25 | dist:uniform_quantile(upper_tail=true,max=6,min=2)]'
@@ -49,7 +49,7 @@ $ hxe -E '[dist:uniform_pdf(2,min=2,max=6),dist:uniform_cdf(3,min=2,max=6),0.25 
 
 ## 正态分布
 
-`dist:normal_pdf`、`dist:normal_cdf`、`dist:normal_quantile` 和 `dist:normal_sample` 默认均值 `mean=0`、标准差 `sd=1`。均值须有限，标准差须有限且大于零。均值处两尾都是 0.5，`0.5` 分位数就是均值。
+`dist:normal_pdf`、`dist:normal_cdf`、`dist:normal_quantile` 和 `dist:normal_sample` 默认均值 `mean=0`、标准差 `sd=1`。均值须有限，标准差须有限且大于零。均值处两尾都是 0.5，`0.5` 分位数就是均值。计算标准化位置时先求观测与均值之差，保留相邻大整数的距离。例如 `dist:normal_cdf(9007199254740993,mean=9007199254740992)` 等于 `dist:normal_cdf(1)`。
 
 ```console
 $ hxe -E 'dist:normal_quantile as @q; [@q(0.5,sd=2,mean=10),map([0.5],@q)]'
